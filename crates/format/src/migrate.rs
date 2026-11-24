@@ -10,9 +10,10 @@
 //! writes down what the package already plays under, it never chooses a behavior. `pkg upgrade`
 //! loads the rewritten files again and requires the same `GameDef`.
 //!
-//! The gameplay hash is not part of a step. Whether an upgraded package keeps its
-//! `gameplay_hash` is #928: the canonical form the hash reads can call [`upgrade_manifest`] on a
-//! format-0 manifest (or normalize a newer one back), without touching the steps.
+//! The gameplay hash is not part of a step. The hash reads every format's manifest in one
+//! canonical shape (`load::hash`, #928), so an upgraded package keeps its `gameplay_hash`;
+//! `pkg upgrade` refuses a rewrite that would move it. A new step that renames or moves a hashed
+//! key must teach that canonical shape the new spelling.
 
 use toml_edit::{DocumentMut, Item, Key, Table, value};
 

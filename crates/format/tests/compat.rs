@@ -292,17 +292,19 @@ fn format_one_names_the_ruleset_and_profile_instead_of_engine_rev() {
     );
 }
 
+/// #928: the hash reads every format in one canonical shape, so a format-1 package hashes like
+/// its format-0 form, and declarations that name the resolved behavior are normalized away in
+/// format 1 as in format 0.
 #[test]
-fn format_one_hashes_the_declarations() {
-    let base = load_ok(&format_one(Some("gm8@0"), false, PROFILE), STRICT)
-        .1
-        .gameplay_hash
-        .expect("hash");
-    let with_deviation = load_ok(&format_one(Some("gm8@0"), false, SAVE_POSITION), STRICT)
-        .1
-        .gameplay_hash
-        .expect("hash");
-    assert_ne!(base, with_deviation, "format 1 hashes `[compat]`");
+fn format_one_keeps_the_format_zero_hash() {
+    let zero = load_ok(&package(|_| {}), STRICT).1.gameplay_hash.expect("hash");
+    for compat in [PROFILE, SAVE_POSITION] {
+        let one = load_ok(&format_one(Some("gm8@0"), false, compat), STRICT)
+            .1
+            .gameplay_hash
+            .expect("hash");
+        assert_eq!(zero, one, "format 1 with{compat}");
+    }
 }
 
 #[test]
@@ -331,9 +333,15 @@ fn upgrade_rewrites_format_zero_and_keeps_the_game() {
     for (path, bytes) in &plan.changed {
         upgraded.insert(path.as_str(), bytes.clone()).expect("insert");
     }
-    let (before, _) = load_ok(&zero, STRICT);
-    let (after, _) = load_ok(&upgraded, STRICT);
+    let (before, before_report) = load_ok(&zero, STRICT);
+    let (after, after_report) = load_ok(&upgraded, STRICT);
     assert_eq!(before, after);
+    assert_eq!(
+        plan.hash_before, plan.hash_after,
+        "the upgrade keeps the board key (#928)"
+    );
+    assert_eq!(before_report.gameplay_hash, Some(plan.hash_before));
+    assert_eq!(after_report.gameplay_hash, Some(plan.hash_before));
     let again = plan_upgrade(&upgraded, false).expect("current");
     assert!(again.changed.is_empty(), "a current package is left alone");
     assert_eq!(again.from, 1);

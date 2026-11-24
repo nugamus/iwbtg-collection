@@ -79,7 +79,7 @@ The verifier worker picks the build by the replay header's `sim_version`. Buildi
 ## Format 1 freeze
 
 - **Criteria, met by #795:** every item of [content](../content.md#format-changes-needed), Format changes needed, is done or moved out of format 1 with a reason ([v1](../format/v1.md#what-format-1-does-not-contain)); the 20 converted packages upgrade and pass `iwbtg pkg check --trace-mode`; `FORMAT_VERSION` is 1 with schemas under `docs/format/schema/v1/`. **Default: format 1 freezes no later than the `SIM_VERSION` freeze point**, since public packages and public replays arrive together; until then an additive key may still join format 1. The guard that enforces the freeze, and the user's confirmation of the point, is #1395.
-- **Migration rule:** after the freeze, any schema change bumps `format`. `crates/format` loads every older format into the same `GameDef` (principle 7), so an old package always loads; `iwbtg pkg upgrade` rewrites one on disk and refuses to write unless the result loads into an equal `GameDef` ([v1](../format/v1.md#upgrading-a-format-0-package)). Today `gameplay_hash` hashes the parsed TOML of each file, not the `GameDef`, so an upgrade that renames or moves keys changes it even though nothing plays differently. Until #928 makes the hash stable across migrations, the server treats an upgraded package like a SAFE `engine_rev` move: it re-runs the stored replays and, when all reproduce, carries the board over to the new hash.
+- **Migration rule:** after the freeze, any schema change bumps `format`. `crates/format` loads every older format into the same `GameDef` (principle 7), so an old package always loads; `iwbtg pkg upgrade` rewrites one on disk and refuses to write unless the result loads into an equal `GameDef` ([v1](../format/v1.md#upgrading-a-format-0-package)). **Decided (#928): an upgrade keeps `gameplay_hash`.** The hash reads every format's `game.toml` in one canonical shape (the format-0 spelling, [format versioning](../format/versioning.md)), so a package and its upgraded copy share the board key and the server needs no carry-over for a format upgrade; `pkg upgrade` refuses a rewrite that would move the hash. Each later migration step that renames or moves a hashed key extends the canonical shape in the same change.
 
 ## Example: a physics bug fixed a year after release
 
@@ -93,6 +93,5 @@ A Ranked game is on `engine_rev` 3. A year later, a spike collision is found to 
 ## Follow-ups
 
 - Server: keep and dispatch one verifier build per `SIM_VERSION`, queue re-verification after a bump and quarantine failures: #929 (for #56).
-- Server: board carry-over on a SAFE `engine_rev` or format upgrade, and the legacy board: #930 (for #62).
-- `gameplay_hash` stable across format migrations: #928.
+- Server: board carry-over on a SAFE `engine_rev` move, and the legacy board: #930 (for #62). A format upgrade needs none (#928, done).
 - `iwbtg pkg upgrade` and format 1: done (#795); the freeze guard: #1395.

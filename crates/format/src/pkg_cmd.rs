@@ -241,15 +241,16 @@ pub struct UpgradePlan {
     pub changed: Vec<(String, Vec<u8>)>,
     /// `gameplay_hash` of the package as it is.
     pub hash_before: [u8; 32],
-    /// `gameplay_hash` of the upgraded package. It differs from `hash_before` until #928 makes
-    /// the hash stable across migrations (docs/architecture/versioning.md, Format 1 freeze).
+    /// `gameplay_hash` of the upgraded package: always `hash_before`, because the hash reads
+    /// every format in one canonical shape (#928, docs/format/versioning.md). A plan whose hash
+    /// would move is refused.
     pub hash_after: [u8; 32],
 }
 
 /// Plans the upgrade of `files` to [`crate::FORMAT_VERSION`]: the package must load, every
 /// `.toml` file outside the bundled engine pack gets the current `#:schema` folder, `game.toml`
 /// is migrated step by step ([`crate::migrate`]), and the result must load into the same
-/// `GameDef`. `Err` carries the lines to print: the package's errors, or why the upgraded
+/// `GameDef` with the same `gameplay_hash`. `Err` carries the lines to print: the package's errors, or why the upgraded
 /// package is refused.
 pub fn plan_upgrade(files: &PackageFiles, trace_mode: bool) -> Result<UpgradePlan, Vec<String>> {
     let errors = |report: &crate::load::LoadReport| -> Vec<String> {
@@ -307,6 +308,13 @@ pub fn plan_upgrade(files: &PackageFiles, trace_mode: bool) -> Result<UpgradePla
             "the upgraded package would play differently; nothing was written (please file a bug)".to_owned(),
         ]);
     }
+    if hash_after != hash_before {
+        return Err(vec![format!(
+            "the upgrade would move the gameplay hash ({} -> {}), which splits the board;              nothing was written (please file a bug)",
+            hex(&hash_before),
+            hex(&hash_after)
+        )]);
+    }
     Ok(UpgradePlan {
         from,
         changed,
@@ -355,12 +363,6 @@ pub fn upgrade(
     writeln!(out, "format {} -> {}", plan.from, crate::FORMAT_VERSION)?;
     writeln!(out, "gameplay_hash before: {}", hex(&plan.hash_before))?;
     writeln!(out, "gameplay_hash after:  {}", hex(&plan.hash_after))?;
-    if plan.hash_before != plan.hash_after {
-        writeln!(
-            out,
-            "note: the gameplay hash moves with the format until #928; the game plays the same"
-        )?;
-    }
     Ok(!check)
 }
 
