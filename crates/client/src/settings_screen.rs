@@ -20,6 +20,8 @@
 //! Streaming, the key bindings and the audio calibration) are left out or say where they are
 //! tracked.
 
+mod calibrate;
+
 use bevy::input::keyboard::{Key, KeyboardInput};
 use bevy::input::mouse::MouseWheel;
 use bevy::prelude::*;
@@ -280,7 +282,10 @@ impl Id {
                 let (f, t) = pct(s.sound_volume, settings::MAX_VOLUME);
                 Kind::Slider(f, t)
             }
-            Id::AudioOffset => Kind::Info(format!("+{} ms", s.audio_offset_ms)),
+            Id::AudioOffset => Kind::Action {
+                value: format!("+{} ms", s.audio_offset_ms),
+                button: locale::text("calibrate_open").to_owned(),
+            },
             Id::KeyBindings => Kind::Info(String::new()),
             Id::HudElements => Kind::Chips {
                 options: names(&[
@@ -499,6 +504,9 @@ pub struct SettingsScreenArgs {
     /// (not saved).
     #[arg(long, hide = true, value_name = "CODE")]
     pub language: Option<String>,
+    /// Screenshot checks: open the audio offset calibration (m5 C7) with sample taps.
+    #[arg(long, hide = true)]
+    pub calibrate_preview: bool,
 }
 
 /// `--language`: the run's language, set before any module's startup checks so the standalone
@@ -534,8 +542,11 @@ impl crate::registration::ClientModule for Registration {
                 Update,
                 (keys, wheel, act, draw)
                     .chain()
-                    .run_if(|o: Res<Overlay>| o.open || o.is_changed()),
+                    .run_if(|o: Res<Overlay>| o.open || o.is_changed())
+                    .run_if(calibrate::closed)
+                    .before(calibrate::Systems),
             );
+        calibrate::plugin(app, args.calibrate_preview);
     }
 }
 
@@ -776,6 +787,11 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
         // A new channel checks at once; the Updates button checks or shows the ready build.
         Id::UpdateChannel => crate::updater::check_now(world),
         Id::Updates => crate::updater::press(world),
+        Id::AudioOffset => {
+            if let Some(mut c) = world.get_resource_mut::<calibrate::Calibrate>() {
+                c.open();
+            }
+        }
         _ => {}
     }
 }
