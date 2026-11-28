@@ -642,3 +642,26 @@ fn scripts_request_room_changes() {
     f.run(1);
     assert!(f.halted().expect("halted").contains("unknown room `nope`"));
 }
+
+/// `global.triggered` is the engine's `MechGlobals` value (the `trigger` built-in's
+/// `global_last` model, kaenbyou): a script reads and writes the same value the built-in keeps,
+/// not a second copy in `World::globals`.
+#[test]
+fn global_triggered_is_the_engine_mechanic_global() {
+    let src = "fn create() { global.triggered = 5.0; }\n\
+               fn step() { this.hp = global.triggered; }";
+    let mut f = fx(src, true);
+    let id = f.spawn(0, 0.0, 0.0);
+    assert_eq!(f.w.engine.mech.global_triggered, Real::new(5.0));
+    f.run(1);
+    assert_eq!(hp(&f, id), Some(Real::new(5.0)), "the step reads 5");
+    // A trigger built-in's write is visible to the script on the next tick.
+    f.w.engine.mech.global_triggered = Real::new(9.0);
+    f.run(1);
+    assert_eq!(hp(&f, id), Some(Real::new(9.0)));
+    // There is one source of truth: no plain `triggered` global was interned by the write.
+    assert!(
+        !f.w.globals.values().any(|v| *v == Value::Real(Real::new(5.0))),
+        "the write did not go to a second global"
+    );
+}
