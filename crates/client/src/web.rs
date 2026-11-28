@@ -65,7 +65,7 @@ mod browser {
         match page_from_search(&search) {
             Page::Gallery => {
                 // Without --screenshot the gallery has no size check, so it cannot fail here.
-                let _ = crate::ui::gallery::run(None, false, None, None);
+                let _ = crate::ui::gallery::run(None, false, None, None, false);
             }
             Page::Package(url) => {
                 wasm_bindgen_futures::spawn_local(async move {

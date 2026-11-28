@@ -89,6 +89,11 @@ impl Tracker {
         }
     }
 
+    /// The run's splits so far: its ranked time at each stage split that fired.
+    pub fn splits(&self) -> &[u64] {
+        &self.splits
+    }
+
     /// The segment the run is in: deaths before the timer starts count in the first, and
     /// after the end in the last.
     fn segment(&self, stages_done: u16) -> usize {
