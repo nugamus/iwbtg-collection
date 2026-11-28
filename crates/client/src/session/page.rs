@@ -48,6 +48,9 @@ pub struct Summary {
     pub start: String,
     pub end: String,
     pub card: card::Card,
+    /// The route line of the map played (#1656): its segments in the progress reading; `None`
+    /// for a map without stages.
+    pub route: Option<crate::ui::route::Route>,
 }
 
 impl Summary {
@@ -81,6 +84,13 @@ impl Summary {
         let empty_book = crate::stats::Book::default();
         let book = stats.map_or(&empty_book, |st| &st.book);
         s.card = card::Card::from_book(book, &card::profile_name(), card::COLLECTION_GAMES);
+        let seen: std::collections::BTreeSet<String> = book
+            .maps
+            .values()
+            .filter(|m| m.game == def.id)
+            .flat_map(|m| m.rooms_seen.iter().cloned())
+            .collect();
+        s.route = route(def, game.sim.world().map, &seen, finished || mode.finishes > 0);
         s
     }
 
@@ -187,6 +197,7 @@ impl Summary {
                 "",
                 card::COLLECTION_GAMES,
             ),
+            route: None,
         }
     }
 }
@@ -317,6 +328,51 @@ fn hero(c: &mut ChildSpawner, s: &Summary, fruit: Option<Handle<Image>>) {
     });
 }
 
+/// The map's Classic progress as a route line: a segment is done once the room that ends it was
+/// seen (any map of the game), every one once the game was finished; the first not done is lit.
+pub fn route(
+    def: &iwbtg_sim::def::GameDef,
+    map: u16,
+    seen: &std::collections::BTreeSet<String>,
+    finished: bool,
+) -> Option<crate::ui::route::Route> {
+    use crate::ui::route::{Reading, Route, Section};
+    use iwbtg_sim::timing::TimingTrigger;
+    let stages = &def.map_timing(map).stages;
+    if stages.is_empty() {
+        return None;
+    }
+    let n = stages.len() + 1;
+    let done = |i: usize| {
+        finished
+            || matches!(stages.get(i), Some(TimingTrigger::EnterRoom(id))
+                if def.room(*id).is_some_and(|r| seen.contains(&r.name)))
+    };
+    let reached = (0..stages.len()).take_while(|&i| done(i)).count();
+    Some(Route {
+        reading: Reading::Progress,
+        sections: (0..n)
+            .map(|i| Section {
+                name: crate::results::bar_label(&crate::results::stage_name(i, n)).to_owned(),
+                weight: 1.0,
+                landmark: false,
+                delta: None,
+                deaths: 0,
+            })
+            .collect(),
+        reached,
+        finished,
+        current: true,
+        accent: tokens::CLASSIC,
+        label: locale::text("route_progress").to_owned(),
+        summary: if finished {
+            locale::text("route_finished").to_owned()
+        } else {
+            locale::format("route_stage_of", &[("n", &(reached + 1)), ("of", &n)])
+        },
+    })
+}
+
 fn details(c: &mut ChildSpawner, s: &Summary) {
     c.spawn(Node {
         position_type: PositionType::Absolute,
@@ -343,6 +399,15 @@ fn details(c: &mut ChildSpawner, s: &Summary) {
             ..default()
         })
         .with_children(|c| {
+            if let Some(route) = &s.route {
+                c.spawn((
+                    Node {
+                        margin: UiRect::bottom(Val::Px(24.0)),
+                        ..default()
+                    },
+                    children![crate::ui::route::route_line(route, 860.0)],
+                ));
+            }
             c.spawn(text(
                 locale::text("session_most_deaths"),
                 CAPS,
