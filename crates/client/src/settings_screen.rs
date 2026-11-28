@@ -682,13 +682,20 @@ fn keys(
     }
 }
 
-/// The wheel scrolls the rows.
+/// The wheel scrolls the rows: a notch is 60 px, a touchpad's pixels are pixels. The focus stays
+/// where it is (`draw` brings it back into view only when it moves).
 fn wheel(
     mut wheel: MessageReader<MouseWheel>,
     overlay: Res<Overlay>,
     mut lists: Query<&mut ScrollPosition, With<List>>,
 ) {
-    let dy: f32 = wheel.read().map(|w| w.y).sum();
+    let dy: f32 = wheel
+        .read()
+        .map(|w| match w.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => w.y,
+            bevy::input::mouse::MouseScrollUnit::Pixel => w.y / 60.0,
+        })
+        .sum();
     if !overlay.open || dy == 0.0 {
         return;
     }
@@ -829,10 +836,15 @@ fn shown_rows(world: &World, query: &str) -> Vec<Row> {
 /// Keeps the overlay's tree in step with the overlay: builds it when it opens or its frame
 /// changes, rebuilds a row's content when that row changed, moves the focus looks, and takes it
 /// down when it closes.
-fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>) {
+fn draw(
+    world: &mut World,
+    mut seen: Local<Option<settings::Settings>>,
+    mut revealed: Local<Option<usize>>,
+) {
     let open = world.resource::<Overlay>().open;
     let roots: Vec<(Entity, Frame)> = world.query::<(Entity, &Root)>().iter(world).map(|(e, r)| (e, r.0.clone())).collect();
     if !open {
+        *revealed = None;
         for (e, _) in roots {
             world.entity_mut(e).despawn();
         }
@@ -844,7 +856,7 @@ fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>) {
     let settings_changed = seen.as_ref() != Some(&now);
     *seen = Some(now);
     if !roots.is_empty() && !settings_changed && !world.is_resource_changed::<Overlay>() {
-        scroll_into_view(world);
+        reveal(world, &mut revealed);
         return;
     }
     let (focus, chip, query) = {
@@ -870,6 +882,7 @@ fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>) {
             world.entity_mut(e).despawn();
         }
         build(world, frame, &shown, keep_scroll);
+        *revealed = None;
     }
     // Each row's content follows its data; an unchanged row is left alone.
     let row_nodes: Vec<(Entity, usize)> = world.query::<(Entity, &RowNode)>().iter(world).map(|(e, r)| (e, r.0)).collect();
@@ -889,7 +902,17 @@ fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>) {
         };
         crate::ui::focus::set(&mut focused, on);
     }
-    scroll_into_view(world);
+    reveal(world, &mut revealed);
+}
+
+/// Brings the focused row into view once each time the focus moves (or the rows are built
+/// again), not every frame: the wheel scrolls freely, and the focused row may scroll out of view
+/// (#1728). `revealed` is the focus last brought into view.
+fn reveal(world: &mut World, revealed: &mut Option<usize>) {
+    let focus = world.resource::<Overlay>().focus;
+    if *revealed != Some(focus) && scroll_into_view(world) {
+        *revealed = Some(focus);
+    }
 }
 
 /// Builds the overlay's tree; the rows' content is filled in by `draw`.
@@ -1314,22 +1337,26 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
     });
 }
 
-/// Keeps the focused row in the list's view.
-fn scroll_into_view(world: &mut World) {
+/// Scrolls the list so the focused row is in view. False until the list and the row are laid out
+/// (nothing to measure yet).
+fn scroll_into_view(world: &mut World) -> bool {
     let focus = world.resource::<Overlay>().focus;
     let mut list = world.query_filtered::<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<List>>();
     let Some((list_node, list_at, _)) = list.iter(world).next() else {
-        return;
+        return false;
     };
     let (lh, ly, scale) = (list_node.size().y, list_at.translation.y, list_node.inverse_scale_factor());
+    if lh <= 0.0 {
+        return false;
+    }
     let rows: Vec<(f32, f32)> = world
         .query::<(&RowNode, &ComputedNode, &UiGlobalTransform)>()
         .iter(world)
         .filter(|(r, ..)| r.0 == focus)
         .map(|(_, n, t)| (t.translation.y, n.size().y))
         .collect();
-    let Some(&(ry, rh)) = rows.first() else {
-        return;
+    let Some(&(ry, rh)) = rows.first().filter(|r| r.1 > 0.0) else {
+        return false;
     };
     // Centres in physical px: the row's top and bottom against the list's.
     let (top, bottom) = (ry - rh / 2.0, ry + rh / 2.0);
@@ -1339,11 +1366,12 @@ fn scroll_into_view(world: &mut World) {
     } else if bottom > lbottom {
         bottom - lbottom
     } else {
-        return;
+        return true;
     };
     if let Some((_, _, mut pos)) = list.iter_mut(world).next() {
         pos.y = (pos.y + delta * scale).max(0.0);
     }
+    true
 }
 
 #[cfg(test)]
@@ -1403,6 +1431,40 @@ mod tests {
         app.world_mut().resource_mut::<Overlay>().show();
         app.update();
         app
+    }
+
+    /// The wheel scrolls the list and it stays scrolled: the focused row is brought back into
+    /// view only when the focus moves, not every frame (#1728).
+    #[test]
+    fn the_wheel_scrolls_and_stays() {
+        use bevy::input::mouse::MouseScrollUnit;
+        let mut app = open_app();
+        let scroll = |app: &mut App| {
+            let mut q = app.world_mut().query_filtered::<&ScrollPosition, With<List>>();
+            q.iter(app.world()).next().unwrap().y
+        };
+        app.world_mut().write_message(MouseWheel {
+            unit: MouseScrollUnit::Line,
+            x: 0.0,
+            y: -3.0,
+            window: Entity::PLACEHOLDER,
+            phase: bevy::input::touch::TouchPhase::Moved,
+        });
+        app.update();
+        assert_eq!(scroll(&mut app), 180.0);
+        for _ in 0..5 {
+            app.update();
+        }
+        assert_eq!(scroll(&mut app), 180.0, "nothing pulls it back to the focused row");
+        app.world_mut().write_message(MouseWheel {
+            unit: MouseScrollUnit::Pixel,
+            x: 0.0,
+            y: 60.0,
+            window: Entity::PLACEHOLDER,
+            phase: bevy::input::touch::TouchPhase::Moved,
+        });
+        app.update();
+        assert_eq!(scroll(&mut app), 120.0, "a touchpad scrolls its own pixels");
     }
 
     fn press(app: &mut App, key: KeyCode) {
