@@ -8,7 +8,7 @@
 
 mod draw;
 pub(crate) mod model;
-mod shapes;
+pub(crate) mod shapes;
 
 use std::collections::BTreeMap;
 
