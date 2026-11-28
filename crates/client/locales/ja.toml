@@ -358,3 +358,6 @@ route_stage_of = "ステージ {n} / {of}"
 pause_vs_pb_here = "自己ベスト比"
 pause_ahead_after = "{stage} 終了時に先行"
 pause_behind_after = "{stage} 終了時に遅れ"
+# Pause: Practice this stage (#1655)
+pause_practice = "このステージを練習"
+pause_practice_sub = "ランク外。最後のセーブポイントか、このステージの最初から"

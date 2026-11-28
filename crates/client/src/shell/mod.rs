@@ -390,12 +390,21 @@ pub(crate) struct PendingStart {
     mode: PlayMode,
     /// An explicit start point (game select's practice pickers, #39).
     start: Option<StartPoint>,
+    /// Open it as a practice run ([`start_practice`]): the flag is set only once it opens, so a
+    /// run still playing until then (the pause menu's Practice this stage) is never marked.
+    practice: bool,
     /// A `Receiver` is `Send` but not `Sync`, so it sits behind a mutex to be a resource; the
     /// poll takes the lock for one `try_recv` and never holds it while building the sim.
     rx: Mutex<Receiver<StageResult>>,
 }
 
 impl PendingStart {
+    /// The play mode and start point it will open with (tests outside the shell).
+    #[cfg(test)]
+    pub(crate) fn plan(&self) -> (PlayMode, Option<&StartPoint>, bool) {
+        (self.mode, self.start.as_ref(), self.practice)
+    }
+
     /// What the select screen says while the package prepares.
     pub(crate) fn opening(&self) -> String {
         let name = self.path.file_name().map_or_else(
@@ -532,8 +541,19 @@ pub fn start_map(
         map: map.map(str::to_owned),
         mode,
         start,
+        practice: false,
         rx: Mutex::new(rx),
     });
+}
+
+/// [`start_map`] for an unranked practice run from `start` (the pause menu's Practice this stage,
+/// #1655): `practice::Practice` is set when the new run opens, not before, so the run on screen
+/// stays what it was until then, and stays so if the start fails.
+pub fn start_practice(world: &mut World, path: &Path, map: Option<&str>, start: StartPoint) {
+    start_map(world, path, map, PlayMode::Original, Some(start));
+    if let Some(mut pending) = world.get_resource_mut::<PendingStart>() {
+        pending.practice = true;
+    }
 }
 
 /// Starts the worker that runs [`stage`], or, in the browser build (no threads), runs it at once
@@ -591,6 +611,7 @@ fn poll_start(world: &mut World) {
     let map = pending.map.clone();
     let mode = pending.mode;
     let start = pending.start.clone();
+    let practice = pending.practice;
     world.remove_resource::<PendingStart>();
     match result {
         Err(e) => {
@@ -598,6 +619,9 @@ fn poll_start(world: &mut World) {
         }
         Ok(staged) => match finish(world, staged, &path, map.as_deref(), Some(mode), start) {
             Ok(next) => {
+                if practice && let Some(mut p) = world.get_resource_mut::<crate::practice::Practice>() {
+                    p.0 = true;
+                }
                 world.insert_non_send(next);
                 // `set`, not `set_if_different`: Run to Run closes the old run and opens the new one.
                 world.resource_mut::<NextState<AppScreen>>().set(AppScreen::Run);

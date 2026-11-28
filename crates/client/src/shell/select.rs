@@ -648,6 +648,7 @@ mod tests {
                 map: None,
                 mode: PlayMode::Original,
                 start: None,
+                practice: false,
                 rx: std::sync::Mutex::new(rx),
             });
         app.update();

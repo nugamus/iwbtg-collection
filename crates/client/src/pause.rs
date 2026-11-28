@@ -67,16 +67,19 @@ pub enum Item {
     Continue,
     RetryFromSave,
     RestartRun,
+    /// Time Attack: an unranked practice run from here (m5 D13, #1655).
+    Practice,
     /// The Options view (`options.rs`, m5 D15).
     Options,
     Quit,
 }
 
 impl Item {
-    pub const ALL: [Item; 5] = [
+    pub const ALL: [Item; 6] = [
         Item::Continue,
         Item::RetryFromSave,
         Item::RestartRun,
+        Item::Practice,
         Item::Options,
         Item::Quit,
     ];
@@ -93,6 +96,7 @@ impl Item {
             Item::Continue => locale::text("pause_continue"),
             Item::RetryFromSave => locale::text("pause_retry_from_save"),
             Item::RestartRun => locale::text("pause_restart_run"),
+            Item::Practice => locale::text("pause_practice"),
             Item::Options => locale::text("pause_options"),
             Item::Quit if classic => locale::text("pause_back_to_shelf"),
             Item::Quit => locale::text("pause_quit_to_select"),
@@ -106,6 +110,7 @@ impl Item {
             (Item::RetryFromSave, true) => locale::text("pause_retry_sub_classic"),
             (Item::RetryFromSave, false) => locale::text("pause_retry_sub"),
             (Item::RestartRun, _) => locale::text("pause_restart_sub"),
+            (Item::Practice, _) => locale::text("pause_practice_sub"),
             (Item::Options, _) => locale::text("pause_options_sub"),
             (Item::Quit, true) => locale::text("pause_back_to_shelf_sub"),
             (Item::Quit, false) => locale::text("pause_quit_sub"),
@@ -121,13 +126,16 @@ impl Item {
             (Item::RetryFromSave, true) => "Y".to_owned(),
             (Item::RestartRun, false) => locale::format("pause_hold_key", &[("key", &"`")]),
             (Item::RestartRun, true) => locale::format("pause_hold_key", &[("key", &"Back")]),
+            (Item::Practice, false) => locale::format("pause_hold_key", &[("key", &"P")]),
+            (Item::Practice, true) => locale::format("pause_hold_key", &[("key", &"X")]),
             (Item::Options | Item::Quit, _) => String::new(),
         }
     }
 
-    /// Throws the run away: asks for a hold once the run is long.
+    /// Throws the run away: asks for a hold once the run is long. Practice this stage leaves the
+    /// ranked run for a practice run, so it is held too.
     pub fn destructive(self) -> bool {
-        matches!(self, Item::RestartRun | Item::Quit)
+        matches!(self, Item::RestartRun | Item::Practice | Item::Quit)
     }
 
     fn index(self, classic: bool) -> usize {
@@ -148,9 +156,10 @@ fn parse_item(s: &str) -> Result<Item, String> {
         "continue" => Ok(Item::Continue),
         "retry" => Ok(Item::RetryFromSave),
         "restart" => Ok(Item::RestartRun),
+        "practice" => Ok(Item::Practice),
         "options" => Ok(Item::Options),
         "quit" => Ok(Item::Quit),
-        _ => Err("an item is continue, retry, restart, options or quit".to_string()),
+        _ => Err("an item is continue, retry, restart, practice, options or quit".to_string()),
     }
 }
 
@@ -158,7 +167,7 @@ fn parse_item(s: &str) -> Result<Item, String> {
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct PauseArgs {
     /// Screenshot checks: open the pause menu at once with this item selected (continue, retry,
-    /// restart, options (its view open) or quit).
+    /// restart, practice, options (its view open) or quit).
     #[arg(long, hide = true, value_name = "ITEM", value_parser = parse_item)]
     pub pause_preview: Option<Item>,
 }
@@ -349,6 +358,7 @@ fn pad_command(bindings: &Bindings, input: PadInput) -> Option<PadCommand> {
         PadInput::South => Some(PickSelected),
         PadInput::DPadUp | PadInput::StickUp => Some(Step(-1)),
         PadInput::DPadDown | PadInput::StickDown => Some(Step(1)),
+        PadInput::West => Some(Pick(Item::Practice)),
         _ if bindings.client_pad(input) == Some(crate::bindings::ClientKey::QuickRetry) => {
             Some(Pick(Item::RestartRun))
         }
@@ -454,6 +464,7 @@ fn keys(
         let pick = match key {
             PAUSE_KEY => Some(Item::Continue),
             _ if quick_retry(collector, key) => Some(Item::RestartRun),
+            KeyCode::KeyP => Some(Item::Practice),
             KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space => Some(menu.selected),
             KeyCode::ArrowUp => {
                 menu.selected = menu.selected.step(-1, classic);
@@ -666,12 +677,56 @@ fn act(world: &mut World) {
             }
         }
         Item::RestartRun => crate::retry::request(world),
+        Item::Practice => practice_here(world),
         // Classic shows what the session did first (m5 A8); its Back to the shelf leaves.
         Item::Quit if world.resource::<Menu>().classic => crate::session::open(world, false),
         Item::Quit => {
             eprintln!("pause: quit (the run is discarded)");
             crate::shell::leave(world);
         }
+    }
+}
+
+/// Practice this stage (#1655): leaves the ranked run for an unranked practice run of the same
+/// game and map, from [`practice_start`]. The ranked run ends as a window close would end it: its
+/// replay is written unfinished and nothing reaches the boards.
+fn practice_here(world: &mut World) {
+    let Some(path) = world.get_resource::<crate::shell::LoadedPackage>().map(|l| l.path.clone()) else {
+        return;
+    };
+    let (map, start) = {
+        let game = world.non_send::<Game>();
+        let (def, w) = (game.sim.def(), game.sim.world());
+        let map = (!def.maps.is_empty()).then(|| def.map_id(w.map).to_owned());
+        (map, practice_start(def, w))
+    };
+    eprintln!("pause: practice this stage (unranked)");
+    crate::shell::start_practice(world, &path, map.as_deref(), start);
+}
+
+/// Where Practice this stage starts: the run's last save point when it has saved, else the
+/// start of the stage it is on (the room whose entry split the stage), else a new game.
+pub(crate) fn practice_start(
+    def: &iwbtg_sim::def::GameDef,
+    w: &iwbtg_sim::world::World,
+) -> iwbtg_sim::room::StartPoint {
+    use iwbtg_sim::room::StartPoint;
+    use iwbtg_sim::save::{Checkpoint, RoomKey};
+    use iwbtg_sim::timing::TimingTrigger;
+    let difficulty = w.engine.run.difficulty;
+    if let Some(slot) = &w.save
+        && let Some(room) = def.room(slot.room)
+        && let Ok(checkpoint) = Checkpoint::from_parts(def, RoomKey(room.name.clone()), slot)
+    {
+        return StartPoint::FromSave(checkpoint);
+    }
+    let stages = &def.map_timing(w.map).stages;
+    match usize::from(w.timing.stages_done).checked_sub(1).and_then(|i| stages.get(i)) {
+        Some(TimingTrigger::EnterRoom(room)) => StartPoint::Room {
+            room: *room,
+            difficulty,
+        },
+        _ => StartPoint::NewGame { difficulty },
     }
 }
 
@@ -1292,7 +1347,10 @@ mod tests {
         assert_eq!(Item::Quit.step(1, false), Item::Continue);
         assert_eq!(Item::RetryFromSave.step(1, false), Item::RestartRun);
         assert_eq!(Item::RetryFromSave.step(1, true), Item::Options, "Classic has no Restart run");
-        assert_eq!(Item::RestartRun.step(1, false), Item::Options);
+        assert_eq!(Item::RestartRun.step(1, false), Item::Practice);
+        assert_eq!(Item::Practice.step(1, false), Item::Options);
+        assert!(!Item::list(true).contains(&Item::Practice), "Classic has no Practice this stage");
+        assert_eq!(parse_item("practice"), Ok(Item::Practice));
         assert_eq!(parse_item("options"), Ok(Item::Options));
         assert_eq!(parse_item("Restart"), Ok(Item::RestartRun));
         assert!(parse_item("menu").is_err());
@@ -1501,7 +1559,7 @@ mod tests {
     }
 
     /// Y (the default `restart` input) picks Retry from save, as R does; a pad input bound to
-    /// quick-retry picks Restart run.
+    /// quick-retry picks Restart run; X picks Practice this stage.
     #[test]
     fn bound_controller_inputs_pick_their_items() {
         let mut config = crate::bindings::Config::default();
@@ -1515,7 +1573,11 @@ mod tests {
             pad_command(&b, PadInput::Select),
             Some(PadCommand::Pick(Item::RestartRun))
         );
-        assert_eq!(pad_command(&b, PadInput::West), None, "shoot does nothing");
+        assert_eq!(
+            pad_command(&b, PadInput::West),
+            Some(PadCommand::Pick(Item::Practice)),
+            "X picks Practice this stage"
+        );
     }
 
     /// Retry from save closes the menu, drops what was pressed in it and presses Restart for the
@@ -1748,5 +1810,76 @@ mod tests {
         assert!(here.is_none());
         // One segment: no line.
         assert!(route(1, &[], Some(&[100]), rate).0.is_none());
+    }
+
+    /// Practice this stage starts from the run's last save point when it saved, else at the
+    /// start of the stage it is on: a new game in stage 1, the split room after (#1655).
+    #[test]
+    fn practice_starts_at_the_save_or_the_stage() {
+        use iwbtg_sim::room::StartPoint;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
+        let pkg = crate::package::open(&dir, false).unwrap();
+        let world = crate::view::test_world(&pkg);
+        let game = world.non_send::<Game>();
+        let def = game.sim.def();
+        let mut w = game.sim.world().clone();
+        w.save = None;
+        w.timing.stages_done = 0;
+        assert_eq!(practice_start(def, &w), StartPoint::NewGame { difficulty: w.engine.run.difficulty });
+        w.timing.stages_done = 1;
+        let goal = def.rooms.iter().position(|r| r.name == "goal").unwrap();
+        match practice_start(def, &w) {
+            StartPoint::Room { room, .. } => assert_eq!(room.0 as usize, goal, "the room that split stage 2"),
+            other => panic!("{other:?}"),
+        }
+        let room = iwbtg_sim::def::RoomId(goal as u32);
+        w.save = Some(iwbtg_sim::save::SaveSlot {
+            room,
+            x: iwbtg_sim::num::Real::new(32.0),
+            y: iwbtg_sim::num::Real::new(64.0),
+            precision: iwbtg_sim::save::SavePrecision::Exact,
+            point: None,
+            flipped: false,
+            facing: 1,
+            difficulty: 0,
+            deaths: 0,
+            time: 0,
+            bosses: 0,
+            items: 0,
+            clear: false,
+        });
+        assert!(matches!(practice_start(def, &w), StartPoint::FromSave(_)), "the save wins");
+    }
+
+    /// Picking Practice this stage stages an unranked practice run of the same game from its
+    /// start point and closes the menu.
+    #[test]
+    fn practice_stages_an_unranked_run() {
+        use bevy::ecs::system::RunSystemOnce;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
+        let pkg = crate::package::open(&dir, false).unwrap();
+        let mut world = crate::view::test_world(&pkg);
+        world.insert_resource(crate::shell::LoadedPackage {
+            pkg: crate::package::open(&dir, false).unwrap(),
+            path: dir.clone(),
+        });
+        world.init_resource::<crate::practice::Practice>();
+        on_screen(&mut world, RunScreen::Paused);
+        world.insert_resource(Menu {
+            picked: Some(Item::Practice),
+            ..default()
+        });
+        world.run_system_once(act).unwrap();
+        apply_screen(&mut world);
+        assert_eq!(screen(&world), RunScreen::Playing);
+        assert!(
+            !world.resource::<crate::practice::Practice>().0,
+            "the ranked run on screen is not marked while the next one prepares"
+        );
+        let pending = world.resource::<crate::shell::PendingStart>();
+        let (mode, start, practice) = pending.plan();
+        assert_eq!(mode, iwbtg_sim::stripped::PlayMode::Original);
+        assert!(start.is_some(), "from a start point");
+        assert!(practice, "it opens as practice");
     }
 }
