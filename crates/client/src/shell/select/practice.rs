@@ -305,7 +305,8 @@ fn spawn(
 /// without a room, shown faded).
 type Section = (String, Vec<(String, Option<StartPoint>)>);
 
-/// The panel's sections: the map's stages, the save and the start of the game, and every play
+/// The panel's sections: the map's stages (split `i` starts stage `i + 2`, as the HUD counts; stage 1
+/// is the start of the game), the save and the start of the game, and every play
 /// room. A stage whose trigger is not `enter_room` cannot be started at, so it is faded out.
 fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
     let map_index = def.map_index(map).unwrap_or(0);
@@ -317,13 +318,13 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
         .enumerate()
         .map(|(i, trigger)| match trigger {
             TimingTrigger::EnterRoom(id) => (
-                format!("Stage {} — {}", i + 1, room(*id)),
+                format!("Stage {} — {}", i + 2, room(*id)),
                 Some(StartPoint::Room {
                     room: *id,
                     difficulty: 0,
                 }),
             ),
-            _ => (format!("Stage {}", i + 1), None),
+            _ => (format!("Stage {}", i + 2), None),
         })
         .collect();
     let save = crate::savefile::start_point(def);
@@ -430,5 +431,16 @@ mod tests {
             checkpoint.to_slot(&pkg.def).is_ok(),
             "the sim accepts the synthesized checkpoint"
         );
+    }
+
+    /// A stage row carries the HUD's number: entering the room of split 0 makes `stages_done` 1,
+    /// which the HUD shows as stage 2 (#1711).
+    #[test]
+    fn stage_rows_count_as_the_hud_does() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
+        let pkg = crate::package::open(&path, false).unwrap();
+        let sections = sections(&pkg.def, None);
+        let (_, stages) = &sections[0];
+        assert_eq!(stages[0].0, "Stage 2 — goal");
     }
 }

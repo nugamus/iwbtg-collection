@@ -9,7 +9,9 @@ A practice run (`Practice`, #39) can start anywhere in a package, and it is neve
 with three pickers for the picked map:
 
 - **Stage:** each stage whose `[timing]` trigger enters a room, as `StartPoint::Room` in that
-  room. A stage without a room (an `end` on a room-less trigger) is shown faded.
+  room. A stage without a room (an `end` on a room-less trigger) is shown faded. A split starts
+  the next stage, so split `i` (from 0) is labelled Stage `i + 2`, the number the HUD shows
+  there; stage 1 is the start of the game (#1711).
 - **Save:** the game's own save (`savefile::start_point`) when there is one, "Start of the
 game", and every placed `save` object of a play room (`save::point_key` gives its stable key;
 the panel builds a `Checkpoint` from it), as `StartPoint::FromSave` (#1579).
