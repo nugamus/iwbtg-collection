@@ -30,6 +30,10 @@ type Res<T> = Result<T, Box<rhai::EvalAltResult>>;
 /// The name scripts use for the globals handle.
 pub const GLOBAL: &str = "global";
 
+/// The engine mechanic global scripts see through the `global` handle. `global.triggered` is the
+/// `trigger` built-in's `global_last` model, kept in `MechGlobals` (kaenbyou).
+const MECH_TRIGGERED: &str = "triggered";
+
 /// A stored array as a script sees it: a copy of the elements, indexed by the GM rules.
 ///
 /// It carries the run's [`Shared`] and script rules so a `for v in a` loop converts each element
@@ -294,6 +298,12 @@ pub fn register_array_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut D
         let s = Rc::clone(shared);
         engine.register_indexer_get(move |_: &mut Globals, name: ImmutableString| -> Res<Dynamic> {
             s.with_world(|w, host| {
+                if name.as_str() == MECH_TRIGGERED {
+                    // The `trigger` built-in's `global_last` model keeps the shared id in
+                    // `MechGlobals`, not in `w.globals`; scripts see the same value the trap
+                    // built-ins read (kaenbyou pathFree/multiplePath).
+                    return Ok(Dynamic::from_float(w.engine.mech.global_triggered.get()));
+                }
                 let v = crate::room::known_var(&host.def, w, &name).and_then(|id| w.globals.get(&id));
                 value_to_dynamic(&s, v, host.script_rules, &format!("global `{name}`"))
             })?
@@ -306,6 +316,15 @@ pub fn register_array_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut D
                 engine,
                 move |_: &mut Globals, name: ImmutableString, v: Dynamic| -> Res<()> {
                     s.with_world(|w, host| {
+                        if name.as_str() == MECH_TRIGGERED {
+                            let f = super::inst::num(&v, &name)?;
+                            let r = Real::new(f);
+                            if !r.is_finite() {
+                                return Err(sim_err(SimError::non_finite(name.to_string())));
+                            }
+                            w.engine.mech.global_triggered = r;
+                            return Ok(());
+                        }
                         let value = dynamic_to_value(&s, &v, host.script_rules, &name)?;
                         let id = crate::room::run_time_var(&host.def, w, &name).map_err(sim_err)?;
                         match host.script_rules.values {
