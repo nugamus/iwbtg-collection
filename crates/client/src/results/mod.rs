@@ -24,10 +24,12 @@
 mod page;
 mod room;
 pub mod sample;
+mod time;
 
 use std::collections::BTreeMap;
 
 use bevy::camera::visibility::RenderLayers;
+use bevy::input::mouse::MouseWheel;
 use bevy::picking::events::PointerClick;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
@@ -47,6 +49,7 @@ use crate::stats::{Board, Cleared, Recorded, Run, Stats, fmt_ticks};
 use crate::storage::Store;
 use crate::ui::backdrop::{Backdrop, dim};
 use crate::ui::filter::{self, FilterMaterial};
+use crate::ui::motion::{Ease, TopPercent, Tween};
 use crate::ui::tokens;
 use crate::view::{Game, GameCamera, Textures};
 
@@ -75,6 +78,9 @@ pub struct ResultsArgs {
     /// Show where you died in a stage on the results page (true or false; saved in the settings).
     #[arg(long, value_name = "BOOL")]
     pub results_heatmap: Option<bool>,
+    /// Screenshot checks: open the results scrolled down to Where the time went.
+    #[arg(long, hide = true)]
+    pub results_where: bool,
 }
 
 /// The results screen's place in the module list (main.rs): its flags and plugin.
@@ -420,6 +426,86 @@ impl Summary {
     pub fn time_save(&self) -> Option<u64> {
         self.sum_of_best.map(|s| self.ticks.saturating_sub(s))
     }
+
+    /// Every split has the PB's to compare with.
+    pub fn has_pb(&self) -> bool {
+        !self.stages.is_empty() && self.stages.iter().all(|s| s.delta.is_some())
+    }
+
+    /// What stage `i` itself lost (+) or gained (−) against the PB, in ticks: its split's delta
+    /// minus the one before it.
+    pub fn segment_delta(&self, i: usize) -> Option<i64> {
+        let delta = self.stages.get(i)?.delta?;
+        let before = match i {
+            0 => 0,
+            _ => self.stages[i - 1].delta?,
+        };
+        Some(delta - before)
+    }
+
+    /// Where the time went has a block for a run of two stages or more (m5 I2).
+    pub fn has_where(&self) -> bool {
+        self.stages.len() >= 2
+    }
+
+    /// The stage that decided the run: the one that lost the most against the PB (the first of
+    /// equals), else (no PB, or no stage slower than it) the one with the most deaths.
+    pub fn verdict(&self) -> Option<(usize, Verdict)> {
+        if !self.has_where() {
+            return None;
+        }
+        if self.has_pb() {
+            let (i, lost) = (0..self.stages.len())
+                .map(|i| (i, self.segment_delta(i).unwrap_or(0)))
+                .rev()
+                .max_by_key(|(_, d)| *d)?;
+            if lost > 0 {
+                return Some((i, Verdict::Lost));
+            }
+        }
+        self.busiest_stage().map(|i| (i, Verdict::Deaths))
+    }
+
+    /// The three stages that decided the run, whatever its length (m5 I2): the two that lost the
+    /// most against the PB and the one that gained the most, filled up from the next most lost;
+    /// without a PB the three with the most deaths.
+    pub fn decided(&self) -> Vec<usize> {
+        let n = self.stages.len();
+        if !self.has_where() {
+            return Vec::new();
+        }
+        let want = n.min(3);
+        let mut order: Vec<usize> = (0..n).collect();
+        if !self.has_pb() {
+            order.sort_by_key(|&i| std::cmp::Reverse(self.stages[i].deaths));
+            order.truncate(want);
+            return order;
+        }
+        let d = |i: usize| self.segment_delta(i).unwrap_or(0);
+        order.sort_by_key(|&i| std::cmp::Reverse(d(i)));
+        let mut rows: Vec<usize> = order.iter().copied().filter(|&i| d(i) > 0).take(2).collect();
+        let gained = order.iter().rev().copied().find(|&i| d(i) < 0 && !rows.contains(&i));
+        let room = want - usize::from(gained.is_some());
+        for &i in &order {
+            if rows.len() >= room {
+                break;
+            }
+            if !rows.contains(&i) && Some(i) != gained {
+                rows.push(i);
+            }
+        }
+        rows.extend(gained);
+        rows
+    }
+}
+
+/// Why the decisive stage is picked out.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// It lost the most time against the PB.
+    Lost,
+    /// It had the most deaths (a first clear, or no stage slower than the PB).
+    Deaths,
 }
 
 /// One item of the rank change: label, value, the note under it and its colour.
@@ -458,6 +544,11 @@ pub enum Action {
     Retry,
     WatchReplay,
     SaveReplay,
+    /// Down to Where the time went, and back up.
+    Below,
+    Above,
+    /// Practise stage `.0` (unranked, from its start).
+    Practise(usize),
 }
 
 /// The results' state. `summary` is `Some` while the page shows (`RunScreen::Results`).
@@ -477,6 +568,10 @@ pub struct Results {
     /// The splits row under the pointer and the one clicked, for the heatmap.
     hovered: Option<usize>,
     selected: Option<usize>,
+    /// Scrolled down to Where the time went (`time.rs`).
+    below: bool,
+    /// `--results-where`: open scrolled down.
+    start_below: bool,
 }
 
 impl Results {
@@ -514,9 +609,16 @@ impl Plugin for ResultsPlugin {
             crate::settings::update(|s| s.results_heatmap = on);
         }
         let preview = self.0.results_preview;
-        shell::run_resource(app, move |_| Results { preview, ..default() });
+        let start_below = self.0.results_where;
+        shell::run_resource(app, move |_| Results {
+            preview,
+            start_below,
+            ..default()
+        });
         shell::run_resource(app, |_| room::Pictures::default());
         let on_page = in_state(RunScreen::Results);
+        // The wheel scrolls the page; tests and headless runs have no input plugin to add it.
+        app.add_message::<MouseWheel>();
         app.add_systems(OnEnter(RunScreen::Results), cover)
             .add_systems(OnExit(RunScreen::Results), uncover)
             .add_observer(on_activate)
@@ -529,7 +631,8 @@ impl Plugin for ResultsPlugin {
                     keys.run_if(on_page.clone()),
                     act.run_if(on_page.clone()),
                     show.run_if(on_page.clone()),
-                    save_slot.run_if(on_page),
+                    save_slot.run_if(on_page.clone()),
+                    slide.run_if(on_page),
                     hover_rows,
                     heat,
                     light_rows,
@@ -646,6 +749,7 @@ fn show_summary(results: &mut Results, summary: Summary) {
     results.held = 0.0;
     results.hovered = None;
     results.selected = None;
+    results.below = results.start_below && results.summary.as_ref().is_some_and(Summary::has_where);
 }
 
 /// The pointer over a splits row shows that stage's heatmap; leaving it goes back to the clicked
@@ -728,6 +832,7 @@ fn on_activate(
 fn keys(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
+    mut wheel: MessageReader<MouseWheel>,
     time: Res<Time>,
     mut results: ResMut<Results>,
     buttons: Query<(Entity, &Action, Has<Pressed>)>,
@@ -745,6 +850,20 @@ fn keys(
     }
     if keys.just_pressed(KeyCode::Escape) {
         results.picked = Some(Action::Back);
+    }
+    // Down, Page Down or the wheel go to Where the time went; Up, Page Up or the wheel come back.
+    let scroll: f32 = wheel.read().map(|w| w.y).sum();
+    let has_where = results.summary.as_ref().is_some_and(Summary::has_where);
+    if has_where && (keys.any_just_pressed([KeyCode::ArrowDown, KeyCode::PageDown]) || scroll < 0.0) {
+        results.picked = Some(Action::Below);
+    }
+    if keys.any_just_pressed([KeyCode::ArrowUp, KeyCode::PageUp]) || scroll > 0.0 {
+        results.picked = Some(Action::Above);
+    }
+    if keys.just_pressed(KeyCode::KeyP)
+        && let Some((stage, _)) = results.summary.as_ref().and_then(Summary::verdict)
+    {
+        results.picked = Some(Action::Practise(stage));
     }
     let holding = keys.pressed(RETRY_KEY);
     results.held = if holding {
@@ -801,6 +920,9 @@ fn act(world: &mut World) {
                 crate::viewer::open(world, &name);
             }
         }
+        Action::Below => world.resource_mut::<Results>().below = true,
+        Action::Above => world.resource_mut::<Results>().below = false,
+        Action::Practise(stage) => practise(world, stage),
         Action::SaveReplay => {
             let mut results = world.resource_mut::<Results>();
             let Some(name) = results.summary.as_ref().and_then(|s| s.replay.clone()) else {
@@ -815,6 +937,31 @@ fn act(world: &mut World) {
             }
         }
     }
+}
+
+/// Practise `stage` of the run's map (m5 I2): an unranked Classic run from the stage's start
+/// (`shell::start_practice`, as the pause menu's Practice this stage).
+fn practise(world: &mut World, stage: usize) {
+    let Some(path) = world
+        .get_resource::<crate::shell::LoadedPackage>()
+        .map(|l| l.path.clone())
+    else {
+        return;
+    };
+    let (map, start) = {
+        let game = world.non_send::<Game>();
+        let (def, w) = (game.sim.def(), game.sim.world());
+        let map = (!def.maps.is_empty()).then(|| def.map_id(w.map).to_owned());
+        (
+            map,
+            crate::pause::stage_start(def, w.map, stage, w.engine.run.difficulty),
+        )
+    };
+    eprintln!("results: practise stage {} (unranked)", stage + 1);
+    if let Some(mut c) = world.get_resource_mut::<crate::input::Collector>() {
+        c.take_frame();
+    }
+    crate::shell::start_practice(world, &path, map.as_deref(), start);
 }
 
 /// Copies the replay `name` (in the data area) to `exports/`, where it is kept whatever the
@@ -961,6 +1108,9 @@ fn show(
         saved: results.saved,
         heatmap: crate::settings::get().results_heatmap,
     };
+    let at = if results.below { -100.0 } else { 0.0 };
+    let has_where = summary.has_where();
+    let summary = summary.clone();
     commands.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -968,6 +1118,7 @@ fn show(
             top: Val::Px(0.0),
             width: w,
             height: h,
+            overflow: Overflow::clip(),
             ..default()
         },
         Root {
@@ -976,8 +1127,42 @@ fn show(
         },
         UiTargetCamera(camera),
         RUN_ONLY,
-        children![page::page(summary, &look)],
+        children![(
+            page_box(at),
+            Pages,
+            Tween::<TopPercent>::at_rest(at, tokens::motion::SCREEN, Ease::OutQuint),
+            Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
+                c.spawn(page_box(0.0)).with_child(page::page(&summary, &look));
+                if has_where {
+                    c.spawn(page_box(100.0)).with_child(time::block(&summary, size));
+                }
+            })),
+        )],
     ));
+}
+
+/// The two pages, one window high each, the second under the first; `slide` moves them.
+#[derive(Component)]
+struct Pages;
+
+/// A window-sized box `top` percent of the window down: the pages' holder and each page in it.
+fn page_box(top: f32) -> Node {
+    Node {
+        position_type: PositionType::Absolute,
+        left: Val::Px(0.0),
+        top: Val::Percent(top),
+        width: Val::Percent(100.0),
+        height: Val::Percent(100.0),
+        ..default()
+    }
+}
+
+/// Slides the pages to the one shown (`Results::below`), a screen's move (300 ms OutQuint).
+fn slide(results: Res<Results>, mut pages: Query<&mut Tween<TopPercent>, With<Pages>>) {
+    let to = if results.below { -100.0 } else { 0.0 };
+    for mut tween in &mut pages {
+        tween.retarget(to);
+    }
 }
 
 /// The replay was saved: only the button changes (`save_slot`); the page stays.
@@ -1095,6 +1280,69 @@ mod tests {
     fn summary_after(board: &mut Board, r: &Run, ranked: bool) -> Summary {
         let rec = board.add(r.clone());
         Summary::new(about(ranked), r, &rec, board, crate::card::preview::sample())
+    }
+
+    /// Where the time went (m5 I2): each stage's own loss or gain, the two that lost the most and
+    /// the one that gained the most, and the stage the run was lost in.
+    #[test]
+    fn where_the_time_went_picks_the_stages_that_decided_it() {
+        let mut board = Board::default();
+        // PB segments 100, 100, 100, 100, 100.
+        let first = summary_after(&mut board, &run(&[100, 200, 300, 400, 500], &[1, 9, 2, 5, 0]), true);
+        // Without a PB: the three with the most deaths, the deadliest picked out.
+        assert_eq!(first.decided(), vec![1, 3, 2]);
+        assert_eq!(first.verdict(), Some((1, Verdict::Deaths)));
+        assert_eq!(time::route(&first).reading, crate::ui::route::Reading::Deaths);
+        // Segments 90, 130, 100, 120, 95: lost 30 and 20, gained 10 and 5.
+        let second = summary_after(&mut board, &run(&[90, 220, 320, 440, 535], &[0, 4, 1, 2, 0]), true);
+        let own: Vec<i64> = (0..5).map(|i| second.segment_delta(i).unwrap()).collect();
+        assert_eq!(own, vec![-10, 30, 0, 20, -5]);
+        assert_eq!(second.decided(), vec![1, 3, 0]);
+        assert_eq!(second.verdict(), Some((1, Verdict::Lost)));
+        let line = time::route(&second);
+        assert_eq!(line.reading, crate::ui::route::Reading::Splits);
+        assert_eq!(line.sections.len(), 5);
+        assert_eq!(line.summary, "+0.70");
+        // Two stages: both rows, no third.
+        let mut two = Board::default();
+        summary_after(&mut two, &run(&[100, 200], &[0, 0]), true);
+        let faster = summary_after(&mut two, &run(&[90, 180], &[3, 1]), true);
+        assert_eq!(faster.decided(), vec![0, 1]);
+        // Nothing lost: the deadliest stage instead.
+        assert_eq!(faster.verdict(), Some((0, Verdict::Deaths)));
+        // One stage: no block.
+        let mut one = Board::default();
+        let single = summary_after(&mut one, &run(&[100], &[0]), true);
+        assert!(!single.has_where() && single.decided().is_empty() && single.verdict().is_none());
+    }
+
+    /// Down (or the footer button) slides to Where the time went and Up comes back; P practises
+    /// the decisive stage; a one-stage run has nothing below.
+    #[test]
+    fn down_and_up_move_between_the_pages() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<Time>()
+            .insert_resource(Results::default())
+            .add_message::<MouseWheel>()
+            .add_systems(Update, keys);
+        let mut board = Board::default();
+        summary_after(&mut board, &run(&[100, 200], &[0, 0]), true);
+        let s = summary_after(&mut board, &run(&[100, 250], &[0, 3]), true);
+        show_summary(&mut app.world_mut().resource_mut::<Results>(), s);
+        let press = |app: &mut App, key: KeyCode| {
+            let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            keys.reset_all();
+            keys.press(key);
+            app.update();
+            app.world_mut().resource_mut::<Results>().picked.take()
+        };
+        assert_eq!(press(&mut app, KeyCode::ArrowDown), Some(Action::Below));
+        assert_eq!(press(&mut app, KeyCode::ArrowUp), Some(Action::Above));
+        assert_eq!(press(&mut app, KeyCode::KeyP), Some(Action::Practise(1)));
+        let single = summary_after(&mut Board::default(), &run(&[100], &[0]), true);
+        show_summary(&mut app.world_mut().resource_mut::<Results>(), single);
+        assert_eq!(press(&mut app, KeyCode::ArrowDown), None);
     }
 
     /// The issue's user check: a run, then a faster one. The second is a new PB at #1, its
@@ -1277,6 +1525,7 @@ mod tests {
         app.init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<Time>()
             .insert_resource(Results::default())
+            .add_message::<MouseWheel>()
             .add_systems(Update, keys);
         let mut board = Board::default();
         let s = summary_after(&mut board, &run(&[100], &[0]), true);
@@ -1319,6 +1568,7 @@ mod tests {
             .init_resource::<Time>()
             .init_resource::<UiScale>()
             .insert_resource(Results::default())
+            .add_message::<MouseWheel>()
             .add_systems(Update, (keys, show, save_slot, hover_rows, light_rows).chain());
         app.world_mut().spawn((Window::default(), PrimaryWindow));
         let mut board = Board::default();

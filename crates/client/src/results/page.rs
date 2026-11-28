@@ -997,6 +997,10 @@ fn footer(c: &mut ChildSpawner, s: &Summary, d: &Dims, saved: bool) {
             button_with(ButtonKind::Secondary, h, 22.0, label(locale::text("results_back"))),
             Action::Back,
         ));
+        if s.has_where() {
+            let below = format!("{}  ↓", locale::text("results_where_title"));
+            c.spawn((button_with(ButtonKind::Secondary, h, 20.0, label(&below)), Action::Below));
+        }
         c.spawn(Node {
             flex_grow: 1.0,
             ..default()
@@ -1131,8 +1135,8 @@ mod tests {
             let mut actions = world.query::<&Action>();
             assert_eq!(
                 actions.iter(&world).count(),
-                4,
-                "Back, Retry, Watch replay, Save replay"
+                5,
+                "Back, Where the time went, Retry, Watch replay, Save replay"
             );
             let mut rows = world.query::<&StageRow>();
             assert_eq!(rows.iter(&world).count(), 7, "a row per stage");
