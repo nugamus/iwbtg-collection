@@ -119,6 +119,9 @@ pub struct Facts {
     /// `seconds` and `deaths` are every mode together: the game was only played before the
     /// book kept modes apart.
     pub all_modes: bool,
+    /// Every package room id entered on any of its maps, in any mode: the route line's
+    /// reached sections (#1656).
+    pub rooms_seen: std::collections::BTreeSet<String>,
 }
 
 impl Facts {
@@ -127,6 +130,7 @@ impl Facts {
         let g = book.game_mode(game, false);
         let maps = || book.maps.values().filter(|m| m.game == game);
         let any_modes = maps().any(|m| !m.modes.is_empty());
+        let rooms_seen = maps().flat_map(|m| m.rooms_seen.iter().cloned()).collect();
         let classic_clears: u32 = maps()
             .flat_map(|m| m.boards.iter())
             .filter(|(k, _)| k.starts_with("original/"))
@@ -139,6 +143,7 @@ impl Facts {
                 deaths: maps().map(|m| m.deaths).sum(),
                 finished: classic_clears,
                 all_modes: maps().next().is_some(),
+                rooms_seen,
                 ..Facts::default()
             };
         }
@@ -151,6 +156,7 @@ impl Facts {
             last_session: g.last_session,
             furthest: g.furthest.map(|f| f.room),
             all_modes: false,
+            rooms_seen,
         }
     }
 
@@ -507,6 +513,53 @@ fn stat_column((i, key): (usize, &'static str)) -> impl Bundle {
     )
 }
 
+/// Where the picked game's route line goes, under Your progress (m5 A4, E7; #1656).
+#[derive(Component)]
+struct RouteSlot;
+
+/// The route line's width in the progress block.
+const ROUTE_W: f32 = 652.0;
+
+/// The picked game's Classic progress as a route line: its first map's stages and the segment
+/// after the last, each done once its room was seen (or every one, once finished), the first
+/// not done the current one. `None` for a game without stages: the line under it says so.
+pub fn classic_route(game: &library::GameInfo, f: &Facts) -> Option<crate::ui::route::Route> {
+    use crate::ui::route::{Reading, Route, Section};
+    let map = game.maps.first()?;
+    if map.stages.is_empty() {
+        return None;
+    }
+    let n = map.stages.len() + 1;
+    let done = |i: usize| {
+        f.finished > 0
+            || map
+                .stage_rooms
+                .get(i)
+                .cloned()
+                .flatten()
+                .is_some_and(|r| f.rooms_seen.contains(&r))
+    };
+    let reached = (0..map.stages.len()).take_while(|&i| done(i)).count();
+    Some(Route {
+        reading: Reading::Progress,
+        sections: (0..n)
+            .map(|i| Section {
+                name: crate::results::bar_label(&crate::results::stage_name(i, n)).to_owned(),
+                weight: 1.0,
+                landmark: false,
+                delta: None,
+                deaths: 0,
+            })
+            .collect(),
+        reached,
+        finished: f.finished > 0,
+        current: f.played(),
+        accent: tokens::CLASSIC,
+        label: String::new(),
+        summary: String::new(),
+    })
+}
+
 /// Your progress and Play.
 fn progress_block() -> impl Bundle {
     (
@@ -535,6 +588,13 @@ fn progress_block() -> impl Bundle {
                         HeroText::LastPlayed
                     ),
                 ],
+            ),
+            (
+                Node {
+                    padding: UiRect::left(Val::Px(4.0)),
+                    ..default()
+                },
+                RouteSlot,
             ),
             (
                 Node {
@@ -1079,6 +1139,8 @@ fn shelf_looks(
 /// The hero, the progress line and the backdrop follow the pick.
 #[allow(clippy::too_many_arguments, reason = "the hero's parts")]
 fn hero(
+    mut commands: Commands,
+    slots: Query<Entity, With<RouteSlot>>,
     state: Res<ShelfState>,
     lib: Res<Library>,
     facts: Res<AllFacts>,
@@ -1104,6 +1166,14 @@ fn hero(
         return;
     };
     let f = facts.0.get(state.pick).cloned().unwrap_or_default();
+    let route = classic_route(game, &f);
+    for slot in &slots {
+        crate::ui::live::queue_refresh(&mut commands, slot, route.clone(), |c, route| {
+            if let Some(route) = route {
+                c.spawn(crate::ui::route::route_line(route, ROUTE_W));
+            }
+        });
+    }
     let maps = game.maps.len();
     let line = if maps > 1 {
         format!("{maps} difficulties, picked in the game")
@@ -1116,7 +1186,7 @@ fn hero(
         format!("by {}", game.creator)
     };
     let now = crate::stats::now_seconds();
-    let progress = progress_line(&f);
+    let progress = progress_line(&f, route.is_some());
     let last_played = f
         .last_played
         .map(|t| format!("last played {}", crate::card::ago(t, now)))
@@ -1152,8 +1222,9 @@ fn hero(
     }
 }
 
-/// The line under Your progress: the furthest room and the last finish (m5 A4).
-fn progress_line(f: &Facts) -> String {
+/// The line under Your progress: the furthest room and the last finish (m5 A4); a game without
+/// stages says its sections come with the package.
+fn progress_line(f: &Facts, sections: bool) -> String {
     if !f.played() {
         return "Not started yet. Play opens the game's own title screen.".to_owned();
     }
@@ -1170,7 +1241,11 @@ fn progress_line(f: &Facts) -> String {
         ),
         (n, None) => format!("finished {}", times(n).to_lowercase()),
     };
-    format!("{furthest}{finished} · sections come with the package")
+    if sections {
+        format!("{furthest}{finished}")
+    } else {
+        format!("{furthest}{finished} · sections come with the package")
+    }
 }
 
 /// The five numbers on the left (m5 A4): time played, deaths, finished, furthest, last session.
@@ -1262,7 +1337,22 @@ mod tests {
     /// (UI foundation, #1685).
     #[test]
     fn walking_the_shelf_updates_it_in_place() {
-        use crate::ui::latency::node_set;
+        // The route line is a `ui::live` part: a pick with another route rebuilds it alone
+        // (foundation rule 3), so its children are left out of the comparison.
+        let node_set = |world: &mut World| {
+            let mut all = crate::ui::latency::node_set(world);
+            let slots: Vec<Entity> = world.query_filtered::<Entity, With<RouteSlot>>().iter(world).collect();
+            let mut stack = slots;
+            while let Some(e) = stack.pop() {
+                if let Some(children) = world.get::<Children>(e) {
+                    for c in children.iter() {
+                        all.remove(&c);
+                        stack.push(c);
+                    }
+                }
+            }
+            all
+        };
         let mut app = screen();
         let before = node_set(app.world_mut());
         for key in [KeyCode::ArrowRight, KeyCode::ArrowRight, KeyCode::ArrowLeft] {
@@ -1373,5 +1463,42 @@ mod tests {
         assert_eq!(Facts::of(&book, "other").status(), "Not started");
         assert_eq!(times(1), "Once");
         assert_eq!(clock(3725.0), "1:02:05");
+    }
+
+    /// The shelf's route line: a stage is done once its room was seen, every one once the game
+    /// was finished; a game not started has no current section; no stages, no line (#1656).
+    #[test]
+    fn classic_progress_counts_the_rooms_seen() {
+        use super::library::{GameInfo, MapInfo};
+        let game = |stages: usize| GameInfo {
+            path: std::path::PathBuf::new(),
+            id: "g".into(),
+            title: "G".into(),
+            creator: String::new(),
+            maps: vec![MapInfo {
+                id: "m".into(),
+                name: "M".into(),
+                stars: None,
+                stages: (0..stages).map(|i| format!("S{i}")).collect(),
+                stage_rooms: (0..stages).map(|i| Some(format!("r{i}"))).collect(),
+            }],
+        };
+        assert!(classic_route(&game(0), &Facts::default()).is_none());
+        let fresh = classic_route(&game(3), &Facts::default()).unwrap();
+        assert_eq!(fresh.sections.len(), 4, "three splits make four sections");
+        assert_eq!(fresh.reached, 0);
+        assert!(!fresh.current, "nothing lit before the first play");
+        let played = Facts {
+            seconds: 60.0,
+            rooms_seen: ["r0".to_owned(), "r1".to_owned()].into(),
+            ..Facts::default()
+        };
+        let r = classic_route(&game(3), &played).unwrap();
+        assert_eq!((r.reached, r.current, r.finished), (2, true, false));
+        let done = Facts {
+            finished: 1,
+            ..played
+        };
+        assert!(classic_route(&game(3), &done).unwrap().finished);
     }
 }

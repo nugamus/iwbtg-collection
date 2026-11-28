@@ -819,6 +819,7 @@ fn route_sheet(mut commands: Commands) {
                 .collect(),
             reached,
             finished: false,
+            current: true,
             accent: if reading == Reading::Splits { tokens::ACCENT } else { tokens::CLASSIC },
             label: match reading {
                 Reading::Progress => "Your progress",

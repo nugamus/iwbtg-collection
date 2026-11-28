@@ -62,6 +62,9 @@ pub struct Route {
     pub reached: usize,
     /// The finished game: every section done, none current.
     pub finished: bool,
+    /// The section after the reached ones is being played (lit, `now`); off for a game not
+    /// started yet.
+    pub current: bool,
     /// The mode's accent (Time Attack red, Classic violet).
     pub accent: Color,
     /// The head row: the label (`SPLITS AGAINST YOUR PB`) and the summary on the right.
@@ -110,7 +113,8 @@ fn signed(v: f32) -> String {
     format!("{}{:.1}", if v < 0.0 { "−" } else { "+" }, v.abs())
 }
 
-/// The line for a widget `width` wide.
+/// The line for a widget `width` wide. With neither label nor summary the head row is left
+/// out (a screen that titles the line itself, the shelf's Your progress).
 pub fn layout(route: &Route, width: f32) -> Drawing {
     let s = &route.sections;
     let n = s.len();
@@ -120,7 +124,7 @@ pub fn layout(route: &Route, width: f32) -> Drawing {
     let usable = (inner - gap * n.saturating_sub(1) as f32).max(1.0);
     let total: f32 = s.iter().map(|x| x.weight.max(0.0)).sum::<f32>().max(f32::EPSILON);
     let most = s.iter().map(|x| x.deaths).max().unwrap_or(0).max(1);
-    let current = (!route.finished && route.reached < n).then_some(route.reached);
+    let current = (route.current && !route.finished && route.reached < n).then_some(route.reached);
     let mut x = 0.0;
     let (mut segs, mut labels, mut pips, mut ticks) = (vec![], vec![], vec![], vec![]);
     let mut here = None;
@@ -187,6 +191,7 @@ pub fn layout(route: &Route, width: f32) -> Drawing {
     }
     let line_h = if blocks { BLOCK_H } else { THIN_H };
     let top = if blocks { 6.0 } else { 18.0 };
+    let head = if route.label.is_empty() && route.summary.is_empty() { 0.0 } else { HEAD_H };
     Drawing {
         blocks,
         segs,
@@ -194,7 +199,7 @@ pub fn layout(route: &Route, width: f32) -> Drawing {
         pips,
         here,
         ticks,
-        height: HEAD_H + top + line_h + LABELS_H,
+        height: head + top + line_h + LABELS_H,
     }
 }
 
@@ -203,7 +208,9 @@ pub fn route_line(route: &Route, width: f32) -> impl Bundle + use<> {
     let d = layout(route, width);
     let blocks = d.blocks;
     let line_h = if blocks { BLOCK_H } else { THIN_H };
-    let line_top = HEAD_H + if blocks { 6.0 } else { 18.0 };
+    let headless = route.label.is_empty() && route.summary.is_empty();
+    let head_h = if headless { 0.0 } else { HEAD_H };
+    let line_top = head_h + if blocks { 6.0 } else { 18.0 };
     let label_top = line_top + line_h + 6.0;
     let label = route.label.clone();
     let summary = route.summary.clone();
@@ -213,12 +220,13 @@ pub fn route_line(route: &Route, width: f32) -> impl Bundle + use<> {
     (
         Node {
             width: Val::Px(width),
-            height: Val::Px(if empty { HEAD_H } else { d.height }),
+            height: Val::Px(if empty { head_h } else { d.height }),
             flex_shrink: 0.0,
             ..default()
         },
         Children::spawn(bevy::ecs::spawn::SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn((
+            if !headless {
+                c.spawn((
                 Node {
                     position_type: PositionType::Absolute,
                     left: Val::Px(0.0),
@@ -233,7 +241,8 @@ pub fn route_line(route: &Route, width: f32) -> impl Bundle + use<> {
                     text(&label, Type::LABEL, tokens::MUTED),
                     text(&summary, Type::barlow(14.0, 400), tokens::SOFT),
                 ],
-            ));
+                ));
+            }
             if empty {
                 return;
             }
@@ -371,6 +380,7 @@ mod tests {
                 .collect(),
             reached,
             finished: false,
+            current: true,
             accent: tokens::ACCENT,
             label: String::new(),
             summary: String::new(),
