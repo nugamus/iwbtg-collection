@@ -14,8 +14,7 @@ Two halves, both deterministic and offline:
   with no word (a time placeholder such as `0:00.00`, a bare `—`) is not text and is allowed.
 
 Scope: the modules localised so far (#196, #1626), `controls.rs` and the pause menu's own modules
-included, and most of `shell/`. `shell/shelf.rs`, `select/hero.rs` and `select/filters.rs` join
-`SCANNED` when #1626 finishes them.
+included, and the shell's screens.
 """
 
 import re
@@ -51,6 +50,8 @@ SCANNED = (
     "src/shell/select/list.rs",
     "src/shell/select/controls.rs",
     "src/shell/select/footer.rs",
+    "src/shell/shelf.rs",
+    "src/shell/select/hero.rs",
 )
 
 CATALOGUES = {

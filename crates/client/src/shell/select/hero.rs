@@ -59,7 +59,7 @@ impl HeroData {
         let info = game.maps.get(map);
         let pb = records
             .and_then(|r| r.pbs.get(map).cloned().flatten())
-            .unwrap_or_else(|| "No PB".to_owned());
+            .unwrap_or_else(|| crate::locale::text("select_no_pb").to_owned());
         let (deaths, clears, seconds, segments) = stats.map_or((0, 0, 0.0, &[][..]), |s| {
             (s.deaths, s.clears, s.play_seconds, s.segment_deaths.as_slice())
         });
@@ -88,9 +88,9 @@ impl HeroData {
         HeroData {
             title: game.title.clone(),
             by: if game.creator.is_empty() {
-                "Creator not listed".to_owned()
+                crate::locale::text("hero_no_creator").to_owned()
             } else {
-                format!("by {}", game.creator)
+                crate::locale::format("shelf_by", &[("who", &game.creator)])
             },
             initial: game
                 .creator
@@ -106,19 +106,19 @@ impl HeroData {
             stars: info.and_then(|m| m.stars),
             ranked,
             stats: vec![
-                ("Stages", stage_count),
-                ("Your PB", pb),
-                ("Your deaths", crate::card::grouped(deaths)),
+                (crate::locale::text("hero_stages"), stage_count),
+                (crate::locale::text("pause_your_pb"), pb),
+                (crate::locale::text("hero_your_deaths"), crate::card::grouped(deaths)),
                 (
-                    "Clears",
+                    crate::locale::text("hero_clears"),
                     if clears == 0 {
-                        "No clears".to_owned()
+                        crate::locale::text("hero_no_clears").to_owned()
                     } else {
                         crate::card::grouped(u64::from(clears))
                     },
                 ),
-                ("Time played", super::super::shelf::clock(seconds)),
-                ("World record", "—".to_owned()),
+                (crate::locale::text("shelf_time_played"), super::super::shelf::clock(seconds)),
+                (crate::locale::text("hero_world_record"), "—".to_owned()),
             ],
             stages,
         }
@@ -331,7 +331,7 @@ fn stats_row(c: &mut ChildSpawner, stats: &[(&'static str, String)]) {
     })
     .with_children(|row| {
         for (label, value) in stats {
-            let color = if value == "—" || value == "No PB" || value == "No clears" {
+            let color = if value == "—" || value == crate::locale::text("select_no_pb") || value == crate::locale::text("hero_no_clears") {
                 tokens::MUTED
             } else {
                 tokens::INK
@@ -346,7 +346,7 @@ fn stats_row(c: &mut ChildSpawner, stats: &[(&'static str, String)]) {
 fn strip(c: &mut ChildSpawner, stages: &[StageBar]) {
     if stages.is_empty() {
         c.spawn(text(
-            "This map lists no stages.",
+            crate::locale::text("hero_no_stages"),
             Type::barlow(14.0, 400),
             tokens::MUTED,
         ));
