@@ -81,18 +81,18 @@ fn value(control: Control, f: &Filters) -> String {
     match control {
         Control::Group => f.group.label().to_owned(),
         Control::Sort => format!("{} ▾", f.sort.label()),
-        Control::Creator => format!("{} ▾", f.creator.as_deref().unwrap_or("Any")),
+        Control::Creator => format!("{} ▾", f.creator.as_deref().unwrap_or(crate::locale::text("filter_any"))),
         Control::Collections => f
             .collection
             .as_ref()
-            .map_or_else(|| "Collections ▾".to_owned(), |p| format!("{} ▾", p.label())),
+            .map_or_else(|| crate::locale::text("filter_collections").to_owned(), |p| format!("{} ▾", p.label())),
         Control::Cleared | Control::Uncleared => String::new(),
     }
 }
 
 /// Spawns the controls for `lib` with `f` set, under `camera`.
 pub(super) fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, f: &Filters) {
-    let placeholder = format!("Search {} games: title, creator", lib.games.len());
+    let placeholder = crate::locale::format("select_search", &[("n", &lib.games.len())]);
     let dropdown = |control: Control, key: &str| {
         (
             Node::default(),
@@ -157,17 +157,17 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, f: &
                     ..default()
                 },
                 children![
-                    dropdown(Control::Group, "Group"),
-                    dropdown(Control::Sort, "Sort"),
-                    (chip("Cleared", f.clears == Clears::Cleared), Control::Cleared),
+                    dropdown(Control::Group, crate::locale::text("filter_group")),
+                    dropdown(Control::Sort, crate::locale::text("filter_sort")),
+                    (chip(crate::locale::text("filter_cleared"), f.clears == Clears::Cleared), Control::Cleared),
                     (
-                        chip("Uncleared", f.clears == Clears::Uncleared),
+                        chip(crate::locale::text("filter_uncleared"), f.clears == Clears::Uncleared),
                         Control::Uncleared
                     ),
                     // Status and Year: #805.
-                    control_off("Status", "Any ▾"),
-                    dropdown(Control::Creator, "Creator"),
-                    control_off("Year", "Any ▾"),
+                    control_off(crate::locale::text("filter_status"), crate::locale::text("filter_any_open")),
+                    dropdown(Control::Creator, crate::locale::text("filter_creator")),
+                    control_off(crate::locale::text("filter_year"), crate::locale::text("filter_any_open")),
                 ],
             ),
         ],
@@ -199,14 +199,14 @@ fn options(
         Control::Creator => std::iter::once(None)
             .chain(filters::creators(&lib.games).into_iter().map(Some))
             .map(|c| {
-                let label = c.clone().unwrap_or_else(|| "Any".to_owned());
+                let label = c.clone().unwrap_or_else(|| crate::locale::text("filter_any").to_owned());
                 let on = f.creator == c;
                 (label, Pick::Creator(c), on, true)
             })
             .collect(),
         Control::Collections => {
             let mut out = vec![(
-                "Any".to_owned(),
+                crate::locale::text("filter_any").to_owned(),
                 Pick::Collection(None),
                 f.collection.is_none(),
                 true,
@@ -225,8 +225,8 @@ fn options(
             }
             // The picked named collection can be managed from its own menu (#1495).
             if let Some(collections::Pick::Named(name)) = &f.collection {
-                out.push((format!("Rename \"{name}\""), Pick::Rename(name.clone()), false, true));
-                out.push((format!("Delete \"{name}\""), Pick::Delete(name.clone()), false, true));
+                out.push((crate::locale::format("filter_rename", &[("name", &name)]), Pick::Rename(name.clone()), false, true));
+                out.push((crate::locale::format("filter_delete", &[("name", &name)]), Pick::Delete(name.clone()), false, true));
             }
             out
         }

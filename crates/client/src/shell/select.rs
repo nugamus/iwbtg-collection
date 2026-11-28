@@ -55,8 +55,12 @@ pub const UNDER_TOOLBAR: f32 = 48.0;
 pub(super) struct HintText;
 
 /// The keys hint, and the hint when the folder holds no packages.
-const HINT: &str = "Type to search · ↑ ↓ ← → pick · Enter plays · Esc clears, goes back";
-const NO_PACKAGES: &str = "No packages here (folders with a game.toml, .iwbz files).";
+fn hint_line() -> &'static str {
+    crate::locale::text("select_hint")
+}
+fn no_packages() -> &'static str {
+    crate::locale::text("select_no_packages")
+}
 
 /// The select screen: added by main.rs with the window (it needs the UI kit). The flag is
 /// `--mod-select-preview`: the mod select sheet opens with the screen.
@@ -315,9 +319,9 @@ fn enter(
     };
     let where_ = folder.map_or_else(String::new, |f| f.display().to_string());
     let hint = if lib.games.is_empty() {
-        NO_PACKAGES
+        no_packages()
     } else {
-        HINT
+        hint_line()
     };
     // The left side (#148): the title wedge, the stats and the stage strip, then the Details
     // and Ranking tabs (#151); Details holds the folder and the collections until #498.
@@ -394,7 +398,7 @@ fn opening(
     // Nothing to write unless the pending start appeared or went away; the base hint does not
     // allocate the common path.
     let opening = pending.as_deref().map(super::PendingStart::opening);
-    let text = opening.as_deref().unwrap_or(if empty { NO_PACKAGES } else { HINT });
+    let text = opening.as_deref().unwrap_or(if empty { no_packages() } else { hint_line() });
     if last.as_str() == text {
         return;
     }
@@ -638,7 +642,7 @@ mod tests {
     #[test]
     fn the_hint_says_opening_while_a_start_prepares() {
         let mut app = screen();
-        assert_eq!(hint_text(&mut app), HINT);
+        assert_eq!(hint_text(&mut app), hint_line());
 
         let (tx, rx) = std::sync::mpsc::channel();
         app.world_mut()
@@ -659,7 +663,7 @@ mod tests {
         app.world_mut()
             .remove_resource::<super::super::PendingStart>();
         app.update();
-        assert_eq!(hint_text(&mut app), HINT);
+        assert_eq!(hint_text(&mut app), hint_line());
     }
 
     /// Puts `text` in the search field, as typing does.

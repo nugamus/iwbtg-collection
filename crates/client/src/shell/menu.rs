@@ -119,14 +119,14 @@ pub enum Action {
 impl Action {
     fn label(self) -> &'static str {
         match self {
-            Action::Play => "Play",
-            Action::Browse => "Browse",
-            Action::Replays => "Replays",
-            Action::Settings => "Settings",
-            Action::Exit => "Exit",
-            Action::Back => "Back",
+            Action::Play => crate::locale::text("menu_play"),
+            Action::Browse => crate::locale::text("menu_browse"),
+            Action::Replays => crate::locale::text("menu_replays"),
+            Action::Settings => crate::locale::text("menu_settings"),
+            Action::Exit => crate::locale::text("menu_exit"),
+            Action::Back => crate::locale::text("menu_back"),
             Action::Mode(m) => m.label(),
-            Action::Race => "Race",
+            Action::Race => crate::locale::text("menu_race"),
         }
     }
 
@@ -147,9 +147,9 @@ impl Action {
     /// The line under the label: what the mode is for, or that Race comes later.
     fn sub(self) -> Option<&'static str> {
         match self {
-            Action::Mode(Mode::TimeAttack) => Some("Leaderboards"),
-            Action::Mode(Mode::Classic) => Some("The game as made"),
-            Action::Race => Some("Later"),
+            Action::Mode(Mode::TimeAttack) => Some(crate::locale::text("menu_sub_time_attack")),
+            Action::Mode(Mode::Classic) => Some(crate::locale::text("menu_sub_classic")),
+            Action::Race => Some(crate::locale::text("menu_later")),
             _ => None,
         }
     }
@@ -941,7 +941,7 @@ fn wordmark(level: Level, slide: bool, page_w: f32) -> impl Bundle {
         children![
             (
                 text(
-                    "IWBTG Collection",
+                    crate::locale::text("brand_title"),
                     Type::condensed(font, 700).italic(),
                     tokens::INK
                 ),
@@ -963,7 +963,7 @@ fn wordmark(level: Level, slide: bool, page_w: f32) -> impl Bundle {
                     ..Shape::fill(tokens::white(0.12))
                 },
                 children![text(
-                    "Working title · logo slot (#201)",
+                    crate::locale::text("menu_working_title"),
                     Type::barlow(12.0, 600),
                     tokens::SOFT
                 )],
@@ -986,7 +986,7 @@ fn press_any_key() -> impl Bundle {
         },
         UiOpacity(1.0),
         Pulse,
-        children![text("Press any key", Type::barlow(17.0, 600), BRIGHT)],
+        children![text(crate::locale::text("menu_press_any_key"), Type::barlow(17.0, 600), BRIGHT)],
     )
 }
 
@@ -1018,12 +1018,12 @@ fn footer() -> impl Bundle {
                     BRIGHT
                 ),
                 (
-                    " · A fan project, not affiliated with Kayin · non-commercial".to_owned(),
+                    crate::locale::text("menu_fan_project").to_owned(),
                     small,
                     tokens::MUTED
                 ),
             ]),
-            text("Credits · Report a bug", small, tokens::MUTED),
+            text(crate::locale::text("menu_credits"), small, tokens::MUTED),
         ],
     )
 }
@@ -1032,10 +1032,14 @@ fn footer() -> impl Bundle {
 /// Classic's progress comes from the games' save files, which nothing reads yet (m5 A4), so its
 /// second line counts the games only.
 fn caption_for(level: Level, focus: usize, mode: Mode, facts: Facts) -> (&'static str, String) {
-    let games = format!("{} game{}", facts.games, if facts.games == 1 { "" } else { "s" });
+    let games = if facts.games == 1 {
+        crate::locale::format("menu_games_one", &[("n", &facts.games)])
+    } else {
+        crate::locale::format("menu_games_many", &[("n", &facts.games)])
+    };
     match level {
         Level::Initial => ("", String::new()),
-        Level::Top => ("Pick Time Attack or Classic next.", "Enter plays · Esc exits".to_owned()),
+        Level::Top => (crate::locale::text("menu_caption_top"), crate::locale::text("menu_caption_top_keys").to_owned()),
         Level::Play => {
             let shown = match buttons(level).get(focus) {
                 Some(Action::Mode(m)) => *m,
@@ -1043,11 +1047,11 @@ fn caption_for(level: Level, focus: usize, mode: Mode, facts: Facts) -> (&'stati
             };
             match shown {
                 Mode::TimeAttack => (
-                    "The game stripped to the run: no title or menus, the timer starts on your first input, and a clear can reach the leaderboards.",
-                    format!("{games} · {} cleared", facts.cleared),
+                    crate::locale::text("menu_caption_time_attack"),
+                    crate::locale::format("menu_games_cleared", &[("games", &games), ("n", &facts.cleared)]),
                 ),
                 Mode::Classic => (
-                    "The game as it was made: its title screen, its saves, its own difficulty select. Your stats stay yours; no leaderboard.",
+                    crate::locale::text("menu_caption_classic"),
                     games,
                 ),
             }

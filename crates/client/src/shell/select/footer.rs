@@ -59,8 +59,8 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
         UiTargetCamera(camera),
         DespawnOnExit(AppScreen::Select),
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn((secondary("Back", Some(Icon::Back)), FooterButton::Back));
-            c.spawn((secondary("Options", None), FooterButton::Options));
+            c.spawn((secondary(crate::locale::text("menu_back"), Some(Icon::Back)), FooterButton::Back));
+            c.spawn((secondary(crate::locale::text("select_options"), None), FooterButton::Options));
             c.spawn((
                 Node {
                     flex_grow: 1.0,
@@ -68,8 +68,8 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
                 },
                 Pickable::IGNORE,
             ));
-            c.spawn((secondary("Random", Some(Icon::Random)), FooterButton::Random));
-            c.spawn((secondary("Practice", None), super::practice::OpenButton));
+            c.spawn((secondary(crate::locale::text("select_random"), Some(Icon::Random)), FooterButton::Random));
+            c.spawn((secondary(crate::locale::text("practice_title"), None), super::practice::OpenButton));
             c.spawn((
                 button_with(
                     ButtonKind::Primary,
@@ -82,7 +82,7 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
                             ..default()
                         },
                         children![
-                            text("Mods", Type::PRIMARY, tokens::INK),
+                            text(crate::locale::text("select_mods"), Type::PRIMARY, tokens::INK),
                             (
                                 text(
                                     &button_value(set),
