@@ -36,6 +36,9 @@ pub struct MapInfo {
     pub stars: Option<f32>,
     /// The map's stages by name, in order (game select's stage strip, #148).
     pub stages: Vec<String>,
+    /// The room whose entry ends each stage (`enter_room` stages), same order: the shelf's
+    /// route line counts a stage done once its room was seen (#1656).
+    pub stage_rooms: Vec<Option<String>>,
 }
 
 /// One package of the folder.
@@ -87,6 +90,11 @@ impl GameInfo {
                     },
                     stars: None,
                     stages: m.stages.iter().map(|st| st.name.get_ref().clone()).collect(),
+                    stage_rooms: m
+                        .stages
+                        .iter()
+                        .map(|st| st.room.as_ref().map(|r| r.get_ref().clone()))
+                        .collect(),
                 })
                 .collect(),
         }

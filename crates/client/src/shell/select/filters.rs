@@ -280,6 +280,7 @@ mod tests {
                     name: format!("Map {i}"),
                     stars: *s,
                     stages: Vec::new(),
+                    stage_rooms: Vec::new(),
                 })
                 .collect(),
         }

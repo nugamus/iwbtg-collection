@@ -832,6 +832,7 @@ fn route(
         sections,
         reached,
         finished: false,
+        current: true,
         accent: crate::ui::tokens::ACCENT,
         label: locale::text(if pb.is_some() { "route_splits" } else { "route_progress" }).to_owned(),
         summary,

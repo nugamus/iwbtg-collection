@@ -63,18 +63,23 @@ impl HeroData {
         let (deaths, clears, seconds, segments) = stats.map_or((0, 0, 0.0, &[][..]), |s| {
             (s.deaths, s.clears, s.play_seconds, s.segment_deaths.as_slice())
         });
-        let stages: Vec<StageBar> = info.map_or(&[][..], |m| m.stages.as_slice())
-            .iter()
-            .enumerate()
-            .map(|(i, name)| StageBar {
-                label: if name.to_lowercase().contains("boss") {
-                    "Boss".to_owned()
-                } else {
-                    (i + 1).to_string()
-                },
-                deaths: segments.get(i).copied().unwrap_or(0),
-            })
-            .collect();
+        // A stage ends at its trigger, so `n` stages split the run into `n + 1` segments, the
+        // last from the final split to the end (docs/format/game.md, Timing triggers); the
+        // stats count deaths per segment (#1656). The last segment has no name in the format.
+        let names = info.map_or(&[][..], |m| m.stages.as_slice());
+        let stages: Vec<StageBar> = if names.is_empty() {
+            Vec::new()
+        } else {
+            (0..=names.len())
+                .map(|i| StageBar {
+                    label: match names.get(i) {
+                        Some(name) if name.to_lowercase().contains("boss") => "Boss".to_owned(),
+                        _ => (i + 1).to_string(),
+                    },
+                    deaths: segments.get(i).copied().unwrap_or(0),
+                })
+                .collect()
+        };
         let stage_count = if stages.is_empty() {
             "—".to_owned()
         } else {
@@ -408,6 +413,7 @@ mod tests {
                 name: "Very Hard".into(),
                 stars: Some(6.84),
                 stages: vec!["Stage 1".into(), "Stage 2".into(), "Boss".into()],
+                stage_rooms: Vec::new(),
             }],
         }
     }
@@ -417,20 +423,21 @@ mod tests {
         let stats = MapStats {
             deaths: 9412,
             clears: 0,
-            segment_deaths: vec![380, 1520, 130],
+            segment_deaths: vec![380, 1520, 130, 42],
             ..MapStats::default()
         };
         let d = HeroData::of(&game(), 0, None, Some(&stats), true);
         assert_eq!(d.map, "Very Hard");
         assert_eq!(d.by, "by Kira");
         assert_eq!(d.stars, Some(6.84));
-        assert_eq!(d.stats[0], ("Stages", "3".to_owned()));
+        assert_eq!(d.stats[0], ("Stages", "4".to_owned()), "three splits make four segments");
         assert_eq!(d.stats[1], ("Your PB", "No PB".to_owned()));
         assert_eq!(d.stats[3], ("Clears", "No clears".to_owned()));
         assert_eq!(d.stats[5], ("World record", "—".to_owned()), "offline");
         let labels: Vec<&str> = d.stages.iter().map(|s| s.label.as_str()).collect();
-        assert_eq!(labels, ["1", "2", "Boss"]);
+        assert_eq!(labels, ["1", "2", "Boss", "4"]);
         assert_eq!(d.stages[1].deaths, 1520);
+        assert_eq!(d.stages[3].deaths, 42, "the segment after the last split counts too");
     }
 
     #[test]
