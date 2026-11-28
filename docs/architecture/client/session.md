@@ -10,3 +10,5 @@ Session summary (`session/`, `SessionPlugin`, #1624; docs/product.md, Two ways t
 - **Data.** `page::Summary::read`: the open session (`Stats::open_session`, #1623) and the book's Classic numbers (`Book::game_mode`, #1619).
 - **Not built yet.** The route line (#1656), Save replay, the Classic player card (m5 A10, group 16), the game icon (group 5), and the count-up and bar animations. The session panel beside a Classic run (A7) is the HUD's ([HUD](hud.md), Classic).
 - **Preview.** `--session-preview <playing|finished>` (hidden) opens the page at sim tick 25 for screenshot checks.
+
+Notices (#1715): while the page shows, `ui::notice::Area` is its left column above the footer (`page::notice_area`: from x 80, 420 px wide, ending 16 px above the buttons), so a notice such as NOT SAVED never covers Back to the shelf; the HUD takes the area back when the run resumes.
