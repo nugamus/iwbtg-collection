@@ -253,9 +253,9 @@ fn spawn(
             Shape::fill(tokens::GLASS),
         ))
         .with_children(|panel| {
-            panel.spawn(text("Practice", Type::condensed(40.0, 700), tokens::INK));
+            panel.spawn(text(crate::locale::text("practice_title"), Type::condensed(40.0, 700), tokens::INK));
             panel.spawn(text(
-                "Practice runs stay off the leaderboard.",
+                crate::locale::text("practice_note"),
                 Type::barlow(16.0, 500),
                 tokens::ACCENT_LIGHT,
             ));
@@ -291,11 +291,11 @@ fn spawn(
                 })
                 .with_children(|footer| {
                     footer.spawn((
-                        button("Start", ButtonKind::Primary),
+                        button(crate::locale::text("practice_start"), ButtonKind::Primary),
                         StartButton,
                         PanelGame { path, map },
                     ));
-                    footer.spawn((button("Back", ButtonKind::Secondary), BackButton));
+                    footer.spawn((button(crate::locale::text("menu_back"), ButtonKind::Secondary), BackButton));
                 });
         });
     });
@@ -318,13 +318,13 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
         .enumerate()
         .map(|(i, trigger)| match trigger {
             TimingTrigger::EnterRoom(id) => (
-                format!("Stage {} — {}", i + 2, room(*id)),
+                crate::locale::format("practice_stage_room", &[("n", &(i + 2)), ("room", &room(*id))]),
                 Some(StartPoint::Room {
                     room: *id,
                     difficulty: 0,
                 }),
             ),
-            _ => (format!("Stage {}", i + 2), None),
+            _ => (crate::locale::format("practice_stage", &[("n", &(i + 2))]), None),
         })
         .collect();
     let save = crate::savefile::start_point(def);
@@ -365,7 +365,7 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
                 continue;
             };
             let label = match point.strip_prefix("name:") {
-                Some(name) => format!("{}: {name}", room_def.name),
+                Some(name) => crate::locale::format("practice_save_named", &[("room", &room_def.name), ("name", &name)]),
                 None => format!(
                     "{}: save at {}, {}",
                     room_def.name,
@@ -393,15 +393,15 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
         })
         .collect();
     vec![
-        ("STAGE".to_owned(), stages),
+        (crate::locale::text("practice_section_stage").to_owned(), stages),
         (
-            "SAVE".to_owned(),
-            std::iter::once(("Your save".to_owned(), saved))
-                .chain(std::iter::once(("Start of the game".to_owned(), beginning)))
+            crate::locale::text("practice_section_save").to_owned(),
+            std::iter::once((crate::locale::text("practice_your_save").to_owned(), saved))
+                .chain(std::iter::once((crate::locale::text("practice_beginning").to_owned(), beginning)))
                 .chain(points)
                 .collect(),
         ),
-        ("ROOM".to_owned(), rooms),
+        (crate::locale::text("practice_section_room").to_owned(), rooms),
     ]
 }
 

@@ -94,9 +94,9 @@ pub fn kind_color(kind: ModKind) -> Color {
 
 fn kind_name(kind: ModKind) -> &'static str {
     match kind {
-        ModKind::Challenge => "Challenge",
-        ModKind::Visual => "Visual",
-        ModKind::Practice => "Practice",
+        ModKind::Challenge => crate::locale::text("mods_kind_challenge"),
+        ModKind::Visual => crate::locale::text("mods_kind_visual"),
+        ModKind::Practice => crate::locale::text("mods_kind_practice"),
     }
 }
 
@@ -110,7 +110,7 @@ const CAPS: Type = Type {
 /// The Mods button's value: `none` or the codes.
 pub(super) fn button_value(set: ModSet) -> String {
     if set == ModSet::NONE {
-        "none".to_owned()
+        crate::locale::text("mods_none_value").to_owned()
     } else {
         set.codes()
     }
@@ -130,7 +130,7 @@ pub fn header(set: ModSet, slow_speed: u8, map: &str) -> (bool, String) {
         Standing::Ranked(_) => {
             let mut board = map.to_owned();
             if set == ModSet::NONE {
-                board.push_str(" · no mods");
+                board.push_str(crate::locale::text("mods_no_mods"));
             }
             for d in set.iter() {
                 board.push_str(" + ");
@@ -245,9 +245,9 @@ fn spawn_header(p: &mut ChildSpawnerCommands) {
                 ..default()
             },
             children![
-                text("Mods", Type::condensed(54.0, 700).italic(), tokens::INK),
+                text(crate::locale::text("select_mods"), Type::condensed(54.0, 700).italic(), tokens::INK),
                 text(
-                    "Mods change how a run plays. Every combination has its own leaderboard.",
+                    crate::locale::text("mods_note"),
                     Type::barlow(16.0, 400),
                     tokens::SOFT
                 ),
@@ -309,7 +309,7 @@ fn spawn_columns(p: &mut ChildSpawnerCommands, set: ModSet, slow_speed: u8) {
                     ));
                     head.spawn(text(kind_name(kind), CAPS, tokens::INK));
                     if kind == ModKind::Practice {
-                        head.spawn(text("· never ranked", Type::barlow(13.0, 600), tokens::AMBER));
+                        head.spawn(text(crate::locale::text("mods_never_ranked"), Type::barlow(13.0, 600), tokens::AMBER));
                     }
                 });
                 for d in MODS.iter().filter(|d| d.kind == kind) {
@@ -317,7 +317,7 @@ fn spawn_columns(p: &mut ChildSpawnerCommands, set: ModSet, slow_speed: u8) {
                 }
                 // Mirror shows faded until it is built (#1574).
                 if kind == ModKind::Challenge {
-                    c.spawn(mod_card_off("MR", "Mirror", "The rooms flipped left to right.", Some("Coming later")));
+                    c.spawn(mod_card_off("MR", "Mirror", "The rooms flipped left to right.", Some(crate::locale::text("mods_coming_later"))));
                 }
             });
         }
@@ -326,7 +326,7 @@ fn spawn_columns(p: &mut ChildSpawnerCommands, set: ModSet, slow_speed: u8) {
 
 fn spawn_card(c: &mut ChildSpawnerCommands, d: &ModDef, color: Color, on: bool, slow_speed: u8) {
     if !BUILT.contains(&d.id) {
-        c.spawn(mod_card_off(d.code, d.name, "Not built yet.", None));
+        c.spawn(mod_card_off(d.code, d.name, crate::locale::text("mods_not_built"), None));
         return;
     }
     let options: Vec<(String, bool)> = if d.id == Mod::SlowMotion {
@@ -338,7 +338,7 @@ fn spawn_card(c: &mut ChildSpawnerCommands, d: &ModDef, color: Color, on: bool, 
         Vec::new()
     };
     // Flashlight is new with the m5 sheet (D9).
-    let tag = (d.id == Mod::Flashlight).then_some("New");
+    let tag = (d.id == Mod::Flashlight).then_some(crate::locale::text("mods_new"));
     c.spawn((
         mod_card(d.code, d.name, d.description, color, on, &options, tag),
         Card(d.id),
@@ -356,7 +356,7 @@ fn spawn_footer(p: &mut ChildSpawnerCommands, auto_retry: bool) {
             ..default()
         },
         children![text(
-            "Mirror comes later (#1574): it needs sim work and a check of every room that reads the kid's x. Flashlight and the ghost are drawn by the client, so a replay plays the same with or without them.",
+            crate::locale::text("mods_footnote"),
             Type::barlow(14.0, 400),
             tokens::MUTED
         )],
@@ -376,12 +376,12 @@ fn spawn_footer(p: &mut ChildSpawnerCommands, auto_retry: bool) {
                 ButtonKind::Secondary,
                 52.0,
                 26.0,
-                text("Back", Type::BUTTON, tokens::INK),
+                text(crate::locale::text("menu_back"), Type::BUTTON, tokens::INK),
             ),
             SheetButton::Back,
         ));
         f.spawn((
-            switch("Auto-retry", "Restart from the start after a death", auto_retry),
+            switch(crate::locale::text("mods_auto_retry"), crate::locale::text("mods_auto_retry_hint"), auto_retry),
             AutoRetry,
         ));
         ghost_switch(f, crate::settings::get().ghost);
@@ -397,7 +397,7 @@ fn spawn_footer(p: &mut ChildSpawnerCommands, auto_retry: bool) {
                 margin: UiRect::right(Val::Px(10.0)),
                 ..default()
             },
-            children![text("Selected", CAPS, tokens::MUTED)],
+            children![text(crate::locale::text("mods_selected"), CAPS, tokens::MUTED)],
             Chosen,
         ));
         f.spawn((
@@ -405,7 +405,7 @@ fn spawn_footer(p: &mut ChildSpawnerCommands, auto_retry: bool) {
                 ButtonKind::Secondary,
                 52.0,
                 22.0,
-                text("Deselect all", Type::BUTTON, tokens::INK),
+                text(crate::locale::text("mods_deselect_all"), Type::BUTTON, tokens::INK),
             ),
             SheetButton::Deselect,
         ));
@@ -414,7 +414,7 @@ fn spawn_footer(p: &mut ChildSpawnerCommands, auto_retry: bool) {
                 ButtonKind::Primary,
                 52.0,
                 30.0,
-                text("Done", Type::PRIMARY, tokens::INK),
+                text(crate::locale::text("mods_done"), Type::PRIMARY, tokens::INK),
             ),
             SheetButton::Done,
         ));
@@ -447,11 +447,15 @@ fn ghost_switch(f: &mut ChildSpawnerCommands, picked: crate::settings::Ghost) {
                 ..default()
             },
             children![
-                text("Ghost", Type::barlow(15.0, 700), tokens::INK),
-                text("drawn only, never ranked", Type::barlow(12.0, 400), tokens::MUTED),
+                text(crate::locale::text("mods_ghost"), Type::barlow(15.0, 700), tokens::INK),
+                text(crate::locale::text("mods_ghost_hint"), Type::barlow(12.0, 400), tokens::MUTED),
             ],
         ));
-        for (ghost, label) in [(Ghost::Off, "Off"), (Ghost::Pb, "Your PB"), (Ghost::Top, "Board #1")] {
+        for (ghost, label) in [
+            (Ghost::Off, crate::locale::text("mods_ghost_off")),
+            (Ghost::Pb, crate::locale::text("pause_your_pb")),
+            (Ghost::Top, crate::locale::text("mods_ghost_top")),
+        ] {
             g.spawn((chip(label, ghost == picked), GhostChoice(ghost)));
         }
     });
@@ -629,7 +633,7 @@ pub(super) fn follow(
             let soft = Type::barlow(14.0, 400);
             if *ranked {
                 s.spawn(pill(
-                    "Ranked",
+                    crate::locale::text("pill_ranked"),
                     pill_style,
                     tokens::RANKED,
                     tokens::ON_RANKED,
@@ -637,12 +641,12 @@ pub(super) fn follow(
                     16.0,
                 ));
                 s.spawn(rich(vec![
-                    ("Counts for ".to_owned(), soft, tokens::SOFT),
+                    (crate::locale::text("mods_counts_for").to_owned(), soft, tokens::SOFT),
                     (line.clone(), Type::barlow(14.0, 700), Color::WHITE),
                 ]));
             } else {
                 s.spawn(pill(
-                    "Unranked",
+                    crate::locale::text("pill_unranked"),
                     Type {
                         tracking: 0.1,
                         ..pill_style
@@ -658,9 +662,9 @@ pub(super) fn follow(
     }
     for e in &chosen {
         crate::ui::live::queue_refresh(&mut commands, e, set, |c, set| {
-            c.spawn(text("Selected", CAPS, tokens::MUTED));
+            c.spawn(text(crate::locale::text("mods_selected"), CAPS, tokens::MUTED));
             if *set == ModSet::NONE {
-                c.spawn(text("None", Type::barlow(15.0, 600), tokens::MUTED));
+                c.spawn(text(crate::locale::text("mods_none"), Type::barlow(15.0, 600), tokens::MUTED));
             }
             for d in set.iter() {
                 c.spawn(selected_mod_pill(d.code, kind_color(d.kind)));

@@ -35,8 +35,8 @@ impl Mode {
     /// The mode's name.
     pub fn label(self) -> &'static str {
         match self {
-            Mode::TimeAttack => "Time Attack",
-            Mode::Classic => "Classic",
+            Mode::TimeAttack => crate::locale::text("mode_time_attack"),
+            Mode::Classic => crate::locale::text("mode_classic"),
         }
     }
 

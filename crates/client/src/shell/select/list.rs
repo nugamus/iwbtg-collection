@@ -388,7 +388,7 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
                             Ink(Color::WHITE),
                             FruitMark(g),
                         ),
-                        text("Cleared", Type::PILL_CAPS, Color::WHITE),
+                        text(crate::locale::text("select_cleared_tag"), Type::PILL_CAPS, Color::WHITE),
                     ],
                 ))
                 .id();
@@ -410,7 +410,7 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             let pb = records.pbs.get(m).cloned().flatten();
             let (pb_text, pb_color) = match pb {
                 Some(t) => (t, tokens::INK),
-                None => ("No PB".to_owned(), tokens::MUTED),
+                None => (crate::locale::text("select_no_pb").to_owned(), tokens::MUTED),
             };
             let shape = Shape::fill(Color::NONE).with_band(Band {
                 side: Side::Left,

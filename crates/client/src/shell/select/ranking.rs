@@ -153,8 +153,8 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
         UiTargetCamera(camera),
         DespawnOnExit(AppScreen::Select),
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn(tab(Tab::Details, "Details"));
-            c.spawn(tab(Tab::Ranking, "Ranking"));
+            c.spawn(tab(Tab::Details, crate::locale::text("select_tab_details")));
+            c.spawn(tab(Tab::Ranking, crate::locale::text("select_tab_ranking")));
             c.spawn(Node {
                 flex_grow: 1.0,
                 ..default()
@@ -171,8 +171,8 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
                             ..default()
                         },
                         children![
-                            text("Scope", Type::barlow(14.0, 400), tokens::MUTED),
-                            (text("Local ▾", Type::barlow(14.0, 600), tokens::INK), ScopeLabel),
+                            text(crate::locale::text("select_scope"), Type::barlow(14.0, 400), tokens::MUTED),
+                            (text(crate::locale::text("select_scope_local"), Type::barlow(14.0, 600), tokens::INK), ScopeLabel),
                         ],
                     ),
                 ),
@@ -250,8 +250,8 @@ pub(super) fn follow(
     }
     for mut t in &mut scope_label {
         let want = Type::barlow(14.0, 600).set(match *scope {
-            Scope::Local => "Local ▾",
-            Scope::Global => "Global ▾",
+            Scope::Local => crate::locale::text("select_scope_local"),
+            Scope::Global => crate::locale::text("select_scope_global"),
         });
         if t.0 != want {
             t.0 = want;
@@ -292,14 +292,14 @@ fn panel(c: &mut ChildSpawner, board: &Board) {
     match board {
         Board::Offline => {
             c.spawn(text(
-                "Global boards come with online play. Local shows your own runs.",
+                crate::locale::text("select_global_later"),
                 Type::barlow(15.0, 500),
                 tokens::MUTED,
             ));
         }
         Board::Empty => {
             c.spawn(text(
-                "No clears yet — be the first",
+                crate::locale::text("select_no_clears"),
                 Type::barlow(17.0, 600),
                 tokens::SOFT,
             ));
@@ -364,7 +364,7 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                     move |c: &mut ChildSpawner| {
                         c.spawn(ellipsis_text(&name, Type::barlow(17.0, 600), tokens::ROW_NAME));
                         if pb {
-                            c.spawn(text("YOUR PB", Type::LABEL, tokens::MUTED));
+                            c.spawn(text(crate::locale::text("select_your_pb_tag"), Type::LABEL, tokens::MUTED));
                         }
                     }
                 })),

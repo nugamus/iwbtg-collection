@@ -384,7 +384,7 @@ pub(super) fn controls(lists: &Collections, selected: Option<&str>) -> impl Bund
                             34.0,
                             14.0,
                             (
-                                text("☆ Favorite", Type::barlow(14.0, 600), tokens::INK),
+                                text(crate::locale::text("collections_favorite"), Type::barlow(14.0, 600), tokens::INK),
                                 FavoriteLabel
                             )
                         ),
@@ -411,7 +411,7 @@ pub(super) fn controls(lists: &Collections, selected: Option<&str>) -> impl Bund
                     ..default()
                 },
                 children![
-                    text("New collection:", Type::barlow(14.0, 400), tokens::SOFT),
+                    text(crate::locale::text("collections_new"), Type::barlow(14.0, 400), tokens::SOFT),
                     name_field(),
                     (
                         button_with(
@@ -419,7 +419,7 @@ pub(super) fn controls(lists: &Collections, selected: Option<&str>) -> impl Bund
                             34.0,
                             14.0,
                             (
-                                text("Add", Type::barlow(14.0, 600), tokens::INK),
+                                text(crate::locale::text("collections_add"), Type::barlow(14.0, 600), tokens::INK),
                                 CreateLabel
                             )
                         ),
@@ -560,14 +560,18 @@ pub(super) fn editor_labels(
     if !renaming.is_changed() {
         return;
     }
-    let label = if renaming.0.is_some() { "Rename" } else { "Add" };
+    let label = if renaming.0.is_some() {
+        crate::locale::text("collections_rename")
+    } else {
+        crate::locale::text("collections_add")
+    };
     for mut text in &mut labels {
         if text.0 != label {
             text.0 = label.to_owned();
         }
     }
     let hint = renaming.0.as_ref().map_or_else(String::new, |name| {
-        format!("Renaming “{name}” · Enter saves · Esc cancels")
+        crate::locale::format("collections_renaming", &[("name", &name)])
     });
     for mut text in &mut hints {
         if text.0 != hint {
@@ -629,7 +633,11 @@ pub(super) fn favorite_label(
         .games
         .get(sel.game)
         .is_some_and(|g| lists.is_favorite(&g.id));
-    let want = if on { "★ Favorited" } else { "☆ Favorite" };
+    let want = if on {
+        crate::locale::text("collections_favorited")
+    } else {
+        crate::locale::text("collections_favorite")
+    };
     for mut label in &mut labels {
         if label.0 != want {
             label.0 = want.to_owned();
