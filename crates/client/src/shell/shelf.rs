@@ -167,17 +167,21 @@ impl Facts {
     /// The cover's line: `Finished`, `Played` or `Not started`.
     pub fn status(&self) -> &'static str {
         if self.finished > 0 {
-            "Finished"
+            crate::locale::text("shelf_status_finished")
         } else if self.played() {
-            "Played"
+            crate::locale::text("shelf_status_played")
         } else {
-            "Not started"
+            crate::locale::text("shelf_status_new")
         }
     }
 
     /// The note under time played and deaths: `in Classic`, or `all modes` for an old book.
     pub fn scope(&self) -> &'static str {
-        if self.all_modes { "all modes" } else { "in Classic" }
+        if self.all_modes {
+            crate::locale::text("shelf_all_modes")
+        } else {
+            crate::locale::text("shelf_in_classic")
+        }
     }
 }
 
@@ -487,7 +491,13 @@ fn hero_block() -> impl Bundle {
                     ..default()
                 },
                 Children::spawn(SpawnIter(
-                    ["Time played", "Deaths", "Finished", "Furthest", "Last session"]
+                    [
+                        crate::locale::text("shelf_time_played"),
+                        crate::locale::text("shelf_deaths"),
+                        crate::locale::text("shelf_status_finished"),
+                        crate::locale::text("shelf_furthest"),
+                        crate::locale::text("shelf_last_session"),
+                    ]
                         .into_iter()
                         .enumerate()
                         .map(stat_column)
@@ -582,7 +592,7 @@ fn progress_block() -> impl Bundle {
                     ..default()
                 },
                 children![
-                    text("Your progress", Type::barlow(20.0, 700), tokens::INK),
+                    text(crate::locale::text("route_progress"), Type::barlow(20.0, 700), tokens::INK),
                     (
                         text("", Type::barlow(14.0, 400), tokens::MUTED),
                         HeroText::LastPlayed
@@ -626,9 +636,9 @@ fn progress_block() -> impl Bundle {
                                     ..default()
                                 },
                                 children![
-                                    text("Play", Type::barlow(23.0, 700), tokens::INK),
+                                    text(crate::locale::text("menu_play"), Type::barlow(23.0, 700), tokens::INK),
                                     text(
-                                        "opens the game's title screen",
+                                        crate::locale::text("shelf_play_sub"),
                                         Type::barlow(14.0, 600),
                                         tokens::INK.with_alpha(0.9)
                                     ),
@@ -646,7 +656,7 @@ fn progress_block() -> impl Bundle {
                             ButtonKind::Secondary,
                             64.0,
                             24.0,
-                            text("Details", Type::barlow(17.0, 700), tokens::INK),
+                            text(crate::locale::text("select_tab_details"), Type::barlow(17.0, 700), tokens::INK),
                         ),
                         ShelfButton::Details,
                     ));
@@ -658,7 +668,7 @@ fn progress_block() -> impl Bundle {
                     ..default()
                 },
                 children![text_leading(
-                    "New game, Continue and the file select are the game's own, exactly as in the original. Its saves stay in the game's save folder; the client never picks a save for you.",
+                    crate::locale::text("shelf_play_note"),
                     Type::barlow(14.0, 400),
                     tokens::MUTED,
                     1.5
@@ -670,7 +680,7 @@ fn progress_block() -> impl Bundle {
 
 /// `Library`, the search and the chips over the shelf.
 fn library_row(search: &str, played: bool, finished: bool) -> impl Bundle {
-    let placeholder = "Search games".to_owned();
+    let placeholder = crate::locale::text("shelf_search").to_owned();
     let search = search.to_owned();
     (
         Node {
@@ -688,7 +698,7 @@ fn library_row(search: &str, played: bool, finished: bool) -> impl Bundle {
                     padding: UiRect::right(Val::Px(10.0)),
                     ..default()
                 },
-                children![text("Library", Type::barlow(20.0, 700), tokens::INK)],
+                children![text(crate::locale::text("shelf_library"), Type::barlow(20.0, 700), tokens::INK)],
             ));
             c.spawn((
                 Node {
@@ -697,8 +707,8 @@ fn library_row(search: &str, played: bool, finished: bool) -> impl Bundle {
                 },
                 children![search_field(&placeholder, &search)],
             ));
-            c.spawn((chip("Played", played), ShelfButton::Played));
-            c.spawn((chip("Finished", finished), ShelfButton::Finished));
+            c.spawn((chip(crate::locale::text("shelf_status_played"), played), ShelfButton::Played));
+            c.spawn((chip(crate::locale::text("shelf_status_finished"), finished), ShelfButton::Finished));
         })),
     )
 }
@@ -729,7 +739,7 @@ fn footer(player: Card) -> impl Bundle {
                         },
                         children![
                             icon(Icon::Back, 14.0, tokens::INK),
-                            text("Back", Type::BUTTON, tokens::INK)
+                            text(crate::locale::text("menu_back"), Type::BUTTON, tokens::INK)
                         ],
                     ),
                 ),
@@ -740,7 +750,7 @@ fn footer(player: Card) -> impl Bundle {
                     ButtonKind::Secondary,
                     52.0,
                     24.0,
-                    text("Details", Type::BUTTON, tokens::INK),
+                    text(crate::locale::text("select_tab_details"), Type::BUTTON, tokens::INK),
                 ),
                 ShelfButton::Details,
             ));
@@ -754,10 +764,10 @@ fn footer(player: Card) -> impl Bundle {
                     ..default()
                 },
                 children![hints(&[
-                    ("Enter", "Play"),
-                    ("← →", "Pick"),
-                    ("Type", "Search"),
-                    ("Esc", "Back"),
+                    ("Enter", crate::locale::text("menu_play")),
+                    ("← →", crate::locale::text("shelf_hint_pick")),
+                    ("Type", crate::locale::text("shelf_hint_search")),
+                    ("Esc", crate::locale::text("menu_back")),
                 ])],
             ));
             c.spawn(Node {
@@ -1176,20 +1186,20 @@ fn hero(
     }
     let maps = game.maps.len();
     let line = if maps > 1 {
-        format!("{maps} difficulties, picked in the game")
+        crate::locale::format("shelf_difficulties", &[("n", &maps)])
     } else {
-        "One route".to_owned()
+        crate::locale::text("shelf_one_route").to_owned()
     };
     let by = if game.creator.is_empty() {
         String::new()
     } else {
-        format!("by {}", game.creator)
+        crate::locale::format("shelf_by", &[("who", &game.creator)])
     };
     let now = crate::stats::now_seconds();
     let progress = progress_line(&f, route.is_some());
     let last_played = f
         .last_played
-        .map(|t| format!("last played {}", crate::card::ago(t, now)))
+        .map(|t| crate::locale::format("shelf_last_played", &[("ago", &crate::card::ago(t, now))]))
         .unwrap_or_default();
     let stats = hero_stats(&f, now);
     let first = game
@@ -1226,32 +1236,31 @@ fn hero(
 /// stages says its sections come with the package.
 fn progress_line(f: &Facts, sections: bool) -> String {
     if !f.played() {
-        return "Not started yet. Play opens the game's own title screen.".to_owned();
+        return crate::locale::text("shelf_not_started").to_owned();
     }
     let furthest = f
         .furthest
         .as_deref()
-        .map_or_else(String::new, |r| format!("Furthest: {r} · "));
+        .map_or_else(String::new, |r| crate::locale::format("shelf_furthest_line", &[("room", &r)]));
     let finished = match (f.finished, f.finished_at) {
-        (0, _) => "not finished yet".to_owned(),
-        (n, Some(at)) => format!(
-            "finished {}, {}",
-            times(n).to_lowercase(),
-            crate::hud::leaderboard::date_short(at)
+        (0, _) => crate::locale::text("shelf_not_finished").to_owned(),
+        (n, Some(at)) => crate::locale::format(
+            "shelf_finished_on",
+            &[("times", &times(n).to_lowercase()), ("date", &crate::hud::leaderboard::date_short(at))],
         ),
-        (n, None) => format!("finished {}", times(n).to_lowercase()),
+        (n, None) => crate::locale::format("shelf_finished_times", &[("times", &times(n).to_lowercase())]),
     };
     if sections {
         format!("{furthest}{finished}")
     } else {
-        format!("{furthest}{finished} · sections come with the package")
+        crate::locale::format("shelf_no_sections", &[("line", &format!("{furthest}{finished}"))])
     }
 }
 
 /// The five numbers on the left (m5 A4): time played, deaths, finished, furthest, last session.
 fn hero_stats(f: &Facts, now: u64) -> [(String, String); 5] {
     let finished = if f.finished == 0 {
-        ("Not yet".to_owned(), String::new())
+        (crate::locale::text("shelf_not_yet").to_owned(), String::new())
     } else {
         (
             times(f.finished),
@@ -1261,16 +1270,15 @@ fn hero_stats(f: &Facts, now: u64) -> [(String, String); 5] {
         )
     };
     let furthest = match &f.furthest {
-        Some(room) => (room.clone(), "room reached".to_owned()),
+        Some(room) => (room.clone(), crate::locale::text("shelf_room_reached").to_owned()),
         None => ("—".to_owned(), String::new()),
     };
     let session = match f.last_session {
         Some(s) => (
             clock(s.seconds),
-            format!(
-                "{} deaths · {}",
-                crate::card::grouped(s.deaths),
-                crate::card::ago(s.ended_at, now)
+            crate::locale::format(
+                "shelf_session_note",
+                &[("n", &crate::card::grouped(s.deaths)), ("ago", &crate::card::ago(s.ended_at, now))],
             ),
         ),
         None => ("—".to_owned(), String::new()),
@@ -1287,9 +1295,9 @@ fn hero_stats(f: &Facts, now: u64) -> [(String, String); 5] {
 /// `Once`, `Twice`, `3 times`.
 pub fn times(n: u32) -> String {
     match n {
-        1 => "Once".to_owned(),
-        2 => "Twice".to_owned(),
-        n => format!("{n} times"),
+        1 => crate::locale::text("shelf_once").to_owned(),
+        2 => crate::locale::text("shelf_twice").to_owned(),
+        n => crate::locale::format("shelf_times", &[("n", &n)]),
     }
 }
 

@@ -57,14 +57,14 @@ impl Field {
 
     pub fn label(self) -> &'static str {
         match self {
-            Field::Game => "Game",
-            Field::Title => "Title",
-            Field::Creator => "Creator",
-            Field::Stars => "Stars",
-            Field::Cleared => "Cleared",
-            Field::Year => "Year",
-            Field::Tag => "Tag",
-            Field::Status => "Status",
+            Field::Game => crate::locale::text("field_game"),
+            Field::Title => crate::locale::text("field_title"),
+            Field::Creator => crate::locale::text("filter_creator"),
+            Field::Stars => crate::locale::text("field_stars"),
+            Field::Cleared => crate::locale::text("filter_cleared"),
+            Field::Year => crate::locale::text("filter_year"),
+            Field::Tag => crate::locale::text("field_tag"),
+            Field::Status => crate::locale::text("filter_status"),
         }
     }
 
@@ -180,9 +180,9 @@ pub fn matches(game: &GameInfo, cleared: bool, f: &Filters, lists: &Collections)
 fn group_of(field: Field, game: &GameInfo, cleared: bool) -> Option<String> {
     match field {
         Field::Creator => Some(creator(game).to_owned()),
-        Field::Cleared => Some(if cleared { "Cleared" } else { "Not cleared" }.to_owned()),
+        Field::Cleared => Some(if cleared { crate::locale::text("filter_cleared") } else { crate::locale::text("field_not_cleared") }.to_owned()),
         Field::Stars => {
-            Some(stars(game).map_or_else(|| "No rating".to_owned(), |s| format!("★ {}", s.floor() as i32)))
+            Some(stars(game).map_or_else(|| crate::locale::text("field_no_rating").to_owned(), |s| format!("★ {}", s.floor() as i32)))
         }
         _ => None,
     }
