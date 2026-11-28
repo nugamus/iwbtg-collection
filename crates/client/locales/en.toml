@@ -360,3 +360,6 @@ route_stage_of = "Stage {n} of {of}"
 pause_vs_pb_here = "vs PB here"
 pause_ahead_after = "ahead after {stage}"
 pause_behind_after = "behind after {stage}"
+# Pause: Practice this stage (#1655)
+pause_practice = "Practice this stage"
+pause_practice_sub = "unranked, from your last save point or this stage's start"

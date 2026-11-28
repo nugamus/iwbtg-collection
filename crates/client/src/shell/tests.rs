@@ -551,6 +551,7 @@ fn a_staged_start_keeps_the_run_until_it_is_ready() {
         map: None,
         mode: PlayMode::Original,
         start: None,
+        practice: false,
         rx: Mutex::new(rx),
     });
     frames(&mut app, 10);
@@ -612,6 +613,7 @@ fn a_failed_staged_start_keeps_the_run_playing() {
         map: Some("nope".to_owned()),
         mode: PlayMode::Original,
         start: None,
+        practice: false,
         rx: Mutex::new(rx),
     });
     tx.send((1, Ok(stage(&path, false).unwrap()))).unwrap();
@@ -745,6 +747,7 @@ fn a_newer_staged_start_wins() {
         map: None,
         mode: PlayMode::Original,
         start: None,
+        practice: false,
         rx: Mutex::new(rx),
     });
     // The result of generation 1 is stale and must be ignored.
