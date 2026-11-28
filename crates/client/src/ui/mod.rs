@@ -17,6 +17,7 @@ pub mod mode;
 pub mod motion;
 pub mod notice;
 pub mod notifications;
+pub mod route;
 pub mod shape;
 pub mod tokens;
 pub mod toolbar;
@@ -30,6 +31,9 @@ pub struct UiArgs {
     /// Open the UI gallery (every UI component, for design review) instead of a game.
     #[arg(long)]
     pub ui_gallery: bool,
+    /// Screenshot checks: the route line at every length and reading (m5 E7, #1656).
+    #[arg(long, hide = true)]
+    pub route_preview: bool,
     /// Turn off slides, fades and pops: every UI transition lands at once.
     #[arg(long)]
     pub reduced_motion: bool,
@@ -54,12 +58,13 @@ impl crate::registration::ClientModule for Registration {
         args: &UiArgs,
         startup: &crate::registration::Startup,
     ) -> Option<Result<(), String>> {
-        args.ui_gallery.then(|| {
+        (args.ui_gallery || args.route_preview).then(|| {
             gallery::run(
                 startup.screenshot.clone(),
                 args.reduced_motion,
                 startup.window,
                 startup.ratio,
+                args.route_preview,
             )
         })
     }

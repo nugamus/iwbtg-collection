@@ -732,6 +732,70 @@ struct Root {
 }
 
 /// What the card shows, from the run (read once when the menu opens).
+/// The pause card's route line in Time Attack (#1656): the map's segments against the PB,
+/// and, once a split has fired with a PB to compare, the last split's delta in ticks and the
+/// stage it came after (`vs PB here`). No line for a game of one segment.
+fn route(
+    segments: usize,
+    splits: &[u64],
+    pb: Option<&[u64]>,
+    rate: u32,
+) -> (Option<crate::ui::route::Route>, Option<(i64, String)>) {
+    use crate::ui::route::{Reading, Route, Section};
+    if segments < 2 {
+        return (None, None);
+    }
+    let pb = pb.filter(|p| p.len() == segments);
+    let reached = splits.len().min(segments);
+    let name = |i: usize| crate::results::stage_name(i, segments);
+    let seconds = |t: i64| t as f32 / rate.max(1) as f32;
+    let sections = (0..segments)
+        .map(|i| Section {
+            name: crate::results::bar_label(&name(i)).to_owned(),
+            weight: pb.map_or(1.0, |p| (p[i] - if i == 0 { 0 } else { p[i - 1] }) as f32).max(1.0),
+            landmark: false,
+            delta: pb.and_then(|p| splits.get(i).map(|s| seconds(*s as i64 - p[i] as i64))),
+            deaths: 0,
+        })
+        .collect();
+    let here = pb.and_then(|p| {
+        let last = reached.checked_sub(1)?;
+        Some((splits[last] as i64 - p[last] as i64, name(last)))
+    });
+    let summary = match &here {
+        Some((d, after)) => locale::format(
+            "route_after",
+            &[("delta", &signed_seconds(*d, rate)), ("stage", after)],
+        ),
+        None => locale::format(
+            "route_stage_of",
+            &[("n", &(reached + 1).min(segments)), ("of", &segments)],
+        ),
+    };
+    let line = Route {
+        reading: if pb.is_some() { Reading::Splits } else { Reading::Progress },
+        sections,
+        reached,
+        finished: false,
+        accent: crate::ui::tokens::ACCENT,
+        label: locale::text(if pb.is_some() { "route_splits" } else { "route_progress" }).to_owned(),
+        summary,
+    };
+    (Some(line), here)
+}
+
+/// `+0:46.10` / `−0:21.60`: a delta in ticks as a signed time.
+fn signed_time(delta: i64, rate: u32) -> String {
+    let sign = if delta < 0 { "−" } else { "+" };
+    format!("{sign}{}", crate::stats::fmt_ticks(delta.unsigned_abs(), rate))
+}
+
+/// `+46.1` / `−21.6`: a delta in ticks as signed seconds, one decimal.
+fn signed_seconds(delta: i64, rate: u32) -> String {
+    let sign = if delta < 0 { "−" } else { "+" };
+    format!("{sign}{:.1}", delta.unsigned_abs() as f64 / f64::from(rate.max(1)))
+}
+
 fn card(world: &mut World) -> page::Card {
     let classic = world
         .get_resource::<Menu>()
@@ -782,7 +846,10 @@ fn card(world: &mut World) -> page::Card {
                 .collect()
         })
         .unwrap_or_default();
-    let big = if classic {
+    let mut route_line = None;
+    let mut delta_ink = None;
+    let mut vs_pb = None;
+    let mut big = if classic {
         let (seconds, deaths) = session.map_or((0.0, 0), |s| (s.seconds, s.deaths));
         vec![
             (
@@ -806,9 +873,25 @@ fn card(world: &mut World) -> page::Card {
         ]
     } else {
         let key = crate::stats::map_key(&def.id, sim.map_id());
-        let pb = stats
+        let pb_run = stats
             .and_then(|s| s.book.board(&key, true, &mods.codes()))
-            .and_then(|b| b.pb().map(|r| r.ticks));
+            .and_then(|b| b.pb());
+        let pb = pb_run.map(|r| r.ticks);
+        let segments = def.map_timing(world_now.map).stages.len() + 1;
+        let splits = stats.map_or(&[][..], |s| s.run_splits());
+        let (line, here) = route(segments, splits, pb_run.map(|r| r.splits.as_slice()), rate);
+        route_line = line;
+        if let Some((delta, after)) = here {
+            delta_ink = Some(if delta < 0 { crate::ui::tokens::AHEAD } else { crate::ui::tokens::BEHIND });
+            vs_pb = Some((
+                locale::text("pause_vs_pb_here").to_owned(),
+                signed_time(delta, rate),
+                locale::format(
+                    if delta < 0 { "pause_ahead_after" } else { "pause_behind_after" },
+                    &[("stage", &after)],
+                ),
+            ));
+        }
         vec![
             (
                 locale::text("pause_run_time").to_owned(),
@@ -891,8 +974,17 @@ fn card(world: &mut World) -> page::Card {
             map_name.unwrap_or_else(|| locale::text("mode_time_attack").to_owned())
         },
         mods: mods.iter().map(|d| d.code).collect(),
-        big,
+        big: {
+            if let Some(vs) = vs_pb
+                && big.len() > 1
+            {
+                big[1] = vs;
+            }
+            big
+        },
         live_note: !classic,
+        delta_ink,
+        route: route_line,
         rooms_key: if classic {
             locale::text("pause_rooms_classic").to_owned()
         } else {
@@ -1627,5 +1719,34 @@ mod tests {
         world.run_system_once(options::looks).unwrap();
         assert_eq!(shown(&mut world), Display::None);
         assert_eq!(screen(&world), RunScreen::Paused);
+    }
+
+    /// The route line reads the run's splits against the PB: green ahead, red behind, the stage
+    /// being played `now`, and `vs PB here` is the last split's delta (#1656).
+    #[test]
+    fn the_route_reads_splits_against_the_pb() {
+        use crate::ui::route::Reading;
+        let rate = 50;
+        // Three segments; the PB split at 10 s and 25 s and ended at 40 s.
+        let pb = [500, 1250, 2000];
+        let (line, here) = route(3, &[450, 1400], Some(&pb), rate);
+        let line = line.unwrap();
+        assert_eq!(line.reading, Reading::Splits);
+        assert_eq!(line.reached, 2);
+        assert_eq!(line.sections[0].delta, Some(-1.0));
+        assert_eq!(line.sections[1].delta, Some(3.0));
+        assert_eq!(line.sections[2].delta, None);
+        assert_eq!(line.sections[1].weight, 750.0, "a section is as long as the PB's");
+        let (delta, after) = here.unwrap();
+        assert_eq!(delta, 150);
+        assert_eq!(after, crate::results::stage_name(1, 3));
+        assert_eq!(signed_time(delta, rate), "+0:03.00");
+        assert_eq!(signed_seconds(-50, rate), "−1.0");
+        // No PB: progress, nothing to compare.
+        let (line, here) = route(3, &[450], None, rate);
+        assert_eq!(line.unwrap().reading, Reading::Progress);
+        assert!(here.is_none());
+        // One segment: no line.
+        assert!(route(1, &[], Some(&[100]), rate).0.is_none());
     }
 }

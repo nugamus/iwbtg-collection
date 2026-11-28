@@ -267,6 +267,12 @@ impl Stats {
         self.current = Some(current);
     }
 
+    /// The run being played: its ranked time at each stage split so far (the pause menu's
+    /// route line, #1656). Empty between runs.
+    pub fn run_splits(&self) -> &[u64] {
+        self.current.as_ref().map_or(&[], |c| c.tracker.splits())
+    }
+
     /// The session being played, `None` between runs (#1623).
     #[allow(dead_code, reason = "the Classic session panel reads it (#1624)")]
     pub fn open_session(&self) -> Option<&SessionLog> {

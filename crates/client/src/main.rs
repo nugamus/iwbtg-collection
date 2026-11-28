@@ -78,6 +78,7 @@ fn main() -> ExitCode {
     // client, the way a desktop app starts, instead of printing a missing-argument error to a
     // console nobody sees (#1606). Explicit `--select` and standalone modes keep their meaning.
     let standalone = args.ui.ui_gallery
+        || args.ui.route_preview
         || args.card.card_preview.is_some()
         || args.controls.controls.is_some()
         || !args.bindings.bind.is_empty()

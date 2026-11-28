@@ -39,6 +39,7 @@ SCANNED = (
     "src/card",
     "src/loading/page.rs",
     "src/ui/toolbar.rs",
+    "src/ui/route.rs",
 )
 
 CATALOGUES = {

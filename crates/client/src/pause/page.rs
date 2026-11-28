@@ -86,6 +86,10 @@ pub struct Card {
     pub big: Vec<(String, String, String)>,
     /// The note under the first number in the accent's light ink (`still running`).
     pub live_note: bool,
+    /// The second number's ink when it is a delta (`vs PB here`: green ahead, red behind).
+    pub delta_ink: Option<Color>,
+    /// Time Attack: the route line under the numbers, splits against the PB (#1656).
+    pub route: Option<crate::ui::route::Route>,
     pub rooms_key: String,
     /// Deaths by room, most first, at most four.
     pub rooms: Vec<(String, u32)>,
@@ -476,8 +480,12 @@ fn run_card(c: &mut ChildSpawner, board: Board, card: &Card, shown: bool) {
                 })
                 .with_children(|c| {
                     c.spawn(text(k, Type::LABEL, tokens::MUTED));
+                    let ink = match card.delta_ink {
+                        Some(ink) if i == 1 => ink,
+                        _ => tokens::INK,
+                    };
                     let mut value = c.spawn((
-                        text_leading(v, Type::barlow(size, 600), tokens::INK, 1.0),
+                        text_leading(v, Type::barlow(size, 600), ink, 1.0),
                         TextLayout::no_wrap(),
                     ));
                     if i == 0 {
@@ -487,6 +495,9 @@ fn run_card(c: &mut ChildSpawner, board: Board, card: &Card, shown: bool) {
                 });
             }
         });
+        if let Some(route) = &card.route {
+            c.spawn(crate::ui::route::route_line(route, board.card_w));
+        }
         // Deaths by room, and the controls.
         c.spawn(Node {
             display: Display::Grid,
