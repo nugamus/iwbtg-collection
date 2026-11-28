@@ -507,6 +507,20 @@ fn details(c: &mut ChildSpawner, s: &Summary) {
     });
 }
 
+/// The footer's place: its buttons stand this far above the page's bottom, this tall.
+const FOOTER_BOTTOM: f32 = 36.0;
+const FOOTER_H: f32 = 52.0;
+/// The page's left margin, and the width notices may take there.
+const LEFT: f32 = 80.0;
+const NOTICE_W: f32 = 420.0;
+
+/// Where notices go while the page shows (`ui::notice::Area`, page UI px for a page `page` big):
+/// the left column above the footer, so a notice never covers Back to the shelf (#1715).
+pub fn notice_area(page: Vec2) -> Rect {
+    let bottom = page.y - FOOTER_BOTTOM - FOOTER_H - 16.0;
+    Rect::new(LEFT, 0.0, LEFT + NOTICE_W, bottom.max(0.0))
+}
+
 fn footer(c: &mut ChildSpawner, s: &Summary) {
     let primary = locale::text(if s.finished {
         "session_play_again"
@@ -515,9 +529,9 @@ fn footer(c: &mut ChildSpawner, s: &Summary) {
     });
     c.spawn(Node {
         position_type: PositionType::Absolute,
-        left: Val::Px(80.0),
-        right: Val::Px(80.0),
-        bottom: Val::Px(36.0),
+        left: Val::Px(LEFT),
+        right: Val::Px(LEFT),
+        bottom: Val::Px(FOOTER_BOTTOM),
         align_items: AlignItems::Center,
         column_gap: Val::Px(12.0),
         ..default()

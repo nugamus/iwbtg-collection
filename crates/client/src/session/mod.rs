@@ -261,6 +261,14 @@ fn show(world: &mut World) {
         .map(|(e, r)| (e, r.finished))
         .collect();
     let (w, h) = (win.x / scale, win.y / scale);
+    // Notices stay clear of the footer while the page shows; the HUD takes the area back when
+    // the run resumes.
+    let area = Some(page::notice_area(Vec2::new(w, h)));
+    if let Some(mut notices) = world.get_resource_mut::<crate::ui::notice::Area>()
+        && notices.0 != area
+    {
+        notices.0 = area;
+    }
     let mut current = false;
     for (e, f) in roots {
         if f == finished {
@@ -371,5 +379,17 @@ mod tests {
         assert_eq!(s.death_marks, vec![0.2, 0.4, 0.6]);
         assert_eq!(s.saves, vec![(0.5, "b".to_owned())]);
         assert!(s.facts.iter().any(|f| f.1 == "2" && f.2.contains("1 new")), "{:?}", s.facts);
+    }
+
+    /// While the page shows, notices stack in its left column above the footer, so the NOT
+    /// SAVED card never covers Back to the shelf (#1715).
+    #[test]
+    fn notices_stay_above_the_footer() {
+        for page in [page::DESIGN, Vec2::new(1920.0, 1440.0), Vec2::new(2560.0, 1080.0)] {
+            let r = page::notice_area(page);
+            let footer_top = page.y - 36.0 - 52.0;
+            assert!(r.max.y < footer_top, "{page:?}");
+            assert!(r.width() >= 340.0, "room for a notice");
+        }
     }
 }
