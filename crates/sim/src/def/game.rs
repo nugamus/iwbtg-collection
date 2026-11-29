@@ -72,6 +72,12 @@ pub struct GameDef {
     pub engine_kinds: BTreeMap<EngineKind, KindId>,
     /// Variable names known at load, ids assigned from the sorted list (docs/architecture/sim/world.md).
     pub var_names: BTreeMap<String, VarId>,
+    /// The package globals its save persists (`[save] globals` in `game.toml`), sorted by name
+    /// (#1775). A save captures each one's scalar value and a load sets it again, so a port keeps
+    /// `global.<name>` names and its scripts read them normally. The names are known at load, so
+    /// their [`VarId`]s are part of `var_names`; a name this list does not hold is never saved or
+    /// restored. See [`crate::save`].
+    pub saved_globals: Vec<String>,
     /// Instance names (`NameId` index).
     pub names: Vec<String>,
     /// Instance groups (`GroupId` index).

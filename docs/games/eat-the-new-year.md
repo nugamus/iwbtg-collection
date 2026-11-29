@@ -120,11 +120,24 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
   Evidence: before the fix the water contract saw `vspeed` grow past 2.4 with `djump` unchanged;
   after it, the contract passes (tick 10 `vspeed` 2.4 and `djump` 1), matching the trace
   `eat-the-new-year/kid-a4-water`. The converter gap that dropped the rectangle is research#337
-  (and research#311). Fixed 2026-11-29.
+  (and research#311); a re-convert must write the same params (converter request CR27). Fixed
+  2026-11-29. Hashes: gameplay `ee89afb1c0ff74b59508bb47cd3eb0c274a978b03f3ca75bfdd68a26ff6cc75c`
+  → `e945ff8c5448c317ef489250615f30c289cf32a04fe987ccacc05a67aa6b4a41`; content
+  `7fcfb046b9ae57b04564cf098822d44b1575a5d02a768d6bcbbe309a052d0dcd`.
 - **The engine sprites and the asset index were missing from the manifest** — Tier F3 (credits).
   Contract: none. Added the eight Kid/engine sprites (`player_idle/running/jump/fall`,
   `mask_player`, `bow`, `blood`, `gameover`) to `[[third_party]]`, rewrote `CREDITS.md` to match,
   and wrote the repo `assets-index.toml`. Evidence: `game.toml`, `CREDITS.md`. Fixed 2026-11-29.
+- **A reload dropped the ticket/boss progression** — Tier F1 (Classic and retry). Contract:
+  `checkpoint/eat_the_new_year_saved_globals`. The scripts write `global.flag1` (ENT-022),
+  `global.item1` (ENT-023) and `global.boss1` (ENT-057), which the standard checkpoint alone did
+  not carry; the package now declares `[save] globals = ["flag1", "item1", "boss1"]` (games#94,
+  client#1775, [save globals](../../format/game.md#save-globals)), so a save point captures them
+  and a load or retry-from-save restores them before `room_1`'s creation code (ENT-070, ENT-072,
+  ENT-075). The declaration is gameplay: the hash moves by design, gameplay
+  `e945ff8c5448c317ef489250615f30c289cf32a04fe987ccacc05a67aa6b4a41` →
+  `4e5e08ebbcb89426e7f4c732297e1ef9fc4d45f615cf17dad8fd452b1bc31f46`, content
+  `83dd2f4c20b31288d162da22dcff909ebb141a54ea35872f4a0584fe0e90dc5d`. Fixed 2026-11-29.
 
 ### Known differences
 
@@ -132,13 +145,6 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
   — `@play_music` is the `music` built-in's `on_create`; the original plays a track only if it is
   not already playing (ENT-097, research#329). Evidence: `objects/play_music.toml`, ENT-097.
   Decided 2026-11-29.
-- **Package globals `flag1`/`item1`/`boss1` are not persisted by the standard checkpoint** — Tier
-  F1 for Classic and retry (the ticket/boss progression is lost on reload). Contract: none yet —
-  the scripts write `global.*`, but `SaveSlot` carries only `bosses`/`items`/`clear`
-  (`crates/sim/src/save.rs`), and the save must restore all three (ENT-070, ENT-072). Evidence:
-  `crates/sim/src/save.rs`. Decided 2026-11-29. The fix is one package declaration,
-  `[save] globals = ["flag1", "item1", "boss1"]` in `game.toml`, landing with client #1775
-  (games#94); the scripts keep the `global.flag1/item1/boss1` names.
 - **The moving platforms carry no motion** — Tier F1 (platform feel). Contract:
   `physics/eat_the_new_year_platform` pins stand-on; the yuuutu carry rule cannot be exercised
   because no placed platform has a speed in the converted data (no movingPlatform creation code;

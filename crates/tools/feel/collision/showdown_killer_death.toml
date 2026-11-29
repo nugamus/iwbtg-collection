@@ -1,0 +1,38 @@
+# showdown's killer death (A3 family): the Kid stands on the floor block under a killer; the End
+# Step's killer check runs after movement and kills him on the first overlapping tick, the death
+# counts once and the blood/GAME OVER feedback appears. room_1 places @killer_8 at (480,480) on the
+# floor row, so the Kid at the floor height overlaps it. Evidence: A3-038 (the killer check runs in
+# End Step, after movement and every collision event) and a3-t19-b, where the same killer family
+# ends the ice run.
+id = "collision/showdown_killer_death"
+impact = "F1"
+package = "showdown"
+start = { room = "room_1", difficulty = 3 }
+save = { room = "room_1", x = 480.0, y = 500.0, difficulty = 3 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-038", "spec:showdown/SHO-064", "research:showdown/a3-t19-b"]
+
+inputs = """
+frame 60: end
+"""
+
+# Alive on the first tick, no death counted yet.
+[[assert]]
+tick = 0
+kid_count = 1
+death = 0
+
+# The killer's End Step check kills on the first overlapping tick: the Kid is gone and the death
+# counts once.
+[[assert]]
+tick = 1
+kid_count = 0
+death = 1
+
+# No second death from sitting on the killer.
+[[assert]]
+tick = 60
+kid_count = 0
+death = 1
+status = "running"

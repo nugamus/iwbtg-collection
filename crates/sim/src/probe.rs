@@ -1040,6 +1040,7 @@ mod tests {
             items: 0,
             clear: false,
             flags: Default::default(),
+            saved_globals: Default::default(),
         });
         assert_eq!(
             save_value(sim.def(), sim.world(), SaveField::Exists),

@@ -1,0 +1,74 @@
+# showdown's triple jump (A3 family): a ground jump, then two air jumps held in the air, then the
+# landing. The player judges it by the three rises, the air-jump counters and the landing tick.
+# room_28 is the trace room (the wall pit); the jump column above the spawn is open to y 96, so the
+# three arcs are clean. Evidence: a3-t08 and a3-t09 record the same sequence (jump 8.5 / 7 / 6, the
+# double jump setting tjump and the triple clearing it, the double release cutting twice).
+id = "physics/showdown_triple_jump"
+impact = "F1"
+package = "showdown"
+start = { room = "room_28", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = ["research:showdown/a3-t08", "research:showdown/a3-t09", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-105", "spec:showdown/SHO-122"]
+
+inputs = """
+frames 10-30: hold jump
+frame 31: release jump
+frames 32-48: hold jump
+frame 49: release jump
+frames 50-65: hold jump
+frame 66: release jump
+frame 140: end
+"""
+
+# Settled on the floor before the first press (the spawn drop is two ticks).
+[[assert]]
+tick = 9
+kid.y = { within = 0.5, of = 503.4, why = "resting on the block floor; half a pixel is the visible window" }
+kid.vspeed = { exact = 0.0 }
+kid.djump = { exact = 1.0 }
+kid.tjump = { exact = 0.0 }
+
+# The ground jump rises on the pressed step with the full -8.5 jump value (plus gravity).
+[[assert]]
+tick = 11
+kid.vspeed = { within = 0.1, of = -8.1, why = "the ground jump's first step; the jump value is 8.5" }
+kid.djump = { exact = 1.0 }
+
+# The release cuts the held jump: the first release step gives -0.1 x 0.45 + 0.4.
+[[assert]]
+tick = 32
+kid.y = { within = 0.5, of = 417.7, why = "just after the first release cut; half a pixel is the visible window" }
+kid.vspeed = { within = 0.1, of = 0.355, why = "the release cut: -0.1 x 0.45 + 0.4" }
+
+# The air jump spends the double jump and sets the triple-jump flag.
+[[assert]]
+tick = 33
+kid.vspeed = { within = 0.1, of = -6.6, why = "the air jump's first step; the second jump value is 7" }
+kid.djump = { exact = 0.0 }
+kid.tjump = { exact = 1.0 }
+
+# The second air jump clears the triple-jump flag; the release cut it once.
+[[assert]]
+tick = 51
+kid.vspeed = { within = 0.1, of = -5.6, why = "the third jump is 6; gravity brings it to -5.6 on the step" }
+kid.tjump = { exact = 0.0 }
+
+# The triple apex: the highest point of the three-arc sequence.
+[[assert]]
+tick = 65
+kid.y = { within = 0.5, of = 318.2, why = "the triple-jump apex; half a pixel is the visible window" }
+
+# Landed: the air jump is restored, the triple flag is clear and the Kid stands on the floor.
+[[assert]]
+tick = 96
+kid.y = { within = 0.5, of = 503.4, why = "the landing height; half a pixel is the visible window" }
+kid.vspeed = { exact = 0.0 }
+kid.djump = { exact = 1.0 }
+kid.tjump = { exact = 0.0 }
+
+[[assert]]
+tick = 140
+status = "running"
+kid_count = 1
+death = 0

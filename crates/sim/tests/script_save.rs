@@ -46,6 +46,7 @@ fn a_text_field_is_a_room_name_not_a_script() {
         items: 0,
         clear: false,
         flags: Default::default(),
+        saved_globals: Default::default(),
     };
     let bytes = checkpoint.encode().expect("encode");
     let decoded = Checkpoint::decode(&bytes).expect("it is valid data");

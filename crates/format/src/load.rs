@@ -582,6 +582,7 @@ impl<'a> Loader<'a> {
             ranks: std::mem::take(&mut self.ranks),
             engine_kinds,
             var_names: vars,
+            saved_globals: saved_globals(self.m),
             names: std::mem::take(&mut self.names),
             groups: std::mem::take(&mut self.groups),
             physics,
@@ -822,6 +823,18 @@ mod tests {
 /// not a package global.
 fn is_engine_index(name: &str) -> bool {
     name == "savenum"
+}
+
+/// The package globals the save persists (`[save] globals`, #1775), sorted and deduped. The
+/// manifest check refuses an invalid, engine or duplicate name; this keeps the valid ones.
+fn saved_globals(m: &Manifest) -> Vec<String> {
+    let Some(save) = &m.save else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = save.globals.iter().map(|n| n.get_ref().clone()).collect();
+    names.sort();
+    names.dedup();
+    names
 }
 
 fn whole_difficulty(v: &iwbtg_sim::world::Value) -> Option<u8> {

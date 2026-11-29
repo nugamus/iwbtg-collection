@@ -360,6 +360,7 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
                 items: 0,
                 clear: false,
                 flags: Default::default(),
+                saved_globals: Default::default(),
             };
             let Ok(checkpoint) = Checkpoint::from_parts(def, RoomKey(room_def.name.clone()), &slot)
             else {

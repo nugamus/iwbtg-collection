@@ -152,6 +152,10 @@ pub struct Manifest {
     /// run starts at the new-game room and nothing is cut or frozen.
     #[serde(default)]
     pub stripped: Option<StrippedSection>,
+    /// The game's save file: the package globals it persists across a reload (#1775). Absent: a
+    /// save carries only the standard checkpoint fields (counters, bosses/items and flags).
+    #[serde(default)]
+    pub save: Option<SaveSection>,
     /// What the game's extra actions do (`[controls]`, #33): labels for `extra1` to `extra4`,
     /// shown where the player binds keys and in the HUD's input display. Absent: the game uses
     /// no extra action.
@@ -948,6 +952,25 @@ pub struct StrippedSection {
     pub dialogues: Vec<DialogueRegion>,
 }
 
+/// The `[save]` table: the game's save file (docs/format/game.md, "Save globals"; #1775). What
+/// the save persists beyond the standard checkpoint fields.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct SaveSection {
+    /// The package globals the save persists, by name (`globals = ["flag1", "item1", "boss1"]`).
+    /// Each is a number or a string; a load sets it again before the room's creation code runs.
+    /// Absent or empty: no package globals.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
+    pub globals: Vec<Spanned<String>>,
+}
+
+/// The engine globals whose value the standard checkpoint already carries in its own field
+/// ([`iwbtg_sim::save::SaveSlot`]). Declaring one in `[save] globals` would duplicate a value the
+/// load sets from that field, so a package may not.
+const ENGINE_CHECKPOINT_GLOBALS: [&str; 5] = ["difficulty", "death", "time", "savenum", "clear"];
+
 /// `{ room = "stage1", globals = { difficulty = 1 } }`: the ranked start point.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -1190,6 +1213,7 @@ impl Manifest {
         self.validate_timing(&mut v);
         self.validate_maps(&mut v);
         self.validate_stripped(&mut v);
+        self.validate_save(&mut v);
         self.validate_tricks(&mut v);
         self.validate_third_party(&mut v);
         self.validate_key_art(&mut v);
@@ -1703,6 +1727,45 @@ impl Manifest {
             if *dialogue.timeout_ticks.get_ref() == 0 {
                 v.error(dialogue.timeout_ticks.span(), "timeout_ticks must be at least 1");
             }
+        }
+    }
+
+    /// `[save] globals` (#1775): each name is a GML variable name, not one the checkpoint
+    /// already carries in its own field, and not declared twice.
+    fn validate_save(&self, v: &mut Validator<'_>) {
+        let Some(section) = &self.save else {
+            return;
+        };
+        let mut seen = BTreeSet::new();
+        for name in &section.globals {
+            let text = name.get_ref();
+            if !is_var_name(text) {
+                v.error(
+                    name.span(),
+                    format!(
+                        "`{text}` is not a variable name (letters, digits and `_`, not starting with a digit)"
+                    ),
+                );
+                continue;
+            }
+            if ENGINE_CHECKPOINT_GLOBALS.contains(&text.as_str()) {
+                v.error(
+                    name.span(),
+                    format!("`{text}` is engine state the checkpoint already carries, not a package global"),
+                );
+            }
+            if !seen.insert(text.as_str()) {
+                v.error(name.span(), format!("saved global `{text}` is declared twice"));
+            }
+        }
+        if section.globals.len() > iwbtg_sim::save::MAX_SAVED_GLOBALS {
+            v.error(
+                section
+                    .globals
+                    .first()
+                    .map_or_else(|| self.id.span(), |n| n.span()),
+                format!("more than {} saved globals", iwbtg_sim::save::MAX_SAVED_GLOBALS),
+            );
         }
     }
 

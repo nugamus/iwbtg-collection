@@ -20,6 +20,8 @@ A save point (mechanics `save`; kid specs "Saving"). The save is `save::save_now
 
 A room-file `save` instance records its stable key in `Checkpoint.point` (its declared `name`, else its exact spawn position); a load resolves the key against the room data and refuses a point that moved, was removed or was renamed. A script-spawned save object, the first-play save and `save_game` record no point.
 
+The save also captures the package globals the package declares in `[save] globals` ([Save globals](../game.md#save-globals), #1775): each declared global that is set takes its number or string value into `Checkpoint.saved_globals` (checkpoint format 3), and a load sets them again before the room's creation code. That is how a port whose original save stores `global.flag1`/`item1`/`boss1` keeps its progress across a reload without renaming its globals.
+
 **What a save stores as `flipped`.** `SaveSlot.flipped` is the game's own flip state. Games that flip by kind or by a kid flag store whether the kid was flipped; the load spawns the flipped kid kind when the game has one and puts the kid `restart.flipped_load_dy` lower. Games that flip by the `yflag` model (`[flip] model = "yflag"`, Kaenbyou engine) store `global.reverse` there (kid/kaenbyou.md Restart); the load writes it back to `global.reverse`, and never takes the flipped-kind and offset path, because Kaenbyou engine has one kid kind. The two meanings never meet in one game, so there is one field. (`save::flip_by_kind` is the test; #267.)
 
 With `blink` on, Create sets `image_speed` to 0 first, so an idle save rests on frame 0 (kid/kaenbyou.md Saving; traces/kaenbyou/famb-save-restart-b.csv). OPEN: kaenbyou counts `saveTimer` only while S is held (#410).

@@ -135,6 +135,11 @@ impl<'a> Loader<'a> {
         for start in starts {
             names.extend(start.globals.keys().map(|k| k.get_ref().clone()));
         }
+        // The save's declared package globals (#1775), so their ids are known at load instead of
+        // being created by the first write.
+        if let Some(save) = &self.m.save {
+            names.extend(save.globals.iter().map(|n| n.get_ref().clone()));
+        }
         intern_vars(names.into_iter()).ids
     }
 

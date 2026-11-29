@@ -1,13 +1,13 @@
 //! Save files: position quantization, save_now, save_counters and load_into.
 
-use iwbtg_sim::def::{ClassMask, EngineKind};
+use iwbtg_sim::def::{ClassMask, EngineKind, VarId};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::NumRules;
 use iwbtg_sim::save::{
-    Checkpoint, CheckpointError, RoomKey, SavePrecision, SaveSlot, SaveSlotError, SavedPosition, load_into,
-    quantize, save_counters, save_now,
+    Checkpoint, CheckpointError, CheckpointV2, RoomKey, SavePrecision, SaveSlot, SaveSlotError, SavedGlobal,
+    SavedPosition, load_into, quantize, save_counters, save_now,
 };
-use iwbtg_sim::world::World;
+use iwbtg_sim::world::{Value, World};
 
 use crate::state_support::*;
 
@@ -290,4 +290,162 @@ fn a_raw_slot_rejects_trailing_bytes() {
     assert_eq!(SaveSlot::decode(&bytes).unwrap(), saved);
     bytes.push(0);
     assert_eq!(SaveSlot::decode(&bytes), Err(SaveSlotError::TrailingBytes(1)));
+}
+
+// ---- declared package globals (#1775) ------------------------------------------------
+
+/// The fixture with `flag1`/`item1`/`boss1` declared as saved globals and their names interned.
+fn globals_game() -> G {
+    game(|d| {
+        for (i, name) in ["boss1", "flag1", "item1"].iter().enumerate() {
+            d.var_names
+                .insert((*name).to_owned(), VarId(u32::try_from(i).expect("few names")));
+        }
+        d.saved_globals = ["boss1", "flag1", "item1"]
+            .iter()
+            .map(|n| (*n).to_owned())
+            .collect();
+    })
+}
+
+fn set_global(g: &G, w: &mut World, name: &str, value: Value) {
+    let id = g.def.var_names[name];
+    w.globals.insert(id, value);
+}
+
+fn global<'a>(g: &G, w: &'a World, name: &str) -> Option<&'a Value> {
+    w.globals.get(&g.def.var_names[name])
+}
+
+#[test]
+fn save_now_captures_the_declared_globals() {
+    let g = globals_game();
+    let mut w = World::new(g.play, 1);
+    let kid = spawn(&g, &mut w, g.kid, 10.0, 20.0);
+    set_global(&g, &mut w, "flag1", Value::Real(r(1.0)));
+    set_global(&g, &mut w, "item1", Value::Str("ticket".into()));
+    with(&g, &mut w, |c| {
+        save_now(c, kid, SavedPosition::XyBase100Bytes, None).unwrap()
+    });
+    let s = w.save.clone().unwrap();
+    assert_eq!(s.saved_globals.len(), 2);
+    assert_eq!(s.saved_globals.get("flag1"), Some(&SavedGlobal::Real(r(1.0))));
+    assert_eq!(
+        s.saved_globals.get("item1"),
+        Some(&SavedGlobal::Str("ticket".into()))
+    );
+    assert!(
+        !s.saved_globals.contains_key("boss1"),
+        "a declared global the run never set is not carried"
+    );
+}
+
+#[test]
+fn an_undeclared_global_is_not_saved() {
+    let g = globals_game();
+    let mut w = World::new(g.play, 1);
+    let kid = spawn(&g, &mut w, g.kid, 10.0, 20.0);
+    w.var_names.insert("other".into(), VarId(9));
+    w.globals.insert(VarId(9), Value::Real(r(7.0)));
+    with(&g, &mut w, |c| {
+        save_now(c, kid, SavedPosition::XyBase100Bytes, None).unwrap()
+    });
+    assert!(
+        w.save.unwrap().saved_globals.is_empty(),
+        "only the package's declared names are captured"
+    );
+}
+
+#[test]
+fn load_into_restores_the_declared_globals() {
+    let g = globals_game();
+    let mut w = World::new(g.play, 1);
+    let mut s = slot(g.play);
+    s.saved_globals.insert("flag1".into(), SavedGlobal::Real(r(1.0)));
+    s.saved_globals.insert("item1".into(), SavedGlobal::Real(r(1.0)));
+    // boss1 is declared but the save does not carry it: a load clears the value written after
+    // the save instead of leaking it through.
+    set_global(&g, &mut w, "boss1", Value::Real(r(1.0)));
+    // A hostile checkpoint names a global the package never declared: the load ignores it.
+    s.saved_globals.insert("evil".into(), SavedGlobal::Real(r(9.0)));
+
+    with(&g, &mut w, |c| load_into(c, &s).unwrap());
+
+    assert_eq!(global(&g, &w, "flag1"), Some(&Value::Real(r(1.0))));
+    assert_eq!(global(&g, &w, "item1"), Some(&Value::Real(r(1.0))));
+    assert_eq!(
+        global(&g, &w, "boss1"),
+        None,
+        "an absent declared global is cleared"
+    );
+    assert!(
+        !w.var_names.contains_key("evil"),
+        "a name the package did not declare is never created"
+    );
+}
+
+#[test]
+fn a_checkpoint_round_trips_the_saved_globals() {
+    let g = globals_game();
+    let mut saved = slot(g.play);
+    saved
+        .saved_globals
+        .insert("flag1".into(), SavedGlobal::Real(r(1.0)));
+    saved
+        .saved_globals
+        .insert("item1".into(), SavedGlobal::Str("ticket".into()));
+
+    let checkpoint = Checkpoint::from_slot(&g.def, &saved).unwrap();
+    assert_eq!(checkpoint.saved_globals, saved.saved_globals);
+    let bytes = checkpoint.encode().unwrap();
+    let decoded = Checkpoint::decode(&bytes).unwrap();
+    assert_eq!(decoded, checkpoint);
+    assert_eq!(decoded.to_slot(&g.def).unwrap(), saved);
+}
+
+#[test]
+fn a_format_2_checkpoint_reads_with_no_saved_globals() {
+    let g = globals_game();
+    let cp = Checkpoint::from_slot(&g.def, &slot(g.play)).unwrap();
+    let v2 = CheckpointV2 {
+        format: CheckpointV2::FORMAT,
+        ruleset: cp.ruleset.clone(),
+        profile: cp.profile.clone(),
+        room: cp.room.clone(),
+        point: cp.point.clone(),
+        x: cp.x,
+        y: cp.y,
+        precision: cp.precision,
+        flipped: cp.flipped,
+        facing: cp.facing,
+        difficulty: cp.difficulty,
+        deaths: cp.deaths,
+        time: cp.time,
+        bosses: cp.bosses,
+        items: cp.items,
+        clear: cp.clear,
+        flags: cp.flags.clone(),
+    };
+    let bytes = postcard::to_allocvec(&v2).unwrap();
+    let decoded = Checkpoint::decode(&bytes).unwrap();
+    assert_eq!(decoded.format, Checkpoint::FORMAT);
+    assert!(decoded.saved_globals.is_empty(), "an older checkpoint has none");
+}
+
+/// #1775: the saved globals live in the one global store and are hashed there; the slot's copy is
+/// runtime only (`#[serde(skip)]`), so adding it moves no state hash, hash vector or golden
+/// corpus. Two slots that differ only in it encode the same.
+#[test]
+fn saved_globals_are_not_hashed_in_the_slot() {
+    let g = globals_game();
+    let with = {
+        let mut s = slot(g.play);
+        s.saved_globals.insert("flag1".into(), SavedGlobal::Real(r(1.0)));
+        s
+    };
+    let without = slot(g.play);
+    assert_eq!(
+        postcard::to_allocvec(&Some(with)).unwrap(),
+        postcard::to_allocvec(&Some(without)).unwrap()
+    );
 }

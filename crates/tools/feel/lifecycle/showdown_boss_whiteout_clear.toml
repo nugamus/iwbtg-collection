@@ -1,0 +1,92 @@
+# showdown's final-boss clear (A3 family): the boss dies after 15 bullet hits, the whiteout appears,
+# fades for 400 ticks and enters the results room `room_end`, which destroys the Kid. The player
+# judges it by the whiteout's length and the results room, which is also the ranked `end` trigger
+# (SHO-015). The start is a scaffold: the placed boss sits above an unreachable shelf in `room_49`,
+# so the contract reaches it from a save point to pin the implemented death -> whiteout -> results
+# chain; the boss's own movement/attack patterns are still Open (games#74, research#340, SHO-124).
+# Evidence: SHO-037 (400-tick whiteout), SHO-041/SHO-042 (15 HP, object916, room_goto), SHO-015
+# (the ranked end is entering room_end, not the boss-death tick).
+id = "lifecycle/showdown_boss_whiteout_clear"
+impact = "F1"
+package = "showdown"
+start = { room = "room_49", difficulty = 3 }
+save = { room = "room_49", x = 634.0, y = 343.0, difficulty = 3, facing = -1 }
+play_mode = "stripped"
+seed = 0
+evidence = ["spec:showdown/SHO-015", "spec:showdown/SHO-037", "spec:showdown/SHO-041", "spec:showdown/SHO-042", "client#1796"]
+
+inputs = """
+frame 10: press shoot
+frame 11: release shoot
+frame 45: press shoot
+frame 46: release shoot
+frame 80: press shoot
+frame 81: release shoot
+frame 115: press shoot
+frame 116: release shoot
+frame 150: press shoot
+frame 151: release shoot
+frame 185: press shoot
+frame 186: release shoot
+frame 220: press shoot
+frame 221: release shoot
+frame 255: press shoot
+frame 256: release shoot
+frame 290: press shoot
+frame 291: release shoot
+frame 325: press shoot
+frame 326: release shoot
+frame 360: press shoot
+frame 361: release shoot
+frame 395: press shoot
+frame 396: release shoot
+frame 430: press shoot
+frame 431: release shoot
+frame 465: press shoot
+frame 466: release shoot
+frame 500: press shoot
+frame 501: release shoot
+frame 950: end
+"""
+
+# The boss's spawn freeze is one tick (Alarm 9 sets frozen, A3-017's countdown would clear it); the
+# port's workaround clears it on Alarm 10, so control returns on the next tick. If it stayed
+# frozen the player could never shoot the boss.
+[[assert]]
+tick = 1
+kid.frozen = { exact = 1.0 }
+
+# Right before the last hit: boss alive, no whiteout yet.
+[[assert]]
+tick = 501
+"instance_number(@killer_49)" = { exact = 1.0 }
+"instance_number(@obj_37)" = { exact = 0.0 }
+kid_count = 1
+
+# The 15th hit kills the boss and creates the final whiteout (object916).
+[[assert]]
+tick = 502
+"instance_number(@killer_49)" = { exact = 0.0 }
+"instance_number(@obj_37)" = { exact = 1.0 }
+kid_count = 1
+
+# The whiteout still covers the room on the tick before the 400-tick fade ends.
+[[assert]]
+tick = 901
+room = "room_49"
+"instance_number(@obj_37)" = { exact = 1.0 }
+
+# 400 ticks after the boss died, the whiteout enters `room_end`; the results room destroys the Kid
+# and the ranked run's end trigger fires on this room change.
+[[assert]]
+tick = 902
+room = "room_end"
+kid_count = 0
+"instance_number(@obj_37)" = { exact = 0.0 }
+
+# The results room is stable and nothing re-enters play.
+[[assert]]
+tick = 950
+room = "room_end"
+kid_count = 0
+status = "running"

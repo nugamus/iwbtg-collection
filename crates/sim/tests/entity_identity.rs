@@ -60,6 +60,7 @@ fn slot(room: RoomId, point: Option<String>) -> SaveSlot {
         items: 0,
         clear: false,
         flags: Default::default(),
+        saved_globals: Default::default(),
     }
 }
 

@@ -52,6 +52,7 @@ fn the_b_lists_run_in_order_without_unsupported_actions() {
         items: 0,
         clear: false,
         flags: Default::default(),
+        saved_globals: Default::default(),
     });
     let scripts = ScriptRuntime::default();
     let mut ctx = Ctx {

@@ -150,6 +150,7 @@ fn slot(deaths: u32, time: u32) -> SaveSlot {
         items: 0,
         clear: false,
         flags: Default::default(),
+        saved_globals: Default::default(),
     }
 }
 

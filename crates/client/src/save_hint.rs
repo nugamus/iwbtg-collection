@@ -55,6 +55,19 @@ pub(crate) fn ways(def: &GameDef) -> Ways {
     ways
 }
 
+/// The one line for a run of this mode: Classic (and practice) write the game's own save file, so
+/// they keep the package's wording; a Time Attack run never reads or writes it (#1620, #1763), and
+/// its save point only moves the run's retry point, so the line says that and promises nothing kept.
+pub(crate) fn text_for_mode(original: bool, def: &GameDef, skip: &str, shoot: &str) -> Option<String> {
+    let line = text(def, skip, shoot);
+    if original {
+        line
+    } else {
+        // A package with no save point that saves has no line in either mode.
+        line.map(|_| crate::locale::text("save_hint_time_attack").to_owned())
+    }
+}
+
 /// The one line for this package, with the keys the client bound to skip and shoot; `None` when
 /// no save point of the package saves at all (nothing to tell the player).
 pub(crate) fn text(def: &GameDef, skip: &str, shoot: &str) -> Option<String> {
@@ -152,6 +165,34 @@ mod tests {
             ]),
             Some("Press Z on a save point to save. A shot also saves".into())
         );
+    }
+
+    /// #1783: a Time Attack run writes no save file, so its line names the retry point and
+    /// promises nothing kept; Classic (and practice, which is Original) keep the package's line.
+    #[test]
+    fn a_time_attack_run_says_retry_and_a_classic_run_keeps_the_package_wording() {
+        let def = with_save(&[]);
+        let ta = text_for_mode(false, &def, "S", "Z").unwrap();
+        assert_eq!(
+            ta,
+            "A save point keeps your place for a retry; nothing is kept between runs"
+        );
+        for promise in ["save file", "saved", "to save"] {
+            assert!(!ta.contains(promise), "{promise}: {ta}");
+        }
+        assert!(ta.contains("retry"), "{ta}");
+        assert_eq!(
+            text_for_mode(true, &def, "S", "Z"),
+            Some("Press S or Z on a save point to save".into()),
+            "Classic keeps the package hint"
+        );
+        // A package with no save point that saves has no line in either mode.
+        let mut b = GameDefBuilder::new("none");
+        b.kind(KindDef::new("block", Builtin::Block));
+        b.room(RoomDef::new("room_0", 800, 608));
+        let none = b.build().unwrap();
+        assert_eq!(text_for_mode(false, &none, "S", "Z"), None);
+        assert_eq!(text_for_mode(true, &none, "S", "Z"), None);
     }
 
     #[test]

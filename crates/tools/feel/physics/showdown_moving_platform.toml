@@ -1,0 +1,56 @@
+# showdown's moving platform (A3 family): the Kid lands on a movingPlatform, the platform keeps him
+# on top with the idle alternation, a one-frame tap is cut (a freshly loaded Kid still holds tjump),
+# and the next held press is the platform triple jump. The player judges it by the rests and the
+# full -8.1 rise. room_8 has the static platform row at y 400. Evidence: a3-t15-a records the
+# alternation, the cut -1.32125 tap and the -8.1 platform jump; t-mot-08-a records the platform
+# collision event that keeps him up.
+id = "physics/showdown_moving_platform"
+impact = "F1"
+package = "showdown"
+start = { room = "room_8", difficulty = 3 }
+save = { room = "room_8", x = 560.0, y = 391.0, difficulty = 3 }
+play_mode = "original"
+seed = 0
+evidence = ["research:showdown/a3-t15-a", "research:showdown/t-mot-08-a", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-108"]
+
+inputs = """
+frame 10: press jump
+frame 10: release jump
+frame 11: press jump
+frame 12: end
+"""
+
+# Standing on the platform: onPlatform is set and the Kid rests at the platform top.
+[[assert]]
+tick = 5
+kid.onPlatform = { exact = 1.0 }
+kid.y = { within = 0.5, of = 391.2, why = "the platform rest alternates 391.0 and 391.4; half a pixel covers both" }
+kid.djump = { exact = 1.0 }
+
+# A press and release on the same step is cut: the loaded Kid still holds tjump, so the tap rises
+# only 1.32125 px.
+[[assert]]
+tick = 11
+kid.y = { within = 0.01, of = 389.67875, why = "the cut tap; a hundredth is below the visible pixel" }
+kid.vspeed = { within = 0.01, of = -1.32125, why = "the cut jump speed (8.5 x 0.2025 minus gravity)" }
+kid.onPlatform = { exact = 1.0 }
+
+# The next held press is the full platform jump; the air jump is untouched and the platform holds
+# him for this step.
+[[assert]]
+tick = 12
+kid.vspeed = { within = 0.1, of = -8.1, why = "the platform triple jump's first step (8.5 plus gravity)" }
+kid.djump = { exact = 1.0 }
+kid.onPlatform = { exact = 1.0 }
+
+# Off the platform one step later.
+[[assert]]
+tick = 13
+kid.onPlatform = { exact = 0.0 }
+
+[[assert]]
+tick = 13
+kid.onPlatform = { exact = 0.0 }
+status = "running"
+kid_count = 1
+death = 0
