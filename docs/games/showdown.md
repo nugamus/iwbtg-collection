@@ -231,4 +231,8 @@ spec does not record, the script header says "standard model".
   converted (research#312, research#336), so those objects stand still and
   `timelinetuki_sakuzyo` is a `decor`. Impact F2. Evidence needed: research#312/#336.
   Opened 2026-11-29.
+- **The route breaks at stage 15** — the converted `room_14` places no exit warp to `room_15`
+  (the only warp-like instance is `@warp_idou_block`), so `pkg check` warns that `room_15` …
+  `room_24` are unreachable and a ranked run cannot pass stage 15. Impact F1. Tracked as
+  games#93 (base/converter). Opened 2026-11-29.
 
