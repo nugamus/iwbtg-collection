@@ -194,11 +194,11 @@ impl RunChange {
 }
 
 /// The local profile name: the settings file's `name` when set, else the system account's name
-/// until accounts exist (#60), else `Player`.
+/// until accounts exist (#60), else `Player`. A `--screenshot` check is isolated and draws
+/// `Player`, never the machine's account name: its pictures are published as evidence (#1836).
 pub fn profile_name() -> String {
-    let set = crate::settings::get().name;
-    if !set.is_empty() {
-        return set;
+    if let Some(name) = resolved_name(&crate::settings::get().name, crate::settings::isolated()) {
+        return name;
     }
     #[cfg(not(target_arch = "wasm32"))]
     for var in ["USERNAME", "USER"] {
@@ -210,6 +210,14 @@ pub fn profile_name() -> String {
         }
     }
     "Player".to_owned()
+}
+
+/// The name the settings or the isolation rule decides: `None` means "read the account name".
+fn resolved_name(set: &str, isolated: bool) -> Option<String> {
+    if !set.is_empty() {
+        return Some(set.to_owned());
+    }
+    isolated.then(|| "Player".to_owned())
 }
 
 /// `48213` as `48,213`.
@@ -602,6 +610,23 @@ mod tests {
             ["Kaenbyou", "1 / 5 entries", "cleared"].map(String::from)
         );
         assert_eq!(cells(&full, 2).len(), 2, "compact: deaths and play time");
+    }
+
+    /// #1836: an isolated `--screenshot` run draws `Player`, never the OS account name.
+    #[test]
+    fn an_isolated_run_never_draws_the_os_account_name() {
+        assert_eq!(resolved_name("", true), Some("Player".to_owned()));
+        assert_eq!(
+            resolved_name("", false),
+            None,
+            "a normal run falls back to the account name"
+        );
+        assert_eq!(
+            resolved_name("Tester", true),
+            Some("Tester".to_owned()),
+            "a set name wins even when isolated"
+        );
+        assert_eq!(resolved_name("Tester", false), Some("Tester".to_owned()));
     }
 
     #[test]

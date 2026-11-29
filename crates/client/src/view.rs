@@ -17,6 +17,8 @@ use iwbtg_sim::world::{InstId, SimStatus};
 mod hud;
 pub(crate) mod order;
 pub(crate) mod output;
+#[cfg(not(target_arch = "wasm32"))]
+mod shot_layout;
 pub(crate) mod transition;
 
 use crate::bindings::PadInput;
@@ -574,7 +576,7 @@ fn leave(world: &mut World) {
 }
 
 /// The first package a client starts with: a path natively, or the browser's fetched files.
-enum First<'a> {
+pub(crate) enum First<'a> {
     Path(&'a std::path::Path),
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     Package(crate::package::Package, std::path::PathBuf),
@@ -589,7 +591,8 @@ pub fn run(
     trace_mode: bool,
     plugins: impl FnOnce(&mut App),
 ) -> Result<(), String> {
-    run_inner(first.map(First::Path), args, trace_mode, plugins)
+    let mut app = build(first.map(First::Path), args, trace_mode, plugins)?;
+    shot_result(app.run())
 }
 
 /// [`run`] with the first package already in memory: the browser fetched an `.iwbz`
@@ -600,20 +603,23 @@ pub fn run_package(
     args: ViewArgs,
     plugins: impl FnOnce(&mut App),
 ) -> Result<(), String> {
-    run_inner(
+    let mut app = build(
         first.map(|(pkg, source)| First::Package(pkg, source)),
         args,
         false,
         plugins,
-    )
+    )?;
+    shot_result(app.run())
 }
 
-fn run_inner(
+/// The app [`run`] would run, built but not run: the window, the view's own plugin, the other
+/// modules' plugins, and the `--screenshot` capture. `run` is `build(...)?.run()`.
+pub(crate) fn build(
     first: Option<First>,
     args: ViewArgs,
     trace_mode: bool,
     plugins: impl FnOnce(&mut App),
-) -> Result<(), String> {
+) -> Result<App, String> {
     let ViewArgs {
         fps: cap,
         interpolate,
@@ -676,7 +682,7 @@ fn run_inner(
         // `screen` pins the size when `--window` gives one (`ShotSize`).
         add_screenshot(&mut app, path, None);
     }
-    shot_result(app.run())
+    Ok(app)
 }
 
 /// The window title and size of the first package, which is already the loaded one.
@@ -895,6 +901,17 @@ pub(crate) fn restart_run(world: &mut World) -> Result<(), String> {
 #[cfg(test)]
 pub(crate) fn test_world(pkg: &Package) -> World {
     test_world_in(pkg, iwbtg_sim::stripped::PlayMode::Original)
+}
+
+/// The `RunConfig` a run needs, for a headless scene that builds a run without `ViewPlugin`
+/// (testkit, #1834).
+#[cfg(test)]
+pub(crate) fn insert_test_run_config(world: &mut World) {
+    world.insert_resource(RunConfig {
+        ranked: false,
+        fresh_seed: false,
+        interpolate: true,
+    });
 }
 
 /// [`test_world`] in a play mode: `Stripped` is Time Attack.
@@ -1234,8 +1251,22 @@ pub(crate) fn add_screenshot(app: &mut App, path: std::path::PathBuf, size: Opti
         .insert_resource(ScreenshotTo(path))
         .init_resource::<ShotFailed>()
         .add_systems(Update, (hold_shot_size, take_screenshot).chain());
+    // The layout JSON for the `ui-shots` report, written just before the capture.
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_systems(Update, dump_layout.before(take_screenshot));
     if let Some(size) = size {
         app.insert_resource(ShotSize(size));
+    }
+}
+
+/// On frame 90, writes the settled UI layout to `IWBTG_SHOT_LAYOUT` when it is set (the visual
+/// lane's geometry evidence, #1834). Its own frame counter; registered to run before
+/// [`take_screenshot`], which takes the picture on the same frame.
+#[cfg(not(target_arch = "wasm32"))]
+fn dump_layout(world: &mut World, mut frame: Local<u32>) {
+    *frame += 1;
+    if *frame == 90 {
+        shot_layout::write(world);
     }
 }
 

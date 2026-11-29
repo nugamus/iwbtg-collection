@@ -142,7 +142,7 @@ impl Shape {
     }
 
     /// How far the layer reaches past the box: (left and right, top, bottom), for a box `height` tall.
-    fn margins(&self, height: f32) -> (f32, f32, f32) {
+    pub(crate) fn margins(&self, height: f32) -> (f32, f32, f32) {
         let ring = self.ring.map_or(0.0, |(w, _)| w);
         let (spread, dy) = self.shadow.map_or((0.0, 0.0), |s| (s.blur, s.offset_y.abs()));
         let around = ring.max(spread + dy) + 2.0;

@@ -265,7 +265,7 @@ impl crate::registration::ClientModule for Registration {
 }
 
 pub struct ViewerPlugin {
-    preview: Option<u8>,
+    pub(crate) preview: Option<u8>,
 }
 
 impl Plugin for ViewerPlugin {
