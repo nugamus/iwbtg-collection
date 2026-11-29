@@ -129,6 +129,27 @@ fn an_unnamed_save_object_keys_on_its_exact_spawn_position() {
     assert_eq!(checkpoint.to_slot(&removed), Err(CheckpointError::NoPoint(key)));
 }
 
+/// A preset kind's name carries the `@` of its room reference (`@save_point` in a port's rooms),
+/// and the key separates the position with another `@`; the resolver must take the last one or
+/// every port save is refused (#1739).
+#[test]
+fn a_point_key_with_an_at_prefixed_kind_name_resolves() {
+    let (mut def, room, save, init) = fixture(None);
+    def.kinds[save.index().unwrap()].name = "@save".into();
+    let mut w = World::new(room, 1);
+    let id = with_ctx(&def, &mut w, |c| {
+        c.spawn(save, Real::new(100.0), Real::new(200.0), init).unwrap()
+    });
+    let key = format!(
+        "at:room_0/@save@{:016x},{:016x}",
+        100.0f64.to_bits(),
+        200.0f64.to_bits()
+    );
+    assert_eq!(w.get(id).unwrap().point.as_deref(), Some(key.as_str()));
+    let checkpoint = Checkpoint::from_slot(&def, &slot(room, Some(key.clone()))).unwrap();
+    assert_eq!(checkpoint.to_slot(&def).unwrap().point, Some(key));
+}
+
 /// A malformed or unknown key is a refusal, never a fallback; a script-spawned save object has
 /// no stable placed identity and records no point.
 #[test]

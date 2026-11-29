@@ -648,7 +648,9 @@ fn resolve_point(def: &GameDef, room: RoomId, key: &str) -> Result<(), Checkpoin
     let Some(place) = key.strip_prefix("at:") else {
         return Err(no());
     };
-    let Some((place, position)) = place.split_once('@') else {
+    // The last `@` starts the position: a preset's kind name carries its own leading `@`
+    // (`@save_point`), so the first one is part of the name (#1739).
+    let Some((place, position)) = place.rsplit_once('@') else {
         return Err(no());
     };
     let Some((room_name, kind_name)) = place.split_once('/') else {
