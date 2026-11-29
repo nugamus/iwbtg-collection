@@ -614,6 +614,22 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             }
             Ok(())
         });
+        let s = Rc::clone(shared);
+        docs.add(
+            "instance_change",
+            "`i.instance_change(kind, run_events)` changes the instance to another kind in place: it keeps its id, position, motion, alarms and variables, and takes the new kind's rank, classes and built-in state. With `run_events` the old kind's Destroy runs first and the new kind's Create last. The `TickRules::change_kind` properties decide which kind fields (sprite, mask, solid, visible, depth, persistent) are taken. A literal kind is checked at load; a kind without a rank halts the sim.",
+        );
+        engine.register_fn(
+            "instance_change",
+            move |i: Inst, kind: ImmutableString, run_events: bool| -> Res<()> {
+                let k = s.with_world(|_, host| kind_id(host, kind.as_str()))??;
+                let flow = s.with_ctx(|ctx| ctx.change_kind(i.0, k, run_events))?;
+                if flow.is_halt() {
+                    return Err(runtime_error("the sim halted while changing an instance's kind"));
+                }
+                Ok(())
+            },
+        );
         for (name, against, doc) in [
             (
                 "move_bounce_solid",

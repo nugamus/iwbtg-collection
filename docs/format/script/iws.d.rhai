@@ -246,6 +246,8 @@ fn index$set$(_: Instance, _: string, _: ?) -> ();
 
 fn index$set$(_: VarArray, _: ?, _: ?) -> ();
 
+fn instance_change(_: Instance, _: string, _: bool) -> ();
+
 fn instance_create(_: string, _: ?, _: ?) -> Instance;
 
 fn instance_create(_: string, _: ?, _: ?, _: map) -> Instance;
