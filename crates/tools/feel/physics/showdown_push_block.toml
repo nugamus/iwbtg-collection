@@ -1,0 +1,53 @@
+# showdown's pushBlock: on support it moves 2 px away from a kid touching its left or right
+# side, if no block is directly beside it; with no block under it, gravity 1 and the fall speed
+# is capped at 4 (A3-188, from pushBlock.events/Step.xml; the side test is a precise
+# collision_line, COL-044, so an airborne touch pushes too).
+#
+# This contract pins the supported push and its stop. The lower room_14 block slides from
+# (384,480) to (480,480), where the (512,480) block is directly beside it; the run stays in
+# room_14 and no warpBikkuri appears.
+#
+# The room_14 EXIT is not this straight push: the (512,416..480) wall splits the lower corridor
+# from the warpIdouBlock at (576,480), so the lower block can never reach it. The exit needs the
+# upper block (320,128) to travel right along the y=160 platform and down the y=384 platform
+# into the col18 shaft above the warp; that route is Open on the showdown page (games#97).
+#
+# Evidence: A3-188 (the Step), SHO-085 (the object), COL-044 (the side test).
+id = "physics/showdown_push_block"
+impact = "F1"
+package = "showdown"
+start = { room = "room_14", difficulty = 3 }
+play_mode = "stripped"
+seed = 0
+evidence = [
+  "spec:research/specs/engines/gm8/kid/yuutu-showdown-2.md#A3-188",
+  "spec:showdown/SHO-085",
+  "spec:research/specs/engines/gm8/runner/collision.md#COL-044",
+]
+
+inputs = """
+frames 0-700: hold right
+frame 800: end
+"""
+
+# The Kid walks 3 px a tick into the block and the block starts sliding at 2 px a tick.
+[[assert]]
+tick = 60
+kid.x = { exact = 406.0 }
+"named(push_lower).x" = { exact = 412.0 }
+"named(push_upper).x" = { exact = 320.0 }
+
+# The block stops at (480,480): the (512,480) block is directly beside it. The upper block is
+# supported and still at its start.
+[[assert]]
+tick = 150
+"named(push_lower).x" = { exact = 480.0 }
+"named(push_upper).x" = { exact = 320.0 }
+
+# The wall stops the lower block before the warpIdouBlock, so the exit does not fire.
+[[assert]]
+tick = 400
+room = "room_14"
+kid_count = 1
+"instance_number(@warp_bikkuri)" = { exact = 0.0 }
+"named(push_lower).x" = { exact = 480.0 }
