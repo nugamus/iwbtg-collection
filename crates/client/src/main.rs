@@ -66,6 +66,7 @@ client_modules! {
     overlay,
     loading,
     particles,
+    death_blood,
     script_error,
     updater,
     settings_screen,

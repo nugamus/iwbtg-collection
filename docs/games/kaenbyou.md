@@ -10,8 +10,8 @@ status: ported
 objects_total: 59
 objects_specced: 21
 objects_scripted: 21
-traces_passing: 56
-traces_total: 59
+traces_passing: 46
+traces_total: 49
 ---
 
 # I wanna be the Kaenbyou (`kaenbyou`)
@@ -51,8 +51,13 @@ Decisions the lead made from the original's data, to revisit only if the user di
 
 ### Fixed bugs
 
-- **None.** No conversion bug was fixed against the original's behaviour; the fixes below are
-  engine-composition choices, logged as known differences.
+- **The kid start drew its "START" sprite over the Kid** — Tier F2 (visible). Contract: none —
+  the original's `playerStart` is `visible = false` (its Create hides it), and the converted
+  placement did not carry that, so every room showed `sprplayerstart` at the start point. Every
+  `kid_start` instance now sets `visible = false`. Evidence: `room1.png` (before) and
+  `room1_after.png` (after), 2026-11-29. No other conversion bug was fixed against the
+  original's behaviour; the differences below are engine-composition choices, logged as known
+  differences.
 
 ### Known differences
 
@@ -88,11 +93,22 @@ Decisions the lead made from the original's data, to revisit only if the user di
 - **The intro skip (Key S) is not available** — Tier F3. Contract: none — the script API has no
   key event; the intro plays in full (~4 s). Evidence: `objBossSample` Key S pressed. Decided
   2026-11-29.
+- **The death blood's drop size is chosen, not the original's** — Tier F3. Contract: none —
+  kid/B.md B-064 gives the stream's count (15 a tick), speed (1–5), direction (0–360), gravity
+  (0.2 along the kid's yflag), life (50) and alpha (1→0), but not the sphere's size range (OPEN).
+  The client draws a drop at 0.05–0.10 of the 64 px sphere, a few pixels at the game's
+  resolution. Evidence: screenshot `death.png` (2026-11-29); `death_blood.rs`.
+- **The trace room `template` ships though no play path reaches it** — Tier F3 (invisible: it is
+  not on a map, and its camera and kid start are hidden). Contract: none. It is the original's
+  rTemplate, restored so the engine trace cases that start there (`right`, `stand`, `t-alarm-1`,
+  `t-anim-1`, `t-speed-1`, `trick-restart-glitch-b-a/b`) resolve: `trace check` on the
+  hand-worked package is 46 OK, 3 OPEN, 0 failed. Evidence: `rooms/template.toml`. Decided
+  2026-11-29.
 - **Unused engine objects are not shipped** — Tier F3. Contract: none. `blockFall`,
   `blockConveyor*`, `miniblock`, `slipblock`, `freeBlock*`, `slope2/4`, the options/menu objects
-  and the empty `rTemplate` room are neither placed nor created in the game (`blockFall`/
-  `blockConveyor*` etc. are the family's template objects). Evidence: research census,
-  `specs/census/unmapped-objects.toml` class `unreachable`/`ui`. Decided 2026-11-29.
+  and the other never-placed template objects are neither placed nor created in the game
+  (`blockFall`/`blockConveyor*` etc. are the family's template objects). Evidence: research
+  census, `specs/census/unmapped-objects.toml` class `unreachable`/`ui`. Decided 2026-11-29.
 - **The pathFree-style movers use the `trap` built-in's path launch (a one-tick alarm before
   the path starts), not a same-Step `path_start`** — Tier F3/F2 to be measured. Contract: none
   yet — the engine's `trap` path timing is OPEN (research#49). Evidence: `builtins/trap.md`,
@@ -104,13 +120,14 @@ Decisions the lead made from the original's data, to revisit only if the user di
   (`iwbtg replay verify`) and a human playtest. Evidence needed: user session. Opened
   2026-11-29. Moved to games#4 (human steps 2.5/3.2/3.3).
 - **Human-recorded segments on the original** — Impact F?. Evidence needed: recorder
-  segments for the boss fights and the avoidance (the 56/59 trace cases exercise the kid physics
-  and built-ins on the converter base, not the scripted bosses). Opened 2026-11-29. Moved to
-  games#4.
-- **The hand-worked package is not in the fidelity sweep** — Impact F?. The sweep runs the
-  converter base. Evidence needed: point `IWBTG_GAMES` at the games checkout and add
-  `crates/tools/cases/kaenbyou/*` where the renamed kinds matter. Opened 2026-11-29. Moved to
-  games#4.
+  segments for the boss fights and the avoidance (the 46/49 trace cases exercise the kid
+  physics and built-ins on the hand-worked package, not the scripted bosses). Opened
+  2026-11-29. Moved to games#4.
+- **The fidelity sweep still runs the converter base** — Impact F?. `iwbtg trace check` on
+  the hand-worked package is 46 OK / 3 OPEN / 0 failed of 49 (2026-11-29), but the games-repo
+  fidelity sweep (`cargo xtask fidelity` with `IWBTG_GAMES`) still reads converter output.
+  Evidence needed: a sweep run against the games checkout once it is on main. Opened
+  2026-11-29. Moved to games#4.
 - **`objmiku`'s timeline speed is folded into tick positions** — Impact F?. The original advances
   its timeline 0.28 a tick; `timelines/tl_miku.toml` places each moment at `step / 0.28` rounded.
   Evidence needed: an avoidance trace with the timeline positions. Opened 2026-11-29.
