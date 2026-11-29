@@ -67,6 +67,16 @@ class WorkspacePathTests(unittest.TestCase):
         self.assertIn("for example ../iwbtg-collection-research", xtask)
         self.assertNotIn("for example ../research", xtask)
 
+    def test_ui_evidence_hook_is_registered_and_keeps_its_overrides(self):
+        for name in ("workspace/settings.json", ".claude/settings.json"):
+            text = self.read(name)
+            self.assertIn("ui_evidence.py", text, name)
+            self.assertIn('"Bash|PowerShell"', text, name)
+        hook = self.read(".claude/hooks/ui_evidence.py")
+        self.assertIn("ui-evidence: ok", hook)
+        self.assertIn("No visual change:", hook)
+        self.assertIn("cargo xtask ui-shots --all", hook)
+
     def test_workspace_settings_load_hooks_from_the_tracked_checkouts(self):
         settings = json.loads(self.read("workspace/settings.json"))
         self.assertIsInstance(settings["hooks"], dict)  # the file stays valid JSON
