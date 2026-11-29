@@ -2,7 +2,7 @@
 id: kaenbyou
 game_id: 17724
 order: 4
-name: "I wanna be the Kaenbyou"
+name: "I wanna be the Kaenbyou 3"
 slug: kaenbyou
 source: https://delicious-fruit.com/game/17724
 engine: gm8
@@ -14,9 +14,11 @@ traces_passing: 46
 traces_total: 49
 ---
 
-# I wanna be the Kaenbyou (`kaenbyou`)
+# I wanna be the Kaenbyou 3 (`kaenbyou`)
 
-Port target: games repo issue #4. The package is `games/kaenbyou/`; behaviour specs are in
+Port target: games repo issue #4. Delicious Fruit #17724 is a pack of three games
+(`I wanna be the Kaenbyou.exe`, `…2.exe`, `…3.exe`); this package is the third, so its
+title art and first stage are game 3's. The package is `games/kaenbyou/`; behaviour specs are in
 `research/specs/games/kaenbyou/CLONE_SPEC.md`. Progress front-matter is read by
 `progress/generate.py`.
 
