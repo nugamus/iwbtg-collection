@@ -1,4 +1,4 @@
-//! #240: the A1 kid at the room edge (`events.boundary = "intersect_origin"`, kid/A1.md
+//! #240: the Rely-variant kid at the room edge (`events.boundary = "intersect_origin"`, kid/yuutu.md
 //! "Intersect Boundary").
 
 use iwbtg_sim::def::physics::{BoundaryModel, DeathStep};

@@ -128,6 +128,10 @@ pub const STATE_FNS: &[&str] = &[
     "set_view_vborder",
     "set_view_hspeed",
     "set_view_vspeed",
+    // They write the one global store (#1384).
+    "global_set",
+    // It writes the saved progress flags (#1384).
+    "set_flag",
 ];
 
 /// Registered functions that return a number.
@@ -230,6 +234,9 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     "string_digits",
     "string_letters",
     "string_lettersdigits",
+    // The global and flag reads (#1384).
+    "global_get",
+    "flag",
 ];
 
 /// Instance properties that read as a real number.

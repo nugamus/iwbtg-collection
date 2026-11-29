@@ -1,5 +1,5 @@
-//! The family A2 to C profiles in `physics.toml` form (#128; docs/format/physics.md, kid/A2.md,
-//! kid/A3.md, kid/A4.md, kid/A5.md, kid/C.md).
+//! The Aslant variant and C profiles in `physics.toml` form (#128; docs/format/physics.md, kid/yuutu-aslant.md,
+//! kid/yuutu-showdown.md, kid/yuutu-machinary.md, kid/yuutu-little-runner.md, kid/xia.md).
 
 use iwbtg_sim::def::KidFamily;
 use iwbtg_sim::def::physics::{AirJump, PhysicsProfileDraft, VineKeys};
@@ -119,7 +119,7 @@ fn the_slope_examples_load_with_their_models() {
     );
     let p = presets::apply(&mut draft(PORONKUSEMA));
     assert_eq!(p.slope.downhill, Downhill::Por);
-    // playerJump: the single jump also counts a nanameblock 1 px below (kid/A1.md poronkusema).
+    // playerJump: the single jump also counts a nanameblock 1 px below (kid/yuutu.md poronkusema).
     assert_eq!(
         p.jump.ground_classes,
         ClassMask(ClassMask::BLOCK.0 | ClassMask::SLOPE.0)

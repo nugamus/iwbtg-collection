@@ -1,5 +1,5 @@
 #:schema ../schema/v0/physics.schema.json
-# The kid's physics profile of Kaenbyou (family B, kid/B.md), written out in full. With
+# The kid's physics profile of Kaenbyou (Kaenbyou engine, kid/kaenbyou.md), written out in full. With
 # `preset = "B"` alone the sim gives the same profile: every value below is the preset's.
 # `[sprites]` names come from the package's sprite table.
 preset = "B"
@@ -9,7 +9,7 @@ jumps = [8.5, 7.0]            # jump[1], jump[2]
 gravity = 0.4                 # applied by the End Step (slope_b), not by Create
 run_speed = 3.0
 max_vspeed = 9.0
-max_fall_speed = 0.0          # unused by family B
+max_fall_speed = 0.0          # unused by the Kaenbyou engine
 release_mult = 0.45
 sprite_threshold = 0.05
 image_speed_idle = 0.2

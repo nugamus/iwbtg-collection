@@ -22,20 +22,20 @@ pub use super::physics_ext::{
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 pub enum KidFamily {
-    /// kid/A1.md.
+    /// kid/yuutu.md.
     #[default]
     A1,
-    /// kid/A2.md.
+    /// kid/yuutu-aslant.md.
     A2,
-    /// kid/A3.md.
+    /// kid/yuutu-showdown.md.
     A3,
-    /// kid/A4.md.
+    /// kid/yuutu-machinary.md.
     A4,
-    /// kid/A5.md.
+    /// kid/yuutu-little-runner.md.
     A5,
-    /// kid/B.md.
+    /// kid/kaenbyou.md.
     B,
-    /// kid/C.md.
+    /// kid/xia.md.
     C,
 }
 
@@ -159,7 +159,7 @@ pub struct KidNumbers {
     pub image_speed_idle: Real,
     /// `image_speed` while running and sliding on a vine (0.5).
     pub image_speed_run: Real,
-    /// With a positive value (family B: 2), `air_sprite` shows the fall sprite only when no
+    /// With a positive value (Kaenbyou engine: 2), `air_sprite` shows the fall sprite only when no
     /// `slope_wall` instance lies this many pixels in the gravity direction. 0 turns it off.
     pub air_wall_probe: Real,
 }
@@ -182,7 +182,7 @@ pub enum WalkRead {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum VineKeys {
-    /// This tick's key press edge (A1, A2, B).
+    /// This tick's key press edge (Rely, Aslant, Kaenbyou).
     #[default]
     Edges,
     /// Game-side latched flags (wanna, rori, fairy-tale and showdown).
@@ -237,7 +237,7 @@ pub enum BoundaryModel {
     /// whatever the room, the wrap adds or subtracts 800 sideways, adds 608 at the top and
     /// subtracts 600 (not 608) at the bottom.
     IntersectOriginFixed,
-    /// Outside Room kills the kid unless a room changer overlaps (family B).
+    /// Outside Room kills the kid unless a room changer overlaps (Kaenbyou engine).
     OutsideRoomKill,
     /// The origin test runs in End Step.
     EndStepOrigin,
@@ -335,7 +335,7 @@ pub enum AirJump {
     /// The `djump` flag (A1-A5).
     #[default]
     Djump,
-    /// The family B counter.
+    /// The Kaenbyou engine counter.
     CurJumps,
     /// `djump` then `tjump` (showdown).
     DjumpThenTjump,
@@ -351,9 +351,9 @@ pub enum WaterAir {
     /// A water 2 one pixel below allows the air jump even without `djump` (A1).
     #[default]
     Water2WithoutFlag,
-    /// Family B.
+    /// Kaenbyou engine.
     WaterUnlimited,
-    /// Family C.
+    /// Xia engine.
     Water3Keeps,
 }
 
@@ -369,10 +369,10 @@ pub enum WaterModel {
     /// Water 2 one pixel below allows the air jump even without `djump` (A1).
     #[serde(alias = "water2_without_flag")]
     JumpRefresh,
-    /// Water allows any number of air jumps (family B).
+    /// Water allows any number of air jumps (Kaenbyou engine).
     #[serde(alias = "water_unlimited")]
     FullJump,
-    /// Water 2 and 3 allow the air jump and water 3 keeps `djump` (family C).
+    /// Water 2 and 3 allow the air jump and water 3 keeps `djump` (Xia engine).
     Water3Keeps,
 }
 
@@ -490,7 +490,7 @@ pub enum GravityModel {
     Constant,
     /// Same as `constant`.
     Step,
-    /// Gravity is set by the End Step slope code (family B).
+    /// Gravity is set by the End Step slope code (Kaenbyou engine).
     EndStepSlope,
     /// Gravity is set only at Create (A4, A5, C).
     CreateOnly,
@@ -530,9 +530,9 @@ pub struct PlatformRules {
     /// What the kid takes from the platform's motion.
     pub take: PlatformTake,
     /// The reversed kid (`flip.model = "yflag"`, `yflag` -1) lands only when `y - vspeed / 2` is
-    /// at least this many pixels below the platform's `y` (family B 15).
+    /// at least this many pixels below the platform's `y` (Kaenbyou engine 15).
     pub reversed_above: Real,
-    /// ... and is then put this many pixels below the platform's `y` (family B 24).
+    /// ... and is then put this many pixels below the platform's `y` (Kaenbyou engine 24).
     pub reversed_snap: Real,
 }
 
@@ -554,9 +554,9 @@ pub enum PlatformTake {
     /// The platform's `vspeed` (A1).
     #[default]
     Vspeed,
-    /// The platform's `y - yprevious` (family B).
+    /// The platform's `y - yprevious` (Kaenbyou engine).
     DeltaY,
-    /// Family C.
+    /// Xia engine.
     YspeedFlipped,
 }
 
@@ -628,7 +628,7 @@ pub struct VineRules {
     /// Drop: horizontal speed away from the vine (3).
     pub drop: Real,
     /// The vine tests look one pixel down (`place_free(x, y + 1)`) whatever the gravity, as
-    /// Kotaro's flipped player2 does (kid/A2.md); otherwise they look in the gravity direction.
+    /// Kotaro's flipped player2 does (kid/yuutu-aslant.md); otherwise they look in the gravity direction.
     pub probe_down_fixed: bool,
 }
 
@@ -694,11 +694,11 @@ pub struct BulletRules {
     /// Bullet speed; the bullet's `hspeed` is `speed * facing` (16).
     pub speed: Real,
     /// Where the bullet appears, relative to the kid: `x + offset[0] * facing`, `y - offset[1] *
-    /// yflag` (family B `[2, 2]`; A1 `[0, 0]`).
+    /// yflag` (Kaenbyou engine `[2, 2]`; A1 `[0, 0]`).
     pub offset: [Real; 2],
 }
 
-/// One step of the death sequence (kid/A1.md "Death"). `[death] order` lists them in the order a
+/// One step of the death sequence (kid/yuutu.md "Death"). `[death] order` lists them in the order a
 /// family runs them.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Deserialize)]
@@ -706,13 +706,13 @@ pub struct BulletRules {
 pub enum DeathStep {
     /// The death sound, played by the death step `sound`.
     Sound,
-    /// Family B: creates the `death_sound` engine object (music fade, death sound a tick later).
+    /// Kaenbyou engine: creates the `death_sound` engine object (music fade, death sound a tick later).
     DeathSound,
     /// A blood emitter at the kid's position.
     BloodEmitter,
     /// Destroy the kid.
     DestroyKid,
-    /// Destroy every kid instance (family B: "destroy every player instance").
+    /// Destroy every kid instance (Kaenbyou engine: "destroy every player instance").
     DestroyAllKids,
     /// `global.death` plus 1 (checked).
     DeathsPlusOne,
@@ -736,7 +736,7 @@ pub struct DeathRules {
     /// Death stops the music. Not built; `true` is `Unsupported`.
     pub stop_music: bool,
     /// The blood emitter and GAMEOVER use the first kid's position and gravity instead of the
-    /// killed kid's (family B with several kids, R21).
+    /// killed kid's (Kaenbyou engine with several kids, R21).
     pub first_kid: bool,
     /// `killer_check` does nothing in Boot, Title and Menu rooms, and in a Select room it moves
     /// the kid to `xstart`, `ystart` instead of killing it (A3 wanna End Step).
@@ -786,7 +786,7 @@ pub struct SaveRules {
     pub position: SavePosition,
     /// The fixed point for `fixed_point`.
     pub fixed: Option<[Real; 2]>,
-    /// A save stores the first kid whichever kid touched the save point (family B, R21).
+    /// A save stores the first kid whichever kid touched the save point (Kaenbyou engine, R21).
     pub first_kid: bool,
 }
 

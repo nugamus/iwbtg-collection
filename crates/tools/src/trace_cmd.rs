@@ -322,7 +322,7 @@ pub fn execute(
         .map_err(|e| ToolError::Message(format!("{}: sim did not start: {e}", case.source)))?;
     // The recorder has no keyboard_check_direct latch (CLONE_SPEC input, Confirmed (recorder)).
     sim.set_direct_latch(DirectLatch::None);
-    // The recorder's `fps` reads 0 up to frame 50 (research kid/B.md "Play timer"); tick k of our
+    // The recorder's `fps` reads 0 up to frame 50 (research kid/kaenbyou.md "Play timer"); tick k of our
     // run is frame `at + k`, so `fps` reads 0 for our first `51 - at` ticks.
     sim.set_fps_zero_ticks(u64::from(RECORDER_FIRST_FPS_FRAME.saturating_sub(case.at)));
     // Each latch column's value at the end of every frame, rows or not (#671).
@@ -345,7 +345,7 @@ pub fn execute(
             .and_then(|f| frames.get(f).copied())
             .unwrap_or(InputFrame::EMPTY);
         // On the tick of a room change the recorder samples before the change (the old room's
-        // instances, the kid already moved; kid/B.md Restart timing, #450).
+        // instances, the kid already moved; kid/kaenbyou.md Restart timing, #450).
         let room_change = sim.step_rows(input);
         let mut sampled = Vec::new();
         if room_change && frame >= case.first_frame {

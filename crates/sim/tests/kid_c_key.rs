@@ -1,5 +1,5 @@
-//! #295: family C's key C (kid/C.md "Key C pressed"): the kid moves to the top-left of the start
-//! marker, keeping its speeds and `djump`; the C preset lists it under the `extra1` key.
+//! #295: Xia engine's key C (kid/xia.md "Key C pressed"): the kid moves to the top-left of the start
+//! marker, keeping its speeds and `djump`; the Xia preset lists it under the `extra1` key.
 
 use iwbtg_sim::def::physics::KeyOn;
 use iwbtg_sim::def::testing::GameDefBuilder;

@@ -80,7 +80,7 @@ pub fn facing(w: &World, kid: InstId) -> i8 {
     state(w, kid).map_or(1, |s| s.facing)
 }
 
-/// Refreshes the air jump (water, refreshers, platforms, landing): `djump` true and the family B
+/// Refreshes the air jump (water, refreshers, platforms, landing): `djump` true and the Kaenbyou engine
 /// counter back to 1. A family reads only the one its `jump.air` names, so both are set. The
 /// triple jump flag (`tjump`) is not touched: showdown's refresher sets it on its own terms.
 /// Does nothing for an instance that is not a kid.
@@ -100,7 +100,7 @@ pub fn set_triple_jump(ctx: &mut Ctx, kid: InstId, on: bool) {
 }
 
 /// Sets or clears the air jump flag `djump` alone (showdown spring, JUN objwater2, water with
-/// `air_jump = "djump_ignoring_flag"`); the family B counter is not touched.
+/// `air_jump = "djump_ignoring_flag"`); the Kaenbyou engine counter is not touched.
 /// Does nothing for an instance that is not a kid.
 pub fn set_air_jump(ctx: &mut Ctx, kid: InstId, on: bool) {
     if let Some(s) = state_mut(ctx.w, kid) {
@@ -108,7 +108,7 @@ pub fn set_air_jump(ctx: &mut Ctx, kid: InstId, on: bool) {
     }
 }
 
-/// Sets the family B jump counter `curJumps` (kaenbyou's objWater2 sets 2). Does nothing for an
+/// Sets the Kaenbyou engine jump counter `curJumps` (kaenbyou's objWater2 sets 2). Does nothing for an
 /// instance that is not a kid.
 pub fn set_cur_jumps(ctx: &mut Ctx, kid: InstId, n: u8) {
     if let Some(s) = state_mut(ctx.w, kid) {
@@ -133,7 +133,7 @@ pub fn run_jump_release(ctx: &mut Ctx, kid: InstId) -> Result<(), SimError> {
 pub enum KidSetValue {
     /// A flag (`tjump`, `djump`, `onPlatform`), already reduced to its GM truth.
     Flag(bool),
-    /// The family B counter `curJumps`.
+    /// The Kaenbyou engine counter `curJumps`.
     Count(u8),
 }
 
@@ -265,14 +265,14 @@ pub fn kill(ctx: &mut Ctx, kid: InstId, cause: KillCause) -> Result<Flow, SimErr
 /// A kid field for the probe, by its GM name; `None` when this kid has no such field. Flags read
 /// as 1 or 0. Names: `djump`, `curJumps`, `tjump`, `onPlatform`, `ladder`, `ladderud`,
 /// `ladderjump`, `frozen`, `frozen2`, `yflag`, `facing`, `tempHspeed`, `maxSpeed`, `maxVspeed`,
-/// `maxFallSpeed`, `muteki`, `scale`, `maxJumps`, `infJump`, and `jump[n]` (1-based like family B's
+/// `maxFallSpeed`, `muteki`, `scale`, `maxJumps`, `infJump`, and `jump[n]` (1-based like Kaenbyou engine's
 /// array: `jump[1]` is the ground jump; `jump` alone is the same; `jump2` and `jump3` are `jump[2]` and
 /// `jump[3]`). Families B and C add the names of their own fields.
 pub fn read_field(w: &World, kid: InstId, f: &KidField) -> Option<Value> {
     let s = state(w, kid)?;
     let real = |r: Real| Some(Value::Real(r));
     if f.name == "jump" {
-        // Family B's `jump[1]`, `jump[2]` count from 1; plain `jump` is the ground jump.
+        // Kaenbyou engine's `jump[1]`, `jump[2]` count from 1; plain `jump` is the ground jump.
         let i = match f.index {
             Some(n) => usize::try_from(n).ok()?.checked_sub(1)?,
             None => 0,
@@ -309,7 +309,7 @@ pub fn read_field(w: &World, kid: InstId, f: &KidField) -> Option<Value> {
 }
 
 /// Kid fields that come from the room's profile (`GameDef::physics_in`), not from the kid's state; `None` for any other
-/// name. `grav`: family B declares `grav` 0.4 in Create and never reads it (kid/B.md), so a game
+/// name. `grav`: Kaenbyou engine declares `grav` 0.4 in Create and never reads it (kid/kaenbyou.md), so a game
 /// that flips by `yflag` reads its profile gravity. Other families use `grav` as a sign, which the
 /// kid state does not hold as a field.
 pub fn read_field_def(def: &crate::def::GameDef, room: crate::def::RoomId, f: &KidField) -> Option<Value> {
@@ -341,9 +341,9 @@ pub fn saved_facing(w: &World, kid: InstId) -> i8 {
 
 /// Puts a loaded kid in the saved orientation: `facing` (and `image_xscale`).
 ///
-/// For a game that flips by flag (`[flip] model = "yflag"`, family B) the saved flipped state is
+/// For a game that flips by flag (`[flip] model = "yflag"`, Kaenbyou engine) the saved flipped state is
 /// `global.reverse`: it becomes the global, and the kid keeps the `yflag` its Create gave it, which
-/// is stale until its first Step fixes it (kid/B.md Restart). For the other models the kid's
+/// is stale until its first Step fixes it (kid/kaenbyou.md Restart). For the other models the kid's
 /// `flipped` flag and `yflag` follow the save. The flipped kid kind and the `+dy` offset are the
 /// loader's (`save::load_into`).
 pub fn restore_orientation(ctx: &mut Ctx, kid: InstId, flipped: bool, facing: i8) -> Result<(), SimError> {
@@ -413,14 +413,14 @@ pub fn reset_jump_values(ctx: &mut Ctx, kid: InstId) -> Result<(), SimError> {
     Ok(())
 }
 
-/// `playerReverse` on `kid` (family B, `flip.model = "yflag"`): `global.reverse` toggles, `yflag`
+/// `playerReverse` on `kid` (Kaenbyou engine, `flip.model = "yflag"`): `global.reverse` toggles, `yflag`
 /// negates, `y` moves 4 times the new `yflag`, `curJumps` 1, `vspeed` 0. The gravity arrows call
 /// this from their Alarm 1.
 pub fn player_reverse(ctx: &mut Ctx, kid: InstId) -> Result<(), SimError> {
     super::actions::b::player_reverse(ctx, kid)
 }
 
-/// `scrFlipGrav` on `kid` (family C, `flip.model = "grav_sign"`): `grav` negates, `djump` 1,
+/// `scrFlipGrav` on `kid` (Xia engine, `flip.model = "grav_sign"`): `grav` negates, `djump` 1,
 /// `vspeed` 0, gravity and `image_yscale` take the new sign and `y` moves 4 times it. The gravity
 /// arrows call this on contact.
 pub fn flip_grav(ctx: &mut Ctx, kid: InstId) -> Result<(), SimError> {

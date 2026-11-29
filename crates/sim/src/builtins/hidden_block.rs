@@ -6,7 +6,7 @@
 //! to either kid is below `reveal_distance` (2; XIA 1) it becomes visible (the sound is the
 //! client's); when no kid exists and `destroy_when_no_kid` (default true) it destroys itself.
 //! `stops_bullets` destroys a kid bullet that touches it (WAN). `destroyed_by_bullet` and
-//! `destroyed_by_blood` (XIA objBlockInvis, kid/C.md): the block destroys itself when a kid
+//! `destroyed_by_blood` (XIA objBlockInvis, kid/xia.md): the block destroys itself when a kid
 //! bullet touches it, or when blood touches it while it is still invisible. (The bullet itself
 //! dies by the kid bullet's own block rule, as for any block.)
 //!

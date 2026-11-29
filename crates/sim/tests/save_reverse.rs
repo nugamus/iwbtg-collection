@@ -1,6 +1,6 @@
 //! #267: what a save stores as "flipped" (docs/format/builtins/save.md, Saves).
 //!
-//! A game that flips by the `yflag` model (family B) saves `global.reverse` in `SaveSlot::flipped`
+//! A game that flips by the `yflag` model (Kaenbyou engine) saves `global.reverse` in `SaveSlot::flipped`
 //! and loads it back into `global.reverse`; it never takes the flipped-kind and `+dy` path of the
 //! games that flip by kind. The other games keep that path. Stand-in kinds: inert kids.
 

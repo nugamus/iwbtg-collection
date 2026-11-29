@@ -10,7 +10,7 @@ use iwbtg_sim::world::{SpawnInit, World};
 
 use crate::builtins_playerface_water_support::*;
 
-/// showdown hidariSuityuu02 (kid/A3.md, Spinning water): Create's `image_angle = 1` is the
+/// showdown hidariSuityuu02 (kid/yuutu-showdown.md, Spinning water): Create's `image_angle = 1` is the
 /// instance angle, and each tick's Step adds `angle_step` with no wrap. The kind has no sprite
 /// here: a sprite turned off the quarter turns is refused when its mask is placed (C3).
 #[test]
@@ -44,7 +44,7 @@ fn water_angle_step_turns_the_sprite_every_step() {
     );
 }
 
-/// showdown mizu01 Outside Room (kid/A3.md): a run-time copy with hspeed 2 is destroyed once its
+/// showdown mizu01 Outside Room (kid/yuutu-showdown.md): a run-time copy with hspeed 2 is destroyed once its
 /// box is completely outside the room (`bbox_left > room_width`), not before.
 #[test]
 fn water_destroy_outside_room_removes_drifting_water() {

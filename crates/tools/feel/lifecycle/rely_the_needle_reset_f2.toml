@@ -1,0 +1,54 @@
+# rely_the_needle's F2 reset (A1 family): a full restart clears the run's counters and the Kid,
+# while the save file and the difficulty survive. The reset action itself is the engine's
+# (DeleteTempAndRestart); the game's F2 goes to the title in the original, which the collection's
+# client owns (docs/games/rely-the-needle-4-2.md, the keys question), so this pins the scope a
+# reset must have rather than the room it lands in.
+# Evidence: spec A1-071 (F2 deletes the temp marker, stops all sounds, restarts) and the reset
+# contract's fixture (`lifecycle/reset_scope`, #1167); no recorder run presses F2 in this game.
+id = "lifecycle/rely_the_needle_reset_f2"
+impact = "F1"
+package = "rely_the_needle"
+start = { room = "room_1", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:A1-071", "contract:lifecycle/reset_scope", "spec:A1-105"]
+
+inputs = """
+frame 40: press suicide
+frame 41: release suicide
+frame 60: press reset
+frame 61: release reset
+frame 100: end
+"""
+
+# The Kid dies before the reset and the play timer has counted one second (the first second comes
+# on tick 31, because the Kid's Create read the room file's speed 30 before the world set 50).
+[[assert]]
+tick = 41
+kid_count = 0
+death = 1
+
+[[assert]]
+tick = 59
+death = 1
+time = 1
+
+# F2: the Kid is gone and the run counters start over.
+[[assert]]
+tick = 61
+kid_count = 0
+death = 0
+time = 0
+reset_scope = { before = 59, after = 61, persists = ["save.room", "save.y", "global.difficulty"], resets = ["global.death", "global.time"] }
+why = "F2 keeps the save and the difficulty and clears the death counter and the play timer"
+
+# The save survives the reset: still the spawn save in room_1, still Medium.
+[[assert]]
+tick = 101
+status = "running"
+death = 0
+time = 0
+save.room = "room_1"
+save.y = { exact = 567.0 }
+global.difficulty = { exact = 0.0 }

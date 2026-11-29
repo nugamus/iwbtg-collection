@@ -854,7 +854,7 @@
               "type": "null"
             }
           ],
-          "description": "The kid-side steps of the retry (family B, showdown)."
+          "description": "The kid-side steps of the retry (Kaenbyou engine, showdown)."
         },
         "kind": {
           "anyOf": [

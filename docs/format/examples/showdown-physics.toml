@@ -1,7 +1,7 @@
 #:schema ../schema/v0/physics.schema.json
-# I wanna be the Showdown (family A3, kid/A3.md "Per-game differences: showdown"): the A3 preset
+# I wanna be the Showdown (Showdown variant, kid/yuutu-showdown.md "Per-game differences: showdown"): the Showdown preset
 # with a third jump, no bow, no play timer in the kid, the collision and Q-press killers, and the
-# bullet at (x, y - 2). Its ice is the last Step action (`ice_temp_hspeed`; the A3 preset has no
+# bullet at (x, y - 2). Its ice is the last Step action (`ice_temp_hspeed`; the Showdown preset has no
 # slip in `walk`). The bullet limit of 1 in room046 and room049 is game code (OPEN).
 preset = "A3"
 

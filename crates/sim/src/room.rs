@@ -1231,7 +1231,7 @@ pub(crate) fn known_var(def: &crate::def::GameDef, w: &crate::world::World, name
 
 /// `save_game` in room creation code: the save point's save from the first kid with the
 /// game's `[save]` model; with no kid, x 0 and y 0 and no error (Confirmed (recorder),
-/// kid/A3.md "Saves", showdown a3-t20-a f3-4).
+/// kid/yuutu-showdown.md "Saves", showdown a3-t20-a f3-4).
 fn save_game(ctx: &mut Ctx) -> Result<(), SimError> {
     let rules = &ctx.physics().save;
     let model = rules.position.model();

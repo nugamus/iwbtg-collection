@@ -1,5 +1,5 @@
-//! Kid family A2: the A/D nudge, the game's vine-key flags, walking that ignores vines and
-//! the A2 preset (kid/A2.md).
+//! Kid Aslant variant: the A/D nudge, the game's vine-key flags, walking that ignores vines and
+//! the Aslant variant (kid/yuutu-aslant.md).
 
 use iwbtg_sim::def::KidFamily;
 use iwbtg_sim::def::physics::VineKeys;

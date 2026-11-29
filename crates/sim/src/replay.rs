@@ -19,7 +19,8 @@ pub const MAGIC: [u8; 4] = *b"IWBR";
 /// The replay layout version this module reads and writes. Bump it on any layout change.
 /// 2: the header's `mods` (#35). 3: the header's `play_mode` (#561). 4: the trailer's
 /// `ranked_ticks` (#34). 5: the header's `map` (#505). 6: the trailer's `pauses` (#623).
-/// 7: `StartMode::FromSave` carries a `save::Checkpoint` (checkpoint v1, #1150); earlier
+/// 7: `StartMode::FromSave` carries a `save::Checkpoint` (checkpoint v1, or v2 with progress
+/// flags, #1150/#1384); earlier
 /// formats carry a raw `SaveSlot`.
 pub const REPLAY_FORMAT: u16 = 7;
 

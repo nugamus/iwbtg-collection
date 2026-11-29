@@ -89,7 +89,7 @@
         },
         {
           "const": "cur_jumps",
-          "description": "The family B counter.",
+          "description": "The Kaenbyou engine counter.",
           "type": "string"
         },
         {
@@ -193,7 +193,7 @@
         },
         {
           "const": "outside_room_kill",
-          "description": "Outside Room kills the kid unless a room changer overlaps (family B).",
+          "description": "Outside Room kills the kid unless a room changer overlaps (Kaenbyou engine).",
           "type": "string"
         },
         {
@@ -257,7 +257,7 @@
         },
         {
           "const": "teleport_to_start",
-          "description": "Key C pressed (kid/C.md \"Key C pressed\"): the kid moves to the top-left of the\n`kid_start` marker (17 px left of and 23 px above the normal spawn). Speeds, `djump` and\nthe room are unchanged; frozen does not gate it. Nothing without a marker in the room.\nListed under `events.keys` for the client action `extra1`.",
+          "description": "Key C pressed (kid/xia.md \"Key C pressed\"): the kid moves to the top-left of the\n`kid_start` marker (17 px left of and 23 px above the normal spawn). Speeds, `djump` and\nthe room are unchanged; frozen does not gate it. Nothing without a marker in the room.\nListed under `events.keys` for the client action `extra1`.",
           "type": "string"
         }
       ]
@@ -442,7 +442,7 @@
       ]
     },
     "DeathStep": {
-      "description": "One step of the death sequence (kid/A1.md \"Death\"). `[death] order` lists them in the order a\nfamily runs them.",
+      "description": "One step of the death sequence (kid/yuutu.md \"Death\"). `[death] order` lists them in the order a\nfamily runs them.",
       "oneOf": [
         {
           "const": "sound",
@@ -451,7 +451,7 @@
         },
         {
           "const": "death_sound",
-          "description": "Family B: creates the `death_sound` engine object (music fade, death sound a tick later).",
+          "description": "Kaenbyou engine: creates the `death_sound` engine object (music fade, death sound a tick later).",
           "type": "string"
         },
         {
@@ -466,7 +466,7 @@
         },
         {
           "const": "destroy_all_kids",
-          "description": "Destroy every kid instance (family B: \"destroy every player instance\").",
+          "description": "Destroy every kid instance (Kaenbyou engine: \"destroy every player instance\").",
           "type": "string"
         },
         {
@@ -558,7 +558,7 @@
       "oneOf": [
         {
           "const": "flip_grav",
-          "description": "`scrFlipGrav` (family C, `flip.model = \"grav_sign\"`): `grav` negates, `djump` 1, `vspeed` 0,\ngravity takes the new sign, `image_yscale` follows (the mask mirrors with it) and `y` moves\n4 times the new `grav`. Also `kid::api::flip_grav`, for the gravity arrows.",
+          "description": "`scrFlipGrav` (Xia engine, `flip.model = \"grav_sign\"`): `grav` negates, `djump` 1, `vspeed` 0,\ngravity takes the new sign, `image_yscale` follows (the mask mirrors with it) and `y` moves\n4 times the new `grav`. Also `kid::api::flip_grav`, for the gravity arrows.",
           "type": "string"
         },
         {
@@ -583,12 +583,12 @@
         },
         {
           "const": "yflag",
-          "description": "Family B: the yflag.",
+          "description": "Kaenbyou engine: the yflag.",
           "type": "string"
         },
         {
           "const": "grav_sign",
-          "description": "Family C: the sign of grav.",
+          "description": "Xia engine: the sign of grav.",
           "type": "string"
         }
       ]
@@ -603,7 +603,7 @@
         },
         "solidblock_no_refresh": {
           "default": false,
-          "description": "`swap_object`: the flipped kid's solidblock contact does not restore `djump` (Kotaro\nplayer2 sets a misspelled `djump2` there, kid/A2.md).",
+          "description": "`swap_object`: the flipped kid's solidblock contact does not restore `djump` (Kotaro\nplayer2 sets a misspelled `djump2` there, kid/yuutu-aslant.md).",
           "type": "boolean"
         }
       },
@@ -624,7 +624,7 @@
         },
         {
           "const": "end_step_slope",
-          "description": "Gravity is set by the End Step slope code (family B).",
+          "description": "Gravity is set by the End Step slope code (Kaenbyou engine).",
           "type": "string"
         },
         {
@@ -711,7 +711,7 @@
       "oneOf": [
         {
           "const": "ice_temp_hspeed",
-          "description": "Showdown Step action 3 (kid/A3.md): with a slip block within `ice.temp_probe` px below,\n`tempHspeed` stores `hspeed` when it is 0 or when the two have the same sign and `hspeed`\nis not 0; otherwise (opposite sign, or `hspeed` 0) `hspeed` gains `tempHspeed`, which is\nmultiplied by `ice.temp_decay` and becomes 0 below `ice.temp_zero_below`. Off ice it is 0.",
+          "description": "Showdown Step action 3 (kid/yuutu-showdown.md): with a slip block within `ice.temp_probe` px below,\n`tempHspeed` stores `hspeed` when it is 0 or when the two have the same sign and `hspeed`\nis not 0; otherwise (opposite sign, or `hspeed` 0) `hspeed` gains `tempHspeed`, which is\nmultiplied by `ice.temp_decay` and becomes 0 below `ice.temp_zero_below`. Off ice it is 0.",
           "type": "string"
         }
       ]
@@ -733,11 +733,11 @@
     },
     "IceRules": {
       "additionalProperties": false,
-      "description": "`[ice]`: slip blocks and ice (kid/A1.md Step action 3, kid/A3.md showdown Step action 3).",
+      "description": "`[ice]`: slip blocks and ice (kid/yuutu.md Step action 3, kid/yuutu-showdown.md showdown Step action 3).",
       "properties": {
         "clamp": {
           "default": false,
-          "description": "Slip is clamped to the run speed (C); otherwise it is not (A1, A2, B).",
+          "description": "Slip is clamped to the run speed (C); otherwise it is not (Rely, Aslant, Kaenbyou).",
           "type": "boolean"
         },
         "model": {
@@ -906,31 +906,31 @@
         },
         {
           "$ref": "#/$defs/A1Action",
-          "description": "Family A1."
+          "description": "Rely variant."
         },
         {
           "$ref": "#/$defs/A2Action",
-          "description": "Family A2."
+          "description": "Aslant variant."
         },
         {
           "$ref": "#/$defs/A3Action",
-          "description": "Family A3."
+          "description": "Showdown variant."
         },
         {
           "$ref": "#/$defs/A4Action",
-          "description": "Family A4."
+          "description": "Machinary variant."
         },
         {
           "$ref": "#/$defs/A5Action",
-          "description": "Family A5."
+          "description": "Little Runner variant."
         },
         {
           "$ref": "#/$defs/BAction",
-          "description": "Family B."
+          "description": "Kaenbyou engine."
         },
         {
           "$ref": "#/$defs/CAction",
-          "description": "Family C."
+          "description": "Xia engine."
         },
         {
           "$ref": "#/$defs/FlipAction",
@@ -1011,7 +1011,7 @@
         },
         {
           "$ref": "#/$defs/BRun",
-          "description": "Family B runs."
+          "description": "Kaenbyou engine runs."
         },
         {
           "$ref": "#/$defs/DeathRun",
@@ -1117,37 +1117,37 @@
       "oneOf": [
         {
           "const": "A1",
-          "description": "kid/A1.md.",
+          "description": "kid/yuutu.md.",
           "type": "string"
         },
         {
           "const": "A2",
-          "description": "kid/A2.md.",
+          "description": "kid/yuutu-aslant.md.",
           "type": "string"
         },
         {
           "const": "A3",
-          "description": "kid/A3.md.",
+          "description": "kid/yuutu-showdown.md.",
           "type": "string"
         },
         {
           "const": "A4",
-          "description": "kid/A4.md.",
+          "description": "kid/yuutu-machinary.md.",
           "type": "string"
         },
         {
           "const": "A5",
-          "description": "kid/A5.md.",
+          "description": "kid/yuutu-little-runner.md.",
           "type": "string"
         },
         {
           "const": "B",
-          "description": "kid/B.md.",
+          "description": "kid/kaenbyou.md.",
           "type": "string"
         },
         {
           "const": "C",
-          "description": "kid/C.md.",
+          "description": "kid/xia.md.",
           "type": "string"
         }
       ]
@@ -1557,7 +1557,7 @@
     },
     "LadderRules": {
       "additionalProperties": false,
-      "description": "`[ladder]`: ladder entry (kid/A1.md Step action 2).",
+      "description": "`[ladder]`: ladder entry (kid/yuutu.md Step action 2).",
       "properties": {
         "entry": {
           "$ref": "#/$defs/LadderEntry",
@@ -1567,7 +1567,7 @@
       "type": "object"
     },
     "MirrorContact": {
-      "description": "The contact direction of the `slope_mirror` row's right hit (kid/A1.md, \"Collision with\nnanameblockR\").",
+      "description": "The contact direction of the `slope_mirror` row's right hit (kid/yuutu.md, \"Collision with\nnanameblockR\").",
       "oneOf": [
         {
           "const": "normal",
@@ -1697,12 +1697,12 @@
         },
         {
           "const": "delta_y",
-          "description": "The platform's `y - yprevious` (family B).",
+          "description": "The platform's `y - yprevious` (Kaenbyou engine).",
           "type": "string"
         },
         {
           "const": "yspeed_flipped",
-          "description": "Family C.",
+          "description": "Xia engine.",
           "type": "string"
         }
       ]
@@ -1933,7 +1933,7 @@
       "oneOf": [
         {
           "const": "block_slope_step",
-          "description": "The block contact with the climb of `[slope] block_step` in its horizontal part. Used by the\n`block`, `slope` and `slope_mirror` rows of rainbow, rori and fairy-tale (kid/A1.md).",
+          "description": "The block contact with the climb of `[slope] block_step` in its horizontal part. Used by the\n`block`, `slope` and `slope_mirror` rows of rainbow, rori and fairy-tale (kid/yuutu.md).",
           "type": "string"
         },
         {
@@ -1943,7 +1943,7 @@
         },
         {
           "const": "slope_yane",
-          "description": "Eat-the-new-year, Collision with yaneH (`slope`) or yaneM (`slope_mirror`), kid/A4.md:\n1. when `place_free(x + hspeed, y)` is false: uphill (H `hspeed >= 0`, M `<= 0`) with\n   `place_free(x, y + vspeed)` false, the kid moves `step` up and sideways; H downhill\n   (`hspeed < 0`) does nothing (the original's contact is commented out); M downhill\n   (`hspeed > 0`) contacts toward 180 (left). Then `hspeed` 0.\n2. and 3. the vertical and diagonal block parts.\n4. with a slope of the event's own class 1 px below and the Step's `h` pointing downhill\n   (H `h < 0`, M `h > 0`), the kid moves `step` down and sideways; `hspeed` 0.",
+          "description": "Eat-the-new-year, Collision with yaneH (`slope`) or yaneM (`slope_mirror`), kid/yuutu-machinary.md:\n1. when `place_free(x + hspeed, y)` is false: uphill (H `hspeed >= 0`, M `<= 0`) with\n   `place_free(x, y + vspeed)` false, the kid moves `step` up and sideways; H downhill\n   (`hspeed < 0`) does nothing (the original's contact is commented out); M downhill\n   (`hspeed > 0`) contacts toward 180 (left). Then `hspeed` 0.\n2. and 3. the vertical and diagonal block parts.\n4. with a slope of the event's own class 1 px below and the Step's `h` pointing downhill\n   (H `h < 0`, M `h > 0`), the kid moves `step` down and sideways; `hspeed` 0.",
           "type": "string"
         }
       ]
@@ -1953,7 +1953,7 @@
       "oneOf": [
         {
           "const": "edges",
-          "description": "This tick's key press edge (A1, A2, B).",
+          "description": "This tick's key press edge (Rely, Aslant, Kaenbyou).",
           "type": "string"
         },
         {
@@ -2113,12 +2113,12 @@
         },
         {
           "const": "water_unlimited",
-          "description": "Family B.",
+          "description": "Kaenbyou engine.",
           "type": "string"
         },
         {
           "const": "water3_keeps",
-          "description": "Family C.",
+          "description": "Xia engine.",
           "type": "string"
         }
       ]
@@ -2138,12 +2138,12 @@
         },
         {
           "const": "full_jump",
-          "description": "Water allows any number of air jumps (family B).",
+          "description": "Water allows any number of air jumps (Kaenbyou engine).",
           "type": "string"
         },
         {
           "const": "water3_keeps",
-          "description": "Water 2 and 3 allow the air jump and water 3 keeps `djump` (family C).",
+          "description": "Water 2 and 3 allow the air jump and water 3 keeps `djump` (Xia engine).",
           "type": "string"
         }
       ]

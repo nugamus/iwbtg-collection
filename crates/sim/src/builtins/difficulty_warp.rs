@@ -4,7 +4,7 @@
 //! Collision with the kid: set the difficulty from `dif`, delete the save, zero the death and
 //! time counters (the original writes 0 into the slot's death and time entries; the new kid's
 //! Create resets them again because the save is gone), destroy the kid and the bow, and go to
-//! the new-game room (`StartPoint::NewGame` does the same from the client, CR2). Source: kid/A1.md
+//! the new-game room (`StartPoint::NewGame` does the same from the client, CR2). Source: kid/yuutu.md
 //! "Saving", "New game".
 //!
 //! OPEN: eat-the-new-year picks the difficulty by the kid's x in selectroom; machinary never

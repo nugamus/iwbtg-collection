@@ -1857,6 +1857,7 @@ mod tests {
             bosses: 0,
             items: 0,
             clear: false,
+            flags: Default::default(),
         });
         assert!(matches!(practice_start(def, &w), StartPoint::FromSave(_)), "the save wins");
     }

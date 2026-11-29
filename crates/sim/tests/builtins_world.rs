@@ -226,7 +226,7 @@ fn family_b_timer_counts_two_a_tick_and_retry_adds_nothing_itself() {
     assert_eq!(w.engine.run.time, 0);
 }
 
-/// Family B's gates (research kid/B.md "Play timer", #641): play rooms only, fps not 0,
+/// Kaenbyou engine's gates (research kid/kaenbyou.md "Play timer", #641): play rooms only, fps not 0,
 /// not cleared. Without the flags each gate is open.
 #[test]
 fn family_b_timer_gates() {

@@ -1,6 +1,6 @@
 //! Kid state (docs/architecture/sim/kid.md).
 //!
-//! The core fields every family uses. Family B fields live in `KidStateB`, the rest in
+//! The core fields every family uses. Kaenbyou engine fields live in `KidStateB`, the rest in
 //! `KidStateExt`. Fields are plain data; the actions (`kid/actions/`) and `kid::api` are the
 //! only code that reads or writes them (docs/architecture/sim/world.md).
 //!
@@ -20,7 +20,7 @@ use crate::num::Real;
 pub struct KidState {
     /// `djump`: a double jump is available (A1 Create sets it true, landing and refreshers too).
     pub djump: bool,
-    /// `curJumps` (family B jump counter; 1 means the next air jump is `jump[1]`).
+    /// `curJumps` (Kaenbyou engine jump counter; 1 means the next air jump is `jump[1]`).
     pub cur_jumps: u8,
     /// `tjump`: the third (triple) jump is available (showdown).
     pub tjump: bool,
@@ -36,7 +36,7 @@ pub struct KidState {
     pub frozen: bool,
     /// `frozen2`: the movement action is skipped (per-kid in A1).
     pub frozen2: bool,
-    /// `yflag`: 1 normal, -1 flipped (family B and later).
+    /// `yflag`: 1 normal, -1 flipped (Kaenbyou engine and later).
     pub yflag: i8,
     /// The kid is the flipped variant (`player2`): gravity inverted, mask flipped.
     pub flipped: bool,
@@ -59,7 +59,7 @@ pub struct KidState {
     pub scale: Real,
     /// The previous tick's slope-contact flag (slope families).
     pub on_slope_last: bool,
-    /// Family B fields.
+    /// Kaenbyou engine fields.
     pub b: KidStateB,
     /// Families A2-A5 and C fields.
     pub ext: KidStateExt,
@@ -106,11 +106,11 @@ pub struct KidGlobals {
     /// `global.image_xscale`: the facing handed to the next kid, -1 or 0 (A1 Create step 2;
     /// a save load sets 0, so a loaded kid faces right).
     pub image_xscale: i8,
-    /// `global.frozen`: input blocked (family B and later).
+    /// `global.frozen`: input blocked (Kaenbyou engine and later).
     pub frozen: bool,
-    /// `global.frozen2`: the movement action is skipped (family B and later).
+    /// `global.frozen2`: the movement action is skipped (Kaenbyou engine and later).
     pub frozen2: bool,
-    /// Family B globals.
+    /// Kaenbyou engine globals.
     pub b: KidGlobalsB,
     /// Families A2-A5 and C globals.
     pub ext: KidGlobalsExt,

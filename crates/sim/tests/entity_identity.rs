@@ -59,6 +59,7 @@ fn slot(room: RoomId, point: Option<String>) -> SaveSlot {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     }
 }
 

@@ -1,5 +1,5 @@
-//! Kid family A4: the shifting and down-only fall caps, the ground jump and release, machinary's
-//! fixed room edges, and the A4 and A5 preset lists (kid/A4.md).
+//! Kid Machinary variant: the shifting and down-only fall caps, the ground jump and release, machinary's
+//! fixed room edges, and the A4 and A5 preset lists (kid/yuutu-machinary.md).
 
 use iwbtg_sim::def::KidFamily;
 use iwbtg_sim::def::physics::{BoundaryModel, FallCapRule};

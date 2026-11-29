@@ -1,5 +1,5 @@
 //! WP4b follow-up (#224): the kid's flipped state and facing in saves, and the kid-side retry
-//! steps of family B and showdown (kid/B.md "Restart", kid/A3.md showdown "Restart").
+//! steps of Kaenbyou engine and showdown (kid/kaenbyou.md "Restart", kid/yuutu-showdown.md showdown "Restart").
 
 use iwbtg_sim::def::physics::AirJump;
 use iwbtg_sim::def::testing::GameDefBuilder;
@@ -86,6 +86,7 @@ fn slot(flipped: bool, facing: i8) -> SaveSlot {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     }
 }
 

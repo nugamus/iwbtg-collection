@@ -1,5 +1,5 @@
 #:schema ../schema/v0/physics.schema.json
-# eat-the-rori-girl (family A1, kid/A1.md "eat-the-rori-girl"): rely's kid plus the slopes. A slope
+# eat-the-rori-girl (Rely variant, kid/yuutu.md "eat-the-rori-girl"): rely's kid plus the slopes. A slope
 # in the way replaces the contact move with a 3 px climb; a slope 2 px below forces a single jump
 # and shows no fall sprite. help-the-fairy-tale differs in its End Step: `downhill = "fairy_tale"`.
 preset = "A1"

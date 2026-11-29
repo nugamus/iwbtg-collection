@@ -2,7 +2,7 @@
 //! `fall_cap`, `shoot`, `jump`, `release`, `vines` and the other rows of
 //! docs/architecture/sim/kid.md (rows marked 5a).
 //!
-//! Spec: kid/A1.md "Create", "Step" (actions 2-4), "playerJump", "playerVJump", "playerShoot".
+//! Spec: kid/yuutu.md "Create", "Step" (actions 2-4), "playerJump", "playerVJump", "playerShoot".
 //! A named action whose behavior belongs to another work package returns
 //! `SimError::Unsupported` naming its row, so a profile that lists it halts instead of silently
 //! skipping it.
@@ -233,7 +233,7 @@ pub(crate) fn yflag(ctx: &Ctx, s: &KidState) -> i32 {
     }
 }
 
-/// Family B's reversed kid swaps Left and Right and the vine away key; family C's does not.
+/// Kaenbyou engine's reversed kid swaps Left and Right and the vine away key; Xia engine's does not.
 pub(crate) fn keys_swapped(ctx: &Ctx, s: &KidState) -> bool {
     ctx.physics().flip.model == FlipKind::Yflag && s.yflag < 0
 }
@@ -263,7 +263,7 @@ fn create_defaults(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     let Some(inst) = ctx.w.get_mut(me) else {
         return Err(SimError::invariant("create_defaults: kid vanished"));
     };
-    // B's Create does not set gravity: it stays 0 until the End Step (kid/B.md Create).
+    // B's Create does not set gravity: it stays 0 until the End Step (kid/kaenbyou.md Create).
     if p.gravity.reapply != GravityReapply::EndStepSlope {
         inst.m.set_gravity(p.numbers.gravity)?;
     }
@@ -401,7 +401,7 @@ pub(crate) fn play_sound(ctx: &mut Ctx, id: Option<crate::def::SoundId>) -> Resu
 }
 
 /// The Step's walking direction `h`: right, else minus left, both read (right first) the way
-/// `input.walk` says (keys swapped for a reversed family B kid); frozen forces 0. A direct read
+/// `input.walk` says (keys swapped for a reversed Kaenbyou engine kid); frozen forces 0. A direct read
 /// consumes its latch, so call it once per Step.
 fn walk_dir(ctx: &mut Ctx, s: &KidState) -> i8 {
     let (right, left) = match ctx.physics().input.walk {
@@ -412,7 +412,7 @@ fn walk_dir(ctx: &mut Ctx, s: &KidState) -> i8 {
         }
         WalkRead::Sampled => (ctx.w.input.held(Action::Right), ctx.w.input.held(Action::Left)),
     };
-    // Reversed (family B): the keys swap, "L reads the right key and R the left key".
+    // Reversed (Kaenbyou engine): the keys swap, "L reads the right key and R the left key".
     let (right, left) = if keys_swapped(ctx, s) {
         (left, right)
     } else {
@@ -476,7 +476,7 @@ fn walk(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
         let open = (h == -1 && right_clear) || (h == 1 && gm_gt(dl, Real::ONE, n));
         if open {
             // Slip (`[ice] model = "slip"`): with a slip block within `probe` px the speed builds
-            // up by the slip read at `read` px instead of being set (A1, A2, B: no clamp; C: 3).
+            // up by the slip read at `read` px instead of being set (Rely, Aslant, Kaenbyou: no clamp; C: 3).
             let (ice, slip) = if p.ice.model == IceModel::Slip && on_ice(ctx, me, p.ice.probe)? {
                 (true, slip_below(ctx, me)?)
             } else {
@@ -573,7 +573,7 @@ fn air_sprite(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
         return Ok(());
     }
     let rev = yflag(ctx, &s) < 0;
-    // Family B: the fall sprite also needs no `slope_wall` `air_wall_probe` px in the gravity
+    // Kaenbyou engine: the fall sprite also needs no `slope_wall` `air_wall_probe` px in the gravity
     // direction; when reversed, the jump sprite is the one that shows falling "up" without it.
     let probe = p.numbers.air_wall_probe;
     let wall_near = if gm_gt(probe, Real::ZERO, n) {
@@ -860,7 +860,7 @@ fn vines(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     let slide_fall = Real::new(2.0);
     let rev = keys_swapped(ctx, &s);
     let yf = real_i(yflag(ctx, &s));
-    // Reversed (family B): the away key is the other one, slide and kick follow `yflag`.
+    // Reversed (Kaenbyou engine): the away key is the other one, slide and kick follow `yflag`.
     let (right_pressed, left_pressed) = if rev {
         (left_pressed, right_pressed)
     } else {

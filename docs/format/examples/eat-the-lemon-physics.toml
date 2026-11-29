@@ -1,5 +1,5 @@
 #:schema ../schema/v0/physics.schema.json
-# The kid's physics profile of eat-the-lemon (family B, kid/B.md "Per-game differences"): the B
+# The kid's physics profile of eat-the-lemon (Kaenbyou engine, kid/kaenbyou.md "Per-game differences"): the B
 # preset (kaenbyou) with what differs. playerJump has no pause-press guard and the player has no
 # Alarm 0.
 preset = "B"

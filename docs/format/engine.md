@@ -1,6 +1,6 @@
 # Engine packs
 
-An engine pack holds what every game of one engine family shares: the kid sprites, blood, the default save sprite and the sounds. It lives once in the games repo and is **bundled** into each package that uses it ([decision](v0.md#package-layout), #102).
+An engine pack holds what every game of one engine shares: the kid sprites, blood, the default save sprite and the sounds. It lives once in the games repo and is **bundled** into each package that uses it ([decision](v0.md#package-layout), #102).
 
 ## Where a pack lives
 
@@ -9,16 +9,18 @@ An engine pack holds what every game of one engine family shares: the kid sprite
 | Games repo | `_engines/<pack>/engine.toml`, `_engines/<pack>/sprites/<id>.png` and `.toml`, `sounds/`, `music/` |
 | A built package | `engine/<pack>/engine.toml` and a copy of the pack files the package uses, same layout |
 
-A package opts in with `engine_pack = "<pack>"` in `game.toml` and refers to a pack asset as `engine:<pack>/<id>` (a sprite id, for example `sprite = "engine:a1/kid"` in `[defaults.kid]`). The id is the file stem, as in a package.
+A package opts in with `engine_pack = "<pack>"` in `game.toml` and refers to a pack asset as `engine:<pack>/<id>` (a sprite id, for example `sprite = "engine:kaenbyou/kid"` in `[defaults.kid]`). The id is the file stem, as in a package.
+
+The pack's folder name is its `id` and the **slug** of the engine (or of one of its variants): the three engines are the **Yuuutu engine** (`yuutu`, family A1, and the variant packs `yuutu-aslant`, `yuutu-showdown`, `yuutu-machinary`, `yuutu-little-runner`), the **Kaenbyou engine** (`kaenbyou`, B) and the **Xia engine** (`xia`, C) — names, lineage and reference games are in `research/specs/engines/gm8/kid/README.md` (research#307). The `family` key keeps the letter (`A1`, `A2`, `A3`, `A4`, `A5`, `B`, `C`): it is the physics preset, a format id persisted in saves and leaderboard keys, not a display name.
 
 ## engine.toml
 
 ```toml
 #:schema ../../../client/docs/format/schema/v0/engine.schema.json
-id = "a1"                        # the folder name
-title = "Engine family A1"
-family = "A1"                    # physics preset: A1 | A2 | A3 | A4 | A5 | B | C
-games = ["rely_the_needle"]      # informational
+id = "kaenbyou"                  # the folder name: the engine slug
+title = "Kaenbyou engine"         # the public name (research/specs/engines/gm8/kid/README.md)
+family = "B"                     # physics preset: A1 | A2 | A3 | A4 | A5 | B | C (frozen id)
+games = ["kaenbyou"]             # informational
 assets = "pending"               # pending (no files yet) | complete
 
 [[creators]]                     # at least one

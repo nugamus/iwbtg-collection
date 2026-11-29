@@ -87,7 +87,7 @@ pub enum EngineVar {
     Frozen,
     /// `global.frozen2`.
     Frozen2,
-    /// `global.reverse` (family B gravity flag).
+    /// `global.reverse` (Kaenbyou engine gravity flag).
     Reverse,
     /// `global.grav` (flipped-kid flag of the games that swap kid kinds).
     Grav,
@@ -1039,6 +1039,7 @@ mod tests {
             bosses: 0,
             items: 0,
             clear: false,
+            flags: Default::default(),
         });
         assert_eq!(
             save_value(sim.def(), sim.world(), SaveField::Exists),

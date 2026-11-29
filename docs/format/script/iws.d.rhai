@@ -92,6 +92,8 @@ fn exists(_: Instance) -> bool;
 
 fn exp(_: ?) -> float;
 
+fn flag(_: string) -> bool;
+
 fn floor(_: ?) -> float;
 
 fn frac(_: ?) -> float;
@@ -219,6 +221,10 @@ fn get yprevious(_: Instance) -> float;
 fn get ystart(_: Instance) -> float;
 
 fn get_alarm(_: Instance, _: ?) -> float;
+
+fn global_get(_: string) -> ?;
+
+fn global_set(_: string, _: ?) -> ();
 
 fn gm_bool(_: ?) -> bool;
 
@@ -429,6 +435,8 @@ fn set x(_: Instance, _: ?) -> ();
 fn set y(_: Instance, _: ?) -> ();
 
 fn set_alarm(_: Instance, _: ?, _: ?) -> ();
+
+fn set_flag(_: string, _: ?) -> ();
 
 fn set_view_angle(_: ?, _: ?) -> ();
 

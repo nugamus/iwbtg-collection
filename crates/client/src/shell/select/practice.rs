@@ -359,6 +359,7 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
                 bosses: 0,
                 items: 0,
                 clear: false,
+                flags: Default::default(),
             };
             let Ok(checkpoint) = Checkpoint::from_parts(def, RoomKey(room_def.name.clone()), &slot)
             else {

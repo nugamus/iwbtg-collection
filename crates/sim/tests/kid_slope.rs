@@ -156,7 +156,7 @@ fn free_spot_uses_the_mirrored_slope_on_the_left() {
 
 #[test]
 fn free_spot_steps_up_only_on_the_rows_uphill_side() {
-    // Rainbow (kid/A1-2.md A1-160): the block event steps up on both sides, nanameblockL's
+    // Rainbow (kid/yuutu-2.md A1-160): the block event steps up on both sides, nanameblockL's
     // event only on a right hit and nanameblockR's only on a left hit. A `slope` and a
     // `slope_mirror` share one cell ahead, like the peak of lasroom01 (a1-slope-b f52-94: walking
     // right the kid stays at x 376). The mirror's right hit only contacts; the block's steps up.
@@ -201,7 +201,7 @@ fn replace_steps_up_instead_of_the_contact() {
 
 #[test]
 fn replace_steps_up_only_on_the_rows_uphill_side() {
-    // kid/A1-2.md A1-172 (rori, fairy-tale): the block event steps up on both sides, nanameblockL's
+    // kid/yuutu-2.md A1-172 (rori, fairy-tale): the block event steps up on both sides, nanameblockL's
     // event only on a right hit and nanameblockR's only on a left hit (a right hit on the mirror is
     // the contact `mirror_contact` picks). A peak of a `slope` and a `slope_mirror` contacts.
     let replace = |p: &mut PhysicsProfile| p.slope.block_step = BlockSlopeStep::Replace;
@@ -352,7 +352,7 @@ fn yane_m_mirrors_the_climb_and_h_has_no_leftward_move() {
 
 #[test]
 fn yane_m_downhill_hit_contacts_toward_180() {
-    // kid/A4.md: yaneM with hspeed > 0 contacts toward direction 180 (left), although the kid
+    // kid/yuutu-machinary.md: yaneM with hspeed > 0 contacts toward direction 180 (left), although the kid
     // moves right; nothing blocks on the left, so he moves the full abs(hspeed) left.
     with_kid(
         |_| {},
@@ -367,7 +367,7 @@ fn yane_m_downhill_hit_contacts_toward_180() {
 
 #[test]
 fn yane_walks_down_its_own_slope_by_the_steps_h() {
-    // kid/A4.md step 4: H with h < 0 and a yaneH 1 px below moves 3 left and 3 down; M is the
+    // kid/yuutu-machinary.md step 4: H with h < 0 and a yaneH 1 px below moves 3 left and 3 down; M is the
     // mirror (h > 0). The kid's bottom row is y 108, so a slope at y 109 is 1 px below.
     let cases = [
         // (mirror slope, h, expected)
@@ -417,7 +417,7 @@ fn walk_keeps_h_for_the_slope_event() {
 
 #[test]
 fn a_slope_in_ground_classes_gives_the_single_jump() {
-    // Poronkusema's playerJump also counts a nanameblock 1 px below (kid/A1.md).
+    // Poronkusema's playerJump also counts a nanameblock 1 px below (kid/yuutu.md).
     for (classes, want) in [
         (ClassMask(ClassMask::BLOCK.0 | ClassMask::SLOPE.0), -8.5),
         (ClassMask::BLOCK, 0.0),

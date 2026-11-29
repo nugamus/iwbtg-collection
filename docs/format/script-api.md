@@ -52,8 +52,8 @@ Read with `i.name`, write with `i.name = v` where listed read and write.
 | `muteki` | bool | read, write | Kills are ignored while set. |
 | `name` | ? | read only | The instance's room-file name as a string, or `()` when the room file gives none. |
 | `onPlatform` | bool | read, write | The kid is on a platform. |
-| `onVineL` | bool | read only | A left vine is within reach (family C). |
-| `onVineR` | bool | read only | A right vine is within reach (family C). |
+| `onVineL` | bool | read only | A left vine is within reach (Xia engine). |
+| `onVineR` | bool | read only | A right vine is within reach (Xia engine). |
 | `on_slope_last` | bool | read only | The kid was on a slope last Step. |
 | `path_endaction` | float | read, write | What the path does at its end: 0 stop, 1 restart, 2 continue, 3 reverse (GM `path_endaction`). |
 | `path_index` | float | read only | The path the instance follows, or -1 when it follows none. |
@@ -135,9 +135,12 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `emit(string) -> ()` (can fail) (cost: 1): Queues a named signal for the client (a sound cue, a flash); at most 64 bytes.
 - `exists(Instance) -> bool` (cost: 1): Whether the instance handle still refers to a live instance.
 - `exp(?) -> float` (can fail) (cost: 1): e to the power `x` (software libm).
+- `flag(string) -> bool` (can fail) (cost: 1): Whether the named progress flag is set. A flag lives in the save slot and survives save/load; a name never set is false.
 - `floor(?) -> float` (can fail) (cost: 1): Largest integer not above `x`.
 - `frac(?) -> float` (can fail) (cost: 1): The fractional part of `x`, with the sign of `x`.
 - `get_alarm(Instance, ?) -> float` (can fail) (cost: 1): `i.get_alarm(n)` is the ticks left on alarm `n`, or -1 when it is not running.
+- `global_get(string) -> ?` (can fail) (cost: 1): The value of global `name`; the same read as `global.name`. An unset global follows the run's init policy.
+- `global_set(string, ?) -> ()` (can fail) (cost: 1): Writes global `name` to `v`; the same write as `global.name = v`. A name the package does not know is created on first write.
 - `gm_bool(?) -> bool` (can fail) (cost: 1): GML truthiness of a real (true from 0.5).
 - `gm_eq(?, ?) -> bool` (can fail) (cost: 1): GML `a == b` on reals: equal within the run's epsilon.
 - `gm_ge(?, ?) -> bool` (can fail) (cost: 1): GML `a >= b` on reals, with the run's epsilon.
@@ -206,6 +209,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `script_execute(string, ?, ?, ?, ?, ?, ?, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `script_execute(string, ?, ?, ?, ?, ?, ?, ?, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `set_alarm(Instance, ?, ?) -> ()` (can fail) (cost: 1): `i.set_alarm(n, steps)` sets alarm `n` (0 to 11) to `steps` ticks, rounded as GM does; -1 means not running; a non-finite value or another `n` is an error.
+- `set_flag(string, ?) -> ()` (can fail) (cost: 1): Sets the named progress flag to `v` (a bool, or a number by the run's GML truth rule); false clears it. Flags live in the save slot and survive save/load.
 - `set_view_angle(?, ?) -> ()` (can fail) (cost: 1): `set_view_angle(i, degrees)`: sets the view's rotation.
 - `set_view_enabled(?, ?) -> ()` (can fail) (cost: 1): `set_view_enabled(i, on)`: turns the view on or off for the room.
 - `set_view_hborder(?, ?) -> ()` (can fail) (cost: 1): `set_view_hborder(i, border)`: sets the follow's horizontal dead-zone half-size.

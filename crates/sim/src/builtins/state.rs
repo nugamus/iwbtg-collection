@@ -42,7 +42,7 @@ pub enum BuiltinState {
     GameClear(game_clear::GameClearState),
     /// `music`.
     Music(music::MusicState),
-    /// `death_sound` (family B death).
+    /// `death_sound` (Kaenbyou engine death).
     DeathSound(death_sound::DeathSoundState),
     /// `drop_platform`.
     DropPlatform(drop_platform::DropState),

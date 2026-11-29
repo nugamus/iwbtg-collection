@@ -1,4 +1,4 @@
-//! Ladders: grab, climb, the entry rules, leaving the area and the jump reset (kid/A1.md Step
+//! Ladders: grab, climb, the entry rules, leaving the area and the jump reset (kid/yuutu.md Step
 //! action 3, End Step).
 
 use iwbtg_sim::def::physics::LadderEntry;

@@ -1,5 +1,5 @@
-//! Family B death blood: the picture of the stream a particles-mode `blood_emitter` sends
-//! (`BuiltinOutput::DeathParticles`; kid/B.md Death B-064, docs/format/builtins/blood_emitter.md).
+//! Kaenbyou engine death blood: the picture of the stream a particles-mode `blood_emitter` sends
+//! (`BuiltinOutput::DeathParticles`; kid/kaenbyou.md Death B-064, docs/format/builtins/blood_emitter.md).
 //!
 //! The sim builds the original's system for its RNG draws; this module keeps its own drawing
 //! copy with a fixed generator, so no tick, replay or hash changes. It is presentation only.

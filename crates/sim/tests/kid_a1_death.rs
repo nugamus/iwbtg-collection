@@ -1,5 +1,5 @@
 //! Kid death, the Create-time engine actions, the play timer and the family presets
-//! (docs/architecture/sim/kid.md; kid/A1.md "Death", "Create", "Alarm 0").
+//! (docs/architecture/sim/kid.md; kid/yuutu.md "Death", "Create", "Alarm 0").
 
 use iwbtg_sim::def::physics::{
     DeathStep, JumpRulesDraft, KidEventsDraft, KidNumbersDraft, PhysicsProfileDraft,
@@ -149,6 +149,7 @@ fn slot(deaths: u32, time: u32) -> SaveSlot {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     }
 }
 

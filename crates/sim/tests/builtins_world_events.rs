@@ -96,6 +96,7 @@ fn world_step_counts_down_the_boot_load() {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     });
     w.engine.run.boot_load = Some(iwbtg_sim::run_globals::BootLoad { ticks_left: 1 });
     frame(&mut w, &[], &[]);

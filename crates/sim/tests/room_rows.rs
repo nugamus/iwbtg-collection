@@ -35,7 +35,7 @@ fn rows_629_at_or_above_the_threshold_do_nothing() {
     assert_eq!(w.save, None);
 }
 
-/// kid/A3.md "Saves", a3-t20-a: with no kid the move does nothing and the save holds 0, 0.
+/// kid/yuutu-showdown.md "Saves", a3-t20-a: with no kid the move does nothing and the save holds 0, 0.
 #[test]
 fn rows_629_save_with_no_kid_is_at_zero() {
     let (def, stage, _) = rows_game(false, showdown_rows);
