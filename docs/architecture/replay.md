@@ -57,7 +57,7 @@ frames 32-41: hold jump     # double jump
 frame 109: end
 ```
 
-The research files name original keys (`hold Shift`). `iwbtg trace run` maps keys to actions with the engine's default key map (for example Shift to `jump`). Our own test files use action names. Both compile to the same input frames.
+The research files name original keys (`hold Shift`). `iwbtg trace run` maps keys to actions with the package's trace key map: the engine's default (for example Shift to `jump`), plus A and D on `extra1`/`extra2` when the kid profile's Step list contains `ad_nudge` (#1791). Our own test files use action names. Both compile to the same input frames.
 
 ### Verification
 
