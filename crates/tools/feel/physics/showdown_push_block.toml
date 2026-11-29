@@ -1,18 +1,16 @@
-# showdown's pushBlock: on support it moves 2 px away from a kid touching its left or right
-# side, if no block is directly beside it; with no block under it, gravity 1 and the fall speed
-# is capped at 4 (A3-188, from pushBlock.events/Step.xml; the side test is a precise
-# collision_line, COL-044, so an airborne touch pushes too).
+# showdown's pushBlock and the room_14 exit. SHO-085 (research 8667617, from
+# pushBlock.events/Step.xml): while a block is directly below, the block moves 2 px away from a
+# kid whose vertical 32-px line touches its left (x-1) or right (x+32) side, unless a block
+# blocks that side; with no block below it, gravity 1 and the fall speed capped at 4. The side
+# test is a precise collision_line (COL-044), so an airborne touch pushes too.
 #
-# This contract pins the supported push and its stop. The lower room_14 block slides from
-# (384,480) to (480,480), where the (512,480) block is directly beside it; the run stays in
-# room_14 and no warpBikkuri appears.
+# room_14's played route pushes the (384,480) block right to the warpIdouBlock at (576,480):
+# the (512,480) tile wall is a fake block (@block_fake: the tile layer draws it, it does not
+# collide), so the block and the Kid following it pass through. The warp creates warpBikkuri at
+# (224,-300), which falls onto the Kid and enters room_15 (SHO-009/SHO-090).
 #
-# The room_14 EXIT is not this straight push: the (512,416..480) wall splits the lower corridor
-# from the warpIdouBlock at (576,480), so the lower block can never reach it. The exit needs the
-# upper block (320,128) to travel right along the y=160 platform and down the y=384 platform
-# into the col18 shaft above the warp; that route is Open on the showdown page (games#97).
-#
-# Evidence: A3-188 (the Step), SHO-085 (the object), COL-044 (the side test).
+# Evidence: SHO-085 (the Step and the played route), SHO-009 (the exit), A3-188 (the engine
+# spec), COL-044 (the side test).
 id = "physics/showdown_push_block"
 impact = "F1"
 package = "showdown"
@@ -20,34 +18,36 @@ start = { room = "room_14", difficulty = 3 }
 play_mode = "stripped"
 seed = 0
 evidence = [
-  "spec:research/specs/engines/gm8/kid/yuutu-showdown-2.md#A3-188",
   "spec:showdown/SHO-085",
+  "spec:showdown/SHO-009",
+  "spec:research/specs/engines/gm8/kid/yuutu-showdown-2.md#A3-188",
   "spec:research/specs/engines/gm8/runner/collision.md#COL-044",
 ]
 
 inputs = """
-frames 0-700: hold right
-frame 800: end
+frames 0-220: hold right
+frames 221-300: hold left
+frame 1400: end
 """
 
-# The Kid walks 3 px a tick into the block and the block starts sliding at 2 px a tick.
+# The Kid walks 3 px a tick into the block and the block slides at 2 px a tick.
 [[assert]]
 tick = 60
 kid.x = { exact = 406.0 }
 "named(push_lower).x" = { exact = 412.0 }
-"named(push_upper).x" = { exact = 320.0 }
 
-# The block stops at (480,480): the (512,480) block is directly beside it. The upper block is
-# supported and still at its start.
+# The block has passed the fake wall and stopped at (608,480) against the right wall; the warp
+# consumed it and created warpBikkuri, and the Kid stands under the warp's fall line.
 [[assert]]
-tick = 150
-"named(push_lower).x" = { exact = 480.0 }
-"named(push_upper).x" = { exact = 320.0 }
+tick = 330
+"named(push_lower).x" = { exact = 608.0 }
+"instance_number(@warp_bikkuri)" = { exact = 1.0 }
+kid.x = { exact = 362.0 }
+kid.y = { exact = 503.4 }
 
-# The wall stops the lower block before the warpIdouBlock, so the exit does not fire.
+# The falling warp touches the Kid and the room_14 exit fires.
 [[assert]]
-tick = 400
-room = "room_14"
+tick = 1400
+room = "room_15"
 kid_count = 1
-"instance_number(@warp_bikkuri)" = { exact = 0.0 }
-"named(push_lower).x" = { exact = 480.0 }
+status = "running"
