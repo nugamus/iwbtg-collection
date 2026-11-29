@@ -224,6 +224,10 @@ player can do; F2 is visible or audible; F3 no player can observe.
 - **The boss flash was 10 ticks; `flashobject(10, 6)` is six toggles, so ~60** — Tier F1 (the
   damage rate). Contract `collision/animus_boss_gate` (hp stays 29 through tick 100 and flash
   clears by tick 120). Evidence: ANI-142. Fixed 2026-11-29.
+- **`room_15` and `room_16` ran at walking speed; both force a 3 px/tick run** — Tier F1 (ranked
+  times differ). Contract `physics/animus_autorun` (room_15: +3 px a tick with no input and with
+  left held; input is unread). The rooms now declare `autorun = 3` and the standard `walk` writes
+  it every Step (client#1792). Evidence: ANI-138, A2-101, A2-139. Fixed 2026-11-29.
 
 ### Known differences
 
@@ -242,14 +246,6 @@ player can do; F2 is visible or audible; F3 no player can observe.
 
 ### Open
 
-- **Autorun in `room_15` and `room_16` awaits the room declaration** — Tier F1 (until the rooms
-  declare it they play at walking speed instead of the forced 3 px/tick; ranked times differ).
-  Contract: `physics/autorun` (the engine mechanism, client#1792). The sim now models a room's
-  forced run: `walk` writes the room's `autorun` speed and running sprite every Step and reads no
-  L/R from the kid's second Step in the room, while the entry Step reads once
-  (`crates/sim/src/kid/actions/common.rs`; [rooms](../format/rooms.md)). The package still has to
-  add `autorun = 3` to `room_15.toml` and `room_16.toml` and the `room_15` contract
-  (games#96). Evidence: ANI-138, A2-101, A2-139. Engine in client#1792; Open 2026-11-29.
 - **`bossreda` (ochimus's orbiting parts) is not animated** — Tier F1 (the boss's parts follow
   the 3-point closed `bossreda` path). Contract: none — the boss's attacks are untraced
   (ANI-128), so `ochimus` is passive. The 32 route movers (395 placed) now follow their `move *`
