@@ -354,6 +354,41 @@ impl NewRun {
     }
 }
 
+/// Whether a save's `room` belongs to `map`: its stage rooms or its ranked start room. A map
+/// that declares no rooms at all never rejects a save (there is no evidence it is another map's).
+fn save_in_map(def: &iwbtg_sim::def::GameDef, map: Option<&str>, room: &str) -> bool {
+    let Some(index) = def.map_index(map) else {
+        return true;
+    };
+    let Some(map) = def.maps.get(usize::from(index)) else {
+        return true;
+    };
+    let mut declared = false;
+    for trigger in &map.timing.stages {
+        let iwbtg_sim::timing::TimingTrigger::EnterRoom(id) = trigger else {
+            continue;
+        };
+        let Ok(at) = usize::try_from(id.0) else {
+            continue;
+        };
+        let Some(def_room) = def.rooms.get(at) else {
+            continue;
+        };
+        declared = true;
+        if def_room.name == room {
+            return true;
+        }
+    }
+    if let Some(start) = map.start.room {
+        declared = true;
+        let at = usize::try_from(start.0).unwrap_or(usize::MAX);
+        if def.rooms.get(at).is_some_and(|r| r.name == room) {
+            return true;
+        }
+    }
+    !declared
+}
+
 /// Builds the sim for `pkg` (`shell::load` calls this before the run opens, so a game that cannot
 /// be set up never opens; nothing in `world` changes). A start that halts is not an error here.
 /// `map` is the map id, `None` the first; `mode` is the run's play mode, `None` the command
@@ -385,7 +420,17 @@ pub(crate) fn new_run(
         start: start.unwrap_or(if mode == PlayMode::Stripped {
             iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 }
         } else {
-            crate::savefile::start_point(&def)
+            let saved = crate::savefile::start_point(&def);
+            // A save made in another map (kaenbyou's extra Boss hub) is not the save of the map
+            // being opened: Play opens this map as it starts, not a room of the other one.
+            match saved {
+                iwbtg_sim::room::StartPoint::FromSave(ref c)
+                    if !save_in_map(&def, map, &c.room.0) =>
+                {
+                    iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 }
+                }
+                other => other,
+            }
         }),
         // Every run draws a random seed, as the originals do (docs/product.md; the replay keeps
         // it). A `--screenshot` check keeps seed 0, so it looks the same every time.
