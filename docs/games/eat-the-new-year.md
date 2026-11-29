@@ -31,44 +31,49 @@ family A4 spec (`research/specs/engines/gm8/kid/A4.md`, `A4-2.md`) and the packa
 the ending and the menu flow are confirmed by the clean-room spec in #52.
 
 - **Q:** What does Time Attack cut? Context: the original's 9 rooms are boot `init` (rInit), title
-  `titleroom`, the difficulty/player select `selectroom` (155 `@block_11`, `@selepla_start`
-  creates `@selectplayer`), the play rooms `room_1`–`room_4`, and two small rooms `room_5`/`room_6`.
-  A new game is started by `selectplayer`: walking to an x range sets `global.difficulty` to 0–3,
-  deletes the old save and goes to `room_1` (A4-100). There is no file select: the save is the
-  fixed `save0` (A4-099). Options: (a) cut title and select only, (b) also cut the boot room,
-  (c) also cut `room_5`/`room_6`. **Default (`revisit`):** start directly in `room_1`; cut `init`,
-  `titleroom` and `selectroom` — `[stripped.cut] rooms` maps `titleroom` and `selectroom` to
-  `room_1`, and the UI kinds `@titleobje`, `@selectplayer`, `@selepla_start`, `@selectcamera` are
-  cut. Everything else stays: all four play rooms, every enemy, save point, secret and the bow.
-  `room_5`/`room_6` are neither cut nor started in (see the last question).
+  `titleroom`, the difficulty/player select `selectroom`, the play rooms `room_1`–`room_4`, and two
+  small rooms `room_5`/`room_6`. The select screen is a **platforming lane course**, not a row of
+  doors: 155 `@block_11` build a start platform and four lower lanes, `@selepla_start` creates the
+  `@selectplayer` kid clone, and the lane the kid's x is in when his box leaves the room sets
+  `global.difficulty` to 0–3, deletes the old save and goes to `room_1` (ENT-011, ENT-012; A4-100).
+  There is no file select: the save is the fixed `save0` (A4-099). Options: (a) cut title and
+  select only, (b) also cut the boot room, (c) also cut `room_5`/`room_6`. **Default (`revisit`):**
+  start directly in `room_1`; cut `init`, `titleroom` and `selectroom` — `[stripped.cut] rooms`
+  maps `titleroom` and `selectroom` to `room_1`, and the UI kinds `@titleobje`, `@selectplayer`,
+  `@selepla_start`, `@selectcamera` are cut. Everything else stays: all four play rooms, every
+  enemy, save point, secret and the bow. `room_5`/`room_6` are neither cut nor started in (see the
+  last question).
 - **Q:** Where does a ranked run start and end, and what are the stage splits? Context: the original
   new game is `room_1` (kid_start at 336,544). The path is `room_1` → `room_2` (the `@roomout` edge
-  warp: `h` left, `m` right, A4-093) → `room_3` (besides the `@roomout` back to `room_1`, the only
-  object in `room_2` that can change room is `@obj_8`, whose census API includes rooms) → `room_4`
-  (three `@warp_2` at y 1175) → the block-built boss; #52 confirms both `room_2` links.
+  warp: `h` left, `m` right, A4-093) → `room_3` (only through the `item1` door `@obj_8`, ENT-017;
+  the ticket chain ENT-024) → `room_4` (three `@warp_2` at y 1175) → the boss. The run ends when the
+  boss's Collision with `nasubu` takes `hp` to 0 and sets `global.boss1` from 0 to 1 (ENT-057); no
+  room is entered at the clear and nothing reads `global.clear` (ENT-062), so the end is
+  `run_end`, raised by a `game_clear` created at the kid on that tick, never `enter_room`.
   **Default (`revisit`):** start at `room_1`'s kid_start with the globals the skipped select would
   set — `difficulty` (per map), `death = 0`, `time = 0`, `savenum = 0`, `boss1 = 0`, `item1 = 0`,
-  `flag1 = 0`; end in `room_4` on the tick the boss dies (`run_end`); stages when entering `room_2`,
-  `room_3` and `room_4`. The timer starts on the first input, as standard.
+  `flag1 = 0`; end on the tick `global.boss1` goes 0→1 (`run_end`); stages when entering `room_2`,
+  `room_3` and `room_4`. The `room_3` re-entry after the boss is a second entry of the same room
+  and is not a stage. The timer starts on the first input, as standard.
 - **Q:** How are cutscenes and dialogue handled? Context: the game has no cutscene room and no
   cutscene viewer object (machinary, the family's reference game, has `objStage01_2Viewer` and
   `objStage01_3Viewer`; this game does not), and nothing in a play room writes the kid's `frozen`
-  flag. Text-like objects are `@obj_8` in `room_2` (its API includes the host dialogs, so it may be
-  a sign) and the ending `@thankyou` (Create/Step, created at runtime, most likely by the boss).
-  The osechi secret runs `osetimeline` (6 moments, last step 440) in the room without freezing the
-  kid. **Default (`revisit`):** no cutscene or dialogue regions; the ending thank-you is after the
-  clear and outside the timer. If #52 finds `@obj_8` blocks the path with a message box, add one
-  `[stripped.dialogues]` region with `advance = "jump"` and `timeout_ticks = 150` (3 s at 50 Hz),
-  which freezes ranked time and can be skipped.
+  flag except the boss's 10-tick start freeze (ENT-051) and the 440-tick osechi timeline
+  (ENT-064). `@obj_8` is **not** a sign or message box: it is the `item1` door that warps to
+  `room_3` (ENT-017), and no object calls `show_message`, `keyboard_wait`, `show_question` or
+  `get_string` (ENT-107). `@thankyou` is created by `osetimeline` step 400 in `room_3`, after the
+  boss, as the osechi's credit screen, not by the boss (ENT-066). **Confirmed:** no cutscene and
+  no dialogue region, so no `[stripped.dialogues]` entry.
 - **Q:** Which items are secrets? Context: the save stores `global.item1` and `global.flag1`
-  besides `boss1` (A4-099). Candidates: `@ticket` (one in `room_2`; its Collision with player
-  writes a global), the osechi set in `room_3` (seven `@osetiflg` → `@oseti` → `@ticket2`, with
-  `@oseti2`/`@tenin` as decor), the shootable `@obj_1` and `@obj_19` (Collision with bullet), and
-  `@delicious_fruit` (four placed, a killer trap rather than a collectible). **Default
-  (`revisit`):** `@ticket` is secret item 1 (`item1`) and the osechi set is flag 1 (`flag1`);
-  `@delicious_fruit` is a hazard; `@obj_1`/`@obj_19` count as secrets only if #52 shows they set a
-  flag. Secrets stay in both modes (product default), are optional, and do not gate the clear.
-  No 100% board until #52 confirms what they unlock.
+  besides `boss1` (A4-099). The ticket is **mandatory gameplay, not an optional secret**: shooting
+  `@killer_12` (`object306`) sets `global.flag1` (ENT-022), which makes `@ticket` visible; the
+  ticket sets `global.item1` (ENT-023); `@obj_8` is the door to `room_3` and needs `item1`
+  (ENT-017), and nothing else sets either flag — so the chain gates the clear (ENT-024). The
+  osechi set in `room_3` (seven `@osetiflg` → `@oseti` → `@ticket2`) is a session-only latch,
+  `global.osetiFF` (ENT-063), **not** `flag1`. `@obj_1`/`@obj_19` destroy the bullet and set no
+  flag (ENT-038), and `@delicious_fruit` is a hazard, not a collectible (ENT-037). **Confirmed:**
+  `item1` is required; the only secret-like content is the osechi ending, which is after the clear
+  and does not gate it. No 100% board (there is no item counter).
 - **Q:** Which mods apply? **Default (`revisit`):** the standard mod set (Sudden Death, Flashlight,
   No background, Hitboxes, Save states, Slow motion, Frame advance), with no game-specific mod and
   no restriction. Nothing in the game needs one: there is no cutscene gate and no secret-room
