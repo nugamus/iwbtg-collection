@@ -32,14 +32,15 @@ pub struct PlacedInstance { pub kind: KindId, pub rank: u16, pub x: Real, pub y:
 pub enum RoomRequest { Goto(RoomId), Next, Previous, Restart, GameRestart, GameEnd }
 pub enum StartPoint {
     NewGame { difficulty: u8 },           // what warpStart does: delete save, set difficulty, go to GameDef::new_game_room
-    Room { room: RoomId, difficulty: u8 }, // trace cases: the recorder's --room jump
+    Room { room: RoomId, difficulty: u8 }, // trace cases: the recorder's --room jump; Classic at the game's own start
+    RoomWithSave { room: RoomId, difficulty: u8, save: SaveSlot }, // Classic with the file's slot installed, never resumed
     FromSave(Checkpoint),                  // a save file or a replay's FromSave payload, still naming its room
 }
 pub fn start_game(ctx: &mut Ctx, start: &StartPoint) -> Result<(), SimError>;  // boot instances, first room, Game Start
 pub fn perform_change(ctx: &mut Ctx, req: RoomRequest) -> Result<(), SimError>;
 ```
 
-- `start_game` first creates the persistent instances listed in `GameDef::boot` (the `world` built-in, Design: it stands in for rInit), then enters the start room. `StartPoint::FromSave` carries the [`Checkpoint`](#saves) unresolved: `start_game` looks its stable room name up in the room sequence (`Checkpoint::room`, then `to_slot`) and only then has a `RoomId`, so no persisted byte is ever read as a room index and the client and the tools never resolve the save themselves (#1238). Title, menu and select rooms are client UI for now (Design, CR7); a run enters gameplay through `StartPoint::NewGame`.
+- `start_game` first creates the persistent instances listed in `GameDef::boot` (the `world` built-in, Design: it stands in for rInit), then enters the start room. `StartPoint::FromSave` carries the [`Checkpoint`](#saves) unresolved: `start_game` looks its stable room name up in the room sequence (`Checkpoint::room`, then `to_slot`) and only then has a `RoomId`, so no persisted byte is ever read as a room index and the client and the tools never resolve the save themselves (#1238). A Classic run starts at `GameDef::start_room` (`StartPoint::Room`), so a game that keeps its own title, file select and difficulty select runs them (#1620); `StartPoint::RoomWithSave` does the same with the client's save slot installed before the start room's Create, so the game's own menu can Continue, replace or delete it while the run never resumes at it (#1748). A ranked run enters gameplay through `StartPoint::NewGame`.
 - `perform_change` does the manual's 7 steps (Confirmed):
   1. Room End for every instance (dispatch order).
   2. Remove non-persistent instances, no Destroy event. Deactivated persistent instances count as non-persistent here: they do not move to the next room (Confirmed, manual 403_06). If the old room is persistent, store its instances in `persistent_rooms[old]` first.

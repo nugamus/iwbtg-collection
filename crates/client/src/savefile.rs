@@ -375,27 +375,48 @@ pub fn start_point(def: &GameDef) -> StartPoint {
 /// can exercise the refusal path.
 fn start_from(store: &Store, def: &GameDef) -> StartPoint {
     let new_game = StartPoint::NewGame { difficulty: 0 };
-    let name = name_for(&def.id);
-    match read(store, &name, def) {
+    match load_slot(store, def) {
         // The envelope's checkpoint already resolved and validated the room and save point, so
         // this names the same room again; the start point carries it unresolved and the sim
         // looks the name up when it starts (#1238).
-        Ok(Some(slot)) => match Checkpoint::from_slot(def, &slot) {
+        Some(slot) => match Checkpoint::from_slot(def, &slot) {
             Ok(checkpoint) => StartPoint::FromSave(checkpoint),
             Err(e) => {
-                storage::warn(&format!("ignoring the save file, starting a new game: {e}"));
+                storage::warn(&format!("ignoring the save file: {e}"));
                 new_game
             }
         },
-        Ok(None) => new_game,
+        None => new_game,
+    }
+}
+
+/// The save file's slot for a Classic run (#1748): the game owns Continue, New game and the
+/// file, so the run starts at the game's own first room with this slot already on the world,
+/// and the client never resumes at it or chooses a start from it. `None` when storage is off,
+/// there is no file, or the file is broken or foreign; that path keeps the bytes beside the
+/// save as `<name>.old`, the same warning [`start_point`] uses.
+pub fn classic_slot(def: &GameDef) -> Option<SaveSlot> {
+    if !enabled() {
+        return None;
+    }
+    let store = Store::data()?;
+    load_slot(&store, def)
+}
+
+/// Reads the file's slot, warning once when it cannot be used and keeping its bytes. `None`
+/// when there is no file or it is unusable.
+fn load_slot(store: &Store, def: &GameDef) -> Option<SaveSlot> {
+    let name = name_for(&def.id);
+    match read(store, &name, def) {
+        Ok(slot) => slot,
         Err(e) => {
             match keep_unusable(store, &name) {
                 Some(kept) => storage::warn(&format!(
-                    "ignoring the save file, starting a new game: {e}; the old file is kept at {kept}"
+                    "ignoring the save file: {e}; the old file is kept at {kept}"
                 )),
-                None => storage::warn(&format!("ignoring the save file, starting a new game: {e}")),
+                None => storage::warn(&format!("ignoring the save file: {e}")),
             }
-            new_game
+            None
         }
     }
 }
@@ -1102,6 +1123,83 @@ mod tests {
             read(&store, &save_name, &def).unwrap(),
             Some(saved),
             "a Classic run still writes the save file"
+        );
+    }
+
+    /// #1748: a Classic run starts at the game's own first room with the save file's slot in the
+    /// world, so the game's own menu can Continue or delete it. The first frame only records the
+    /// slot, so the loaded file is never rewritten; a new game (the slot cleared) deletes it.
+    #[test]
+    fn a_classic_start_keeps_the_files_save_and_a_new_game_deletes_it() {
+        use std::sync::Arc;
+
+        use iwbtg_sim::sim::{Sim, SimOptions};
+        use iwbtg_sim::sound::DllMode;
+
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
+        let def = crate::package::open(&dir, false).unwrap().def;
+        let store = temp("classic-install");
+        let name = name_for(&def.id);
+        let slot = slot();
+        write(&store, &name, &def, &slot).unwrap();
+        let before = store.read(&name).unwrap().unwrap();
+        let options = |start| SimOptions {
+            start,
+            seed: 0,
+            dll_mode: DllMode::Model,
+            mode: iwbtg_sim::stripped::PlayMode::Original,
+            map: None,
+        };
+        let sim = Sim::new(
+            Arc::clone(&def),
+            options(StartPoint::RoomWithSave {
+                room: def.start_room,
+                difficulty: 0,
+                save: slot.clone(),
+            }),
+        )
+        .unwrap();
+        assert_eq!(
+            sim.world().save,
+            Some(slot.clone()),
+            "the file's slot is in the run at its own start"
+        );
+
+        let mut app = App::new();
+        app.insert_resource(Written {
+            slot: None,
+            store: Some(store.clone()),
+            started: false,
+        })
+        .add_systems(Update, persist);
+        app.world_mut().insert_non_send(crate::view::Game { sim });
+        app.update();
+        assert_eq!(
+            store.read(&name).unwrap().unwrap(),
+            before,
+            "the first frame never rewrites the loaded save"
+        );
+
+        // The game's own New game drops the old slot (the same reset the warp uses). The fixture
+        // saves again at the new game's first spawn, so the file is replaced with that slot; a
+        // game that saves nothing new leaves no file at all. Either way the old save is gone.
+        let new_game = Sim::new(
+            Arc::clone(&def),
+            options(StartPoint::NewGame { difficulty: 0 }),
+        )
+        .unwrap();
+        assert_ne!(
+            new_game.world().save,
+            Some(slot.clone()),
+            "a new game never keeps the old save"
+        );
+        let after = new_game.world().save.clone();
+        app.world_mut().non_send_mut::<crate::view::Game>().sim = new_game;
+        app.update();
+        assert_eq!(
+            read(&store, &name, &def).unwrap(),
+            after,
+            "the file follows the new game (removed when it saved nothing)"
         );
     }
 

@@ -156,6 +156,7 @@ impl Sim {
         let first_room = match &options.start {
             room::StartPoint::NewGame { .. } => def.new_game_room,
             room::StartPoint::Room { room, .. } => *room,
+            room::StartPoint::RoomWithSave { room, .. } => *room,
             // The checkpoint's stable room name, resolved before the world exists so it is in
             // the saved room from the start (as `room::start_game` enters it).
             room::StartPoint::FromSave(checkpoint) => room::checkpoint_slot(&def, checkpoint)?.room,
