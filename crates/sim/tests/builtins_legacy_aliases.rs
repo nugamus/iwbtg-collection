@@ -101,6 +101,7 @@ fn the_marked_set_is_the_surveys_move_table() {
 fn a_marker_accepts_the_converter_and_slug_package_ids() {
     let legacy = LegacyParam {
         games: &["rely-the-needle-4-2"],
+        values: None,
         issue: 1269,
     };
     // A hand-written port may keep the slug's underscores; the converter drops the version.

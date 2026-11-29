@@ -29,6 +29,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["animus"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -50,6 +51,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["little-runner"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -83,6 +85,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["animus"],
+            values: None,
             issue: 1269,
         }),
     },

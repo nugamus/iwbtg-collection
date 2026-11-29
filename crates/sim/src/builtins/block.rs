@@ -65,6 +65,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["rely-the-needle-4-2"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -86,6 +87,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["rely-the-needle-4-2"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -95,6 +97,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["rely-the-needle-4-2"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -104,6 +107,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["eat-the-lemon"],
+            values: None,
             issue: 1269,
         }),
     },

@@ -48,6 +48,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["poronkusema"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -57,6 +58,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["poronkusema"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -66,6 +68,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["machinary"],
+            values: None,
             issue: 1269,
         }),
     },

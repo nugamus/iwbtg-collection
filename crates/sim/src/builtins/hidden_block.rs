@@ -30,6 +30,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["keep-celebrating-for-xia"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -45,6 +46,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["wanna"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -60,6 +62,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["keep-celebrating-for-xia"],
+            values: None,
             issue: 1269,
         }),
     },
@@ -69,6 +72,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["keep-celebrating-for-xia"],
+            values: None,
             issue: 1269,
         }),
     },

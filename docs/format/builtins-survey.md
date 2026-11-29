@@ -166,7 +166,7 @@ Target: presets or scripts on `base = "trap"` (the model belongs to the game).
 | `endy` | little-runner | `move_to` (LR object749, object751-755): runs only while `endx` or `endy` is 0 and `global.stop[trg]` is set. Per axis with a target it moves by the step toward it, then within half a step snaps to the target, zeroes the step and replace... |
 | `hspd` | little-runner | `move_to` (LR object749, object751-755): runs only while `endx` or `endy` is 0 and `global.stop[trg]` is set. Per axis with a target it moves by the step toward it, then within half a step snaps to the target, zeroes the step and replace... |
 | `hspeed` | showdown | `velocity` (the fixed-speed forms too). SHO spikeMoveUp: the loader folds `ue`, `sita`, `hidari`, `migi` into these. |
-| `launch` | go-the-spook-house | The form. |
+| `launch` | go-the-spook-house | The form. `velocity`, `angle` and `path` are general forms; only the `step_toward` value is the alias (#1795). |
 | `stop_on_stopper` | get-the-rainbow-feather | Touching a `trap_stopper` stops it; `flush` first snaps it to the stopper edge on the side it moves toward, horizontal first (RBF object1024). |
 | `to_x` | go-the-spook-house | `step_toward` (go-the-spook-house playerKiller switch spikes, with `trigger_model = switch_array`): Create sets a target of 0 to the instance's own x (y). End Step, while the trigger fires, moves 1 px toward (`to_x`, `to_y`): x first, y ... |
 | `to_y` | go-the-spook-house | `step_toward` (go-the-spook-house playerKiller switch spikes, with `trigger_model = switch_array`): Create sets a target of 0 to the instance's own x (y). End Step, while the trigger fires, moves 1 px toward (`to_x`, `to_y`): x first, y ... |

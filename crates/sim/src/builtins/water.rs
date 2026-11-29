@@ -65,6 +65,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["showdown"],
+            values: None,
             issue: 1268,
         }),
     },
@@ -80,6 +81,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["kaenbyou"],
+            values: None,
             issue: 1268,
         }),
     },
@@ -95,6 +97,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["eat-the-new-year"],
+            values: None,
             issue: 1268,
         }),
     },
@@ -104,6 +107,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["eat-the-new-year"],
+            values: None,
             issue: 1268,
         }),
     },
@@ -113,6 +117,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["eat-the-new-year"],
+            values: None,
             issue: 1268,
         }),
     },
@@ -122,6 +127,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["eat-the-new-year"],
+            values: None,
             issue: 1268,
         }),
     },
