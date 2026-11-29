@@ -363,7 +363,10 @@ fn prepare(
             .map(|k| crate::bindings::key_name(*k))
             .unwrap_or_else(|| fallback.to_owned())
     };
-    info.save_hint = crate::save_hint::text(
+    // Classic (and practice) keep the package's save wording; a Time Attack run keeps nothing
+    // between runs, so its line names the retry point instead (#1783).
+    info.save_hint = crate::save_hint::text_for_mode(
+        run.original,
         def,
         &key_of(Action::Skip, "S"),
         &key_of(Action::Shoot, "Z"),
@@ -735,6 +738,56 @@ mod tests {
             !all.contains("YOUR PB") && !all.contains("Tip: ") && !all.contains("title screen"),
             "{all}"
         );
+    }
+
+    /// #1783: the save line follows the mode. A Time Attack card says the save point only keeps
+    /// the retry point and never promises a save; a Classic card shows the package's own line.
+    #[test]
+    fn the_save_line_follows_the_run_mode() {
+        use iwbtg_sim::def::testing::GameDefBuilder;
+        use iwbtg_sim::def::{Builtin, KindDef, RoomDef};
+
+        let mut b = GameDefBuilder::new("demo");
+        b.kind(KindDef::new("save_point", Builtin::Save));
+        b.room(RoomDef::new("room_0", 800, 608));
+        let def = b.build().unwrap();
+        let book = Book::default();
+        let look = page::Look {
+            art: None,
+            fruit: None,
+            back: false,
+        };
+        let all_text = |info: &Info| {
+            let mut app = App::new();
+            app.world_mut().spawn(page::page(info, &TIPS[0], &look));
+            let mut words: Vec<String> = app
+                .world_mut()
+                .query::<&Text>()
+                .iter(app.world())
+                .map(|s| s.0.clone())
+                .collect();
+            words.extend(
+                app.world_mut()
+                    .query::<&TextSpan>()
+                    .iter(app.world())
+                    .map(|s| s.0.clone()),
+            );
+            words.join("|")
+        };
+        for original in [false, true] {
+            let mut info = Info::new(None, "demo", "main", run(original, ""), &book, 50);
+            info.save_hint = crate::save_hint::text_for_mode(original, &def, "S", "Z");
+            let all = all_text(&info);
+            if original {
+                assert!(all.contains("Press S or Z on a save point to save"), "{all}");
+                assert!(!all.contains("keeps your place for a retry"), "{all}");
+            } else {
+                assert!(all.contains("keeps your place for a retry"), "{all}");
+                for promise in ["save file", "saved", "to save"] {
+                    assert!(!all.contains(promise), "{promise}: {all}");
+                }
+            }
+        }
     }
 
     /// The card stays for the minimum time and then asks for `RunScreen::Playing`; the preview

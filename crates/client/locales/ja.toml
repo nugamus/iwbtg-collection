@@ -135,6 +135,7 @@ save_hint_shoot_press = "セーブポイント上で {key} を押すとセーブ
 save_hint_shot = "セーブポイントを撃つとセーブします"
 save_hint_shot_also = "弾を当ててもセーブします"
 save_hint_auto = "このゲームはチェックポイントで自動的にセーブします"
+save_hint_time_attack = "セーブポイントはリトライのために位置を覚えるだけで、ランをまたいで残るものはありません"
 mode_classic = "クラシック"
 mode_time_attack = "タイムアタック"
 mode_save_time_attack = "セーブなし · 毎回最初から"
