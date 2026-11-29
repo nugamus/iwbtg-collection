@@ -270,7 +270,7 @@ pub fn param_classes(b: Builtin, params: &Params) -> Option<ClassMask> {
         }
         // `shape` names which way the sprite's mask rises and a negative `scale_x` mirrors that
         // (docs/format/builtins/slope.md): rising left is the `slope_mirror` class, the kid's
-        // yaneM or nanameblockR event (kid/A4.md, kid/A1.md RBF). The mask stays the sprite's.
+        // yaneM or nanameblockR event (kid/yuutu-machinary.md, kid/yuutu.md RBF). The mask stays the sprite's.
         Builtin::Slope => {
             let left = matches!(get("shape"), Some(ParamValue::Str(s)) if s == "rise_left");
             let mirrored = matches!(get("scale_x"), Some(ParamValue::Real(v)) if v.get() < 0.0);

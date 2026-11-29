@@ -1,7 +1,7 @@
 //! Kid death per family: sound, blood emitter, destroy, deaths +1, death-only save, GAMEOVER
 //! (docs/architecture/sim/kid.md "Death"). Called through `kid::api::kill`.
 //!
-//! Spec: kid/A1.md "Death (killPlayer)".
+//! Spec: kid/yuutu.md "Death (killPlayer)".
 //!
 //! 1. In a `Select` room (`death.select_room_reset`): request the same room again and destroy
 //!    the kid; nothing else happens, and the tick aborts for the room change.
@@ -9,7 +9,7 @@
 //! 3. Otherwise the steps of `death.order` run: the sound (`[sounds] death`), a blood
 //!    emitter at the kid's position (its `flipped` param says whether the kid was the flipped
 //!    one), destroy the kid (`destroy_all_kids`: every kid; `first_kid`: the effects use the
-//!    first kid's position and gravity, family B), GAMEOVER (it places itself at view 0 plus its own offset),
+//!    first kid's position and gravity, Kaenbyou engine), GAMEOVER (it places itself at view 0 plus its own offset),
 //!    `global.death + 1` (checked), the death-only save.
 //!
 //! A kind the game does not have (no blood emitter, no GAMEOVER) is skipped.
@@ -81,7 +81,7 @@ pub fn kill(ctx: &mut Ctx, kid: InstId, _cause: KillCause) -> Result<Flow, SimEr
             "kid death: death.stop_music (WP10 sound model)",
         ));
     }
-    // Family B with several kids: the effects sit on the first kid, not on the one that died.
+    // Kaenbyou engine with several kids: the effects sit on the first kid, not on the one that died.
     if rules.first_kid
         && let Some(first) = ctx.w.kid(&ctx.rules.tick)
         && let Some(i) = ctx.w.get(first)
@@ -96,7 +96,7 @@ pub fn kill(ctx: &mut Ctx, kid: InstId, _cause: KillCause) -> Result<Flow, SimEr
                 super::actions::common::play_sound(ctx, ctx.physics().sounds.death)?;
             }
             DeathStep::DeathSound => {
-                // killPlayer: instance_create(0, 0, objDeathSound), not the kid's position (kid/B.md).
+                // killPlayer: instance_create(0, 0, objDeathSound), not the kid's position (kid/kaenbyou.md).
                 ctx.spawn_engine(
                     EngineKind::DeathSound,
                     Real::ZERO,

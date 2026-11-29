@@ -1,5 +1,5 @@
 #:schema ../../../docs/format/schema/v0/physics.schema.json
-# Kid physics and sprites of I wanna Little Trap (engine family A1; CREDITS.md), with the
+# Kid physics and sprites of I wanna Little Trap (engine: Yuuutu engine (Rely variant); CREDITS.md), with the
 # showcase's own sounds.
 preset = "A1"
 

@@ -71,7 +71,7 @@ pub enum Builtin {
     Slope,
     /// Music player.
     Music,
-    /// Family B `objDeathSound`: fades the music and plays the death sound a tick later.
+    /// Kaenbyou engine `objDeathSound`: fades the music and plays the death sound a tick later.
     DeathSound,
     /// Boss gate.
     BossGate,

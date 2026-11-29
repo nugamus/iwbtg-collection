@@ -1,6 +1,6 @@
 //! The `platform_standard` collision run (docs/architecture/sim/kid.md, `[platform]`).
 //!
-//! Spec: kid/A1.md "Collision with platform (platform is not solid)". With
+//! Spec: kid/yuutu.md "Collision with platform (platform is not solid)". With
 //! `platform.rule = "half_vspeed"`: when `y - vspeed / 2 <= platform.y` (the kid was at or above
 //! the top half a step ago) the kid lands: if the platform's `vspeed >= 0`, the kid's `y` becomes
 //! `platform.y - snap` and its `vspeed` the platform's; `onPlatform` and `djump` are set either
@@ -53,12 +53,12 @@ fn platform_standard(ctx: &mut Ctx, me: InstId, other: InstId) -> Result<(), Sim
         .get(other)
         .map(|i| (i.m.y(), i.m.vspeed(), i.m.yprevious()))
         .ok_or_else(missing)?;
-    // `vspeed` takes the platform's `vspeed` (A1) or its movement this tick (family B).
+    // `vspeed` takes the platform's `vspeed` (A1) or its movement this tick (Kaenbyou engine).
     let taken = match p.take {
         PlatformTake::DeltaY => py - pyprev,
         _ => pvs,
     };
-    // The reversed kid (family B `yflag`) lands from below, the mirror rule.
+    // The reversed kid (Kaenbyou engine `yflag`) lands from below, the mirror rule.
     let reversed = yflag(ctx, &state(ctx, me)?) < 0;
     let half = ky - kvs * Real::new(0.5);
     let (lands, snap_y) = if reversed {
@@ -78,7 +78,7 @@ fn platform_standard(ctx: &mut Ctx, me: InstId, other: InstId) -> Result<(), Sim
     Ok(())
 }
 
-/// `platform.take = "yspeed_flipped"` (family C): normally the A1 rule. A flipped kid lands from
+/// `platform.take = "yspeed_flipped"` (Xia engine): normally the A1 rule. A flipped kid lands from
 /// below when `y - vspeed / 2 >= platform.y + height - 1` (`height` is the platform sprite's), and,
 /// when the platform's `yspeed` is 0 or less, is put at `platform.y + height + 8` with the platform's
 /// `yspeed` as its `vspeed`. `onPlatform` and `djump` are set either way. Normal gravity reads

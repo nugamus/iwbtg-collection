@@ -39,7 +39,7 @@ A package may write a behaviour base instead of a concrete kind. It is an additi
 - [`bow`](builtins/bow.md): The Medium-mode ribbon that follows the kid; cosmetic.
 - [`game_over`](builtins/game_over.md): The GAME OVER display the kid's death creates.
 - [`playerface`](builtins/playerface.md): The face on the death screen (one RNG draw on Create).
-- [`death_sound`](builtins/death_sound.md): Family B's death sound object.
+- [`death_sound`](builtins/death_sound.md): Kaenbyou engine's death sound object.
 - [`world`](builtins/world.md): The engine controller placed in `[engine] boot`: pause, mute and the play timer.
 - [`difficulty_warp`](builtins/difficulty_warp.md): The new-game warp that sets the difficulty and clears the save.
 - [`camera`](builtins/camera.md): Writes view 0: screen snap or smooth follow.

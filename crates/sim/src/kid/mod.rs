@@ -65,19 +65,19 @@ pub struct KidOutput {}
 pub enum KidAction {
     /// Every family.
     Common(actions::common::CommonAction),
-    /// Family A1.
+    /// Rely variant.
     A1(actions::a1::A1Action),
-    /// Family A2.
+    /// Aslant variant.
     A2(actions::a2::A2Action),
-    /// Family A3.
+    /// Showdown variant.
     A3(actions::a3::A3Action),
-    /// Family A4.
+    /// Machinary variant.
     A4(actions::a4::A4Action),
-    /// Family A5.
+    /// Little Runner variant.
     A5(actions::a5::A5Action),
-    /// Family B.
+    /// Kaenbyou engine.
     B(actions::b::BAction),
-    /// Family C.
+    /// Xia engine.
     C(actions::c::CAction),
     /// Gravity flips.
     Flip(actions::flip::FlipAction),
@@ -146,7 +146,7 @@ pub enum KidCollisionRun {
     Block(collisions::block::BlockRun),
     /// `platform_standard`.
     Platform(collisions::platform::PlatformRun),
-    /// Family B runs.
+    /// Kaenbyou engine runs.
     B(collisions::b::BRun),
     /// `kill`.
     Death(death::DeathRun),

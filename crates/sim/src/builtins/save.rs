@@ -10,17 +10,17 @@
 //! Cooldown: `saveTimer` is set to `cooldown` on a save and counts down every Step; a save needs
 //! it below 0. With `on_touch = "skip_held"` (kaenbyou) it counts down only on ticks S is held and
 //! only while above 0, and a save needs it at most 0. rely has no working cooldown (it is set but never checked), so `cooldown = 0`
-//! never gates. The blink (`blink`, default on; kid/A1.md "Saving"): a save shows frame 1 with
+//! never gates. The blink (`blink`, default on; kid/yuutu.md "Saving"): a save shows frame 1 with
 //! `image_speed` 0.017, Animation End goes back to frame 0 and stops.
 //!
 //! OPEN, not done: the save sound and the particles (RBF) belong to the client and the sound
 //! model; `self_destroy_alarm` variants beyond the plain alarm.
 //!
-//! `requires_kid_in_room` (xia, edgeDeath on; kid/C.md save point User Event 0 and objautosave):
+//! `requires_kid_in_room` (xia, edgeDeath on; kid/xia.md save point User Event 0 and objautosave):
 //! every save from this point, the alarm save included, needs the kid's origin inside the room.
 //!
-//! `alarm_save` (the autosave object of eat-the-lemon and xia; kid/B.md eat-the-lemon item 7,
-//! kid/C.md objautosave): Create arms Alarm 0 for that many ticks and Alarm 0 saves from the first
+//! `alarm_save` (the autosave object of eat-the-lemon and xia; kid/kaenbyou.md eat-the-lemon item 7,
+//! kid/xia.md objautosave): Create arms Alarm 0 for that many ticks and Alarm 0 saves from the first
 //! kid in instance order, if one exists. The point stays (traces/eat-the-lemon/famb-multikid-restart.md:
 //! `autosave.alarm[0]` reads 0 on the save tick and -1 after).
 
@@ -325,7 +325,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
     match ev {
         EventKind::Create => {
             // The blink art rests on frame 0: Create sets `image_speed` 0 before anything else
-            // (kid/B.md Saving; traces/kaenbyou/famb-save-restart-b.csv, image_speed 0.0 on frame 2).
+            // (kid/kaenbyou.md Saving; traces/kaenbyou/famb-save-restart-b.csv, image_speed 0.0 on frame 2).
             if s.blink
                 && let Some(inst) = ctx.w.get_mut(me)
             {
@@ -346,7 +346,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         }
         EventKind::Alarm(0) if s.self_destroy.is_some() => Ok(ctx.destroy(me)),
         // The autosave: the first kid in instance order, the lowest id (famb-multikid-restart-b.csv
-        // f25: the file holds kid 104180's marked x). No kid, no save (kid/C.md objautosave).
+        // f25: the file holds kid 104180's marked x). No kid, no save (kid/xia.md objautosave).
         EventKind::Alarm(0) if s.alarm_save.is_some() => {
             let rules = ctx.rules;
             match ctx.w.kid(&rules.tick) {
@@ -354,7 +354,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
                 None => Ok(Flow::Continue),
             }
         }
-        // `skip_held` (kaenbyou "Key S", kid/B.md Saving): the timer counts only in the key event.
+        // `skip_held` (kaenbyou "Key S", kid/kaenbyou.md Saving): the timer counts only in the key event.
         EventKind::Step if s.on_touch != Touch::SkipHeld => {
             if let Some(BuiltinState::Save(st)) = state_mut(ctx, me) {
                 st.timer -= Real::ONE;
@@ -433,7 +433,7 @@ fn touch_fires(ctx: &Ctx, s: &SaveState) -> bool {
     }
 }
 
-/// xia's edgeDeath test on the kid's origin (kid/C.md save point User Event 0 and objautosave;
+/// xia's edgeDeath test on the kid's origin (kid/xia.md save point User Event 0 and objautosave;
 /// the same strict test as the End Step edge death in `kid::boundary`): outside is `x < 0`,
 /// `x > room_width`, `y < 0` or `y > room_height`, so the edges count as inside.
 fn origin_in_room(ctx: &Ctx, x: Real, y: Real) -> Result<bool, SimError> {

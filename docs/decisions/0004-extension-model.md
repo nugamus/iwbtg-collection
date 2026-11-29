@@ -153,7 +153,7 @@ On a kid `Inst` (as `this` in a slot, or through `kid()`), the generic GM fields
 | `jump`, `jump2`, `jump3` | `jump_speeds` | read only | Arrays in scripts are #997; use the profile or `kid_param_zone`. |
 | `on_slope_last` | `on_slope_last` | read only | Set by the slope code. |
 | `walk_h` | `ext.walk_h` | read only | The last `walk` direction, -1, 0 or 1. |
-| `onVineL`, `onVineR` | `ext.on_vine_l`, `ext.on_vine_r` | read only | Family C's vine probes. |
+| `onVineL`, `onVineR` | `ext.on_vine_l`, `ext.on_vine_r` | read only | Xia engine's vine probes. |
 
 `image_xscale` stays the one setter for facing. `yflag` and `flipped` stay behind `set_kid_gravity`/`flip_grav`/`player_reverse` (#776 and `crates/sim/src/kid/api.rs`) so no script can leave the mask and gravity disagreeing. The `b`/`ext` family sub-state is not exposed in v1; a family that needs a getter adds it with a spec reason.
 

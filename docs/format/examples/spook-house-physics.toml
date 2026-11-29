@@ -1,5 +1,5 @@
 #:schema ../schema/v0/physics.schema.json
-# I wanna go the Spook House (family A5, kid/A5.md "go-the-spook-house"): the A5 preset with the
+# I wanna go the Spook House (Little Runner variant, kid/yuutu-little-runner.md "go-the-spook-house"): the Little Runner preset with the
 # Step that stops while frozen, the down-only fall cap, 0.5 sprite thresholds, the End Step
 # killer test and no room edge events. Gravity reasserts in the Step, a block landing zeroes it.
 # The wings and powerup code is unused in the game. The 3-byte base-100 save is `xy_base100_bytes`.

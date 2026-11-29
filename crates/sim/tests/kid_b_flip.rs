@@ -1,4 +1,4 @@
-//! WP5b.2 (#260): family B's `yflag` flip on hand-built worlds (kid/B.md Step, playerMove,
+//! WP5b.2 (#260): Kaenbyou engine's `yflag` flip on hand-built worlds (kid/kaenbyou.md Step, playerMove,
 //! playerShoot, playerWallJump, playerReverse, Room Start).
 
 use iwbtg_sim::def::physics::{AirJump, FallCapRule, FlipKind, GravityReapply, GroundAlso, WaterAir};

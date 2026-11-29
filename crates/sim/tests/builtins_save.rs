@@ -159,7 +159,7 @@ fn blink_shows_frame_one_until_animation_end() {
     assert_eq!((i.img.index(), i.img.speed()), (r(0.0), r(0.0)));
 }
 
-/// kaenbyou Key S (kid/B.md Saving, famb-save-restart-b.csv): saveTimer is -1 and Step does not
+/// kaenbyou Key S (kid/kaenbyou.md Saving, famb-save-restart-b.csv): saveTimer is -1 and Step does not
 /// count; a held tick saves and sets 30; the next held ticks count 29 ... 1 and the 30th held
 /// tick (timer 1 to 0) saves again.
 #[test]
@@ -214,7 +214,7 @@ fn held_s_saves_only_while_overlapping_the_kid() {
     assert!(set.collisions.is_empty());
 }
 
-/// eat-the-lemon autosave (kid/B.md lemon item 7; traces/eat-the-lemon/famb-multikid-restart.md):
+/// eat-the-lemon autosave (kid/kaenbyou.md lemon item 7; traces/eat-the-lemon/famb-multikid-restart.md):
 /// Create arms Alarm 0 for 1 tick, Alarm 0 saves the first kid's xprevious/yprevious, and the
 /// point stays. With no kid there is no save.
 #[test]
@@ -250,7 +250,7 @@ fn alarm_save_saves_the_first_kid_and_stays() {
     );
 }
 
-/// xia edgeDeath (kid/C.md save point User Event 0 and objautosave): with
+/// xia edgeDeath (kid/xia.md save point User Event 0 and objautosave): with
 /// `requires_kid_in_room` a touch save and the alarm save both need the kid's origin inside
 /// the 800 by 608 room; the edges (x 800, y 0) are inside, x 800.5 and y -0.5 are not.
 #[test]

@@ -1,5 +1,5 @@
-//! WP5b.6 (#264): the family B preset's event lists run end to end on a hand-built world
-//! (kid/B.md Create, Room Start, Step, End Step).
+//! WP5b.6 (#264): the Kaenbyou engine preset's event lists run end to end on a hand-built world
+//! (kid/kaenbyou.md Create, Room Start, Step, End Step).
 
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{Builtin, ClassMask, EngineKind, KidFamily, KindDef, RoomDef};

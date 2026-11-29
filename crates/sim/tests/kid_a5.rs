@@ -1,5 +1,5 @@
-//! Kid family A5: little-runner's End Step gravity, the solid recovery, spook house's frozen Step
-//! and idle sprite rule (kid/A5.md).
+//! Kid Little Runner variant: little-runner's End Step gravity, the solid recovery, spook house's frozen Step
+//! and idle sprite rule (kid/yuutu-little-runner.md).
 
 use iwbtg_sim::def::KidFamily;
 use iwbtg_sim::events::EventKind;

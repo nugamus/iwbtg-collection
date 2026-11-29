@@ -1,5 +1,5 @@
 #:schema ../schema/v0/physics.schema.json
-# The kid's physics profile of I Wanna Rely The Needle 4.2 (family A1, kid/A1.md), written out in
+# The kid's physics profile of I Wanna Rely The Needle 4.2 (Rely variant, kid/yuutu.md), written out in
 # full. With `preset = "A1"` alone the sim gives the same profile: every value below is the
 # preset's. `[sprites]` names come from the package's sprite table.
 preset = "A1"

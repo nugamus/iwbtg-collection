@@ -305,7 +305,7 @@ pub enum EngineKind {
     GameOver,
     /// Playerface.
     Playerface,
-    /// Family B `objDeathSound` (the `death_sound` death step creates it).
+    /// Kaenbyou engine `objDeathSound` (the `death_sound` death step creates it).
     DeathSound,
 }
 
@@ -537,7 +537,7 @@ pub struct RetryPolicy {
     pub flipped_load_dy: Real,
     /// What a retry counts and writes (the checkpoint-write policy).
     pub death_on_restart: DeathOnRestart,
-    /// The kid-side steps of the retry (family B, showdown).
+    /// The kid-side steps of the retry (Kaenbyou engine, showdown).
     pub kid_steps: RetryKidSteps,
     /// Music keeps playing across a retry (S4).
     pub music: Persistence,
@@ -578,7 +578,7 @@ impl RetryPolicy {
 /// The format layer's name for [`RetryPolicy`] (`[engine] restart` in `game.toml`).
 pub type RestartModel = RetryPolicy;
 
-/// The kid-side steps of a retry that only some games have (kid/B.md "Restart", kid/A3.md
+/// The kid-side steps of a retry that only some games have (kid/kaenbyou.md "Restart", kid/yuutu-showdown.md
 /// showdown "Restart"). All off by default.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct RetryKidSteps {
@@ -593,7 +593,7 @@ pub struct RetryKidSteps {
     /// (`kid::api::reset_jump_values`, showdown's loadGame).
     pub reset_jump_values: bool,
     /// Before the retry destroys anything: every `death_sound` stops its sound, restores the music
-    /// volume and is destroyed (B, kid/B.md Restart 2).
+    /// volume and is destroyed (B, kid/kaenbyou.md Restart 2).
     pub release_death_sound: bool,
     /// After the new kid exists: clear every trigger array and `global.triggered`
     /// (`MechGlobals::clear_triggers`, showdown's loadGame).
@@ -640,7 +640,7 @@ pub enum RestartKind {
     GameRestartViaBoot,
     /// kaenbyou, eat-the-lemon, go-the-spook-house: recreate the kid, go to the saved room.
     RoomGotoSaved,
-    /// showdown: loadGame without game_restart (kid/A3.md; R26, settled).
+    /// showdown: loadGame without game_restart (kid/yuutu-showdown.md; R26, settled).
     ShowdownLoad,
     /// keep-celebrating-for-xia: recreate the kid in place, then go to the saved room.
     RecreateInPlace,
@@ -655,7 +655,7 @@ pub enum DeathOnRestart {
     /// A death-only save of the counters (little-runner, wanna saveDeathTime).
     SaveCounters,
     /// One death for each live kid (both kid kinds) and then the death-only save, and nothing
-    /// when no kid lives (showdown, kid/A3.md Restart step 2: "if a player exists, add a death
+    /// when no kid lives (showdown, kid/yuutu-showdown.md Restart step 2: "if a player exists, add a death
     /// ... do the same for playerGradhiusu"; trace a3-t18-a, one kid, +1).
     SaveCountersPerKid,
 }
@@ -687,7 +687,7 @@ impl ResetPolicy {
     /// Whether the reset stops every sound before it changes room (F2 feedback).
     ///
     /// The F2 handlers of Groups A, B and C, and go-the-spook-house's, delete the temp file,
-    /// stop all sounds and call `game_restart` (CLONE_SPEC rooms; kid/A4.md "F2 pressed"). The
+    /// stop all sounds and call `game_restart` (CLONE_SPEC rooms; kid/yuutu-machinary.md "F2 pressed"). The
     /// kaenbyou / eat-the-lemon `gameReset` handler is recorded only as "resets globals and calls
     /// room_goto(rInit)", so it keeps the sounds until a trace says otherwise (#225).
     pub fn sounds(&self) -> Persistence {

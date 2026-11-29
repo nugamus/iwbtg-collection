@@ -52,8 +52,8 @@ Read with `i.name`, write with `i.name = v` where listed read and write.
 | `muteki` | bool | read, write | Kills are ignored while set. |
 | `name` | ? | read only | The instance's room-file name as a string, or `()` when the room file gives none. |
 | `onPlatform` | bool | read, write | The kid is on a platform. |
-| `onVineL` | bool | read only | A left vine is within reach (family C). |
-| `onVineR` | bool | read only | A right vine is within reach (family C). |
+| `onVineL` | bool | read only | A left vine is within reach (Xia engine). |
+| `onVineR` | bool | read only | A right vine is within reach (Xia engine). |
 | `on_slope_last` | bool | read only | The kid was on a slope last Step. |
 | `path_endaction` | float | read, write | What the path does at its end: 0 stop, 1 restart, 2 continue, 3 reverse (GM `path_endaction`). |
 | `path_index` | float | read only | The path the instance follows, or -1 when it follows none. |

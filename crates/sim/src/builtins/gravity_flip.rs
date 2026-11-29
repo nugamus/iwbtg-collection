@@ -7,7 +7,7 @@
 //! the room. The sound (FT restarts sndBlockChange) is the client.
 //!
 //! `transition`: `swap_object` and `grav_sign` are the same write here. `yflag_with_view_rotation`
-//! (KAE objGravUp and objGravDown, kid/B.md "Gravity flip (kaenbyou)"): while the kid touches it
+//! (KAE objGravUp and objGravDown, kid/kaenbyou.md "Gravity flip (kaenbyou)"): while the kid touches it
 //! (`up`: only while not reversed; `down`: only while reversed) `frozen2` is set every tick; the
 //! first touch of an activation starts Alarm 0. Alarm 0 adds 12 degrees to view 0's angle and
 //! re-arms itself while the angle is below 180 (`down`: below 360 and not 0); the first Alarm 0 past
@@ -111,7 +111,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
     Ok(Flow::Continue)
 }
 
-/// The KAE arrow (kid/B.md "Gravity flip (kaenbyou)").
+/// The KAE arrow (kid/kaenbyou.md "Gravity flip (kaenbyou)").
 fn rotation_event(ctx: &mut Ctx, me: InstId, up: bool, ev: &EventKind) -> Result<Flow, SimError> {
     let reversed = ctx.w.engine.kid.b.reverse;
     match ev {

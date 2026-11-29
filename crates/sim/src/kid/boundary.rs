@@ -1,6 +1,6 @@
 //! The kid at the room edge (`events.boundary`, docs/architecture/sim/kid.md edge row).
 //!
-//! Spec: kid/A1.md "Intersect Boundary". With `events.boundary = "intersect_origin"` the kid's
+//! Spec: kid/yuutu.md "Intersect Boundary". With `events.boundary = "intersect_origin"` the kid's
 //! Intersect Boundary event (the pipeline fires it when the collision box crosses the room edge,
 //! R5) does:
 //!
@@ -19,7 +19,7 @@
 //! shares with `warp`; an `edge_warp` with a per-edge table (NY roomout, `EdgeTable`) is read
 //! instead, whether or not the kid touches it: the first edge crossed (left, right, up, down)
 //! names the room, with no target the kid dies (at the top nothing happens). `OutsideRoomKill`
-//! (family B) kills on Outside Room unless a room changer overlaps; `EndStepOrigin` (family C)
+//! (Kaenbyou engine) kills on Outside Room unless a room changer overlaps; `EndStepOrigin` (Xia engine)
 //! kills in the End Step when the origin is outside the room, then lets the End Step list run.
 
 use super::api::{KillCause, kill};
@@ -55,7 +55,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Option<Flow
     }
 }
 
-/// `end_step_origin` (family C, kid/C.md End Step 1): in the End Step the kid dies when its
+/// `end_step_origin` (Xia engine, kid/xia.md End Step 1): in the End Step the kid dies when its
 /// origin is outside the room (`x < 0`, `x > room_width`, `y < 0`, `y > room_height`, all strict).
 /// There is no wrap and no room changer lookup.
 fn end_step_origin(ctx: &mut Ctx, me: InstId) -> Result<Flow, SimError> {
@@ -79,7 +79,7 @@ fn end_step_origin(ctx: &mut Ctx, me: InstId) -> Result<Flow, SimError> {
     Ok(Flow::Continue)
 }
 
-/// `outside_room_kill` (family B, kid/B.md "Outside Room"): the box is completely outside the
+/// `outside_room_kill` (Kaenbyou engine, kid/kaenbyou.md "Outside Room"): the box is completely outside the
 /// room (the pipeline fires the event); the kid dies unless it touches a room changer (`warp`,
 /// `edge_warp`).
 fn outside_room_kill(ctx: &mut Ctx, me: InstId) -> Result<Flow, SimError> {
@@ -142,7 +142,7 @@ fn intersect_origin(ctx: &mut Ctx, me: InstId, fixed: bool) -> Result<Flow, SimE
                     })
             });
         if let Some(table) = table {
-            // kid/A4.md roomout: left, right, up, then down; the first edge crossed decides. An
+            // kid/yuutu-machinary.md roomout: left, right, up, then down; the first edge crossed decides. An
             // unset target kills, except at the top (nothing). The kid keeps position and speeds.
             let edge = if gm_lt(x, Real::ZERO, n) {
                 Edge::Left

@@ -1,4 +1,4 @@
-# A full jump's arc (kid/A1.md, jump heights): the player perceives the rise, the apex and the
+# A full jump's arc (kid/yuutu.md, jump heights): the player perceives the rise, the apex and the
 # fall as one shape, so the contract pins the y trajectory as a half-pixel envelope rather than a
 # single exact tick. The half pixel is a declared player-visible window, not float epsilon.
 id = "physics/jump_apex"

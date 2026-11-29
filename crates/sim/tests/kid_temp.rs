@@ -1,5 +1,5 @@
 //! Showdown's temp hspeed: remembering the speed while held and pushing it back when the keys
-//! let go (kid/A3.md Step action 3).
+//! let go (kid/yuutu-showdown.md Step action 3).
 
 use iwbtg_sim::def::physics::IceRules;
 use iwbtg_sim::kid::actions::ice::IceAction;

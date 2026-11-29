@@ -1,6 +1,6 @@
 # `kid_bullet`
 
-The kid's bullet (kid/A1.md Shooting and the per-game notes). Create arms alarm 0 with `life`; Alarm 0 destroys the bullet. The shooter (the kid's shoot action) sets `hspeed` (16 times the facing) after Create. Source: `crates/sim/src/builtins/kid_bullet.rs`.
+The kid's bullet (kid/yuutu.md Shooting and the per-game notes). Create arms alarm 0 with `life`; Alarm 0 destroys the bullet. The shooter (the kid's shoot action) sets `hspeed` (16 times the facing) after Create. Source: `crates/sim/src/builtins/kid_bullet.rs`.
 
 | Param | Type | Default | Meaning |
 |---|---|---|---|

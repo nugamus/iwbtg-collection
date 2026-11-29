@@ -1,4 +1,4 @@
-//! Built-in `path_platform` (mechanics `path_platform`; kid/B.md pathPlatform;
+//! Built-in `path_platform` (mechanics `path_platform`; kid/kaenbyou.md pathPlatform;
 //! docs/architecture/sim/builtins.md, M8; docs/format/builtins/path_platform.md). Tier 3.
 //!
 //! Kaenbyou pathPlatform. A platform that follows a path (`path::start`; the runner advances it
@@ -11,7 +11,7 @@
 //! the path and keeps moving at the path speed.
 //!
 //! OPEN (nugamus/iwbtg-collection-research#46): the original y carry also subtracts the unscaled `lengthdir_y(path_speed, direction)`
-//! (kid/B.md); this uses the platform displacement alone. The line probe is the bounding box
+//! (kid/kaenbyou.md); this uses the platform displacement alone. The line probe is the bounding box
 //! (`prec` false; not specified). No kaenbyou room places a moving one (room23 platforms never
 //! move as placed, traces/kaenbyou/famb-platform-b.csv).
 
