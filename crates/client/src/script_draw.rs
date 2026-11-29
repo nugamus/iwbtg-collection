@@ -1,24 +1,26 @@
-//! Text that scripts draw (`draw(#{ text: ... })`, #1385): the client's half of the projection.
+//! What scripts draw (`draw(#{ text: ... })`, `draw(#{ sprite: ... })`, #1385): the client's half
+//! of the projection.
 //!
 //! The sim queues each tick's draw calls in its output and never stores them
-//! ([`iwbtg_sim::draw`]). This module shows the last tick's text in the room's own pixels, over
-//! the instances and under the HUD: the next tick replaces it, a pause keeps it, a room change
-//! and a retry drop it. It reads the sim only, so no draw can move a tick, a replay or the hash.
+//! ([`iwbtg_sim::draw`]). This module shows the last tick's text and sprites in the room's own
+//! pixels, over the instances and under the HUD: the next tick replaces them, a pause keeps
+//! them, a room change and a retry drop them. It reads the sim only, so no draw can move a tick,
+//! a replay or the hash.
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use iwbtg_sim::draw::{Draw, TextDraw};
+use iwbtg_sim::draw::{Draw, SpriteDraw, TextDraw};
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::script::ScriptOutput;
 
 use crate::shell::{run_resource, RUN_ONLY};
-use crate::view::{Game, RoomSize, SimTick};
+use crate::view::{Game, RoomSize, SimTick, Textures, place_sprite};
 
 /// Over the world band's instances (its top is 990), under the foreground layers (995) and the
 /// HUD: a menu's text must not hide the game's own overlays.
 const Z: f32 = 992.0;
 
-/// Shows the tick's script text (main.rs adds it).
+/// Shows the tick's script draws (main.rs adds it).
 pub(crate) struct ScriptDrawPlugin;
 
 /// Script draws' place in the module list (main.rs).
@@ -46,67 +48,207 @@ impl Plugin for ScriptDrawPlugin {
     }
 }
 
-/// The text entities showing this tick's calls, in call order.
+/// What an entity shows, so text and sprites are never reused as the other kind.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Kind {
+    Text,
+    Sprite,
+}
+
+/// The entities showing this tick's calls, in call order.
 #[derive(Resource, Default)]
-struct Drawn(Vec<Entity>);
+struct Drawn(Vec<(Entity, Kind)>);
+
+/// A drawn entity's components: a transform and whichever of text or sprite it shows.
+type Shown<'a> = (
+    &'a mut Transform,
+    Option<&'a mut Text2d>,
+    Option<&'a mut TextColor>,
+    Option<&'a mut TextFont>,
+    Option<&'a mut Sprite>,
+);
 
 #[allow(
     clippy::too_many_arguments,
-    reason = "a Bevy system: the sim, the room and the text entities"
+    reason = "a Bevy system: the sim, the room, the sprite textures and the drawn entities"
 )]
 fn show(
     game: NonSend<Game>,
     room: Res<RoomSize>,
+    textures: Option<Res<Textures>>,
     mut drawn: ResMut<Drawn>,
     mut commands: Commands,
-    mut texts: Query<(&mut Text2d, &mut Transform, &mut TextColor, &mut TextFont)>,
+    mut shown: Query<Shown<'static>>,
 ) {
-    let calls: Vec<&TextDraw> = game
+    let calls: Vec<&Draw> = game
         .sim
         .world()
         .output
         .iter()
         .filter_map(|event| match event {
-            OutputEvent::Script(ScriptOutput::Draw(Draw::Text(text))) => Some(text),
+            OutputEvent::Script(ScriptOutput::Draw(call)) => Some(call),
             _ => None,
         })
         .collect();
 
+    let mut next = 0;
     for (i, call) in calls.iter().enumerate() {
-        let at = text_at(room.0, call);
-        let color = colour(call);
-        let size = call.size.get() as f32;
-        let font = || TextFont { font_size: bevy::text::FontSize::Px(size), ..default() };
-        if let Some(entity) = drawn.0.get(i).copied()
-            && let Ok((mut text, mut transform, mut text_color, mut text_font)) =
-                texts.get_mut(entity)
-        {
-            if text.0 != call.text {
-                text.0.clone_from(&call.text);
+        // Later calls in the tick are on top of earlier ones.
+        let z = Z + i as f32 * 0.001;
+        match call {
+            Draw::Text(text) => {
+                if show_text(&mut drawn.0, &mut shown, &mut commands, next, room.0, text, z) {
+                    next += 1;
+                }
             }
-            transform.translation = at;
-            text_color.0 = color;
-            *text_font = font();
-            continue;
-        }
-        let entity = commands
-            .spawn((
-                Text2d::new(call.text.clone()),
-                font(),
-                TextColor(color),
-                Anchor::TOP_LEFT,
-                Transform::from_translation(at),
-                RUN_ONLY,
-            ))
-            .id();
-        if i < drawn.0.len() {
-            drawn.0[i] = entity;
-        } else {
-            drawn.0.push(entity);
+            Draw::Sprite(sprite) => {
+                if show_sprite(
+                    game.sim.def(),
+                    textures.as_deref(),
+                    &mut drawn.0,
+                    &mut shown,
+                    &mut commands,
+                    next,
+                    room.0,
+                    sprite,
+                    z,
+                ) {
+                    next += 1;
+                }
+            }
         }
     }
-    for entity in drawn.0.drain(calls.len()..) {
+    for (entity, _) in drawn.0.drain(next..) {
         commands.entity(entity).despawn();
+    }
+}
+
+/// Shows `call` at slot `at`, reusing the slot's text entity.
+fn show_text(
+    slots: &mut Vec<(Entity, Kind)>,
+    shown: &mut Query<Shown<'static>>,
+    commands: &mut Commands,
+    at: usize,
+    room: Vec2,
+    call: &TextDraw,
+    z: f32,
+) -> bool {
+    let at_pos = text_at(room, call) + Vec3::new(0.0, 0.0, z - Z);
+    let color = colour(call);
+    let size = call.size.get() as f32;
+    let existing = slots.get(at).copied();
+    if let Some((entity, Kind::Text)) = existing
+        && let Ok((mut transform, text, text_color, text_font, _)) = shown.get_mut(entity)
+        && let Some(mut text) = text
+    {
+        if text.0 != call.text {
+            text.0.clone_from(&call.text);
+        }
+        transform.translation = at_pos;
+        if let Some(mut text_color) = text_color {
+            text_color.0 = color;
+        }
+        if let Some(mut text_font) = text_font {
+            *text_font = font(size);
+        }
+        return true;
+    }
+    if let Some((old, _)) = existing {
+        commands.entity(old).despawn();
+    }
+    let entity = commands
+        .spawn((
+            Text2d::new(call.text.clone()),
+            font(size),
+            TextColor(color),
+            Anchor::TOP_LEFT,
+            Transform::from_translation(at_pos),
+            RUN_ONLY,
+        ))
+        .id();
+    set_slot(slots, at, (entity, Kind::Text));
+    true
+}
+
+/// Shows `call` at slot `at`, reusing the slot's sprite entity. `false` when the sprite is not
+/// in the package or its strip is still being uploaded.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a Bevy system helper: one value per resource and per slot"
+)]
+fn show_sprite(
+    def: &iwbtg_sim::def::GameDef,
+    textures: Option<&Textures>,
+    slots: &mut Vec<(Entity, Kind)>,
+    shown: &mut Query<Shown<'static>>,
+    commands: &mut Commands,
+    at: usize,
+    room: Vec2,
+    call: &SpriteDraw,
+    z: f32,
+) -> bool {
+    let Some(textures) = textures else { return false };
+    let Some(sprite_def) = def.sprites.get(call.sprite.0 as usize) else {
+        return false;
+    };
+    let Some(Some((handle, strip))) = textures.0.get(call.sprite.0 as usize) else {
+        return false;
+    };
+    let (rect, transform) = place_sprite(
+        sprite_def,
+        u32::from(call.frame),
+        strip.as_vec2(),
+        Vec2::new(call.x.get() as f32, call.y.get() as f32),
+        Vec2::new(call.xscale.get() as f32, call.yscale.get() as f32),
+        call.angle.get() as f32,
+        z,
+        room,
+    );
+    let color = colour_of(call.colour, call.alpha.get() as f32);
+    let existing = slots.get(at).copied();
+    if let Some((entity, Kind::Sprite)) = existing
+        && let Ok((mut current, _, _, _, sprite)) = shown.get_mut(entity)
+        && let Some(mut sprite) = sprite
+    {
+        sprite.image = handle.clone();
+        sprite.rect = Some(rect);
+        sprite.color = color;
+        *current = transform;
+        return true;
+    }
+    if let Some((old, _)) = existing {
+        commands.entity(old).despawn();
+    }
+    let entity = commands
+        .spawn((
+            Sprite {
+                image: handle.clone(),
+                rect: Some(rect),
+                color,
+                ..default()
+            },
+            transform,
+            RUN_ONLY,
+        ))
+        .id();
+    set_slot(slots, at, (entity, Kind::Sprite));
+    true
+}
+
+/// Puts `value` at slot `at`, or appends it when the list is shorter.
+fn set_slot(slots: &mut Vec<(Entity, Kind)>, at: usize, value: (Entity, Kind)) {
+    if at < slots.len() {
+        slots[at] = value;
+    } else {
+        slots.push(value);
+    }
+}
+
+/// The text font at `size` px.
+fn font(size: f32) -> TextFont {
+    TextFont {
+        font_size: bevy::text::FontSize::Px(size),
+        ..default()
     }
 }
 
@@ -122,13 +264,13 @@ fn text_at(room: Vec2, call: &TextDraw) -> Vec3 {
 
 /// The call's `0xRRGGBB` and alpha as a colour.
 fn colour(call: &TextDraw) -> Color {
-    let channel = |shift: u32| ((call.colour >> shift) & 0xff) as f32 / 255.0;
-    Color::srgba(
-        channel(16),
-        channel(8),
-        channel(0),
-        call.alpha.get() as f32,
-    )
+    colour_of(call.colour, call.alpha.get() as f32)
+}
+
+/// A `0xRRGGBB` and an alpha as a colour.
+fn colour_of(hex: u32, alpha: f32) -> Color {
+    let channel = |shift: u32| ((hex >> shift) & 0xff) as f32 / 255.0;
+    Color::srgba(channel(16), channel(8), channel(0), alpha)
 }
 
 #[cfg(test)]
@@ -150,8 +292,14 @@ mod tests {
 
     #[test]
     fn room_text_maps_to_the_camera_space() {
-        assert_eq!(text_at(Vec2::new(800.0, 608.0), &text(0.0, 0.0)), Vec3::new(-400.0, 304.0, Z));
-        assert_eq!(text_at(Vec2::new(800.0, 608.0), &text(800.0, 608.0)), Vec3::new(400.0, -304.0, Z));
+        assert_eq!(
+            text_at(Vec2::new(800.0, 608.0), &text(0.0, 0.0)),
+            Vec3::new(-400.0, 304.0, Z)
+        );
+        assert_eq!(
+            text_at(Vec2::new(800.0, 608.0), &text(800.0, 608.0)),
+            Vec3::new(400.0, -304.0, Z)
+        );
     }
 
     #[test]
@@ -163,4 +311,3 @@ mod tests {
         assert!((c.alpha - 0.5).abs() < 1e-6);
     }
 }
-

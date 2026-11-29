@@ -100,8 +100,10 @@ pub const STATE_FNS: &[&str] = &[
     "play_music",
     "stop_music",
     "shake",
-    // A draw is an effect for the client this tick (#1385), so it is not allowed to short-circuit.
-    "draw",
+    // The draw queue methods of a `draw(d)` event are effects for the client this tick (#1385),
+    // so they are not allowed to short-circuit.
+    "text",
+    "sprite",
     "print",
     "debug",
     // They change the array value they are called on (#1383).

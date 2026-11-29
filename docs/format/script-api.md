@@ -131,7 +131,6 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `degtorad(?) -> float` (can fail) (cost: 1): Degrees to radians.
 - `destroy(Instance) -> ()` (can fail) (cost: 1): Destroys an instance now; its Destroy event runs first.
 - `div(?, ?) -> float` (can fail) (cost: 1): GML `a div b`: integer division truncated toward zero; a zero divisor is an error.
-- `draw(map) -> ()` (can fail) (cost: 1): Draws this tick, for the client only: `draw(#{ text: "Hi", x: 100.0, y: 50.0, size: 16.0, colour: "#ffffff", alpha: 1.0 })`. `x` and `y` are the top-left corner in room pixels; `size` is 1 to 512 (16 when absent), `colour` `#rrggbb` (white), `alpha` 0 to 1 (1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.
 - `dsin(?) -> float` (can fail) (cost: 1): Sine of an angle in degrees.
 - `emit(string) -> ()` (can fail) (cost: 1): Queues a named signal for the client (a sound cue, a flash); at most 64 bytes.
 - `exists(Instance) -> bool` (cost: 1): Whether the instance handle still refers to a live instance.
@@ -230,6 +229,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `sign(float) -> float` (cost: 1): -1, 0 or 1 by the sign of `x`.
 - `sign(int) -> float` (cost: 1): -1, 0 or 1 by the sign of `x`.
 - `sin(?) -> float` (can fail) (cost: 1): Sine of an angle in radians (software libm).
+- `sprite(Draw, string, map) -> ()` (can fail) (cost: 1): `d.sprite(sprite, map)` in a `draw(d)` event: queues a package sprite for this tick, for the client only, as `draw_sprite_ext` draws it. `x` and `y` place the sprite's origin (required), `frame` is a whole number from 0 (0; `this.image_index` for the instance's own), `xscale`/`yscale` (1, negative flips), `angle` (degrees counter-clockwise, 0), `colour` (blend, `#rrggbb`, white) and `alpha` (0 to 1, 1).
 - `sqr(?) -> float` (can fail) (cost: 1): `x` squared.
 - `sqrt(?) -> float` (can fail) (cost: 1): Square root.
 - `start_timeline(Instance, string) -> ()` (can fail) (cost: 1): `i.start_timeline(timeline)` starts a package timeline on `i` at position 0, replacing any running one; the timeline's `loop` flag is applied as the kind's `timeline` key and the trigger action apply it. The moments then run in the row-3 timeline phase, starting the tick after the call. An unknown timeline is an error; a literal is checked at load.
@@ -252,6 +252,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `string_replace_all(?, ?, ?) -> string` (can fail) (cost: 1): `string_replace_all(s, substr, new)`: replaces every `substr` in `s`.
 - `string_upper(?) -> string` (can fail) (cost: 1): `string_upper(s)`: `s` in upper case.
 - `tan(?) -> float` (can fail) (cost: 1): Tangent of an angle in radians (software libm).
+- `text(Draw, string, map) -> ()` (can fail) (cost: 1): `d.text(text, map)` in a `draw(d)` event: queues text for this tick, for the client only. The map takes `x` and `y` (required, the top-left corner in room pixels), `size` (1 to 512, 16), `colour` (`#rrggbb`, white) and `alpha` (0 to 1, 1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.
 - `tick() -> float` (cost: 1): The run's tick counter.
 - `to_float(int) -> float` (cost: 1): An integer as a float.
 - `to_int(?) -> int` (can fail) (cost: 1): A float truncated toward zero as an integer; a non-finite or huge value is an error.

@@ -117,6 +117,8 @@ pub(crate) fn event_call(ev: &EventKind) -> Option<(&'static str, Option<Dynamic
         EventKind::RoomEnd => ("room_end", None),
         EventKind::GameStart => ("game_start", None),
         EventKind::EndOfPath => ("end_of_path", None),
+        // `draw(d)`: `d` carries the `text`/`sprite` queue methods (#1385).
+        EventKind::Draw => ("draw", Some(Dynamic::from(super::inst::DrawHandle))),
         _ => return None,
     })
 }
@@ -317,6 +319,7 @@ impl ScriptRuntime {
         set.step = has("step", 0);
         set.end_step = has("end_step", 0);
         set.late = has("late", 0);
+        set.draw = has("draw", 1);
         set.alarms = if has("alarm", 1) { 0x0FFF } else { 0 };
         set.user = if has("user", 1) { 0xFFFF } else { 0 };
         set.outside_room = has("outside_room", 0);

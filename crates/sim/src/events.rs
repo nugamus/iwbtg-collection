@@ -84,6 +84,9 @@ pub enum EventKind {
     Moment(u32),
     /// End of Path.
     EndOfPath,
+    /// Draw (`draw(d)`, #1385): the Draw slot's script handler, after the gameplay `Late`
+    /// handlers. Client-only output; under the pure-Draw ruleset any state change halts.
+    Draw,
 }
 
 /// What a kind handles; built once per kind at load and cached in `KindDef::events`.
@@ -97,6 +100,8 @@ pub struct EventSet {
     pub end_step: bool,
     /// Draw-slot gameplay handler.
     pub late: bool,
+    /// The script's `draw(d)` event, run in the Draw slot after `late` (#1385).
+    pub draw: bool,
     /// Bit `n`: alarm `n`. An alarm ticks only when the object handles it (Confirmed).
     pub alarms: u16,
     /// Bit per action (`Action::bit`): Keyboard (held) events.
@@ -652,7 +657,8 @@ fn boundary_phase(ctx: &mut Ctx, hooks: &Hooks) -> Flow {
 }
 
 /// Row 12: `Late` handlers in draw order (depth descending, then creation), visible only
-/// (Confirmed manual: Draw runs only for visible instances).
+/// (Confirmed manual: Draw runs only for visible instances), then every scripted kind's
+/// `draw(d)` event in the same order (#1385).
 ///
 /// Under `DrawPurity::Pure` (the `standard` ruleset, decision 0005) the slot is a projection:
 /// it may emit output, but any write to hashed sim state stops the run. The check compares the
@@ -668,6 +674,17 @@ pub fn run_draw_phase(ctx: &mut Ctx) -> Flow {
         Order::Draw,
         &|c: &Ctx, i: &Instance| i.visible && event_set(c.def, i.kind).late,
         |c, id, ctl| fire(c, ctl, id, &EventKind::Late),
+    );
+    if flow.is_halt() {
+        return flow;
+    }
+    // A scripted kind's `draw(d)`, after the gameplay handlers, in the same draw order
+    // (#1385). It may only emit output; the pure-Draw check below covers both walks.
+    let flow = walk(
+        ctx,
+        Order::Draw,
+        &|c: &Ctx, i: &Instance| i.visible && event_set(c.def, i.kind).draw,
+        |c, id, ctl| fire(c, ctl, id, &EventKind::Draw),
     );
     if flow.is_halt() {
         return flow;
@@ -1029,6 +1046,7 @@ impl ProbeOn {
             EventKind::Collision { .. } => ProbeOn::Collision,
             EventKind::EndStep => ProbeOn::EndStep,
             EventKind::Late => ProbeOn::Late,
+            EventKind::Draw => ProbeOn::Late,
             EventKind::AnimationEnd => ProbeOn::AnimationEnd,
             EventKind::RoomStart => ProbeOn::RoomStart,
             EventKind::RoomEnd => ProbeOn::RoomEnd,
@@ -1075,6 +1093,7 @@ impl ProbeOn {
             EventKind::Collision { other, .. } => format!("k{}", other.0),
             EventKind::EndStep => "e".into(),
             EventKind::Late => "d".into(),
+            EventKind::Draw => "d".into(),
             EventKind::AnimationEnd => "n".into(),
             EventKind::RoomStart => "R".into(),
             EventKind::RoomEnd => "E".into(),
@@ -1275,6 +1294,7 @@ pub fn probe_event_set() -> EventSet {
         step: true,
         end_step: true,
         late: true,
+        draw: false,
         alarms: 0x0fff,
         key_held: Action::MASK,
         key_press: Action::MASK,

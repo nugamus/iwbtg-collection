@@ -1428,54 +1428,75 @@ fn host_tick(host: &super::host::Host) -> crate::rules::TickRules {
     host.rules.tick.clone()
 }
 
-/// `draw(d)` (#1385): a per-tick draw for the client, never state.
-fn register_draw(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
-    let s = Rc::clone(shared);
-    docs.add(
-        "draw",
-        "Draws this tick, for the client only: `draw(#{ text: \"Hi\", x: 100.0, y: 50.0, size: 16.0, colour: \"#ffffff\", alpha: 1.0 })`. `x` and `y` are the top-left corner in room pixels; `size` is 1 to 512 (16 when absent), `colour` `#rrggbb` (white), `alpha` 0 to 1 (1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.",
-    );
-    engine.register_fn("draw", move |d: Map| -> Res<()> {
-        let call = text_draw(&d)?;
-        s.with_world(|w, _| {
-            w.output
-                .push(OutputEvent::Script(ScriptOutput::Draw(crate::draw::Draw::Text(
-                    call,
-                ))));
-        })
-    });
+/// The `d` a script's `draw(d)` event gets (#1385): methods that queue draws for the client.
+///
+/// Drawing happens only in the Draw slot, as the engine's Draw event does, so there is no
+/// `draw(map)` function for the script's own `draw` to shadow.
+#[derive(Clone, Copy)]
+pub(super) struct DrawHandle;
+
+/// Queues `call` for the client this tick.
+fn push_call(s: &Rc<Shared>, call: crate::draw::Draw) -> Res<()> {
+    s.with_world(|w, _| {
+        w.output.push(OutputEvent::Script(ScriptOutput::Draw(call)));
+    })?;
+    Ok(())
 }
 
-/// The `draw` map as a [`crate::draw::TextDraw`].
-fn text_draw(d: &Map) -> Res<crate::draw::TextDraw> {
-    let text = d
-        .get("text")
-        .and_then(|v| v.clone().try_cast::<ImmutableString>())
-        .ok_or_else(|| runtime_error("draw: `text` must be a string"))?
-        .to_string();
-    if text.chars().count() > 256 {
-        return Err(runtime_error("draw: `text` is at most 256 characters"));
-    }
-    let required = |name: &str| -> Res<f64> {
-        d.get(name)
-            .ok_or_else(|| runtime_error(format!("draw: `{name}` is required")))
-            .and_then(|v| num(v, "draw"))
-    };
-    let optional =
-        |name: &str, default: f64| -> Res<f64> { d.get(name).map_or(Ok(default), |v| num(v, "draw")) };
-    let (x, y) = (required("x")?, required("y")?);
-    if !x.is_finite() || !y.is_finite() {
-        return Err(runtime_error("draw: `x` and `y` must be finite"));
-    }
-    let size = optional("size", 16.0)?;
-    if !(1.0..=512.0).contains(&size) {
-        return Err(runtime_error("draw: `size` is 1 to 512"));
-    }
-    let alpha = optional("alpha", 1.0)?;
+/// `draw(d)` (#1385): a per-tick draw for the client, never state.
+fn register_draw(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
+    // The `d` handle of the `draw(d)` event.
+    engine.register_type_with_name::<DrawHandle>("Draw");
+    let s = Rc::clone(shared);
+    docs.add(
+        "text",
+        "`d.text(text, map)` in a `draw(d)` event: queues text for this tick, for the client only. The map takes `x` and `y` (required, the top-left corner in room pixels), `size` (1 to 512, 16), `colour` (`#rrggbb`, white) and `alpha` (0 to 1, 1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.",
+    );
+    engine.register_fn(
+        "text",
+        move |_: &mut DrawHandle, text: ImmutableString, d: Map| -> Res<()> {
+            let call = crate::draw::Draw::Text(text_draw(&text, &d)?);
+            push_call(&s, call)
+        },
+    );
+    let s = Rc::clone(shared);
+    docs.add(
+        "sprite",
+        "`d.sprite(sprite, map)` in a `draw(d)` event: queues a package sprite for this tick, for the client only, as `draw_sprite_ext` draws it. `x` and `y` place the sprite's origin (required), `frame` is a whole number from 0 (0; `this.image_index` for the instance's own), `xscale`/`yscale` (1, negative flips), `angle` (degrees counter-clockwise, 0), `colour` (blend, `#rrggbb`, white) and `alpha` (0 to 1, 1).",
+    );
+    engine.register_fn(
+        "sprite",
+        move |_: &mut DrawHandle, sprite: ImmutableString, d: Map| -> Res<()> {
+            let call = s.with_world(|_, host| sprite_draw(&host.def, &sprite, &d))??;
+            push_call(&s, crate::draw::Draw::Sprite(call))
+        },
+    );
+}
+
+/// A required number from the `draw` map.
+fn required_num(d: &Map, name: &str) -> Res<f64> {
+    d.get(name)
+        .ok_or_else(|| runtime_error(format!("draw: `{name}` is required")))
+        .and_then(|v| num(v, "draw"))
+}
+
+/// An optional number from the `draw` map, or `default` when it is absent.
+fn optional_num(d: &Map, name: &str, default: f64) -> Res<f64> {
+    d.get(name).map_or(Ok(default), |v| num(v, "draw"))
+}
+
+/// The `draw` map's `alpha`, 0 to 1 (1 when absent).
+fn alpha_of(d: &Map) -> Res<f64> {
+    let alpha = optional_num(d, "alpha", 1.0)?;
     if !(0.0..=1.0).contains(&alpha) {
         return Err(runtime_error("draw: `alpha` is 0 to 1"));
     }
-    let colour = match d.get("colour").or_else(|| d.get("color")) {
+    Ok(alpha)
+}
+
+/// The `draw` map's `colour` (or `color`), `#rrggbb` (white when absent).
+fn colour_of(d: &Map) -> Res<u32> {
+    match d.get("colour").or_else(|| d.get("color")) {
         Some(v) => {
             let s = v
                 .clone()
@@ -1485,17 +1506,79 @@ fn text_draw(d: &Map) -> Res<crate::draw::TextDraw> {
             if hex.len() != 6 {
                 return Err(runtime_error("draw: `colour` is \"#rrggbb\""));
             }
-            u32::from_str_radix(hex, 16).map_err(|_| runtime_error("draw: `colour` is \"#rrggbb\""))?
+            u32::from_str_radix(hex, 16).map_err(|_| runtime_error("draw: `colour` is \"#rrggbb\""))
         }
-        None => 0x00ff_ffff,
-    };
+        None => Ok(0x00ff_ffff),
+    }
+}
+
+/// A `draw_text` from its text and map.
+fn text_draw(text: &str, d: &Map) -> Res<crate::draw::TextDraw> {
+    if text.chars().count() > 256 {
+        return Err(runtime_error("draw: `text` is at most 256 characters"));
+    }
+    let (x, y) = (required_num(d, "x")?, required_num(d, "y")?);
+    if !x.is_finite() || !y.is_finite() {
+        return Err(runtime_error("draw: `x` and `y` must be finite"));
+    }
+    let size = optional_num(d, "size", 16.0)?;
+    if !(1.0..=512.0).contains(&size) {
+        return Err(runtime_error("draw: `size` is 1 to 512"));
+    }
+    let alpha = alpha_of(d)?;
+    let colour = colour_of(d)?;
     Ok(crate::draw::TextDraw {
-        text,
+        text: text.to_owned(),
         x: Real::new(x),
         y: Real::new(y),
         size: Real::new(size),
         colour,
         alpha: Real::new(alpha),
+    })
+}
+
+/// A `draw_sprite_ext` from its sprite id and map.
+fn sprite_draw(def: &crate::def::GameDef, name: &str, d: &Map) -> Res<crate::draw::SpriteDraw> {
+    let sprite = def
+        .sprite_by_name(name)
+        .ok_or_else(|| runtime_error(format!("draw: unknown sprite `{name}`")))?;
+    let frames = def.sprite(sprite).map_or(0, |s| s.frames);
+    if frames == 0 {
+        return Err(runtime_error(format!("draw: sprite `{name}` has no frames")));
+    }
+    let (x, y) = (required_num(d, "x")?, required_num(d, "y")?);
+    if !x.is_finite() || !y.is_finite() {
+        return Err(runtime_error("draw: `x` and `y` must be finite"));
+    }
+    let frame = optional_num(d, "frame", 0.0)?;
+    if !frame.is_finite() || frame < 0.0 || frame.fract() != 0.0 {
+        return Err(runtime_error(
+            "draw: `frame` is a whole number from 0 (pass `this.image_index` for the instance's own)",
+        ));
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        reason = "the remainder is below 65,535, the most frames a sprite can have"
+    )]
+    let frame = (frame % f64::from(frames)) as u16;
+    let xscale = optional_num(d, "xscale", 1.0)?;
+    let yscale = optional_num(d, "yscale", 1.0)?;
+    let angle = optional_num(d, "angle", 0.0)?;
+    if !xscale.is_finite() || !yscale.is_finite() || !angle.is_finite() {
+        return Err(runtime_error(
+            "draw: `xscale`, `yscale` and `angle` must be finite",
+        ));
+    }
+    Ok(crate::draw::SpriteDraw {
+        sprite,
+        frame,
+        x: Real::new(x),
+        y: Real::new(y),
+        xscale: Real::new(xscale),
+        yscale: Real::new(yscale),
+        angle: Real::new(angle),
+        colour: colour_of(d)?,
+        alpha: Real::new(alpha_of(d)?),
     })
 }
 

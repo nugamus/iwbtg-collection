@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::def::SpriteId;
 use crate::num::Real;
 
 /// One draw call for the client.
@@ -15,6 +16,9 @@ use crate::num::Real;
 pub enum Draw {
     /// `draw({ text = "...", x, y, size, colour, alpha })`: text in room pixels.
     Text(TextDraw),
+    /// `draw({ sprite = "id", frame, x, y, xscale, yscale, angle, colour, alpha })`: a package
+    /// sprite, drawn as `draw_sprite_ext` does.
+    Sprite(SpriteDraw),
 }
 
 /// A `draw_text` in the client's room: `x`/`y` are the top-left corner, in room pixels.
@@ -31,5 +35,29 @@ pub struct TextDraw {
     /// `0xRRGGBB`.
     pub colour: u32,
     /// 0 (invisible) to 1.
+    pub alpha: Real,
+}
+
+/// A `draw_sprite_ext` in the client's room: `x`/`y` position the sprite's origin, in room
+/// pixels, like the instance's own `x`/`y`.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct SpriteDraw {
+    /// The package sprite (`GameDef::sprite_names`).
+    pub sprite: SpriteId,
+    /// The subimage, already wrapped into the sprite's frames by the sim's draw rule.
+    pub frame: u16,
+    /// Room x of the sprite's origin.
+    pub x: Real,
+    /// Room y of the sprite's origin.
+    pub y: Real,
+    /// `image_xscale` (negative flips).
+    pub xscale: Real,
+    /// `image_yscale` (negative flips).
+    pub yscale: Real,
+    /// `image_angle` in degrees, counter-clockwise.
+    pub angle: Real,
+    /// `image_blend`'s `0xRRGGBB`.
+    pub colour: u32,
+    /// `image_alpha`, 0 (invisible) to 1.
     pub alpha: Real,
 }
