@@ -30,20 +30,24 @@ package; `revisit` marks a default that is cheap to change, so the lane continue
 the user answers. The deviation log follows in games #63.
 
 - **Q:** What does Time Attack cut, and where does its run start? **Context:** the original's
-  frame is `init -> title -> menu -> options -> select_stage -> hub`; `select_stage` (original
-  `rSelectStage`) offers only `@warp_start` with `dif = 0` "GameStart" and `dif = 4` "LoadGame",
-  so the game has no difficulty select (LoadGame goes straight to the one save). GameStart warps
-  to `hub`, the package's `new_game_room`, and `hub` is a playable needle room (96 instances:
-  `@block02`, `@spikeup01`, a `@save_point` and a warp to `room_1`), not a lobby. **Options:**
-  (a) cut `init`, `title`, `menu`, `options`, `select_stage` and `load`, each redirecting to
-  `hub`, and start in `hub`; (b) cut them but start in `room_1`, treating `hub` as a prologue.
-  **Default taken:** (a) — the six frame rooms are cut to `hub` with no `[stripped.cut].kinds`
-  (their UI objects live only there), and the ranked run starts in `hub` on a fresh game with no
-  start `globals`: the menus set no difficulty or stage flag, and a ranked run is the original's
-  New Game, never a Load. The unset-`roomTo` warps in `room_11`–`room_13` read
+  frame is `init -> title -> menu -> select_stage -> hub`; `rOptions` exists but nothing enters
+  it (ELM-011, ELM-013), so there is no options step. `select_stage` (original `rSelectStage`)
+  offers only `@warp_start` with `dif = 0` "GameStart" and `dif = 4` "LoadGame", so the game has
+  no difficulty select (LoadGame goes straight to the one save). GameStart warps to `hub`, the
+  package's `new_game_room`, and `hub` is a playable needle room (96 instances: `@block02`,
+  `@spikeup01`, a `@save_point` and a warp to `room_1`), not a lobby. **Options:** (a) cut
+  `init`, `title`, `menu`, `options`, `select_stage` and `load`, each redirecting to `hub`, and
+  start in `hub`; (b) cut them but start in `room_1`, treating `hub` as a prologue. **Default
+  taken:** (a) — the six frame rooms are cut to `hub` with no `[stripped.cut].kinds` (their UI
+  objects live only there; `options` is cut defensively though it is unreachable), and the ranked
+  run starts in `hub` on a fresh game and seeds `global.difficulty = 0`, the value the GameStart
+  door sets; without it the bow and the save points, which gate on difficulty, destroy themselves
+  (ELM-009, ELM-086, ELM-111). The other start globals default to 0, and a ranked run is the
+  original's New Game, never a Load. The unset-`roomTo` warps in `room_11`–`room_13` read
   `room_to = "init"` and are unreachable (their sealed quadrants hold no kid;
   `research/specs/engines/gm8/traces/eat-the-lemon/tr-room-16.md`), so cutting `init` onward is
-  harmless. `revisit`; #59 confirms `@warp_start` sets nothing a run reads.
+  harmless. `revisit`; #59 confirms the GameStart door sets `global.difficulty = 0` (ELM-009,
+  ELM-111).
 
 - **Q:** Where does the run end, and what is the clear? **Context:** the play path ends in
   `room_15` (original `room16`, a 1600x3648 needle of `@killer_3`/`@killer_4`); its only exit is
