@@ -20,6 +20,7 @@ const SPECS: &[ParamSpec] = &[ParamSpec {
 
     legacy: Some(super::LegacyParam {
         games: &["wanna"],
+        values: None,
         issue: 1269,
     }),
 }];

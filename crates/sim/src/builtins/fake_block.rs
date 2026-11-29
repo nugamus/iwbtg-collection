@@ -68,6 +68,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["deride-kotaro-from-aslant"],
+            values: None,
             issue: 1269,
         }),
     },

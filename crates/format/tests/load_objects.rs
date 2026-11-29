@@ -58,6 +58,86 @@ fn a_legacy_param_for_its_game_does_not_warn() {
     );
 }
 
+/// A package with one unplaced `trap` kind using `launch = "<launch>"`, under package `id`. A
+/// `path` launch gets a one-point path so the loader has an index to resolve.
+fn trap_launch_package(id: &str, launch: &str) -> PackageFiles {
+    let order = ORDER.replace(
+        "\"playerface\",",
+        "\"playerface\", \"trigger\", \"trap\", \"@move_trap\",",
+    );
+    // Replace the manifest helper's package id without spelling its WP-era name here.
+    let manifest: String = manifest(&order, "")
+        .lines()
+        .map(|line| {
+            if line.starts_with("id = ") {
+                format!("id = \"{id}\"")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect::<Vec<_>>()
+        .join("\n");
+    let path = if launch == "path" {
+        "\npath = 0\npath_speed = 1\npath_end = \"restart\"\n"
+    } else {
+        ""
+    };
+    package(|f| {
+        set(f, "game.toml", manifest.clone());
+        f.push((
+            "objects/move_trap.toml".into(),
+            format!("base = \"trap\"\nlaunch = \"{launch}\"\n{path}").into_bytes(),
+        ));
+        f.push(("paths/p0.toml".into(), b"points = [[0, 0], [32, 0]]\n".to_vec()));
+    })
+}
+
+/// `launch = "path"` is a general trap form, not go-the-spook-house's alias: a package that is not
+/// that game loads with no legacy warning (#1795).
+#[test]
+fn a_general_trap_launch_value_is_not_a_legacy_alias() {
+    let report = load_report(&trap_launch_package("plain_package", "path"), STRICT);
+    assert!(report.ok(), "{}", render(&report));
+    assert!(
+        report
+            .diagnostics
+            .iter()
+            .all(|d| !d.message.contains("format-0 legacy alias")),
+        "{}",
+        render(&report)
+    );
+}
+
+/// Only the `step_toward` value is go-the-spook-house's switch-trap form: it warns outside that
+/// game and does not warn inside it (#1795).
+#[test]
+fn only_step_toward_is_the_trap_launch_alias() {
+    let outside = load_report(&trap_launch_package("plain_package", "step_toward"), STRICT);
+    assert!(outside.ok(), "{}", render(&outside));
+    let warning = outside
+        .diagnostics
+        .iter()
+        .find(|d| d.message.contains("format-0 legacy alias"))
+        .unwrap_or_else(|| panic!("no legacy warning:\n{}", render(&outside)));
+    assert!(
+        warning.message.contains("go-the-spook-house"),
+        "{}",
+        warning.message
+    );
+    assert!(warning.message.contains("#1267"), "{}", warning.message);
+
+    let inside = load_report(&trap_launch_package("go_the_spook_house", "step_toward"), STRICT);
+    assert!(inside.ok(), "{}", render(&inside));
+    assert!(
+        inside
+            .diagnostics
+            .iter()
+            .all(|d| !d.message.contains("format-0 legacy alias")),
+        "{}",
+        render(&inside)
+    );
+}
+
 /// The same package rewritten as format 1: `ruleset` for `engine_rev` and a `[compat]` profile.
 fn save_once_package_format_one() -> PackageFiles {
     package(|f| {

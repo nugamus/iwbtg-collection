@@ -56,6 +56,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["go-the-spook-house"],
+            values: None,
             issue: 1269,
         }),
     },

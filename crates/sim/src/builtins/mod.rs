@@ -182,6 +182,10 @@ pub struct ParamSpec {
 pub struct LegacyParam {
     /// The games that may use it, by `docs/games/<game>.md` id (`rely-the-needle-4-2`).
     pub games: &'static [&'static str],
+    /// The one-game values of a param that is otherwise general, or `None` when the whole param
+    /// is the alias. `trap.launch` is the case: `velocity`, `angle` and `path` are general forms,
+    /// and only `step_toward` is go-the-spook-house's switch-trap behaviour (#1795).
+    pub values: Option<&'static [&'static str]>,
     /// The issue that replaces the param (#1267, #1268, #1269 or #1270).
     pub issue: u16,
 }

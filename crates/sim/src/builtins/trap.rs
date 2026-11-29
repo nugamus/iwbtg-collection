@@ -80,6 +80,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["go-the-spook-house"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -89,6 +90,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["go-the-spook-house"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -114,8 +116,11 @@ const SPECS: &[ParamSpec] = &[
         name: "launch",
         ty: ParamType::Enum(LAUNCH),
         required: false,
+        // `launch` is the general trap form; only `step_toward` is go-the-spook-house's
+        // switch-trap behaviour, so only that value carries the legacy warning (#1795).
         legacy: Some(super::LegacyParam {
             games: &["go-the-spook-house"],
+            values: Some(&["step_toward"]),
             issue: 1267,
         }),
     },
@@ -125,6 +130,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["showdown"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -134,6 +140,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["showdown"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -155,6 +162,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["little-runner"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -164,6 +172,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["little-runner"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -173,6 +182,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["little-runner"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -182,6 +192,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["little-runner"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -191,6 +202,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["go-the-spook-house"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -200,6 +212,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["go-the-spook-house"],
+            values: None,
             issue: 1267,
         }),
     },
@@ -218,6 +231,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: Some(super::LegacyParam {
             games: &["get-the-rainbow-feather"],
+            values: None,
             issue: 1267,
         }),
     },

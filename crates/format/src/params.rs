@@ -14,7 +14,9 @@
 //! change (#1076, #1375). Format 1 keeps the format-0 parameter set (`docs/format/v1.md`), so the
 //! warning applies whenever the param is accepted, whatever the format. A use by a package whose
 //! id is not one of the alias's games warns and names the replacing issue; the alias, not the
-//! use, is the thing to remove later (#795/#928).
+//! use, is the thing to remove later (#795/#928). A marker may name the alias's **values** when
+//! the param is otherwise general: `trap.launch`'s `velocity`, `angle` and `path` are ordinary
+//! forms, and only `step_toward` (go-the-spook-house's switch trap) warns (#1795).
 
 use std::collections::BTreeSet;
 
@@ -159,7 +161,17 @@ impl LegacyCheck<'_> {
                 continue;
             };
             let Some(legacy) = spec.legacy else { continue };
-            if legacy.allows(self.package_id) || !self.seen.insert((kind, spec.name)) {
+            if legacy.allows(self.package_id) {
+                continue;
+            }
+            // A marker that names values covers only those values: `trap.launch`'s `velocity`,
+            // `angle` and `path` are general trap forms (#1795); only `step_toward` is the alias.
+            if let Some(values) = legacy.values
+                && !matches!(params.0.get(key), Some(ParamValue::Str(s)) if values.contains(&s.as_str()))
+            {
+                continue;
+            }
+            if !self.seen.insert((kind, spec.name)) {
                 continue;
             }
             report(

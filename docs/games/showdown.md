@@ -247,14 +247,14 @@ values the spec does not record, the script header says "standard model".
   patterns and the room layout land). Contract: `lifecycle/showdown_boss_whiteout_clear` (the
   scaffold start; the reachability itself is Open below). Evidence: SHO-041, SHO-124,
   research#340. Decided 2026-11-29.
-- **The remaining `pkg check` warnings (17)** — the script pass cleared the pre-#74 warnings (the
+- **The remaining `pkg check` warnings (11)** — the script pass cleared the pre-#74 warnings (the
   40 timing-room reach warnings from the missing scripts). 10 remain and all follow from the
-  `room_14` route break (games#93): `room_15` … `room_24` are unreachable. The other 7 come with
-  the path movers: 1 smooth-path warning (`ringo_p01`, not followed by any mover) and 6
-  `launch = "path"` format-0 alias warnings on the six `@object*_path` presets (#1267). They are
-  warnings, not structural or script errors. Tier F1 (route) for the reach set; F3 for the format
-  warnings. Contract: none — the route break is Open below. Evidence: `pkg check`, games#93,
-  research#312. Decided 2026-11-29.
+  `room_14` route break (games#93): `room_15` … `room_24` are unreachable. The other is the
+  smooth-path warning (`ringo_p01`, not followed by any mover). They are warnings, not structural
+  or script errors. Tier F1 (route) for the reach set; F3 for the smooth path. Contract: none —
+  the route break is Open below. Evidence: `pkg check`, games#93, research#312. Decided
+  2026-11-29. (The 6 `launch = "path"` alias warnings the path movers first raised were a client
+  false positive, fixed in #1795: `launch = "path"` is a general trap form.)
 - **Orphan stage rooms stay for Classic only** — `stage010` and `stage02`–`stage06` are listed
   after `room_end`, are entered by nothing, and are kept in the package (Classic can load them)
   but are not on the ranked chain or in any map. `stage06`'s DQ01 puzzle is broken (SHO-096).
