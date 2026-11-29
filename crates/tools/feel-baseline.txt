@@ -35,4 +35,5 @@ physics/rely_the_needle_jump_envelope OK
 physics/showdown_ice OK
 physics/showdown_moving_platform OK
 physics/showdown_path_mover OK
+physics/showdown_push_block OK
 physics/showdown_triple_jump OK

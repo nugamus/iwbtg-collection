@@ -216,10 +216,11 @@ values the spec does not record, the script header says "standard model".
   carries `roomTo = "room_42"`. `pkg check`'s 10 reach warnings are gone, so the timing chain
   reaches `room_49` and `room_end`. Tier F1 (route). Contract: none — `pkg check`'s reachability
   is the check, and the runtime gateway evidence is in Open below. Evidence: SHO-009/SHO-024
-  (updated), SHO-090, games#93. Decided 2026-11-29. **Open:** the
-  chain's trigger needs a `pushBlock` at the `warpIdouBlock`, but room_14 places no
-  `BlockHidari`/`BlockMigi` and the port's `pushBlock` Step is empty (SHO-085), so the exit is
-  reachable in the data and not yet playable; games#97.
+  (updated), SHO-090, games#93. Decided 2026-11-29. **Open:** the push now follows A3-188
+  (2 px on support, gravity 1 with the fall capped at 4; `physics/showdown_push_block`), but
+  the lower block stops at (480,480) beside the (512,480) block, so the straight route to the
+  `warpIdouBlock` at (576,480) does not exist. The remaining route uses the upper block;
+  Open below, games#97.
 
 ### Known differences
 
@@ -327,12 +328,16 @@ fidelity. All opened 2026-11-29.
   `blockKieru01`/`blockKieruUe` (SHO-075). Standard model with the claim's −4 push and reverse
   rules; the line-probe edge and speeds are deferred (research#53). Contract needed. Evidence:
   research#340, research#53.
-- **Room 14's pushBlock (F1, route)** — the exit chain's trigger needs a `pushBlock` at the
-  `warpIdouBlock`, but room_14 places no `BlockHidari`/`BlockMigi` (SHO-072) and the port's
-  `pushBlock` Step is empty (SHO-085), so the chain is reachable in the data and not yet playable.
-  Contract needed: a `room_14` route contract (Kid -> pushBlock -> warpIdouBlock -> warpBikkuri ->
-  `room_15`). Evidence needed: the pushBlock Step behaviour (research#53, research#340). Opened
-  2026-11-29 as games#97.
+- **Room 14's pushBlock and exit route (F1, route)** — the push now follows A3-188: on support
+  it moves 2 px away from a kid touching a side (the side test is a precise `collision_line`, so
+  an airborne touch pushes too), and with no block under it gravity 1 caps the fall at 4;
+  `physics/showdown_push_block` pins the supported push (384,480 -> 480,480). The straight route
+  does NOT reach the exit: the (512,416..480) wall splits the lower corridor, so the lower block
+  stops at (480,480) and the `warpIdouBlock` at (576,480) is never touched. The remaining route
+  is the upper block (320,128): along the y=160 platform, dropped to the y=384 platform and
+  pushed off its right edge into the col18 shaft above the warp. No route contract yet: the
+  first leg needs airborne pushes along y=160 and the full route needs a played run. Evidence: A3-188,
+  SHO-085, COL-044; games#97 (open). Opened 2026-11-29.
 - **Room gateway runtime proof (F1, route)** — static reach is proven by `pkg check`; the runtime
   half is partial. `lifecycle/showdown_midboss_trigger` (new) starts `room_24` from a save
   scaffold on the trigger and asserts that the trigger removes itself and creates `@obj_22`,
@@ -341,11 +346,11 @@ fidelity. All opened 2026-11-29.
   when the boss dies, and the fight needs the `playerGradhiusu` form (client#776) and the boss's
   attack alarms (research#340); the whiteout's 200-tick `room_goto("room_25")` is the same
   script-Step mechanism as the final-boss whiteout contracted by
-  `lifecycle/showdown_boss_whiteout_clear` (object916 -> `room_end`). `room_14` has no runtime
-  contract: its trigger needs a `pushBlock` on the `warpIdouBlock`, which play cannot produce
-  (games#97), and the feel harness has no instance setup; a trace case's setup needs a recorder
-  trace, and none exists for `room_14`. The route contract waits on games#97. Evidence: SHO-009,
-  SHO-025, SHO-039, SHO-040; client#776, research#340. Opened 2026-11-29.
+  `lifecycle/showdown_boss_whiteout_clear` (object916 -> `room_end`). `room_14`'s push is
+  contracted (`physics/showdown_push_block`), but its exit route is not: the lower block stops
+  at the (512,480) wall, and the upper-block route (airborne pushes along y=160, then the y=384
+  platform) is not scripted. It waits on games#97. Evidence: SHO-009, SHO-025, SHO-039, SHO-040;
+  client#776, research#340. Opened 2026-11-29.
 - **Jump blocks (F2)** — `JumpBlockS`/`JumpBlockD` (SHO-079) are destroyed on the kid's touch.
   Contract needed. Evidence: research#340.
 - **`hari_dossun` (F1)** — placed 13× on the route (`room_37`, `room_38`) with 41 lines of events
