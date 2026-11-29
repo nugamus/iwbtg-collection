@@ -18,11 +18,13 @@ use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::window::PrimaryWindow;
 use iwbtg_format::manifest::{CreatorRole, Manifest};
+use iwbtg_sim::input::Action;
 use iwbtg_sim::mods::{Mod, ModKind, ModSet};
 use iwbtg_sim::stripped::PlayMode;
 
 use crate::art::ArtFiles;
 use crate::hud::Suspended;
+use crate::input::Collector;
 use crate::shell::{self, FirstScreen, InRun, RUN_ONLY, RunScreen};
 use crate::stats::{Book, Stats, fmt_ticks, map_key};
 use crate::ui::backdrop::{Backdrop, dim};
@@ -125,6 +127,9 @@ pub struct Info {
     pub stages: usize,
     /// The mods' codes, in table order.
     pub mods: Vec<&'static str>,
+    /// One line on how this game saves (#1738), with the bound keys; `None` when it has no save
+    /// point that saves.
+    pub save_hint: Option<String>,
     pub standing: Standing,
     /// A Classic run's facts in this game (m5 A5): the card shows them instead of the PB, the
     /// stages and the mods. `None` for Time Attack and practice.
@@ -182,6 +187,7 @@ impl Info {
             pb,
             stages,
             mods: run.mods.iter().map(|d| d.code).collect(),
+            save_hint: None,
             standing: standing(run),
             classic: (run.original && !run.practice)
                 .then(|| crate::shell::shelf::Facts::of(book, id)),
@@ -304,6 +310,10 @@ impl Plugin for LoadingPlugin {
 }
 
 /// Reads what the card shows, once.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one read of the run's optional resources, as the card needs them"
+)]
 fn prepare(
     game: NonSend<Game>,
     files: Option<Res<ArtFiles>>,
@@ -311,6 +321,7 @@ fn prepare(
     mods: Option<Res<crate::mods::RunMods>>,
     speed: Option<Res<ClockSpeed>>,
     practice: Option<Res<crate::practice::Practice>>,
+    collector: Option<Res<Collector>>,
     mut loading: ResMut<Loading>,
 ) {
     if loading.info.is_some() {
@@ -333,6 +344,22 @@ fn prepare(
     let empty = Book::default();
     let book = stats.as_ref().map_or(&empty, |s| &s.book);
     let mut info = Info::new(manifest.as_ref(), &def.id, sim.map_id(), run, book, def.tick_rate);
+    let bindings = collector
+        .as_ref()
+        .map(|c| c.bindings().clone())
+        .unwrap_or_default();
+    let key_of = |action: iwbtg_sim::input::Action, fallback: &str| {
+        bindings
+            .keys_of(action)
+            .first()
+            .map(|k| crate::bindings::key_name(*k))
+            .unwrap_or_else(|| fallback.to_owned())
+    };
+    info.save_hint = crate::save_hint::text(
+        def,
+        &key_of(Action::Skip, "S"),
+        &key_of(Action::Shoot, "Z"),
+    );
     if loading.preview {
         info.pb = Some(fmt_ticks(SAMPLE_PB, 50));
     }

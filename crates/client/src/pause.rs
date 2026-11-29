@@ -1021,6 +1021,14 @@ fn card(world: &mut World) -> page::Card {
             true,
         ));
     }
+    let key = |action: Action, fallback: &str| {
+        bindings
+            .keys_of(action)
+            .first()
+            .map(|k| crate::bindings::key_name(*k))
+            .unwrap_or_else(|| fallback.to_owned())
+    };
+    let save_hint = crate::save_hint::text(def, &key(Action::Skip, "S"), &key(Action::Shoot, "Z"));
     page::Card {
         classic,
         title,
@@ -1048,6 +1056,7 @@ fn card(world: &mut World) -> page::Card {
         },
         rooms,
         controls,
+        save_hint,
     }
 }
 

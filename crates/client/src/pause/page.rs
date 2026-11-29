@@ -95,6 +95,8 @@ pub struct Card {
     pub rooms: Vec<(String, u32)>,
     /// Glyph, action, whether it is one of the game's extra actions.
     pub controls: Vec<(String, String, bool)>,
+    /// One line on how this game saves (#1738), under the controls.
+    pub save_hint: Option<String>,
 }
 
 /// The parts that follow the selection and the hold.
@@ -624,6 +626,13 @@ fn run_card(c: &mut ChildSpawner, board: Board, card: &Card, shown: bool) {
                             TextLayout::no_wrap(),
                         ));
                     });
+                }
+                if let Some(hint) = &card.save_hint {
+                    c.spawn(Node {
+                        margin: UiRect::top(Val::Px(2.0)),
+                        ..default()
+                    })
+                    .with_child(text(hint, Type::barlow(13.0, 500), tokens::MUTED));
                 }
             });
         });
