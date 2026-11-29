@@ -25,7 +25,8 @@ Port target: games repo issues #64–#70 (parent
 Every placed instance resolves to a built-in, a preset or one of **15 hand-written scripts**
 (plus the A2 built-ins and presets). Strict `pkg check` is clean (99 F3 load warnings, all
 format-0 legacy param aliases) and `pkg pack` writes 1141 files. Trace: `tr-mech-04` OK and
-`a-ad-nudge` OPEN (the trace input map cannot carry A/D yet, client#1791), so 1 of 2. The six
+`a-ad-nudge` OK, so 2 of 2 (the trace key map and case were fixed: client#1791, client#1813,
+research#356). The six
 feel contracts in `crates/tools/feel/` are green. Status is `ported`, not Beta: the package PR
 stays open until the user's playtest.
 
@@ -224,6 +225,14 @@ player can do; F2 is visible or audible; F3 no player can observe.
 - **The boss flash was 10 ticks; `flashobject(10, 6)` is six toggles, so ~60** — Tier F1 (the
   damage rate). Contract `collision/animus_boss_gate` (hp stays 29 through tick 100 and flash
   clears by tick 120). Evidence: ANI-142. Fixed 2026-11-29.
+- **`room_15` and `room_16` ran at walking speed; both force a 3 px/tick run** — Tier F1 (ranked
+  times differ). Contract `physics/animus_autorun` (room_15: +3 px a tick with no input and with
+  left held; input is unread). The rooms now declare `autorun = 3` and the standard `walk` writes
+  it every Step (client#1792). Evidence: ANI-138, A2-101, A2-139. Fixed 2026-11-29.
+- **The `a-ad-nudge` trace case was OPEN; it now compares** — Tier F3 (proof, not gameplay). The
+  trace key map carries the A/D actions again (client#1791, client#1813) and the case is
+  re-imported from the recorder (research#356), so `trace check` is 2 OK / 0 OPEN. Contract
+  `physics/animus_ad_nudge` still covers the mechanic. Fixed 2026-11-29.
 
 ### Known differences
 
@@ -242,14 +251,6 @@ player can do; F2 is visible or audible; F3 no player can observe.
 
 ### Open
 
-- **Autorun in `room_15` and `room_16` awaits the room declaration** — Tier F1 (until the rooms
-  declare it they play at walking speed instead of the forced 3 px/tick; ranked times differ).
-  Contract: `physics/autorun` (the engine mechanism, client#1792). The sim now models a room's
-  forced run: `walk` writes the room's `autorun` speed and running sprite every Step and reads no
-  L/R from the kid's second Step in the room, while the entry Step reads once
-  (`crates/sim/src/kid/actions/common.rs`; [rooms](../format/rooms.md)). The package still has to
-  add `autorun = 3` to `room_15.toml` and `room_16.toml` and the `room_15` contract
-  (games#96). Evidence: ANI-138, A2-101, A2-139. Engine in client#1792; Open 2026-11-29.
 - **`bossreda` (ochimus's orbiting parts) is not animated** — Tier F1 (the boss's parts follow
   the 3-point closed `bossreda` path). Contract: none — the boss's attacks are untraced
   (ANI-128), so `ochimus` is passive. The 32 route movers (395 placed) now follow their `move *`
@@ -275,7 +276,3 @@ player can do; F2 is visible or audible; F3 no player can observe.
 - **Classic's LoadGame door (`dif = 4`) is not wired** — Tier F1/F2 (Classic Continue). Contract:
   none — Classic's menus are games#48 and the door needs the save read path. Evidence: ANI-143,
   games#69. Open 2026-11-29.
-- **The `a-ad-nudge` trace case is OPEN** — Tier F3 (proof, not gameplay). Contract
-  `physics/animus_ad_nudge` covers the mechanic with action inputs; the case cannot map the raw A/D
-  keys through the fixed trace key map. Evidence: `crates/tools/cases/animus/a-ad-nudge.toml`,
-  client#1791. Open 2026-11-29.

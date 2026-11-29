@@ -1,0 +1,48 @@
+# animus's forced-run rooms (ANI-138, A2-101/A2-139): room_15 (room50) and room_16 (room51)
+# set running = 1 every Step, maxSpeed 3 and hspeed 3, so the kid runs right at 3 px/tick and the
+# movement action reads no L/R; the entry Step reads input once. The player judges it by the
+# constant 3 px a tick that held left cannot change. Scenario: room_15, no input at first, then
+# hold left from frame 40 — the kid keeps gaining 3 px a tick.
+# Evidence: ANI-138, A2-101, A2-139; the room's `autorun = 3` (games#96).
+id = "physics/animus_autorun"
+impact = "F1"
+package = "animus"
+start = { room = "room_15", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:ANI-138", "spec:A2-101", "spec:A2-139", "games#96"]
+
+inputs = """
+frames 40-120: hold left
+frame 160: end
+"""
+
+# No input: the forced run already moves the kid right at 3 px a tick.
+[[assert]]
+tick = 1
+room = "room_15"
+kid_count = 1
+kid.x = { exact = 468.0 }
+kid.hspeed = { exact = 3.0 }
+
+[[assert]]
+tick = 20
+kid.x = { exact = 525.0 }
+kid.hspeed = { exact = 3.0 }
+
+# The held left starts here; the next tick is still +3 px.
+[[assert]]
+tick = 41
+kid.x = { exact = 588.0 }
+kid.hspeed = { exact = 3.0 }
+
+# Eighty ticks of held left and the kid has gained the same 3 px a tick: input is unread.
+[[assert]]
+tick = 120
+kid.x = { exact = 825.0 }
+kid.hspeed = { exact = 3.0 }
+
+[[assert]]
+tick = 160
+status = "running"
