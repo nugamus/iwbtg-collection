@@ -250,9 +250,12 @@ player can do; F2 is visible or audible; F3 no player can observe.
   (`crates/sim/src/kid/actions/common.rs`; [rooms](../format/rooms.md)). The package still has to
   add `autorun = 3` to `room_15.toml` and `room_16.toml` and the `room_15` contract
   (games#96). Evidence: ANI-138, A2-101, A2-139. Engine in client#1792; Open 2026-11-29.
-- **The 395 path-driven movers are static (`ge8253b15`)** — Tier F1 (they should animate on the
-  route). Contract: none — the converter writes no paths, so there is nothing to assert yet.
-  Evidence: ANI-076/140, research#312 (paths), research#336. Open 2026-11-29.
+- **`bossreda` (ochimus's orbiting parts) is not animated** — Tier F1 (the boss's parts follow
+  the 3-point closed `bossreda` path). Contract: none — the boss's attacks are untraced
+  (ANI-128), so `ochimus` is passive. The 32 route movers (395 placed) now follow their `move *`
+  paths at 1 px/tick: `physics/animus_path_mover` asserts a `down_down06` mover over a full
+  64-tick lap, from ANI-076's object→path table and the converted paths (research#346). Evidence:
+  ANI-076/140/142, ANI-128, research#346. Open 2026-11-29 (boss parts only).
 - **W is unwired and `mugenjump`'s key read is approximated** — Tier F1 (the game's own shortcut
   and the infinite-double-jump zone). Contracts: none — the script API lacks a key read, so W
   cannot be bound; `mugenjump` uses the nearest behaviour. Evidence: ANI-050/065, client#776.

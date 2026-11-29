@@ -1,0 +1,53 @@
+# animus's path movers (ANI-076/140): the 32 mover objects (395 placed) follow one of four
+# live 2-point closed `move *` paths at path_speed 1, end action restart, relative coordinates.
+# The player judges them by moving one pixel a tick from their spawn and looping, not standing
+# still. This contract watches one `down_down06` mover in room_18 (the only one of its kind
+# there), which follows paths/move_down.toml: (0,0) -> (0,+32) relative, so it walks down 32 px
+# and back up over 64 ticks. Evidence: ANI-076 (the object->path table), ANI-140 (the 5 live
+# paths), research#346 (the converted paths/), games#67.
+id = "physics/animus_path_mover"
+impact = "F1"
+package = "animus"
+start = { room = "room_18", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:ANI-076", "spec:ANI-140", "research#346", "games#67"]
+
+inputs = """
+frame 200: end
+"""
+
+# The mover sits on its spawn while Alarm 0 arms (the trap's path launch).
+[[assert]]
+tick = 1
+"@down_down06.x" = { exact = 1856.0 }
+"@down_down06.y" = { exact = 128.0 }
+
+# The path starts: 1 px down on the first travelling tick.
+[[assert]]
+tick = 2
+"@down_down06.x" = { exact = 1856.0 }
+"@down_down06.y" = { exact = 129.0 }
+
+# Still 1 px a tick a dozen ticks later.
+[[assert]]
+tick = 14
+"@down_down06.x" = { exact = 1856.0 }
+"@down_down06.y" = { within = 1.001, of = 141.0, why = "1 px a tick; one tick of start offset is below what the eye sees" }
+
+# The turn at the far point: it heads back up, not stops.
+[[assert]]
+tick = 40
+"@down_down06.x" = { exact = 1856.0 }
+"@down_down06.y" = { within = 1.001, of = 153.0, why = "after the 32 px leg it walks back up at 1 px a tick" }
+
+# A full 64-tick lap later the mover is on the same leg again: it loops, it does not stop.
+[[assert]]
+tick = 70
+"@down_down06.x" = { exact = 1856.0 }
+"@down_down06.y" = { within = 1.001, of = 133.0, why = "the closed 64-tick lap repeats" }
+
+[[assert]]
+tick = 200
+status = "running"
