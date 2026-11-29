@@ -1,6 +1,6 @@
 # Fidelity baseline (#785): every trace case's status on the converter packages.
 # Written by `cargo xtask fidelity --bless`; names and statuses only.
-animus/a-ad-nudge OPEN
+animus/a-ad-nudge OK
 animus/tr-mech-04 OK
 eat_the_lemon/famb-multikid-restart OPEN
 eat_the_lemon/famb-multikid-restart-b OPEN
