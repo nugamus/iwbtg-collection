@@ -1,0 +1,69 @@
+# eat_the_lemon's jump (family B): one held jump from the hub spawn, its rise, apex, fall and
+# landing. The player judges it by the pressed step, the apex and the landing height, so those are
+# the assertions; the trace is exact, the contract allows only the half-pixel a player cannot see.
+# Scenario = research eat-the-lemon/famb-jump-heights-b (rHub, kid spawned at (49,567); the trace
+# jumps at f10 and the same values shifted 32 px from kaenbyou's room14 trace). Engine constants:
+# jump[1] 8.5, gravity 0.4 added before the move, cap 9 (B-127, B-122, B-121). Trace frame f is the
+# state at tick f + 1, so the press frame 10 is observed at tick 11. Apex 567.4 - 86.1 = 481.3;
+# landing on tick 52 at 567.3 (a tenth of a pixel above the spawn's settled 567.4).
+id = "physics/eat_the_lemon_jump_envelope"
+impact = "F1"
+package = "eat_the_lemon"
+start = { room = "hub", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:eat-the-lemon/famb-jump-heights-b", "spec:B-127", "spec:B-122", "spec:B-121", "spec:ELM-110"]
+
+inputs = """
+frames 10-50: hold jump
+frame 51: release jump
+frame 80: end
+"""
+
+# Standing at the hub spawn, settled, before the press.
+[[assert]]
+tick = 10
+room = "hub"
+kid_count = 1
+kid.x = { exact = 49.0 }
+kid.y = { within = 0.5, of = 567.4, why = "the settled standing height; half a pixel is below what a player sees" }
+kid.vspeed = { exact = 0.0 }
+kid.curJumps = { exact = 1.0 }
+
+# The press moves the Kid on the pressed step, and the held jump starts at -8.5 + 0.4.
+[[assert]]
+tick = 11
+control = { action = "jump", metric = "kid.y", latency_max = 0, why = "a grounded jump responds on the pressed step" }
+kid.y = { within = 0.5, of = 559.3, why = "the first rising step; half a pixel is below what a player sees" }
+kid.vspeed = { exact = -8.1 }
+kid.curJumps = { exact = 2.0 }
+
+# The held jump's apex: 86.1 px above the standing height.
+[[assert]]
+tick = 31
+kid.y = { within = 0.5, of = 481.3, why = "the held jump peaks at y = 481.3; half a pixel is the visible window" }
+kid.vspeed = { within = 0.05, of = -0.1, why = "one gravity step past the peak" }
+
+# Falling one tick before the landing.
+[[assert]]
+tick = 51
+kid.y = { within = 0.5, of = 563.3, why = "the last falling step; half a pixel is the visible window" }
+kid.curJumps = { exact = 2.0 }
+
+# The landing tick: the Kid comes to rest a tenth of a pixel above the spawn height and the
+# first jump is available again.
+[[assert]]
+tick = 52
+kid.y = { within = 0.5, of = 567.3, why = "the landing height keeps the sub-pixel remainder; half a pixel is the visible window" }
+kid.vspeed = { exact = 0.0 }
+kid.curJumps = { exact = 1.0 }
+death = 0
+
+# He stays landed: no bounce or drift after the jump.
+[[assert]]
+tick = 81
+status = "running"
+kid_count = 1
+death = 0
+kid.y = { within = 0.5, of = 567.3, why = "the landed height; half a pixel is below what a player sees" }

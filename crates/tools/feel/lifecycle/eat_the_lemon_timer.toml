@@ -1,0 +1,46 @@
+# eat_the_lemon's play timer (family B): in a play room the timer adds 2 centiseconds per tick,
+# and the R restart does not break or double the count. The player judges a run by this timer, so
+# its cadence and its behaviour across R are the assertions. Evidence: the engine world Step (B-074,
+# B-075); the recorder's fps warm-up gate is trace-only (B-076, B-079, B-080) and is pinned by the
+# OK trace case eat-the-lemon/famb-timer-fps-gate, not by a normal-play feel run. The fixed-tick sim
+# opens the gate from the first play tick, as ordinary play does after the menus pass a second.
+id = "lifecycle/eat_the_lemon_timer"
+impact = "F1"
+package = "eat_the_lemon"
+start = { room = "hub", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:eat-the-lemon/famb-timer-fps-gate", "spec:B-074", "spec:B-075", "spec:B-077", "spec:B-079", "spec:ELM-094"]
+
+inputs = """
+frame 20: press restart
+frame 21: release restart
+frame 60: end
+"""
+
+# +2 per play tick from the first tick: 20 ticks = 40 centiseconds.
+[[assert]]
+tick = 20
+room = "hub"
+kid_count = 1
+death = 0
+global.time = { exact = 40.0 }
+
+# The R tick keeps one +2 (not a gap, not a double): 42, then 44.
+[[assert]]
+tick = 21
+room = "hub"
+global.time = { exact = 42.0 }
+
+[[assert]]
+tick = 22
+global.time = { exact = 44.0 }
+
+# 60 ticks of play = 120 centiseconds.
+[[assert]]
+tick = 60
+status = "running"
+kid_count = 1
+death = 0
+global.time = { exact = 120.0 }

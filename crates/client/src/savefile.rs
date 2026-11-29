@@ -19,10 +19,17 @@
 //! file that does not parse as a versioned
 //! envelope (an older build's raw slot) is refused; the bytes are kept beside it as `<name>.old`.
 //! Every refusal is one warning and a new game, never a silent resume. `--no-save-file` never
-//! reads or writes it: a ranked run always starts a new game. A Classic run also never reads it
-//! to start (#1620). The shelf checks only whether one exists, to tell a save with no Classic
-//! stats apart from an unplayed game (#1743); a `--screenshot` check keeps neither the stats nor
-//! this check, so a capture still does not depend on the machine's save state (#1286).
+//! reads or writes it. On top of that flag, [`persist`] watches the run's own
+//! [`PlayMode`](iwbtg_sim::stripped::PlayMode): a `Stripped` (Time Attack) run never writes the
+//! file, whichever way it started, so a Time Attack run picked in game select cannot overwrite
+//! the Classic save with a save point or a retry (#1763). A `Original` (Classic) run keeps the
+//! file; it is the game's own save (#1620). The client never reads it to choose a run's start:
+//! Time Attack always starts a new game and Classic opens the game as it starts (#1620), so
+//! neither mode reads the file to start; only practice offers the saved spot
+//! ([`start_point`]), and practice is a Classic start. The shelf checks only whether one exists,
+//! to tell a save with no Classic stats apart from an unplayed game (#1743); a `--screenshot`
+//! check keeps neither the stats nor this check, so a capture still does not depend on the
+//! machine's save state (#1286).
 
 use std::sync::OnceLock;
 
@@ -30,6 +37,7 @@ use bevy::prelude::*;
 use iwbtg_sim::def::{GameDef, RoomId};
 use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::save::{Checkpoint, CheckpointError, RoomKey, SavePrecision, SaveSlot};
+use iwbtg_sim::stripped::PlayMode;
 use serde::{Deserialize, Serialize};
 
 /// The only save format this build reads and writes.
@@ -131,6 +139,14 @@ pub fn configure(args: &SaveArgs) {
 
 fn enabled() -> bool {
     !OPTIONS.get().is_some_and(|o| o.no_save_file)
+}
+
+/// Whether this run keeps the client save file: only a Classic (`PlayMode::Original`) run does.
+/// A Time Attack (`Stripped`) run is ranked whichever way it started, so its save points and
+/// retries never reach the file, even without `--ranked` (#1763). `--ranked` still turns the
+/// whole module off (`enabled`), so a headless check writes nothing at all.
+fn keeps_save_file(mode: PlayMode) -> bool {
+    mode == PlayMode::Original
 }
 
 /// A game's save in the data area of [`storage`] (native:
@@ -401,6 +417,12 @@ fn persist(
         .as_deref()
         .is_some_and(crate::viewer::Viewer::is_open)
     {
+        return;
+    }
+    // A Time Attack run is ranked however it was picked: the save file is the Classic game's, so
+    // its save points and retries never reach it (#1763). This comes after the viewer guard,
+    // where `game.sim` is a replayed run rather than this one.
+    if !keeps_save_file(game.sim.options().mode) {
         return;
     }
     let slot = &game.sim.world().save;
@@ -925,6 +947,90 @@ mod tests {
         let world = again.world();
         let kid = world.get(world.kid(&again.rules().tick).unwrap()).unwrap();
         assert_eq!((kid.m.x(), kid.m.y()), (slot.x, slot.y));
+    }
+
+    /// #1763: a Time Attack (stripped) run picked in game select is ranked even without
+    /// `--ranked`, so its save points and retries never write the Classic save file. A Classic
+    /// (original) run with the same change still writes it.
+    #[test]
+    fn a_time_attack_run_never_writes_the_save_file() {
+        use std::sync::Arc;
+
+        use iwbtg_sim::input::{Action, InputFrame};
+        use iwbtg_sim::sim::{Sim, SimOptions};
+        use iwbtg_sim::sound::DllMode;
+        use iwbtg_sim::stripped::PlayMode;
+
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
+        let def = crate::package::open(&dir, false).unwrap().def;
+        let store = temp("mode-gate");
+        let save_name = name_for(&def.id);
+        // A Classic save already on disk, which a Time Attack run must leave alone.
+        write(&store, &save_name, &def, &slot()).unwrap();
+        let before = store.read(&save_name).unwrap().unwrap();
+
+        // Walks right onto the room's save object, whose touch changes the sim's slot.
+        let right = InputFrame {
+            held: Action::Right.bit(),
+            ..InputFrame::EMPTY
+        };
+        let walk = |mode| {
+            let options = SimOptions {
+                start: StartPoint::NewGame { difficulty: 0 },
+                seed: 0,
+                dll_mode: DllMode::Model,
+                mode,
+                map: None,
+            };
+            let mut sim = Sim::new(Arc::clone(&def), options).unwrap();
+            let first = sim.world().save.clone();
+            let mut changed = false;
+            for _ in 0..300 {
+                sim.step(right);
+                if sim.world().save != first {
+                    changed = true;
+                    break;
+                }
+            }
+            assert!(changed, "the run walks onto the save point in {mode:?}");
+            (sim, first)
+        };
+
+        // Time Attack: the save point changes the sim's slot, but the file is untouched.
+        let (sim, first) = walk(PlayMode::Stripped);
+        let mut app = App::new();
+        app.insert_resource(Written {
+            slot: first,
+            store: Some(store.clone()),
+            started: true,
+        })
+        .add_systems(Update, persist);
+        app.world_mut().insert_non_send(crate::view::Game { sim });
+        app.update();
+        assert_eq!(
+            store.read(&save_name).unwrap().unwrap(),
+            before,
+            "a Time Attack run must not write the Classic save file"
+        );
+
+        // Classic: the same change reaches the file.
+        write(&store, &save_name, &def, &slot()).unwrap();
+        let (sim, first) = walk(PlayMode::Original);
+        let saved = sim.world().save.clone().expect("the save point saves");
+        let mut app = App::new();
+        app.insert_resource(Written {
+            slot: first,
+            store: Some(store.clone()),
+            started: true,
+        })
+        .add_systems(Update, persist);
+        app.world_mut().insert_non_send(crate::view::Game { sim });
+        app.update();
+        assert_eq!(
+            read(&store, &save_name, &def).unwrap(),
+            Some(saved),
+            "a Classic run still writes the save file"
+        );
     }
 
     /// #42: the viewer swaps a replayed sim into `Game`, and that sim's save slot changes when

@@ -28,6 +28,9 @@ pub const MAX_SPAWNS_PER_TICK: u32 = 4_096;
 pub const COSTS: &[(&str, u64, u64, &str)] = &[
     ("instance_create", 50, 0, ""),
     ("instances", 0, 1, "instance returned"),
+    ("count", 0, 1, "instance scanned"),
+    ("nearest", 0, 1, "instance scanned"),
+    ("find", 0, 1, "instance scanned"),
     ("collision_line", 0, 1, "pixel sampled"),
     ("index$get$", 0, 1, "stored array element copied"),
     ("index$set$", 0, 1, "stored array element copied"),

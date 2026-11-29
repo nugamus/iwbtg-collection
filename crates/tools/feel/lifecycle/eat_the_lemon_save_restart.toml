@@ -1,0 +1,64 @@
+# eat_the_lemon's save point and R reload (family B, the game-specific End Step save): walking right
+# across the hub save point at (64,544) and pressing Shoot stores the Kid's previous position, and R
+# respawns there. The player feels where the checkpoint lands, so the saved spot and the respawn
+# spot are the assertions. Scenario = research eat-the-lemon/famb-save-restart-c (rHub, Right
+# frames 10-25, Z frame 14, Left frames 30-45, R frame 60; trace frame f is the state at tick f+1).
+# The save point's End Step saves xprevious = 61, yprevious = 567.4 on the Z tick; after R the Kid
+# stands at (61, 567.4) with no motion that tick (B-111, B-134).
+id = "lifecycle/eat_the_lemon_save_restart"
+impact = "F1"
+package = "eat_the_lemon"
+start = { room = "hub", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:eat-the-lemon/famb-save-restart-c", "spec:B-111", "spec:B-134", "spec:B-072", "spec:ELM-027", "spec:ELM-028"]
+
+inputs = """
+frames 10-25: hold right
+frame 14: press shoot
+frame 15: release shoot
+frames 30-45: hold left
+frame 60: press restart
+frame 61: release restart
+frame 75: end
+"""
+
+# The save point exists at difficulty 0 and the Kid has walked onto it when Z is pressed.
+[[assert]]
+tick = 15
+room = "hub"
+kid_count = 1
+"instance_number(@save_point)" = { exact = 1.0 }
+kid.x = { exact = 64.0 }
+
+# Z on the save point stores the Kid's previous position: x 61, y 567.4.
+[[assert]]
+tick = 15
+save.room = "hub"
+save.x = { exact = 61.0 }
+save.y = { within = 0.05, of = 567.4, why = "the saved previous y keeps the sub-pixel remainder" }
+
+# Walking away does not move the checkpoint.
+[[assert]]
+tick = 50
+save.x = { exact = 61.0 }
+save.y = { within = 0.05, of = 567.4, why = "the saved previous y keeps the sub-pixel remainder" }
+
+# R reloads the save: the Kid stands at the saved (61, 567.4) with no motion that tick.
+[[assert]]
+tick = 61
+room = "hub"
+kid_count = 1
+kid.x = { exact = 61.0 }
+kid.y = { within = 0.05, of = 567.4, why = "the reloaded saved height" }
+kid.vspeed = { exact = 0.0 }
+
+# He stays put at the checkpoint; no death was counted.
+[[assert]]
+tick = 76
+status = "running"
+kid_count = 1
+death = 0
+kid.x = { exact = 61.0 }
+kid.y = { within = 0.05, of = 567.4, why = "the reloaded saved height" }

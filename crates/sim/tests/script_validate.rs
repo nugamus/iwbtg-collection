@@ -163,6 +163,13 @@ fn string_literals_must_resolve() {
     assert!(has(&i, Severity::Error, "unknown kind \"nope\""), "{i:#?}");
     let i = run("fn step() { for k in instances(\"ghost\") { destroy(k); } }");
     assert!(has(&i, Severity::Error, "unknown kind \"ghost\""), "{i:#?}");
+    // The instance queries check their kind literal too (#1388); `find` takes a room-file name,
+    // which belongs to a room, so it is not a load-time kind.
+    let i = run("fn step() { let n = count(\"ghost\"); }");
+    assert!(has(&i, Severity::Error, "unknown kind \"ghost\""), "{i:#?}");
+    let i = run("fn step() { let k = nearest(\"ghost\", 1, 2); }");
+    assert!(has(&i, Severity::Error, "unknown kind \"ghost\""), "{i:#?}");
+    clean("fn step() { let k = find(\"anything\"); }");
     // `instance_change` checks the kind in the method form and the free form (#1534).
     clean("fn step() { this.instance_change(\"orb\", true); }");
     clean("fn step() { instance_change(this, \"orb\", true); }");
