@@ -1,0 +1,61 @@
+# showdown's ice (A3 family, SlipBlock): the Kid walks on the slip floor, releases the key and keeps
+# gliding, the stored speed decaying by 0.95 a tick until it drops under 0.2. The player judges it by
+# the glide length and where the Kid finally rests. room_26 holds the 5-block slip floor at y 320;
+# the Kid starts on its left end and walks right. Evidence: a3-t19-b records the same decay from
+# x 421 (first idle tick moves the full 3 px, then x 486.85, 489.5575, ... and rests at 537.04).
+id = "physics/showdown_ice"
+impact = "F1"
+package = "showdown"
+start = { room = "room_26", difficulty = 3 }
+save = { room = "room_26", x = 421.0, y = 311.0, difficulty = 3 }
+play_mode = "original"
+seed = 0
+evidence = ["research:showdown/a3-t19-b", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-106", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-107"]
+
+inputs = """
+frames 0-19: hold right
+frame 100: end
+"""
+
+# Walking on the ice at the full run speed; the stored slip speed matches it.
+[[assert]]
+tick = 1
+kid.hspeed = { exact = 3.0 }
+kid.tempHspeed = { exact = 3.0 }
+kid.x = { exact = 424.0 }
+
+# The last held step.
+[[assert]]
+tick = 20
+kid.x = { exact = 481.0 }
+kid.tempHspeed = { exact = 3.0 }
+
+# The first tick with no direction key still moves the full 3 px, and the stored speed starts to decay.
+[[assert]]
+tick = 21
+kid.x = { exact = 484.0 }
+kid.hspeed = { exact = 3.0 }
+kid.tempHspeed = { within = 0.001, of = 2.85, why = "the stored speed decays by 0.95 a tick; a thousandth is below what a player sees" }
+
+# The next tick moves by the previous stored speed (2.85) and decays again.
+[[assert]]
+tick = 22
+kid.x = { within = 0.01, of = 486.85, why = "the glide step is 2.85 px; a hundredth is below the visible pixel" }
+kid.hspeed = { within = 0.001, of = 2.85, why = "the glide speed is the previous stored speed" }
+kid.tempHspeed = { within = 0.001, of = 2.7075, why = "the stored speed decays by 0.95 a tick" }
+
+# The last glide tick: 0.208 px, after which the stored speed is under the 0.2 cut-off.
+[[assert]]
+tick = 73
+kid.x = { within = 0.01, of = 537.0417581093279, why = "the glide's last position; a hundredth is below the visible pixel" }
+kid.hspeed = { within = 0.001, of = 0.20832852056170206, why = "the last glide speed before the cut-off" }
+kid.tempHspeed = { exact = 0.0 }
+
+# Resting on the ice with the glide spent.
+[[assert]]
+tick = 90
+kid.x = { within = 0.01, of = 537.0417581093279, why = "the glide is spent and the Kid rests" }
+kid.hspeed = { within = 0.1, of = 0.0, why = "the spent glide leaves only the standing residue" }
+status = "running"
+kid_count = 1
+death = 0

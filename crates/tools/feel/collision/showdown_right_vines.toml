@@ -1,0 +1,49 @@
+# showdown's right-grab vines (A3 family, placed LvyRkawattayatu in room_22): the Kid drops beside
+# the wall column on his right, the vines catch him and he slides down, and Left + Jump kicks him up
+# and away while the double jump is spent. The player judges it by the slide speed and the kick's
+# rise. Evidence: a3-t16-d records the slide at 2.4 px a tick and the kick at -8.6 with djump 0.
+id = "collision/showdown_right_vines"
+impact = "F1"
+package = "showdown"
+start = { room = "room_22", difficulty = 3 }
+save = { room = "room_22", x = 620.0, y = 340.0, difficulty = 3 }
+play_mode = "original"
+seed = 0
+evidence = ["research:showdown/a3-t16-d", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-110", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-112"]
+
+inputs = """
+frames 0-21: hold left
+frames 20-21: hold jump
+frame 100: end
+"""
+
+# Flush against the wall column, facing left, sliding at the vine's 2.4 px a tick with the air jump
+# still available.
+[[assert]]
+tick = 5
+kid.x = { exact = 613.0 }
+kid.vspeed = { within = 0.05, of = 2.4, why = "the vine slide speed; a twentieth of a pixel is below the visible pixel" }
+kid.djump = { exact = 1.0 }
+
+# Still sliding down the column before the kick.
+[[assert]]
+tick = 19
+kid.x = { exact = 613.0 }
+kid.vspeed = { within = 0.05, of = 2.4, why = "the vine slide speed" }
+
+# Left + Jump kicks him up: the kick's -15 into the wall leaves hspeed 0 and x unchanged, and the
+# jump's first step spends the double jump.
+[[assert]]
+tick = 21
+kid.x = { exact = 613.0 }
+kid.hspeed = { exact = 0.0 }
+kid.vspeed = { within = 0.1, of = -8.6, why = "the wall kick rises at 9 minus gravity" }
+kid.djump = { exact = 0.0 }
+
+# Back on the vine after the kick is released, still flush at the wall.
+[[assert]]
+tick = 100
+kid.x = { exact = 613.0 }
+status = "running"
+kid_count = 1
+death = 0
