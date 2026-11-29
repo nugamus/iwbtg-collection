@@ -81,6 +81,10 @@ fn step() {
         let followed = view_object(0);
         this.phase = this.phase + view_current();
     }
+    // Kind changes (#1534): change to the same kind with no events, so the run is unchanged.
+    if t == 1.0 {
+        this.instance_change("api", false);
+    }
     // Timelines (#1386): start one and stop it the same tick; no moment can run.
     if t == 1.0 {
         this.start_timeline("api_tl");

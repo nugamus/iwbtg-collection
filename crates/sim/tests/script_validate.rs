@@ -163,6 +163,13 @@ fn string_literals_must_resolve() {
     assert!(has(&i, Severity::Error, "unknown kind \"nope\""), "{i:#?}");
     let i = run("fn step() { for k in instances(\"ghost\") { destroy(k); } }");
     assert!(has(&i, Severity::Error, "unknown kind \"ghost\""), "{i:#?}");
+    // `instance_change` checks the kind in the method form and the free form (#1534).
+    clean("fn step() { this.instance_change(\"orb\", true); }");
+    clean("fn step() { instance_change(this, \"orb\", true); }");
+    let i = run("fn step() { this.instance_change(\"nope\", true); }");
+    assert!(has(&i, Severity::Error, "unknown kind \"nope\""), "{i:#?}");
+    let i = run("fn step() { instance_change(this, \"ghost\", true); }");
+    assert!(has(&i, Severity::Error, "unknown kind \"ghost\""), "{i:#?}");
 }
 
 #[test]
