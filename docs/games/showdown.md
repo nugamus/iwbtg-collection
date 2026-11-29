@@ -214,7 +214,10 @@ values the spec does not record, the script header says "standard model".
   `room_goto(room_25)` (SHO-039), and `room_41`'s `TikakuWarp` already carries
   `roomTo = "room_42"`. `pkg check`'s 10 reach warnings are gone, so the timing chain reaches
   `room_49` and `room_end`. Tier F1 (route). Contract: none — `pkg check`'s reachability is the
-  check. Evidence: SHO-009/SHO-024 (updated), SHO-090, games#93. Decided 2026-11-29.
+  check. Evidence: SHO-009/SHO-024 (updated), SHO-090, games#93. Decided 2026-11-29. **Open:** the
+  chain's trigger needs a `pushBlock` at the `warpIdouBlock`, but room_14 places no
+  `BlockHidari`/`BlockMigi` and the port's `pushBlock` Step is empty (SHO-085), so the exit is
+  reachable in the data and not yet playable; games#97.
 
 ### Known differences
 
@@ -322,6 +325,12 @@ fidelity. All opened 2026-11-29.
   `blockKieru01`/`blockKieruUe` (SHO-075). Standard model with the claim's −4 push and reverse
   rules; the line-probe edge and speeds are deferred (research#53). Contract needed. Evidence:
   research#340, research#53.
+- **Room 14's pushBlock (F1, route)** — the exit chain's trigger needs a `pushBlock` at the
+  `warpIdouBlock`, but room_14 places no `BlockHidari`/`BlockMigi` (SHO-072) and the port's
+  `pushBlock` Step is empty (SHO-085), so the chain is reachable in the data and not yet playable.
+  Contract needed: a `room_14` route contract (Kid -> pushBlock -> warpIdouBlock -> warpBikkuri ->
+  `room_15`). Evidence needed: the pushBlock Step behaviour (research#53, research#340). Opened
+  2026-11-29 as games#97.
 - **Jump blocks (F2)** — `JumpBlockS`/`JumpBlockD` (SHO-079) are destroyed on the kid's touch.
   Contract needed. Evidence: research#340.
 - **`hari_dossun` (F1)** — placed 13× on the route (`room_37`, `room_38`) with 41 lines of events
