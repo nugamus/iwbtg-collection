@@ -74,9 +74,11 @@ are confirmed by the clean-room spec in #66.
   kid overlaps it and Up is pressed it opens a modal message, "Press W key to return to this map";
   the `sign` built-in models exactly this object (`mode = "on_up_press"`, and it names ANI's
   `kanbanED` in its doc). Text drawn by the menu rooms is cut with them, and `@objmiku`'s countdown
-  text is in an unreachable sample room (Q10). The `ed` helper `@edfrozen` has alarms that set and
-  clear the kid's frozen flag but no Create code and nothing that arms them, so it never runs; the
-  clear is on the kid's spawn cell anyway. **Default (`revisit`):** no `[stripped] cutscenes` and
+  text is in an unreachable sample room (Q10). The `ed` helper `@edfrozen` does run: its Create
+  arms Alarm 0 for 1 tick (set the kid's frozen flag) and Alarm 1 for 30 ticks (clear it), so
+  entering `ed` freezes the kid for 30 ticks from the next tick on. It sits off the spawn and the
+  clear fires in the entry tick's collision phase, so in a ranked run the freeze is post-clear
+  (ANI-038/039). **Default (`revisit`):** no `[stripped] cutscenes` and
   no `dialogues`; `@kanban_ed` becomes the `sign` built-in in both modes and shows the client's
   standard 150-tick text box when read. It sits past the clear cell, so it is not on the ranked
   path.
@@ -130,14 +132,15 @@ are confirmed by the clean-room spec in #66.
   `run_end` on the touching kid. `roomend`'s copy is used only by a sample map, if one is ever
   added (Q10). Quitting is the client's Quit, not a game event.
 - **Q:** What happens to the game's own hard-coded keys? Context: `world` binds W to warp to
-  `roomED` from any play room once `global.boss[1]` is set, destroying the kid so `ed`'s kid_start
-  spawns it on the clear; the `ed` sign tells the player about it. It also binds Esc to end the
+  `roomED` from any play room once `global.boss[1]` is set **and `global.death = 0`**, destroying
+  the kid so `ed`'s kid_start spawns it on the clear; the `ed` sign tells the player about it. It also binds Esc to end the
   game (the room caption says `[Esc]:end`), F2 to restart, Alt+F4 to end, and Ctrl+M to toggle
   background music (saved in the slot). The client owns Esc (pause) and F2 (engine reset). W can
   only be used after `boss[1]`, which is set in `room60b` immediately before the warp to `ed`, so
   it cannot shorten a ranked run; after a clear it is a way back to the end room. **Default
-  (`revisit`):** keep W in both modes as the game's own extra action (an `[events.keys]` row bound
-  to `extra3` and labelled in `[controls]`) and keep Ctrl+M as an audio-only game action saved
+  (`revisit`):** keep W in both modes as the game's own extra action `extra3` (labelled in
+  `[controls]`; the warp itself needs a script-side key read, client#776) and keep Ctrl+M as an
+  audio-only game action saved
   with the slot; the client's Esc pause wins in both modes (the original's quit becomes Quit / Back
   to the shelf in the pause menu), and F2 keeps the engine reset meaning (`[engine.reset]`). No
   game key is rebound.
@@ -157,7 +160,9 @@ are confirmed by the clean-room spec in #66.
   `@obj_sita` ×10) → `roommiku` (an avoidance with `@objmiku` and a 1:25 timer) → `roomend` (a
   second clear); `roomboss` (`@bosstest` + `@boss_hp`) → `roomend`; `megaman01` (the engine's
   Mega Man sample, 947 instances); and `sampleroom01` (a warp back to `stage01`). No placed warp,
-  `select_stage` door, script or object names them as a destination. They are the family A2
+  `select_stage` door, script or object names any of them as a destination, so all six are
+  unreachable: `roommiku` and `roomend` are entered only from rooms that nothing enters (ANI-026).
+  They are the family A2
   engine's sample rooms; the gravity flip, the boss HP bar and the avoidance timer appear only in
   them, and the reachable game is the 22-room chain (Q2). Options: (a) leave them unreachable as in
   the original and add no maps, (b) add them as a bonus map so the content is playable, (c) cut
