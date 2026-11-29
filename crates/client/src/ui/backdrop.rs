@@ -369,8 +369,8 @@ pub fn compose_layer(rgba: &[u8], w: u32, h: u32, layer: &RoomLayer, cw: u32, ch
     let (iw, ih) = (w.max(1) as f32, h.max(1) as f32);
     let (rw, rh) = (cw as f32, ch as f32);
     let (cell_x, cell_y) = if layer.stretch { (rw, rh) } else { (iw, ih) };
-    let xs = axis(rw, iw, cell_x, layer.offset.0 as f32, layer.tile.0);
-    let ys = axis(rh, ih, cell_y, layer.offset.1 as f32, layer.tile.1);
+    let xs = axis(0.0, rw, iw, cell_x, layer.offset.0 as f32, layer.tile.0);
+    let ys = axis(0.0, rh, ih, cell_y, layer.offset.1 as f32, layer.tile.1);
     // The image pixel under room pixel `p` on one axis; `None` outside every segment.
     let lookup = |segs: &[Segment], p: u32, scale: f32, image: f32| {
         let p = p as f32 + 0.5;

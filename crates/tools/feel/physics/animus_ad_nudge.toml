@@ -1,0 +1,66 @@
+# animus's A/D nudge (A2 Aslant family, ANI-137): while a block or solidblock is 1 px below, a D
+# press adds 1 to hspeed and an A press subtracts 1, at the end of the movement action and after the
+# jump code; it does nothing in the air, and hspeed is back to its idle value on the next tick. The
+# player judges it by the pixel the Kid gains or loses, so those are the assertions.
+# Scenario = research animus/a-ad-nudge (room42 = room_14; trace frame f is the state at tick f + 1).
+id = "physics/animus_ad_nudge"
+impact = "F1"
+package = "animus"
+start = { room = "room_14", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:animus/a-ad-nudge", "spec:ANI-137", "spec:A2-101", "spec:A2-110", "spec:A2-177"]
+
+inputs = """
+frame 10: press extra2
+frame 11: release extra2
+frame 15: press right
+frame 15: press extra2
+frame 16: release right
+frame 16: release extra2
+frames 25-44: hold jump
+frame 25: press extra2
+frame 26: release extra2
+frame 35: press extra1
+frame 36: release extra1
+frame 90: end
+"""
+
+# Standing on the floor at the room42/room_14 spawn before any input.
+[[assert]]
+tick = 10
+room = "room_14"
+kid_count = 1
+kid.x = { exact = 17.0 }
+kid.y = { within = 0.5, of = 567.4, why = "the settled standing height; half a pixel is below what a player sees" }
+
+# D alone on the ground moves one pixel on the pressed step.
+[[assert]]
+tick = 11
+control = { action = "extra2", metric = "kid.x", latency_max = 0, why = "the nudge moves the Kid on the pressed step" }
+kid.x = { exact = 18.0 }
+
+# The next tick the nudge is gone: no drift.
+[[assert]]
+tick = 12
+kid.x = { exact = 18.0 }
+kid.hspeed = { within = 0.000001, of = 0.0, why = "hspeed returns to the idle residue after the nudge tick" }
+
+# Right + D on one frame: the walk's 3 plus the nudge's 1.
+[[assert]]
+tick = 16
+kid.x = { exact = 22.0 }
+kid.hspeed = { exact = 4.0 }
+
+# The jump tick still nudges: the jump fires (vspeed -8.1 after gravity) and x gains 1.
+[[assert]]
+tick = 26
+kid.x = { exact = 23.0 }
+kid.y = { within = 0.5, of = 559.3, why = "the first rising jump step; half a pixel is the visible window" }
+kid.vspeed = { exact = -8.1 }
+
+# A while airborne does nothing (no ground 1 px below).
+[[assert]]
+tick = 36
+kid.x = { exact = 23.0 }

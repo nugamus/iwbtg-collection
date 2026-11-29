@@ -1,0 +1,64 @@
+# eat_the_lemon's double jump (family B): a held first jump, a held second press in the air, then
+# the fall and landing. The player judges it by the air-jump's speed, the second apex and the
+# restored jump, so those are the assertions. Scenario = research eat-the-lemon/famb-jump-heights-b
+# shifted from kaenbyou's room14 trace (B-127): the air jump starts at -7 + 0.4 = -6.6, curJumps 3,
+# 17 rising ticks, 57.8 px. Here the first jump is released on frame 21 and the second pressed on
+# frame 22; the release cut sets vspeed to -4.1 x 0.45 + 0.4 = -1.445 before the air jump.
+id = "physics/eat_the_lemon_double_jump"
+impact = "F1"
+package = "eat_the_lemon"
+start = { room = "hub", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:eat-the-lemon/famb-jump-heights-b", "spec:B-127", "spec:B-031", "spec:B-032"]
+
+inputs = """
+frames 10-20: hold jump
+frame 21: release jump
+frames 22-40: hold jump
+frame 41: release jump
+frame 70: end
+"""
+
+# Settled at the spawn with the first jump available.
+[[assert]]
+tick = 10
+room = "hub"
+kid_count = 1
+kid.y = { within = 0.5, of = 567.4, why = "the settled standing height; half a pixel is below what a player sees" }
+kid.curJumps = { exact = 1.0 }
+
+# The first press spends the ground jump.
+[[assert]]
+tick = 11
+kid.vspeed = { exact = -8.1 }
+kid.curJumps = { exact = 2.0 }
+
+# The release cuts any motion against gravity to 45% and the gravity step lands it on -1.445.
+[[assert]]
+tick = 22
+kid.vspeed = { within = 0.05, of = -1.445, why = "the release multiplier 0.45 then a gravity step" }
+kid.curJumps = { exact = 2.0 }
+
+# The air press spends the second jump at 7 - 0.4 = -6.6.
+[[assert]]
+tick = 23
+kid.vspeed = { exact = -6.6 }
+kid.curJumps = { exact = 3.0 }
+
+# The air jump peaks 57.8 px above the press position, at y = 441.05.
+[[assert]]
+tick = 39
+kid.y = { within = 0.5, of = 441.05, why = "the double jump peaks at y = 441.05; half a pixel is the visible window" }
+kid.vspeed = { within = 0.05, of = -0.2, why = "one gravity step before the peak" }
+
+# Back on the ground, the first jump is available again and no death counted.
+[[assert]]
+tick = 70
+status = "running"
+kid_count = 1
+death = 0
+kid.y = { within = 0.5, of = 567.45, why = "the landing height; half a pixel is below what a player sees" }
+kid.vspeed = { exact = 0.0 }
+kid.curJumps = { exact = 1.0 }

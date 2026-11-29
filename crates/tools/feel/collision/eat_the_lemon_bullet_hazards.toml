@@ -1,0 +1,59 @@
+# eat_the_lemon's bullets (family B): the Kid's Z shot appears at the Kid's front, travels 16 px per
+# tick, and is destroyed by a solid block or the room's bulletBlock. It is the only bullet on the
+# play path (the boss bullets are unplaced). Scenario = research eat-the-lemon/famb-bullets on
+# room_4 (start (32,544), kid (49,567), bulletBlock at (160,544)) and B-180; the bullet runs its Step
+# at the creation position, moves 16 px that tick, and dies one tick before it would reach the
+# bulletBlock (B-120, B-028, B-110).
+id = "collision/eat_the_lemon_bullet_hazards"
+impact = "F1"
+package = "eat_the_lemon"
+start = { room = "room_4", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:eat-the-lemon/famb-bullets", "spec:B-028", "spec:B-110", "spec:B-120", "spec:B-180", "spec:ELM-024"]
+
+inputs = """
+frame 10: press shoot
+frame 11: release shoot
+frame 70: end
+"""
+
+# No shot before the Z press; the Kid stands on room_4's spawn.
+[[assert]]
+tick = 10
+room = "room_4"
+kid_count = 1
+"instance_number(@bullet)" = { exact = 0.0 }
+
+# The shot appears on the pressed step at x + 2 and has moved 16 px: x 67, y 565.4.
+[[assert]]
+tick = 11
+"instance_number(@bullet)" = { exact = 1.0 }
+"@bullet.x" = { exact = 67.0 }
+"@bullet.y" = { within = 0.5, of = 565.4, why = "the bullet's spawn height; half a pixel is below what a player sees" }
+
+# 16 px per tick.
+[[assert]]
+tick = 12
+"@bullet.x" = { exact = 83.0 }
+
+[[assert]]
+tick = 13
+"@bullet.x" = { exact = 99.0 }
+
+[[assert]]
+tick = 16
+"@bullet.x" = { exact = 147.0 }
+
+# The bulletBlock at (160,544) destroys it; the Kid is untouched.
+[[assert]]
+tick = 17
+"instance_number(@bullet)" = { exact = 0.0 }
+
+[[assert]]
+tick = 70
+status = "running"
+kid_count = 1
+death = 0
+"instance_number(@bullet)" = { exact = 0.0 }

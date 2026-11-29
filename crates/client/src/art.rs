@@ -24,7 +24,7 @@ use iwbtg_sim::def::RoomId;
 use crate::package::decode_png;
 use crate::shell::{self, InRun, LoadedPackage, RUN_ONLY};
 use crate::view::order::{Ladder, Layer};
-use crate::view::{Game, RoomSize};
+use crate::view::{Game, RoomSize, ViewRect};
 use crate::visual::PlainBackdrop;
 
 /// The loaded package's files, shared with the other run resources that read them. Cloning this
@@ -82,10 +82,14 @@ pub struct ShownArt {
     /// The tick the backgrounds were last placed for.
     placed_tick: u64,
     art: RoomArt,
-    /// Colour and tiles.
+    /// The colour quad, then the tiles.
     entities: Vec<Entity>,
     /// The sprites of each background layer, in `art.backgrounds` order.
     backgrounds: Vec<Vec<Entity>>,
+    /// The colour quad, when the room has one (`background_color`).
+    color: Option<Entity>,
+    /// The view the colour and the backgrounds were last placed for.
+    view: Option<ViewRect>,
 }
 
 fn image(
@@ -131,13 +135,18 @@ pub(crate) struct Segment {
     pub(crate) repeat: bool,
 }
 
-/// Cuts one axis of a background into the pieces that cover exactly the room (`0 .. room`), so
-/// nothing is drawn beside it. `image` is the image's length, `cell` its length in the room
-/// (the room's length when stretched), `pos` where its first copy starts.
-pub(crate) fn axis(room: f32, image: f32, cell: f32, pos: f32, tile: bool) -> Vec<Segment> {
+/// Cuts one axis of a background into the pieces that cover `lo .. hi` (room pixels), so the
+/// colour and the layers also fill a view that has left the room: GM draws a room's backgrounds
+/// across the view, and Kaenbyou's `screen_snap` camera can put the view a screen below the room
+/// when the kid falls out of the floor. `image` is the image's length, `cell` its length in the
+/// room (the room's length when stretched), `pos` where its first copy starts.
+pub(crate) fn axis(lo: f32, hi: f32, image: f32, cell: f32, pos: f32, tile: bool) -> Vec<Segment> {
+    if hi <= lo || cell <= 0.0 || image <= 0.0 {
+        return Vec::new();
+    }
     let scale = cell / image;
     if !tile {
-        let (start, end) = (pos.max(0.0), (pos + cell).min(room));
+        let (start, end) = (pos.max(lo), (pos + cell).min(hi));
         if end <= start {
             return Vec::new();
         }
@@ -149,24 +158,27 @@ pub(crate) fn axis(room: f32, image: f32, cell: f32, pos: f32, tile: bool) -> Ve
             repeat: false,
         }];
     }
-    // The copy that covers the room's edge starts `phase` pixels before it.
-    let phase = pos.rem_euclid(cell);
+    // Copies sit at `pos + k * cell`; find the one holding `lo` and its offset inside.
+    let k = ((lo - pos) / cell).floor();
+    let copy_start = pos + k * cell;
+    let inside = lo - copy_start;
     let mut out = Vec::new();
-    if phase > 0.0 {
-        let len = phase.min(room);
-        let from = image - phase / scale;
+    if inside > 0.0 {
+        let len = (cell - inside).min(hi - lo);
+        let from = inside / scale;
         out.push(Segment {
-            at: 0.0,
+            at: lo,
             len,
             from,
             to: from + len / scale,
             repeat: false,
         });
     }
-    if room > phase {
+    let start = lo + if inside > 0.0 { cell - inside } else { 0.0 };
+    if hi > start {
         out.push(Segment {
-            at: phase,
-            len: room - phase,
+            at: start,
+            len: hi - start,
             from: 0.0,
             to: image,
             repeat: true,
@@ -176,19 +188,22 @@ pub(crate) fn axis(room: f32, image: f32, cell: f32, pos: f32, tile: bool) -> Ve
 }
 
 /// The sprites of one background layer `ticks` ticks after the room started, as
-/// `(sprite, top-left in the room, scale)`.
+/// `(sprite, top-left in the room, scale)`. `cover` is the area the layer must fill, as
+/// `(left, top, right, bottom)` in room pixels: the union of the room and the current view.
 fn background_sprites(
     bg: &Background,
     handle: &Handle<Image>,
     image: Vec2,
     room: Vec2,
+    cover: (f32, f32, f32, f32),
     ticks: u64,
 ) -> Vec<(Sprite, Vec2, Vec2)> {
+    let (lo_x, lo_y, hi_x, hi_y) = cover;
     let (px, py) = bg.position(ticks);
     let cell = if bg.stretch { room } else { image };
     let scale = cell / image;
-    let xs = axis(room.x, image.x, cell.x, px as f32, bg.tile.0);
-    let ys = axis(room.y, image.y, cell.y, py as f32, bg.tile.1);
+    let xs = axis(lo_x, hi_x, image.x, cell.x, px as f32, bg.tile.0);
+    let ys = axis(lo_y, hi_y, image.y, cell.y, py as f32, bg.tile.1);
     let mut out = Vec::new();
     for x in &xs {
         for y in &ys {
@@ -228,18 +243,99 @@ fn background_z(bg: &Background, n: usize) -> f32 {
     background_layer(bg, n).z()
 }
 
+/// The area the colour and the background layers must fill, as `(left, top, right, bottom)` in
+/// room pixels: the room together with the current view. GM draws a room's backgrounds across the
+/// view, and a camera snap can put the view a screen below the room when the kid falls out of the
+/// floor (Kaenbyou's `camera`), so the union is what keeps the stage's background on screen.
+fn cover(room: Vec2, view: ViewRect) -> (f32, f32, f32, f32) {
+    (
+        view.x.min(0.0),
+        view.y.min(0.0),
+        (view.x + view.w).max(room.x),
+        (view.y + view.h).max(room.y),
+    )
+}
+
+/// The room's colour, or the `--mods NB` plain backdrop's.
+fn colour_of(art: &RoomArt, plain: Option<&PlainBackdrop>) -> Option<Color> {
+    match plain {
+        Some(p) => Some(p.0),
+        None => art.color.map(|[r, g, b]| Color::srgb_u8(r, g, b)),
+    }
+}
+
+/// Re-spawns the colour quad over `cover`. Its size and place follow the view, so it is replaced
+/// whenever the view moves; the room's own area is inside `cover` too.
+fn place_color(
+    commands: &mut Commands,
+    shown: &mut ShownArt,
+    color: Option<Color>,
+    room: Vec2,
+    cover: (f32, f32, f32, f32),
+) {
+    if let Some(e) = shown.color.take() {
+        commands.entity(e).despawn();
+    }
+    shown.color = color.map(|color| {
+        let (l, t, r, b) = cover;
+        let centre = Vec2::new((l + r) / 2.0, (t + b) / 2.0);
+        commands
+            .spawn((
+                Sprite::from_color(color, Vec2::new(r - l, b - t)),
+                corner(room, centre, Layer::Colour.z()),
+                RUN_ONLY,
+            ))
+            .id()
+    });
+}
+
+/// Re-spawns every background layer over `cover` (and the `plain` backdrop's colour).
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a helper taking the resources its system already has"
+)]
+fn place_backgrounds(
+    commands: &mut Commands,
+    files: &PackageFiles,
+    images: &mut Assets<Image>,
+    cache: &mut ArtImages,
+    shown: &mut ShownArt,
+    plain: Option<&PlainBackdrop>,
+    room: Vec2,
+    cover: (f32, f32, f32, f32),
+    ticks: u64,
+) {
+    for e in shown.backgrounds.drain(..).flatten() {
+        commands.entity(e).despawn();
+    }
+    shown.backgrounds = shown
+        .art
+        .backgrounds
+        .iter()
+        .enumerate()
+        .map(|(n, bg)| {
+            if !shows(bg, plain) {
+                return Vec::new();
+            }
+            let img = image(cache, files, images, &bg.image);
+            spawn_background(commands, bg, n, img.as_ref(), room, cover, ticks)
+        })
+        .collect();
+}
+
 fn spawn_background(
     commands: &mut Commands,
     bg: &Background,
     n: usize,
     img: Option<&(Handle<Image>, Vec2)>,
     room: Vec2,
+    cover: (f32, f32, f32, f32),
     ticks: u64,
 ) -> Vec<Entity> {
     let Some((handle, size)) = img else {
         return Vec::new();
     };
-    background_sprites(bg, handle, *size, room, ticks)
+    background_sprites(bg, handle, *size, room, cover, ticks)
         .into_iter()
         .map(|(sprite, at, scale)| {
             let t = corner(room, at, background_z(bg, n)).with_scale(scale.extend(1.0));
@@ -264,6 +360,7 @@ pub fn sync_room_art(
     game: NonSend<Game>,
     files: Res<ArtFiles>,
     room_size: Res<RoomSize>,
+    view: Res<ViewRect>,
     mut images: ResMut<Assets<Image>>,
     mut cache: ResMut<ArtImages>,
     mut shown: ResMut<ShownArt>,
@@ -282,6 +379,9 @@ pub fn sync_room_art(
     shown.placed_tick = tick;
     let mut old = std::mem::take(&mut shown.entities);
     old.extend(shown.backgrounds.drain(..).flatten());
+    if let Some(e) = shown.color.take() {
+        old.push(e);
+    }
     for e in old {
         commands.entity(e).despawn();
     }
@@ -295,39 +395,27 @@ pub fn sync_room_art(
     let tiles = load_tiles(&files.0, &def.name).unwrap_or_default();
     *ladder = ladder_of(&tiles);
     let size = room_size.0;
+    let cover = cover(size, *view);
+    let color = colour_of(&art, plain);
+    place_color(&mut commands, &mut shown, color, size, cover);
     let mut spawned = Vec::new();
-    let color = match plain {
-        Some(p) => Some(p.0),
-        None => art.color.map(|[r, g, b]| Color::srgb_u8(r, g, b)),
-    };
-    if let Some(color) = color {
-        spawned.push(
-            commands
-                .spawn((
-                    Sprite::from_color(color, size),
-                    Transform::from_xyz(0.0, 0.0, Layer::Colour.z()),
-                    RUN_ONLY,
-                ))
-                .id(),
-        );
-    }
-    shown.backgrounds = art
-        .backgrounds
-        .iter()
-        .enumerate()
-        .map(|(n, bg)| {
-            if !shows(bg, plain) {
-                return Vec::new();
-            }
-            let img = image(&mut cache, &files.0, &mut images, &bg.image);
-            spawn_background(&mut commands, bg, n, img.as_ref(), size, 0)
-        })
-        .collect();
     for (sprite, t) in tile_sprites(&tiles, &ladder, size, &files.0, &mut images, &mut cache) {
         spawned.push(commands.spawn((sprite, Anchor::TOP_LEFT, t, RUN_ONLY)).id());
     }
     shown.entities = spawned;
     shown.art = art;
+    place_backgrounds(
+        &mut commands,
+        &files.0,
+        &mut images,
+        &mut cache,
+        &mut shown,
+        plain,
+        size,
+        cover,
+        0,
+    );
+    shown.view = Some(*view);
 }
 
 /// The draw order rungs of a room's tile layers.
@@ -387,7 +475,9 @@ pub(crate) fn still(
         let Some((handle, size)) = image(cache, files, images, &bg.image) else {
             continue;
         };
-        for (sprite, at, scale) in background_sprites(bg, &handle, size, room, 0) {
+        for (sprite, at, scale) in
+            background_sprites(bg, &handle, size, room, (0.0, 0.0, room.x, room.y), 0)
+        {
             let t = corner(room, at, background_z(bg, n)).with_scale(scale.extend(1.0));
             out.push((sprite, t));
         }
@@ -397,7 +487,9 @@ pub(crate) fn still(
     (out, ladder)
 }
 
-/// Moves the scrolling background layers once per tick: each one is rebuilt where it is now.
+/// Keeps the colour and the background layers on screen when the view moves (a camera snap or a
+/// follow) and moves the scrolling layers once per tick: each is rebuilt where it is now. The
+/// room's tiles and instances stay room-bound.
 #[allow(
     clippy::too_many_arguments,
     reason = "a Bevy system: each is one resource it reads"
@@ -407,29 +499,46 @@ pub fn scroll_backgrounds(
     game: NonSend<Game>,
     files: Res<ArtFiles>,
     room_size: Res<RoomSize>,
+    view: Res<ViewRect>,
     mut images: ResMut<Assets<Image>>,
     mut cache: ResMut<ArtImages>,
     mut shown: ResMut<ShownArt>,
     plain: Option<Res<PlainBackdrop>>,
 ) {
     let plain = plain.as_deref();
+    if shown.room.is_none() {
+        return;
+    }
     let tick = game.sim.world().tick;
-    if tick == shown.placed_tick || shown.room.is_none() {
+    let moved = shown.view != Some(*view);
+    let scrolls = shown
+        .art
+        .backgrounds
+        .iter()
+        .any(|bg| bg.speed != (0.0, 0.0));
+    if !moved && (!scrolls || tick == shown.placed_tick) {
         return;
     }
     shown.placed_tick = tick;
     let ticks = tick.saturating_sub(shown.start_tick);
-    let shown = &mut *shown;
-    for (n, bg) in shown.art.backgrounds.iter().enumerate() {
-        if bg.speed == (0.0, 0.0) || !shows(bg, plain) {
-            continue;
-        }
-        for e in shown.backgrounds[n].drain(..) {
-            commands.entity(e).despawn();
-        }
-        let img = image(&mut cache, &files.0, &mut images, &bg.image);
-        shown.backgrounds[n] = spawn_background(&mut commands, bg, n, img.as_ref(), room_size.0, ticks);
+    let room = room_size.0;
+    let cover = cover(room, *view);
+    if moved {
+        let color = colour_of(&shown.art, plain);
+        place_color(&mut commands, &mut shown, color, room, cover);
     }
+    place_backgrounds(
+        &mut commands,
+        &files.0,
+        &mut images,
+        &mut cache,
+        &mut shown,
+        plain,
+        room,
+        cover,
+        ticks,
+    );
+    shown.view = Some(*view);
 }
 
 #[cfg(test)]
@@ -537,7 +646,7 @@ mod tests {
     fn a_tiled_axis_covers_the_room_exactly() {
         // Image 64 px in a 100 px room, starting at 0: one repeated piece.
         assert_eq!(
-            axis(100.0, 64.0, 64.0, 0.0, true),
+            axis(0.0, 100.0, 64.0, 64.0, 0.0, true),
             [Segment {
                 at: 0.0,
                 len: 100.0,
@@ -548,7 +657,7 @@ mod tests {
         );
         // Scrolled 10 px right: the last 10 px of the image first, then the repeat from 10.
         assert_eq!(
-            axis(100.0, 64.0, 64.0, 10.0, true),
+            axis(0.0, 100.0, 64.0, 64.0, 10.0, true),
             [
                 Segment {
                     at: 0.0,
@@ -567,12 +676,12 @@ mod tests {
             ]
         );
         // Scrolled 10 px left is the same as 54 px right.
-        assert_eq!(axis(100.0, 64.0, 64.0, -10.0, true)[0].from, 10.0);
+        assert_eq!(axis(0.0, 100.0, 64.0, 64.0, -10.0, true)[0].from, 10.0);
     }
 
     #[test]
     fn an_untiled_axis_is_one_copy_cut_at_the_room_edge() {
-        let s = axis(100.0, 64.0, 64.0, 60.0, false);
+        let s = axis(0.0, 100.0, 64.0, 64.0, 60.0, false);
         assert_eq!(
             s,
             [Segment {
@@ -583,11 +692,60 @@ mod tests {
                 repeat: false
             }]
         );
-        assert!(axis(100.0, 64.0, 64.0, 100.0, false).is_empty());
-        assert!(axis(100.0, 64.0, 64.0, -64.0, false).is_empty());
+        assert!(axis(0.0, 100.0, 64.0, 64.0, 100.0, false).is_empty());
+        assert!(axis(0.0, 100.0, 64.0, 64.0, -64.0, false).is_empty());
         // Stretched to the room: the whole image over the whole room.
-        let s = axis(100.0, 50.0, 100.0, 0.0, false);
+        let s = axis(0.0, 100.0, 50.0, 100.0, 0.0, false);
         assert_eq!((s[0].len, s[0].from, s[0].to), (100.0, 0.0, 50.0));
+    }
+
+    /// The view can leave the room (#1788): the colour and the tiled wallpaper must still cover
+    /// it, with the tiling anchored to the room's coordinates.
+    #[test]
+    fn a_view_below_the_room_keeps_the_background_tiled_over_it() {
+        // Room 0..608, view 608..1216: one repeated piece from the room's own offset.
+        assert_eq!(
+            axis(0.0, 1216.0, 608.0, 608.0, 0.0, true),
+            [Segment {
+                at: 0.0,
+                len: 1216.0,
+                from: 0.0,
+                to: 608.0,
+                repeat: true
+            }]
+        );
+        // An offset not aligned with the room: the partial copy first, then the repeat past
+        // the room's edge.
+        let s = axis(0.0, 1216.0, 64.0, 64.0, 20.0, true);
+        assert_eq!(
+            (s[0].at, s[0].len, s[0].from, s[0].to),
+            (0.0, 20.0, 44.0, 64.0)
+        );
+        assert_eq!((s[1].at, s[1].len), (20.0, 1196.0));
+        assert!(s[1].repeat);
+        // A view that starts below the room: the partial copy begins at the view, not at 0.
+        let s = axis(700.0, 1216.0, 64.0, 64.0, 20.0, true);
+        assert_eq!(
+            (s[0].at, s[0].len, s[0].from, s[0].to),
+            (700.0, 24.0, 40.0, 64.0)
+        );
+        assert_eq!((s[1].at, s[1].len), (724.0, 492.0));
+        assert!(s[1].repeat);
+    }
+
+    #[test]
+    fn the_cover_is_the_room_together_with_the_view() {
+        let room = Vec2::new(800.0, 608.0);
+        let view = |x: f32, y: f32| ViewRect {
+            x,
+            y,
+            w: 800.0,
+            h: 608.0,
+            angle: 0.0,
+        };
+        assert_eq!(cover(room, view(0.0, 0.0)), (0.0, 0.0, 800.0, 608.0));
+        assert_eq!(cover(room, view(0.0, 608.0)), (0.0, 0.0, 800.0, 1216.0));
+        assert_eq!(cover(room, view(-100.0, -50.0)), (-100.0, -50.0, 800.0, 608.0));
     }
 
     #[test]
@@ -600,6 +758,7 @@ mod tests {
             &Handle::default(),
             Vec2::new(50.0, 40.0),
             Vec2::new(800.0, 608.0),
+            (0.0, 0.0, 800.0, 608.0),
             0,
         );
         assert_eq!(sprites.len(), 1);

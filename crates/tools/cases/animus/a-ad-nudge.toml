@@ -1,0 +1,32 @@
+# Imported from research trace animus/a-ad-nudge by `iwbtg trace import`; finished by hand
+# (docs/architecture/traces.md, plan 9.2).
+# Recorder: --object player --room room42 --at 2 --from 2 (room42 = room_14).
+#
+# OPEN: the recorded inputs press the raw keys A and D. The package's nudge reads the client
+# actions `extra1`/`extra2` (physics.toml `ad_nudge`, ANI-137), but a trace case compiles its
+# `.inputs` with the fixed IWBTG default key map, which binds neither A nor D. So the raw keys are
+# dropped and the nudge cannot run in this case. It passes once the trace input map binds A/D to
+# extra1/extra2 for a package that uses `ad_nudge`, or when an action-named input trace exists
+# (client issue filed). The feel contract `physics/animus_ad_nudge` covers the same mechanic with
+# action inputs and is green; this case keeps the recorder evidence linked.
+source = "animus/a-ad-nudge"
+kind = "diff"
+open = "raw A/D keys reach no action through the fixed IWBTG trace key map (the nudge reads extra1/extra2); the feel contract physics/animus_ad_nudge covers the mechanic"
+start = { room = "room_14", difficulty = 0 }
+at = 2
+first_frame = 2
+object = "kid"
+original_object = "player"
+dll_mode = "model"
+seed = 0
+setup = []
+ignore = ["id", "sprite_index", "sprite_name", "mask_index"]
+required = []
+
+[vars]
+
+[unprobed]
+"keyboard_check(ord('D'))" = "the raw D key is not a client action; the nudge reads extra2"
+
+[rooms]
+"room_14" = "room42"

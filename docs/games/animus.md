@@ -6,12 +6,12 @@ name: "I wanna be the Animus"
 slug: animus
 source: https://delicious-fruit.com/game/10550
 engine: gm8
-status: converted
+status: ported
 objects_total: 359
 objects_specced: 75
 objects_scripted: 284
 traces_passing: 1
-traces_total: 1
+traces_total: 2
 ---
 
 # I wanna be the Animus (`animus`)
@@ -22,21 +22,29 @@ Port target: games repo issues #64–#70 (parent
 `research/specs/games/animus/CLONE_SPEC.md` (#66). Progress front-matter is read by
 `progress/generate.py`; `null` and `unknown` mean **not measured yet** (#1367).
 
+Every placed instance resolves to a built-in, a preset or one of **15 hand-written scripts**
+(plus the A2 built-ins and presets). Strict `pkg check` is clean (99 F3 load warnings, all
+format-0 legacy param aliases) and `pkg pack` writes 1141 files. Trace: `tr-mech-04` OK and
+`a-ad-nudge` OPEN (the trace input map cannot carry A/D yet, client#1791), so 1 of 2. The six
+feel contracts in `crates/tools/feel/` are green. Status is `ported`, not Beta: the package PR
+stays open until the user's playtest.
+
 ## Open
 
 Decisions only the user can make. Each carries the default the lead builds on. `revisit` marks a
 default that is cheap to undo (data, display text, a cut) and stays open until the user answers;
 an item without it would change boards or content once it ships. The engine facts come from the
-family A2 spec (`research/specs/engines/gm8/kid/A2.md`), the engine menu template
+family A2 spec (`research/specs/engines/gm8/kid/yuutu-aslant.md`), the engine menu template
 (`research/specs/engines/gm8/menus.md`) and the package census (#64); the clear and the menu flow
-are confirmed by the clean-room spec in #66.
+are confirmed by the clean-room spec in #66 and its follow-up (research#341).
 
 - **Q:** What does Time Attack cut? Context: the game has 32 rooms. Four are the frame: the boot
   room `init` (`@init` hands over to the next room, `@world_2` is the controller), the title
   `title` (one `@title_button`), the slot chooser `menu` (one `@menu_select`; three save slots,
   Jump goes on to `select_stage`), and the difficulty/load chooser `select_stage` (five
-  `@warp_start` doors — `dif` 0 "Medium" at (624,80), 4 "LoadGame" at (144,80), 1 "Hard" at
-  (144,368), 3 "Impossible" at (384,368), 2 "VeryHard" at (624,368) — plus 176 `@miniblock` and 12
+  `@warp_start` doors — `dif` 0 "Medium" at (624,80), 4 "LoadGame" at (144,80), 1 `"  Hard"`
+  (two leading spaces) at (144,368), 3 "Impossible" at (384,368), 2 "VeryHard" at (624,368); the
+  room's `playerStart` at (384,96) spawns the kid at (401,119) — plus 176 `@miniblock` and 12
   `block` forming the room frame). The other 28 rooms are play rooms; 22 of them are the one
   reachable route (Q2). No room on the route is a cutscene or a dialogue scene, and none is
   optional. Options: (a) cut the three menu rooms only, (b) also cut the boot room, (c) also cut
@@ -74,9 +82,12 @@ are confirmed by the clean-room spec in #66.
   kid overlaps it and Up is pressed it opens a modal message, "Press W key to return to this map";
   the `sign` built-in models exactly this object (`mode = "on_up_press"`, and it names ANI's
   `kanbanED` in its doc). Text drawn by the menu rooms is cut with them, and `@objmiku`'s countdown
-  text is in an unreachable sample room (Q10). The `ed` helper `@edfrozen` has alarms that set and
-  clear the kid's frozen flag but no Create code and nothing that arms them, so it never runs; the
-  clear is on the kid's spawn cell anyway. **Default (`revisit`):** no `[stripped] cutscenes` and
+  text is in an unreachable sample room (Q10). The `ed` helper `@edfrozen` does run: its Create
+  arms Alarm 0 for 1 tick (set the kid's frozen flag) and Alarm 1 for 30 ticks (clear it), so
+  entering `ed` freezes the kid for 30 ticks (freeze on the first tick in `ed`, unfreeze on tick
+  30). It sits off the spawn and the
+  clear fires in the entry tick's collision phase, so in a ranked run the freeze is post-clear
+  (ANI-038/039). **Default (`revisit`):** no `[stripped] cutscenes` and
   no `dialogues`; `@kanban_ed` becomes the `sign` built-in in both modes and shows the client's
   standard 150-tick text box when read. It sits past the clear cell, so it is not on the ranked
   path.
@@ -130,14 +141,15 @@ are confirmed by the clean-room spec in #66.
   `run_end` on the touching kid. `roomend`'s copy is used only by a sample map, if one is ever
   added (Q10). Quitting is the client's Quit, not a game event.
 - **Q:** What happens to the game's own hard-coded keys? Context: `world` binds W to warp to
-  `roomED` from any play room once `global.boss[1]` is set, destroying the kid so `ed`'s kid_start
-  spawns it on the clear; the `ed` sign tells the player about it. It also binds Esc to end the
+  `roomED` from any play room once `global.boss[1]` is set **and `global.death = 0`**, destroying
+  the kid so `ed`'s kid_start spawns it on the clear; the `ed` sign tells the player about it. It also binds Esc to end the
   game (the room caption says `[Esc]:end`), F2 to restart, Alt+F4 to end, and Ctrl+M to toggle
   background music (saved in the slot). The client owns Esc (pause) and F2 (engine reset). W can
   only be used after `boss[1]`, which is set in `room60b` immediately before the warp to `ed`, so
   it cannot shorten a ranked run; after a clear it is a way back to the end room. **Default
-  (`revisit`):** keep W in both modes as the game's own extra action (an `[events.keys]` row bound
-  to `extra3` and labelled in `[controls]`) and keep Ctrl+M as an audio-only game action saved
+  (`revisit`):** keep W in both modes as the game's own extra action `extra3` (labelled in
+  `[controls]`; the warp itself needs a script-side key read, client#776) and keep Ctrl+M as an
+  audio-only game action saved
   with the slot; the client's Esc pause wins in both modes (the original's quit becomes Quit / Back
   to the shelf in the pause menu), and F2 keeps the engine reset meaning (`[engine.reset]`). No
   game key is rebound.
@@ -157,7 +169,9 @@ are confirmed by the clean-room spec in #66.
   `@obj_sita` ×10) → `roommiku` (an avoidance with `@objmiku` and a 1:25 timer) → `roomend` (a
   second clear); `roomboss` (`@bosstest` + `@boss_hp`) → `roomend`; `megaman01` (the engine's
   Mega Man sample, 947 instances); and `sampleroom01` (a warp back to `stage01`). No placed warp,
-  `select_stage` door, script or object names them as a destination. They are the family A2
+  `select_stage` door, script or object names any of them as a destination, so all six are
+  unreachable: `roommiku` and `roomend` are entered only from rooms that nothing enters (ANI-026).
+  They are the family A2
   engine's sample rooms; the gravity flip, the boss HP bar and the avoidance timer appear only in
   them, and the reachable game is the 22-room chain (Q2). Options: (a) leave them unreachable as in
   the original and add no maps, (b) add them as a bonus map so the content is playable, (c) cut
@@ -165,3 +179,96 @@ are confirmed by the clean-room spec in #66.
   room table but not on the ranked path and not as maps — they are the engine's demos, not the
   author's level. If the user wants them playable, add a `samples` map once #66 checks the
   avoidance and boss scripts.
+
+## Deviation log
+
+Every entry names its feel-impact tier, the feel contract it is pinned by (or why none applies),
+its evidence (spec claim, trace, or package file) and the date. Tiers: F1 changes what a skilled
+player can do; F2 is visible or audible; F3 no player can observe.
+
+### Kept quirks
+
+- **The ranked clear is the `ed` `@objgameclear`, mapped to `game_clear` with
+  `save_with_position`** — Tier F1. Contract `lifecycle/animus_clear` (the entry tick sets
+  `clear`, saves `ed` at 1761,503 and freezes the Kid for 30 ticks). Evidence: ANI-036, ANI-114,
+  ANI-038/145. Kept 2026-11-29. `ed`'s kid_start is on the clear cell, so a run entering `ed`
+  clears on its first tick; `roomend`'s copy is dropped as sample-only (ANI-037).
+- **The A/D nudge is active at the end of the movement step** — Tier F1. Contract
+  `physics/animus_ad_nudge` (D +1, Right+D +4, the jump tick still +1, A airborne nothing).
+  Evidence: ANI-137, `a-ad-nudge`, A2-101/110/177. Kept 2026-11-29. The A2 preset leaves it out
+  because the other Aslant games lack it; `physics.toml`'s `[events] step` adds `ad_nudge`, as
+  `docs/format/examples/kotaro-physics.toml` prescribes, and `[controls]` labels A/D as extra1/2.
+- **The route boss is 30 hits with a ~60-tick immune window after each** — Tier F1. Contract
+  `collision/animus_boss_gate` (hp 30 → 29, flash 1 for the window, the bar follows hp/30, the
+  item stays hidden). Evidence: ANI-047/142. Kept 2026-11-29. `flashobject(10, 6)` is six 10-tick
+  toggles, i.e. ~60 ticks; the script uses a single 60-tick timer.
+- **A save writes the Kid's spot; R reloads it; a death counts once** — Tier F1. Contracts
+  `lifecycle/animus_save_restart` (x 97 saved from 97.0, reload falls from 567) and
+  `lifecycle/animus_death_and_respawn` (death 1, GAMEOVER hidden 30 ticks then visible, R
+  reloads). Evidence: ANI-092/095/098, A2-083/084/091. Kept 2026-11-29.
+- **Four maps, one per difficulty door, with identical geometry** — Tier F1 (ranked config).
+  Contract: none — it is `[[maps]]` data, not a sim rule. Evidence: ANI-012/111, the `select_stage`
+  doors. Kept 2026-11-29. Only the save bands (`min_difficulty_removed`) and Medium's bow differ.
+- **The six sample rooms stay in the package but unreachable** — Tier F3 (not on a map).
+  Contract: none — no route enters them. Evidence: ANI-090/119. Kept 2026-11-29. `roommiku` and
+  `roomend` are entered only from rooms that nothing enters (ANI-026).
+
+### Fixed bugs
+
+- **`ochimus` could not run: `this.hp` and `this.flash` were undeclared script variables** —
+  Tier F1 (room60b crashed on Create, so the route's last room could not be played). Contract
+  `collision/animus_boss_gate`. The object now declares `params = { hp = 30, flash = 0 }`
+  (`docs/format/script-api.md`: a script variable must be declared in the package). Evidence:
+  before, `feel run` reported `scripts/ochimus.rhai: unknown variable hp ... Create, tick 0`;
+  after, the room runs and the HP bar follows. Found in the #67 package and fixed 2026-11-29.
+- **The boss flash was 10 ticks; `flashobject(10, 6)` is six toggles, so ~60** — Tier F1 (the
+  damage rate). Contract `collision/animus_boss_gate` (hp stays 29 through tick 100 and flash
+  clears by tick 120). Evidence: ANI-142. Fixed 2026-11-29.
+
+### Known differences
+
+- **99 format-0 legacy param-alias warnings at load** — Tier F3 (load message, no behaviour).
+  Contract: none — `pkg check` output. Evidence: `pkg check` (99 warnings, e.g. `trg`/`v`/`h` on
+  the 172 trap movers renamed to `trigger_id`/`vspeed`/`hspeed`). Decided 2026-11-29. The aliases
+  move in #1267 at a format major.
+- **Classic's menu text falls back to a system font** — Tier F2 (visible in Classic). Contract:
+  none — the extraction has no glyph data (research#318). Evidence: ANI-103. Decided 2026-11-29.
+  Ranked cuts the title/slot/difficulty screens.
+- **The four `object_order` interleave conflicts are unresolved** — Tier F3 (only where two merged
+  kinds' events interact in one tick; no trace shows one on the route). Contract: none.
+  Evidence: ANI-099/107, `game.toml` OPEN 13. Decided 2026-11-29.
+- **Room files say speed 30/60 but the world controller forces 50** — Tier F3 (the tick rate is
+  the engine's 50). Contract: none. Evidence: ANI-014/106, `world` built-in. Decided 2026-11-29.
+
+### Open
+
+- **Autorun in `room_15` and `room_16` is not modelled** — Tier F1 (those rooms play at walking
+  speed instead of the forced 3 px/tick; ranked times differ). Contract: none — a green contract
+  cannot exist until the sim has a forced-run action or room flag; the walk always reads L/R.
+  Evidence: ANI-138. Filed client#1792. Open 2026-11-29.
+- **The 395 path-driven movers are static (`ge8253b15`)** — Tier F1 (they should animate on the
+  route). Contract: none — the converter writes no paths, so there is nothing to assert yet.
+  Evidence: ANI-076/140, research#312 (paths), research#336. Open 2026-11-29.
+- **W is unwired and `mugenjump`'s key read is approximated** — Tier F1 (the game's own shortcut
+  and the infinite-double-jump zone). Contracts: none — the script API lacks a key read, so W
+  cannot be bound; `mugenjump` uses the nearest behaviour. Evidence: ANI-050/065, client#776.
+  Open 2026-11-29. The W condition (`boss[1]` set **and** `death = 0`) is recorded in
+  `[controls]` and the page.
+- **The music twin is inert** — Tier F2 (audio: the nine `playMusic` instances that pass
+  `sound_stop_all` or a conditional track). Contract: none — the guard is a converter gap.
+  Evidence: ANI-100, research#329, client#939. Open 2026-11-29.
+- **The route's untraced families keep their static approximation** — Tier F1/F2 (fall/rise
+  trigger timings, `block02`'s 60-tick block, the `chin` sets, the `cyusin` orbit, the
+  `haikeikotei` parallax). Contracts: none — no recorder run covers them. Evidence: ANI-128,
+  games#92. Open 2026-11-29. The scripts follow the event files; a trace would settle feel.
+- **The boss's attack alarms and `bossreda` path parts are not spawned; the flash does not blink**
+  — Tier F1/F2 (the boss is passive and does not visibly flash). Contract: none beyond
+  `collision/animus_boss_gate`'s HP window. Evidence: ANI-140/142/128. Filed client#1793. Open
+  2026-11-29.
+- **Classic's LoadGame door (`dif = 4`) is not wired** — Tier F1/F2 (Classic Continue). Contract:
+  none — Classic's menus are games#48 and the door needs the save read path. Evidence: ANI-143,
+  games#69. Open 2026-11-29.
+- **The `a-ad-nudge` trace case is OPEN** — Tier F3 (proof, not gameplay). Contract
+  `physics/animus_ad_nudge` covers the mechanic with action inputs; the case cannot map the raw A/D
+  keys through the fixed trace key map. Evidence: `crates/tools/cases/animus/a-ad-nudge.toml`,
+  client#1791. Open 2026-11-29.

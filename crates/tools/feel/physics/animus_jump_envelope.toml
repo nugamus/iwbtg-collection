@@ -1,0 +1,72 @@
+# animus's jump and double jump (A2 Aslant family, ANI-079): the A2 kid constants are jump 8.5,
+# jump2 7, gravity 0.4 and maxVspeed 9, so the two apexes, the pressed steps and the landing are
+# what a player judges. room_1's kid_start (32,544) spawns the Kid at (49,567), the same cell as
+# rely's reference room, so the envelope is the A2 numbers rather than a copied trace.
+# Scenario: a held first jump, a held second jump in the air, then the landing.
+id = "physics/animus_jump_envelope"
+impact = "F1"
+package = "animus"
+start = { room = "room_1", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:ANI-079", "spec:A2-001", "spec:A2-039", "trace:animus/a-ad-nudge"]
+
+inputs = """
+frames 10-29: hold jump
+frames 32-41: hold jump
+frame 109: end
+"""
+
+# Standing at the spawn before the first press.
+[[assert]]
+tick = 10
+room = "room_1"
+kid_count = 1
+kid.x = { exact = 49.0 }
+kid.y = { within = 0.5, of = 567.4, why = "the standing height; half a pixel is below what a player sees" }
+kid.djump = { exact = 1.0 }
+
+# The first press moves the Kid on the pressed step.
+[[assert]]
+tick = 11
+control = { action = "jump", metric = "kid.y", latency_max = 0, why = "a grounded jump responds on the pressed step" }
+
+# The first jump's apex, just before the release.
+[[assert]]
+tick = 30
+kid.y = { within = 0.5, of = 481.4, why = "the held first jump peaks at y = 481.4; half a pixel is the visible window" }
+
+# The air jump spends the double jump.
+[[assert]]
+tick = 33
+kid.djump = { exact = 0.0 }
+kid.y = { within = 0.5, of = 475.55, why = "the air jump starts rising on the pressed step" }
+
+# The second apex: the air jump from the falling 482.15 rises 22.6 px (jump2 7 less gravity).
+[[assert]]
+tick = 36
+kid.y = { within = 0.5, of = 459.55, why = "the double jump peaks at y = 459.55; half a pixel is the visible window" }
+
+# Still falling one tick before the landing, landed (and the air jump restored) on the next.
+[[assert]]
+tick = 58
+kid.vspeed = { within = 0.000001, of = 8.8, why = "0.4 added twenty-two times leaves an 8.8 with a 2e-15 residue" }
+
+[[assert]]
+tick = 59
+kid.vspeed = { exact = 0.0 }
+kid.y = { within = 0.5, of = 566.75, why = "the landing height; half a pixel is the visible window" }
+kid.djump = { exact = 1.0 }
+
+# The settle step keeps the landing remainder.
+[[assert]]
+tick = 60
+kid.vspeed = { exact = 0.4 }
+kid.y = { within = 0.5, of = 567.15, why = "the settle step; half a pixel is the visible window" }
+
+[[assert]]
+tick = 110
+status = "running"
+death = 0
+kid_count = 1

@@ -1,0 +1,72 @@
+# eat_the_lemon's death and respawn (family B): suicide on Q, the death state with its feedback,
+# and R bringing the Kid back at the spawn save. No auto-respawn: the Kid stays gone until R.
+# Scenario = the engine death that both family B games share (B-061..B-066, B-119) and the hub's
+# first-play save (B-013, B-082). The Q press kills on the pressed step, the death counts once,
+# the white blood and GAMEOVER appear where the Kid was, and R reloads the hub save.
+id = "lifecycle/eat_the_lemon_death_and_respawn"
+impact = "F1"
+package = "eat_the_lemon"
+start = { room = "hub", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:B-059", "spec:B-061", "spec:B-062", "spec:B-064", "spec:B-065", "spec:B-067", "spec:B-072", "spec:B-119", "spec:ELM-055"]
+
+inputs = """
+frame 10: press suicide
+frame 11: release suicide
+frame 30: press restart
+frame 31: release restart
+frame 60: end
+"""
+
+# Alive and uncounted before the suicide.
+[[assert]]
+tick = 10
+room = "hub"
+kid_count = 1
+death = 0
+
+# The Q press kills on the pressed step: the Kid is gone, the death counts once, and the blood
+# emitter and the GAMEOVER banner appear.
+[[assert]]
+tick = 11
+kid_count = 0
+death = 1
+room = "hub"
+"instance_number(@blood_emitter_2)" = { exact = 1.0 }
+"instance_number(@gameover)" = { exact = 1.0 }
+
+# Nothing brings the Kid back on its own.
+[[assert]]
+tick = 20
+kid_count = 0
+death = 1
+
+# R reloads the hub save: the Kid is back at the spawn, no motion that tick.
+[[assert]]
+tick = 31
+room = "hub"
+kid_count = 1
+death = 1
+
+# The next tick the loaded Kid stands at the saved integer spot (49, 567).
+[[assert]]
+tick = 32
+kid.x = { exact = 49.0 }
+kid.y = { exact = 567.0 }
+kid.vspeed = { exact = 0.0 }
+
+# Then one gravity step to the settled height.
+[[assert]]
+tick = 33
+kid.y = { within = 0.5, of = 567.4, why = "one gravity step from the saved height; half a pixel is the visible window" }
+
+# He stays in the run with the death still counted.
+[[assert]]
+tick = 60
+status = "running"
+kid_count = 1
+death = 1
+kid.x = { exact = 49.0 }
+kid.y = { within = 0.5, of = 567.4, why = "the settled height; half a pixel is below what a player sees" }

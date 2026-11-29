@@ -1,12 +1,25 @@
 # Feel baseline (#1167, #1168): every port contract's status on the package source it ran against.
 # Written by `cargo xtask feel --bless`; names and statuses only. A skipped contract keeps its last entry.
+collision/animus_boss_gate OK
+collision/eat_the_lemon_bullet_hazards OK
 collision/eat_the_new_year_boss_arena OK
 collision/eat_the_new_year_spike_death OK
 collision/kaenbyou_spike_death_timing OK
 collision/rely_the_needle_spike_death OK
+lifecycle/animus_clear OK
+lifecycle/animus_death_and_respawn OK
+lifecycle/animus_save_restart OK
+lifecycle/eat_the_lemon_death_and_respawn OK
+lifecycle/eat_the_lemon_multikid_restart OK
+lifecycle/eat_the_lemon_save_restart OK
+lifecycle/eat_the_lemon_timer OK
 lifecycle/rely_the_needle_death_and_respawn OK
 lifecycle/rely_the_needle_reset_f2 OK
 lifecycle/rely_the_needle_save_restart OK
+physics/animus_ad_nudge OK
+physics/animus_jump_envelope OK
+physics/eat_the_lemon_double_jump OK
+physics/eat_the_lemon_jump_envelope OK
 physics/eat_the_new_year_double_jump OK
 physics/eat_the_new_year_platform OK
 physics/eat_the_new_year_slope_movement OK
