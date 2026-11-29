@@ -17,10 +17,17 @@
 //! the migration infers it from the room's profile. A file that does not parse as a versioned
 //! envelope (an older build's raw slot) is refused; the bytes are kept beside it as `<name>.old`.
 //! Every refusal is one warning and a new game, never a silent resume. `--no-save-file` never
-//! reads or writes it: a ranked run always starts a new game. A Classic run also never reads it
-//! to start (#1620). The shelf checks only whether one exists, to tell a save with no Classic
-//! stats apart from an unplayed game (#1743); a `--screenshot` check keeps neither the stats nor
-//! this check, so a capture still does not depend on the machine's save state (#1286).
+//! reads or writes it. On top of that flag, [`persist`] watches the run's own
+//! [`PlayMode`](iwbtg_sim::stripped::PlayMode): a `Stripped` (Time Attack) run never writes the
+//! file, whichever way it started, so a Time Attack run picked in game select cannot overwrite
+//! the Classic save with a save point or a retry (#1763). A `Original` (Classic) run keeps the
+//! file; it is the game's own save (#1620). The client never reads it to choose a run's start:
+//! Time Attack always starts a new game and Classic opens the game as it starts (#1620), so
+//! neither mode reads the file to start; only practice offers the saved spot
+//! ([`start_point`]), and practice is a Classic start. The shelf checks only whether one exists,
+//! to tell a save with no Classic stats apart from an unplayed game (#1743); a `--screenshot`
+//! check keeps neither the stats nor this check, so a capture still does not depend on the
+//! machine's save state (#1286).
 
 use std::sync::OnceLock;
 
