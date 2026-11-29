@@ -219,8 +219,9 @@ values the spec does not record, the script header says "standard model".
   Decided 2026-11-29. **Script complete, route Open:** the push follows SHO-085/A3-188 (2 px on
   support, airborne touches push; gravity 1 with the fall capped at 4), and `push_block` now
   counts as `@push_block` so `warpIdouBlock`'s collision fires (the missing class was why the
-  script never ran). The lower block still stops at (480,480) beside the (512,416..480) solid
-  wall, so the exit is reachable only by the upper-block puzzle (Open below); games#97.
+  script never ran). The lower block still stops at (480,480) beside the solid
+  (512,448)/(512,480) pillar (the base `block` is solid; SHO-085), so the exit is reachable
+  only by the upper-block puzzle (Open below); games#97.
 
 ### Known differences
 
@@ -332,17 +333,18 @@ fidelity. All opened 2026-11-29.
   (SHO-085/A3-188: 2 px on support, airborne touches push, gravity 1 with the fall capped at 4)
   and the chain is scripted: `push_block` counts as `@push_block` so `warpIdouBlock`'s collision
   fires, and `warpBikkuri` is the literal `room_15`. The exit is not playable via the lower
-  (384,480) block: the (512,416..480) solid wall splits the lower corridor, so that block stops
-  at (480,480), which `physics/showdown_push_block` pins. The remaining route is the upper block
-  (320,128), a puzzle TAS left to the user's full-clear batch:
+  (384,480) block: the solid (512,448)/(512,480) pillar splits the lower corridor (SHO-085,
+  corrected in research PR #367), so that block stops at (480,480), which
+  `physics/showdown_push_block` pins. The remaining route is the upper block (320,128), a puzzle
+  TAS left to the user's full-clear batch:
   1. The block sits on the y=160 platform, and the Kid cannot stand left of it at that level, so
      the first leg needs airborne pushes: jump from the row6 platform (y=192, x≈300) and touch
      its left side; each contact moves it 2 px right.
   2. At the y=160 gap (x=416) it falls to the y=384 platform, landing near (416,352).
   3. Push it left off that platform's edge at x=416 so it lands at x≈414, leaving standing room
      on col12; then stand at col12 and push it right along y=384.
-  4. At the col17 edge (x≈576) it falls down the col18 shaft onto the `warpIdouBlock` at
-     (576,480), which creates `warpBikkuri`; the fall then carries the Kid to `room_15`.
+  4. Push it off column 17 (x≈576) into the column-18 shaft; it falls onto the `warpIdouBlock`
+     at (576,480), which creates `warpBikkuri`, and the fall carries the Kid to `room_15`.
   Evidence: SHO-085, SHO-009, A3-188, COL-044; games#97 (open). Opened 2026-11-29.
 - **Room gateway runtime proof (F1, route)** — static reach is proven by `pkg check`; the runtime
   half is partial. `lifecycle/showdown_midboss_trigger` (new) starts `room_24` from a save
