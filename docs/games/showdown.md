@@ -210,11 +210,13 @@ values the spec does not record, the script header says "standard model".
   placed warp: `warpIdouBlock` at (576,480) creates `warpBikkuri` at (224,-300) when a
   `pushBlock` touches it, and the falling warp (vspeed 0.5) sends the Kid to `room_15` on touch
   (SHO-090, SHO-085; games#93, research `d4f62c4`). The port now scripts that chain and keeps the
-  push-block requirement; `room_24`'s exit was already the mid-boss whiteout's
-  `room_goto(room_25)` (SHO-039), and `room_41`'s `TikakuWarp` already carries
-  `roomTo = "room_42"`. `pkg check`'s 10 reach warnings are gone, so the timing chain reaches
-  `room_49` and `room_end`. Tier F1 (route). Contract: none — `pkg check`'s reachability is the
-  check. Evidence: SHO-009/SHO-024 (updated), SHO-090, games#93. Decided 2026-11-29. **Open:** the
+  push-block requirement; `warpBikkuri` warps with the literal `room_goto("room_15")` that
+  SHO-009's `roomTo = room015` gives, not `room_goto_next`. `room_24`'s exit was already the
+  mid-boss whiteout's `room_goto(room_25)` (SHO-039), and `room_41`'s `TikakuWarp` already
+  carries `roomTo = "room_42"`. `pkg check`'s 10 reach warnings are gone, so the timing chain
+  reaches `room_49` and `room_end`. Tier F1 (route). Contract: none — `pkg check`'s reachability
+  is the check, and the runtime gateway evidence is in Open below. Evidence: SHO-009/SHO-024
+  (updated), SHO-090, games#93. Decided 2026-11-29. **Open:** the
   chain's trigger needs a `pushBlock` at the `warpIdouBlock`, but room_14 places no
   `BlockHidari`/`BlockMigi` and the port's `pushBlock` Step is empty (SHO-085), so the exit is
   reachable in the data and not yet playable; games#97.
@@ -313,9 +315,9 @@ fidelity. All opened 2026-11-29.
   32 px and fades its alpha with the distance (Create alpha 0). The radius and the exact ramp are
   Inferred, so the port uses a 32 px radius and a linear fade (standard model); room_41's exit
   works. Contract needed for the exact radius/ramp. Evidence: research#340, SHO-067.
-- **Warp targets without a captured `roomTo` (F1, route)** — `warpIdou`, `warpIdouC`,
-  `warpBikkuri`, `sawattarakieruWarp` use `room_goto_next` (SHO-090). Contract needed.
-  Evidence: research#340.
+- **Warp targets without a captured `roomTo` (F1, route)** — `warpIdou`, `warpIdouC` and
+  `sawattarakieruWarp` use `room_goto_next` (SHO-090); `warpBikkuri` now has the literal
+  `room_goto("room_15")` from SHO-009. Contract needed. Evidence: research#340.
 - **Boss attack patterns and HP numbers (F1)** — `object889` (SHO-040) and `object908` (SHO-041,
   SHO-043): `bossHP02 = 15` is the client page's value; `bossHP01 = 10` is a standard model, as is
   the 20/30-tick hit cooldown, and the movement/attack alarms are not in the spec. The
@@ -331,6 +333,19 @@ fidelity. All opened 2026-11-29.
   Contract needed: a `room_14` route contract (Kid -> pushBlock -> warpIdouBlock -> warpBikkuri ->
   `room_15`). Evidence needed: the pushBlock Step behaviour (research#53, research#340). Opened
   2026-11-29 as games#97.
+- **Room gateway runtime proof (F1, route)** — static reach is proven by `pkg check`; the runtime
+  half is partial. `lifecycle/showdown_midboss_trigger` (new) starts `room_24` from a save
+  scaffold on the trigger and asserts that the trigger removes itself and creates `@obj_22`,
+  `@player_gradhiusu`, `@gurahaikei`, `@killer_45` and `@h_pber01` on the next tick (SHO-025,
+  SHO-039). The whiteout into `room_25` is not reachable yet: `mid_boss` creates `@obj_33` only
+  when the boss dies, and the fight needs the `playerGradhiusu` form (client#776) and the boss's
+  attack alarms (research#340); the whiteout's 200-tick `room_goto("room_25")` is the same
+  script-Step mechanism as the final-boss whiteout contracted by
+  `lifecycle/showdown_boss_whiteout_clear` (object916 -> `room_end`). `room_14` has no runtime
+  contract: its trigger needs a `pushBlock` on the `warpIdouBlock`, which play cannot produce
+  (games#97), and the feel harness has no instance setup; a trace case's setup needs a recorder
+  trace, and none exists for `room_14`. The route contract waits on games#97. Evidence: SHO-009,
+  SHO-025, SHO-039, SHO-040; client#776, research#340. Opened 2026-11-29.
 - **Jump blocks (F2)** — `JumpBlockS`/`JumpBlockD` (SHO-079) are destroyed on the kid's touch.
   Contract needed. Evidence: research#340.
 - **`hari_dossun` (F1)** — placed 13× on the route (`room_37`, `room_38`) with 41 lines of events
