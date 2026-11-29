@@ -12,6 +12,7 @@ mod consts;
 pub mod docs;
 pub mod execute;
 pub mod host;
+pub mod input;
 pub mod inst;
 pub mod paths;
 pub mod strings;

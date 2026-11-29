@@ -1,0 +1,29 @@
+# Showdown's title screen (CLONE_SPEC SHO-004): titleButton's Step goes to rMenu when Jump is
+# pressed this tick. The title room is cut in Time Attack, so this is a Classic flow.
+#
+# The user report (nugamus/iwbtg-collection#1830) covers the ports' title art not advancing;
+# evidence: SHO-004 (S/Objects/titleButton.events/Step.xml); the script is
+# scripts/title_button.rhai.
+id = "lifecycle/showdown_title_advance"
+impact = "F1"
+package = "showdown"
+start = { room = "title", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:showdown/SHO-004", "issue:nugamus/iwbtg-collection#1830"]
+
+inputs = """
+frame 10: press jump
+frame 11: release jump
+frame 40: end
+"""
+
+# Before the press the title stays.
+[[assert]]
+tick = 10
+room = "title"
+
+# The press reaches the Step at tick 11, which goes to rMenu.
+[[assert]]
+tick = 20
+room = "menu"

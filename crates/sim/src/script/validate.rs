@@ -26,6 +26,7 @@ use rhai::{AST, ASTFlags, ASTNode, Expr, FnCallExpr, Position, Stmt, Token};
 
 use super::host::Iws;
 use crate::def::{GameDef, ScriptId};
+use crate::input::Action;
 use crate::rules::RunnerRules;
 
 /// How serious an [`Issue`] is. Errors refuse the package; warnings only report.
@@ -223,6 +224,10 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     "len",
     // A parameter read (#1389): a number or a string, no side effect.
     "param",
+    // The input readers (#1185): pure reads of this tick's frame.
+    "held",
+    "pressed",
+    "released",
     // The view reads that do not return a number (#1531).
     "view_enabled",
     "view_visible",
@@ -890,6 +895,42 @@ fn check_node(cx: &mut Ctx, node: &ASTNode) {
     }
     if let ASTNode::Expr(e) = node {
         check_name_compare(cx, e);
+        check_input_call(cx, e);
+    }
+}
+
+/// The `input` handle's readers (#1185); a literal argument must name an action.
+const INPUT_FNS: &[&str] = &["held", "pressed", "released"];
+
+/// `input.held("jump")` and its siblings: an action name is the shared [`Action`] table, so a
+/// literal that names nothing is a load error listing every action. A computed name is checked
+/// when it runs (`script::input::action_of`).
+fn check_input_call(cx: &mut Ctx, e: &Expr) {
+    let Expr::Dot(b, _, _) = e else { return };
+    let Expr::MethodCall(c, _) = &b.rhs else { return };
+    if !INPUT_FNS.contains(&c.name.as_str()) || !is_input_receiver(&b.lhs) {
+        return;
+    }
+    if let Some(Expr::StringConstant(s, p)) = c.args.first()
+        && Action::from_name(s).is_none()
+    {
+        cx.error(
+            *p,
+            format!(
+                "unknown input action \"{s}\": the actions are {}",
+                super::input::action_names()
+            ),
+        );
+    }
+}
+
+/// Whether an expression is the `input` handle: the parser folds the compile-scope constant into
+/// a dynamic constant, and an unfurled handle stays a variable of that name.
+fn is_input_receiver(e: &Expr) -> bool {
+    match e {
+        Expr::Variable(x, ..) => x.1 == super::input::INPUT,
+        Expr::DynamicConstant(d, _) => d.is::<super::input::InputHandle>(),
+        _ => false,
     }
 }
 

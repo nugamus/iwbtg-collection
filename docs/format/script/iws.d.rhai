@@ -244,6 +244,8 @@ fn gm_ne(_: ?, _: ?) -> bool;
 
 fn gm_repeat(_: ?) -> int;
 
+fn held(_: Input, _: string) -> bool;
+
 fn index$get$(_: Globals, _: string) -> ?;
 
 fn index$get$(_: Instance, _: string) -> ?;
@@ -326,6 +328,8 @@ fn pop(_: VarArray) -> ?;
 
 fn pow(_: ?, _: ?) -> float;
 
+fn pressed(_: Input, _: string) -> bool;
+
 fn push(_: VarArray, _: ?) -> ();
 
 fn radtodeg(_: ?) -> float;
@@ -333,6 +337,8 @@ fn radtodeg(_: ?) -> float;
 fn random(_: ?) -> float;
 
 fn random_range(_: ?, _: ?) -> float;
+
+fn released(_: Input, _: string) -> bool;
 
 fn room_goto(_: string) -> ();
 

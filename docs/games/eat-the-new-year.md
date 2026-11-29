@@ -113,6 +113,12 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
 
 ### Fixed bugs
 
+- **The title did nothing on Jump** — Tier F1 (Classic flow). Contract:
+  `lifecycle/eat_the_new_year_title_advance`. `titleobje` was an inert decor object, so the title
+  art could not advance (user report, client#1830). It now has a script whose Step waits for a
+  press of the original's `global.button3` — the Jump binding — and calls `room_goto_next` into
+  `selectroom` (ENT-007); the title room is cut in Time Attack. The script reads the action through
+  the new `input.pressed("jump")` API (client#1185). Decided 2026-11-29.
 - **Water did nothing** — Tier F1. Contract: `physics/eat_the_new_year_water`. The converted
   `@water_2` had no area rectangle and no `refresh`, so the Kid fell through at full speed and the
   double jump was never restored. Fixed in the package: `refresh = "on_touch"` on the object and
@@ -150,10 +156,11 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
   because no placed platform has a speed in the converted data (no movingPlatform creation code;
   ENT-096 does not list one, so the platforms are the static pass-through kind). Evidence: the
   contract; `rooms/room_1.toml`, `rooms/room_3.toml`. Decided 2026-11-29.
-- **The title and difficulty-select menus have no scripts yet** — Tier F2 (visible). Contract: none
-  — Classic is games#55; the ranked mode cuts them. `@titleobje`, `@selectplayer`, `@selepla_start`
-  and `@selectcamera` are in the package without `script =` (ENT-009..ENT-013, ENT-082). Evidence:
-  `objects/`. Decided 2026-11-29.
+- **The difficulty-select menu and camera have no scripts yet** — Tier F2 (visible). Contract: none
+  — Classic is games#55; the ranked mode cuts them. `@selectplayer`, `@selepla_start` and
+  `@selectcamera` are in the package without `script =` (ENT-009..ENT-013, ENT-082). The title's
+  own `@titleobje` now advances to `selectroom` on Jump (ENT-007, `lifecycle/eat_the_new_year_title_advance`).
+  Evidence: `objects/`. Decided 2026-11-29.
 - **The osechi timeline is restored as data** — Tier F3. Contract: none. `timelines/osetimeline.toml`
   and `paths/pathtako.toml` are in the package although the converter does not write timelines or
   paths (ENT-092..ENT-094); `@osetiflg` starts the timeline and the ending plays after the clear.

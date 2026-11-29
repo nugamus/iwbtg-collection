@@ -1,0 +1,31 @@
+# eat_the_lemon's title screen (CLONE_SPEC ELM-005): rTitle is the background art plus the
+# spinning lemon; the invisible titleButton's Step goes to rMenu when the Jump binding is pressed
+# this tick. The title room is cut in Time Attack, so this is a Classic flow.
+#
+# The user reported that pressing Jump on the title did nothing, so the port's title art could not
+# advance (nugamus/iwbtg-collection#1830). Evidence: ELM-005
+# (E/Objects/titleButton.events/Step.xml); the script is scripts/title_button.rhai.
+id = "lifecycle/eat_the_lemon_title_advance"
+impact = "F1"
+package = "eat_the_lemon"
+start = { room = "title", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:eat-the-lemon/ELM-005", "issue:nugamus/iwbtg-collection#1830"]
+
+inputs = """
+frame 10: press jump
+frame 11: release jump
+frame 40: end
+"""
+
+# Before the press the title stays: the art draws and the script reads no Jump press.
+[[assert]]
+tick = 10
+room = "title"
+
+# The press is latched on the step ending at tick 11; titleButton's room_goto("menu") runs then
+# and the change applies at the room-request row.
+[[assert]]
+tick = 20
+room = "menu"

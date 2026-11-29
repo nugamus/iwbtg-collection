@@ -1,0 +1,30 @@
+# Animus's title screen (CLONE_SPEC ANI-004): titleButton's Step advances to rMenu on a Jump
+# press when global.lite = 0, and zeroes global.death. Its Create's slot cache (the saveExe pass
+# over the three slots) is the Classic slot menu's job (#48).
+#
+# The user report (nugamus/iwbtg-collection#1830) covers the ports' title art not advancing;
+# evidence: ANI-004 (A/Objects/titleButton.events/Step.xml); the script is
+# scripts/title_button.rhai, and the room places the button at (160, 448) from A/Rooms/rTitle.xml.
+id = "lifecycle/animus_title_advance"
+impact = "F1"
+package = "animus"
+start = { room = "title", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:animus/ANI-004", "issue:nugamus/iwbtg-collection#1830"]
+
+inputs = """
+frame 10: press jump
+frame 11: release jump
+frame 40: end
+"""
+
+# Before the press the title stays.
+[[assert]]
+tick = 10
+room = "title"
+
+# The press reaches the Step at tick 11: global.lite is 0 and the Step goes to rMenu.
+[[assert]]
+tick = 20
+room = "menu"

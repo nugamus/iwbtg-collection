@@ -372,9 +372,16 @@ pub fn register_array_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut D
         reason = "Rhai marks the volatile variable resolver hook; the pin keeps it stable"
     )]
     engine.on_var(|name, index, _| {
-        // `index` is 0 when the parser found no local of that name, so `let global = ..`
-        // still shadows the handle.
-        Ok((index == 0 && name == GLOBAL).then(|| Dynamic::from(Globals)))
+        // `index` is 0 when the parser found no local of that name, so `let global = ..` (and
+        // `let input = ..`) still shadows the handle.
+        if index != 0 {
+            return Ok(None);
+        }
+        Ok(match name {
+            GLOBAL => Some(Dynamic::from(Globals)),
+            super::input::INPUT => Some(super::input::dynamic()),
+            _ => None,
+        })
     });
 }
 
