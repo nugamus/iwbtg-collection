@@ -1,0 +1,47 @@
+# showdown's mid-boss gateway (room_24): the placed trigger object799 on the Kid's touch
+# destroys itself and creates object806 (@obj_22), playerGradhiusu, gurahaikei, the mid-boss
+# object889 (@killer_45) at (432,-200) and HPber01 (SHO-039). The start is a scaffold: the
+# trigger sits at (416,352), above the floor the Kid starts on, so the contract places the Kid
+# on it from a save point and pins that the gateway's script fires at runtime.
+#
+# The other half, the whiteout into room_25, cannot run yet: the mid-boss fight needs the
+# playerGradhiusu form (client#776) and the boss's attack alarms (research#340), and the boss is
+# created above the room. mid_boss creates @obj_33 at (32,32) and whiteout_mid fades for 200
+# ticks then calls room_goto("room_25") (SHO-040); that is the same script-Step room_goto
+# mechanism as the final-boss whiteout, contracted by lifecycle/showdown_boss_whiteout_clear
+# (object916 -> room_end).
+#
+# Evidence: SHO-025 (room_24 is the mid-game boss room), SHO-039 (the trigger's creations).
+id = "lifecycle/showdown_midboss_trigger"
+impact = "F1"
+package = "showdown"
+start = { room = "room_24", difficulty = 3 }
+save = { room = "room_24", x = 416.0, y = 352.0, difficulty = 3 }
+play_mode = "stripped"
+seed = 0
+evidence = ["spec:showdown/SHO-025", "spec:showdown/SHO-039"]
+
+inputs = """
+frame 80: end
+"""
+
+# One tick after the save start the trigger has fired: it removed itself and created the whole
+# mid-boss set; the whiteout's @obj_33 does not exist until the boss dies.
+[[assert]]
+tick = 1
+room = "room_24"
+kid_count = 1
+"instance_number(@obj_19)" = { exact = 0.0 }
+"instance_number(@obj_22)" = { exact = 1.0 }
+"instance_number(@player_gradhiusu)" = { exact = 1.0 }
+"instance_number(@gurahaikei)" = { exact = 1.0 }
+"instance_number(@killer_45)" = { exact = 1.0 }
+"instance_number(@h_pber01)" = { exact = 1.0 }
+"instance_number(@obj_33)" = { exact = 0.0 }
+
+# The room stays room_24: without the unfinished boss fight nothing reaches the whiteout.
+[[assert]]
+tick = 80
+room = "room_24"
+"instance_number(@killer_45)" = { exact = 1.0 }
+"instance_number(@obj_33)" = { exact = 0.0 }
