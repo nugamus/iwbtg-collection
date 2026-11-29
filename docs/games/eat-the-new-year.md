@@ -32,9 +32,9 @@ is 2 OK of 2 (the two slope cases). The status stays `converted` (not Beta) unti
 Decisions only the user can make. Each carries the default the lead builds on and its date.
 `revisit` marks a default that is cheap to undo (data, display text, a cut) and stays open until
 the user answers; an item without it would change boards or content once it ships. The engine facts
-come from the Machinary variant spec (`research/specs/engines/gm8/kid/yuutu-machinary.md`, `A4-2.md`)
-and the package census (#50); the boot, room graph, ticket, boss, ending and menu flow are confirmed
-by the clean-room spec (#52, `ENT-NNN`).
+come from the Machinary variant spec (`research/specs/engines/gm8/kid/yuutu-machinary.md`,
+`yuutu-machinary-2.md`) and the package census (#50); the boot, room graph, ticket, boss, ending
+and menu flow are confirmed by the clean-room spec (#52, `ENT-NNN`).
 
 - **Q:** What does Time Attack cut? The original boots `init` (rInit) → `titleroom` → `selectroom`
   (the difficulty/player select) → `room_1` (ENT-001, ENT-002, ENT-011). **Default
