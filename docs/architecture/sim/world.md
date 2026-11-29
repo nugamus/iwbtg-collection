@@ -174,7 +174,7 @@ Each shared container is a struct or enum of per-owner parts. Each part's type l
 pub enum KindState { None, Kid(Box<kid::KidState>), Builtin(builtins::BuiltinState), Script(script::ScriptState), Probe(events::ProbeState) }
 // world/mod.rs
 pub struct EngineGlobals {
-    pub run: run_globals::RunGlobals, // difficulty, deaths, time, save slot number, clear flag
+    pub run: run_globals::RunGlobals, // difficulty (the one global.difficulty), deaths, time, save slot number, clear flag
     pub kid: kid::KidGlobals,         // grav flag, frozen, reverse, game-side key flags
     pub mech: builtins::MechGlobals,  // trigger models, boss/item flags
 }

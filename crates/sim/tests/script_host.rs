@@ -732,6 +732,54 @@ fn global_triggered_is_the_engine_mechanic_global() {
     );
 }
 
+/// #1742: `global.difficulty` is the engine's `RunGlobals::difficulty`, so a Classic menu's
+/// script choice reaches every built-in that reads the difficulty (bow gating, save points,
+/// difficulty rows), and a script reads whatever a start point, a warp or a save load set.
+#[test]
+fn global_difficulty_is_the_engine_difficulty() {
+    let src = "fn create() { global.difficulty = 2.0; }\n\
+               fn step() { this.hp = global.difficulty; }";
+    let mut f = fx(src, true);
+    let id = f.spawn(0, 0.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.w.engine.run.difficulty, 2);
+    f.run(1);
+    assert_eq!(hp(&f, id), Some(Real::new(2.0)));
+    // One source of truth: a value another path sets is what the script reads.
+    f.w.engine.run.difficulty = 3;
+    f.run(1);
+    assert_eq!(hp(&f, id), Some(Real::new(3.0)));
+    // `global_set` is the same write.
+    let src = "fn create() { global_set(\"difficulty\", 4.0); }";
+    let mut f = fx(src, false);
+    f.spawn(0, 0.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.w.engine.run.difficulty, 4);
+}
+
+/// #1742: the script write uses the rule a ranked start's `difficulty` and room creation
+/// code's `set_global` use — a whole number from 0 to 255 — and a refused value changes
+/// neither the engine difficulty nor the global table.
+#[test]
+fn global_difficulty_refuses_a_value_the_engine_cannot_take() {
+    for bad in ["1.5", "-1.0", "256.0"] {
+        let src = format!("fn step() {{ global.difficulty = {bad}; }}");
+        let mut f = fx(&src, true);
+        f.spawn(0, 0.0, 0.0);
+        f.run(1);
+        let err = f.halted().expect("halted");
+        assert!(
+            err.contains("global.difficulty sets the engine difficulty: a whole number from 0 to 255"),
+            "{bad}: {err}"
+        );
+        assert_eq!(f.w.engine.run.difficulty, 0, "{bad}");
+        assert!(
+            f.w.globals.is_empty(),
+            "{bad}: the refused write interned a global"
+        );
+    }
+}
+
 /// #1724: `sprite_index` reads the kind's sprite as a package id and writes another one. The
 /// setter is GML `sprite_index =`: an `image_index` at or past the new sprite's frame count
 /// resets to 0, and clearing with `()` keeps the index.

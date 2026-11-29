@@ -36,4 +36,6 @@ fn collide(other) {
 
 `draw(d)` is a valid event function (client only), but the draw builder `d` has no methods yet, so the example does not use it.
 
+Globals are the game's run-wide variables: `global.hp = 20.0` writes, `global.hp` reads, and `global_set(name, v)`/`global_get(name)` are the same write and read. A name the package does not declare is created on first write, and an unset one follows the game's `[engine] uninit_reads_zero`. A global can hold an array (`global.flags = [0.0, 0.0]`, `global.flags[3]`, `push`/`pop`; [semantics](../architecture/sim/scripts.md#script-api-first-version)). Two names are the engine's: `global.triggered` is the `trigger` built-in's last triggered name, and `global.difficulty` is the run's difficulty. A write to `global.difficulty` must be a whole number from 0 to 255 — the rule a ranked start's `difficulty` and a room's `set_global` use — and it sets the value the bow, save points and difficulty-dependent rows read, so a Classic game's own menu can choose the difficulty in a script (#1742). Reads of `global.difficulty` return that value, whatever set it: the start point, a save load, a warp or a menu.
+
 Limits: at most 256 KB per script file.
