@@ -200,39 +200,83 @@ spec does not record, the script header says "standard model".
 ### Known differences
 
 - **Music track per `playMusic00N`** — the spec records that `playMusic001`–`004` play a guarded
-  track (SHO-066) but not which of `bgm0`–`bgm4` each plays; the port maps 001→`bgm1`,
+  track (SHO-027, SHO-066) but not which of `bgm0`–`bgm4` each plays; the port maps 001→`bgm1`,
   002→`bgm2`, 003→`bgm3`, 004→`bgm4` as a standard default. Tier F2 (audible). Contract needed:
-  an audio check. Evidence: SHO-027, SHO-066; the gap is on research#340. Decided 2026-11-29.
+  an audio check. Evidence needed: the track ids (research#340). Decided 2026-11-29.
+  `mode = "every_step_if_not_playing"` and `respects_music_off` are real `music` params
+  (`crates/sim/src/builtins/music.rs`, #1391), so the guard itself is not a difference.
 - **`@time_set` HUD is not reproduced** — the in-game HUD adds to `global.time[savenum]` and
   draws Stage/Time/Death only in play rooms (SHO-016, SHO-017, SHO-053), but the script API has no
   room getter, so a package script cannot tell a play room from a menu room. `@time_set` loads
   inert; Time Attack uses the client HUD and Classic shows no game HUD. Tier F2 (visible in
-  Classic). Contract needed. The missing API is filed on client#776.
+  Classic). Contract needed. The missing API is client#1789 (parent #776).
 - **Player forms are inert** — `player_dekai`, `player_gradhiusu` and `dami_player_kid` need
   input, host file and save/load calls the script API does not expose (client#776) and
   `player_gradhiusu` also a timeline (research#312). They load as `decor`; the `room_24` mid-boss
   trigger therefore keeps the kid controllable instead of replacing him (SHO-039's player destroy
   is not reproduced), so the boss room cannot soft-lock. Tier F1 in the mid-boss and barrel
-  sections; the port issue is games#74.
+  sections; blocked, port issue games#74.
+- **Unplaced decoration and effect families** — `mitame01`, `mitameUmu01`, `onParts`/`offParts`,
+  `harasu01`, `obj_29`/`obj_30`/`obj_25`, `obj_35`/`obj_36`/`obj_41`, `obj_5`, `obj_6`,
+  `obj_8`, `obj_14`, `umuuuuuuuu`, `gurahaikei2`, `gameover2`/`GAMEOVERboss`,
+  `GAMEOVERNURI`/`GAMEOVERNURIboss` are standard-model alarm lifetimes that remove themselves
+  (SHO-060, SHO-092). Tier F3 — none is placed on the route; pinned by the 20/20 trace run.
+  Decided 2026-11-29.
+- **Switchable blocks 778/782/783 and 674** — standard model plays the block-change sound and
+  removes itself on the kid's touch (SHO-080, SHO-081). Tier F3. Pinned by the 20/20 trace run
+  (they are off the traced rooms). Decided 2026-11-29.
 
 ### Open
 
-- **Per-object event values not in the spec** — the coarse families (objects 880–883, 804/805,
-  835, 704–707, the alarm spawners, the barrel motion) have a claim that defers the numeric
-  behaviour to creation code the converter did not transcribe, so their scripts are a standard
-  model. Impact F?. Contract needed: a feel contract per family. Evidence needed: the
-  per-object creation-code values (research#340). Opened 2026-11-29.
-- **`hari_dossun` has no claim** — it is placed 13 times on the route (`room_37`, `room_38`)
-  with 41 lines of events, and the spec does not describe it. It loads as a static `killer`
-  preset. Impact F1. Evidence needed: a spec claim from the extraction (research#340).
-  Opened 2026-11-29.
-- **Path and timeline movers** — 32 `path_start` creation-code calls (on `@killer_5`–`8`,
-  `@killer_11`, `@killer_21`, `@dq01_player`) and the timeline of `timelinetuki_sakuzyo` are not
-  converted (research#312, research#336), so those objects stand still and
-  `timelinetuki_sakuzyo` is a `decor`. Impact F2. Evidence needed: research#312/#336.
-  Opened 2026-11-29.
-- **The route breaks at stage 15** — the converted `room_14` places no exit warp to `room_15`
-  (the only warp-like instance is `@warp_idou_block`), so `pkg check` warns that `room_15` …
-  `room_24` are unreachable and a ranked run cannot pass stage 15. Impact F1. Tracked as
-  games#93 (base/converter). Opened 2026-11-29.
+Each Open entry below is a family implemented to the claim plus the captured params and a
+standard default; the numbers the claim defers are the blocker (research#340). No entry claims
+fidelity. All opened 2026-11-29.
+
+- **Moving killers and hazards (F1, movement timing)** — object880–883
+  (`moving_hazard_bullet`, SHO-068), object804/805 (SHO-073), `ugokuRingo` (SHO-070),
+  `UgokasuHari*` (SHO-082), `aiuewao` (SHO-065 family), and the killers object893/774/879/890/
+  921/922. Standard model: travel by the captured speeds where the room carries them, otherwise
+  stand still and reverse on touch. Contract needed. Evidence: research#340.
+- **Alarm spawners (F1, room difficulty)** — object852, object833, object831, object832,
+  object718/723, object772, object787–790 and object835 (SHO-071, SHO-076, SHO-084, SHO-089).
+  Standard model: the spawner arms its alarm and removes itself; the enemy kind it creates is not
+  in the spec, so no enemy is created. Contract needed. Evidence: research#340.
+- **Switch blocks 704–707 (F2)** — while the trigger flag is set the block is gone (SHO-074).
+  Standard model; the exact flag index and timing are deferred. Contract needed. Evidence:
+  research#340.
+- **Speed zones `speed3`/`speedup01` (F1, kid speed)** — set the kid's `maxSpeed` while he
+  touches it (SHO-078). Standard model; the speed value is deferred. Contract needed. Evidence:
+  research#340.
+- **Barrel sections (F1)** — `TaruZyou`, `TaruZyouUgoku`, `TaruMawaruyou`, `TaruDamiPlayer`
+  (SHO-087). Standard model: move/roll by a standard speed; the original's Key Z event cannot be
+  scripted (client#776). Contract needed. Evidence: research#340 + client#776.
+- **Moving platforms (F1)** — `movingPlatform2`, `movingPlatformCollision`/`2` (SHO-088).
+  Standard model: move by the captured `sokudo` and mark the kid carried. Contract needed.
+  Evidence: research#340.
+- **Proximity warp radius (F1, route)** — `TikakuWarp` (SHO-067) warps to `roomTo` within 32 px.
+  Contract needed. Evidence: research#340.
+- **Warp targets without a captured `roomTo` (F1, route)** — `warpIdou`, `warpIdouC`,
+  `warpBikkuri`, `sawattarakieruWarp` use `room_goto_next` (SHO-090). Contract needed.
+  Evidence: research#340.
+- **Boss HP and cooldown (F1)** — `object889` (SHO-040) and `object908` (SHO-041, SHO-043):
+  `bossHP02 = 15` is the client page's value; `bossHP01 = 10` is a standard model, as is the
+  20/30-tick hit cooldown. Contract needed. Evidence: research#340, SHO-124.
+- **Block pushers and sliding blocks (F1/F2)** — `BlockHidari`/`BlockMigi` (SHO-072),
+  `blockKieru01`/`blockKieruUe` (SHO-075). Standard model with the claim's −4 push and reverse
+  rules; the line-probe edge and speeds are deferred (research#53). Contract needed. Evidence:
+  research#340, research#53.
+- **Jump blocks (F2)** — `JumpBlockS`/`JumpBlockD` (SHO-079) are destroyed on the kid's touch.
+  Contract needed. Evidence: research#340.
+- **`hari_dossun` (F1)** — placed 13× on the route (`room_37`, `room_38`) with 41 lines of events
+  and no spec claim; loads as a static `killer` preset. Evidence needed: a claim from the
+  extraction (research#323, research#340).
+- **Path and timeline movers (F2)** — 32 `path_start` creation-code calls (`@killer_5`–`8`,
+  `@killer_11`, `@killer_21`, `@dq01_player`) and the `timelinetuki_sakuzyo` timeline are not
+  converted (research#312, research#336); those objects stand still and `timelinetuki_sakuzyo`
+  is a `decor`. Evidence needed: research#312/#336.
+- **The route breaks at stage 15 (F1)** — the converted `room_14` places no exit warp to
+  `room_15` (its only warp-like instance is `@warp_idou_block`), so `pkg check` warns that
+  `room_15` … `room_24` are unreachable and a ranked run cannot pass stage 15. Tracked as
+  games#93 (base/converter).
+
 
