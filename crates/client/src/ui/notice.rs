@@ -151,6 +151,14 @@ pub fn post(kind: Kind, message: &str) {
 /// Posted and not yet shown.
 static QUEUE: Mutex<Vec<(Kind, String)>> = Mutex::new(Vec::new());
 
+/// Empties the queue between headless scenes (the queue is process-wide, #1834).
+#[cfg(test)]
+pub(crate) fn clear_queue_for_tests() {
+    if let Ok(mut q) = QUEUE.lock() {
+        q.clear();
+    }
+}
+
 /// How long a notice stays before it fades, seconds.
 pub const HOLD: f32 = 6.0;
 /// Its widest, with the shear room, UI px.

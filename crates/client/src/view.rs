@@ -17,6 +17,8 @@ use iwbtg_sim::world::{InstId, SimStatus};
 mod hud;
 pub(crate) mod order;
 pub(crate) mod output;
+#[cfg(not(target_arch = "wasm32"))]
+mod shot_layout;
 pub(crate) mod transition;
 
 use crate::bindings::PadInput;
@@ -1234,8 +1236,22 @@ pub(crate) fn add_screenshot(app: &mut App, path: std::path::PathBuf, size: Opti
         .insert_resource(ScreenshotTo(path))
         .init_resource::<ShotFailed>()
         .add_systems(Update, (hold_shot_size, take_screenshot).chain());
+    // The layout JSON for the `ui-shots` report, written just before the capture.
+    #[cfg(not(target_arch = "wasm32"))]
+    app.add_systems(Update, dump_layout.before(take_screenshot));
     if let Some(size) = size {
         app.insert_resource(ShotSize(size));
+    }
+}
+
+/// On frame 90, writes the settled UI layout to `IWBTG_SHOT_LAYOUT` when it is set (the visual
+/// lane's geometry evidence, #1834). Its own frame counter; registered to run before
+/// [`take_screenshot`], which takes the picture on the same frame.
+#[cfg(not(target_arch = "wasm32"))]
+fn dump_layout(world: &mut World, mut frame: Local<u32>) {
+    *frame += 1;
+    if *frame == 90 {
+        shot_layout::write(world);
     }
 }
 
