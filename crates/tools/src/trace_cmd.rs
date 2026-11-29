@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use iwbtg_format::{LoadMode, PackageFiles, load_game};
 use iwbtg_sim::def::{ClassMask, GameDef, KindId, NameId, RoomId};
-use iwbtg_sim::input::{InputFrame, KeyMap, parse_key_inputs};
+use iwbtg_sim::input::{InputFrame, parse_key_inputs, trace_key_map};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::probe::{self, Column, EngineVar, Probe, ProbeTarget, registry};
 use iwbtg_sim::rules::tick::DirectLatch;
@@ -477,8 +477,6 @@ pub fn run_case_rev(
         return Err(ToolError::Open(open.clone()));
     }
     let (original, inputs) = read_trace(case, research)?;
-    let parsed = parse_key_inputs(&inputs, &KeyMap::iwbtg())
-        .map_err(|e| ToolError::Message(format!("{}.inputs: {e}", case.source)))?;
     let mut def = load_game(
         pkg,
         LoadMode::Trace {
@@ -498,6 +496,11 @@ pub fn run_case_rev(
     if let Some(rev) = engine_rev {
         def.engine_rev = rev;
     }
+    // The recorded inputs name raw keys: compile them through the package's kid profile, so a
+    // game that reads `ad_nudge` binds A/D to extra1/extra2 and every other game keeps the
+    // default map (#1791).
+    let parsed = parse_key_inputs(&inputs, &trace_key_map(&def.physics))
+        .map_err(|e| ToolError::Message(format!("{}.inputs: {e}", case.source)))?;
     let vars = var_columns(&original);
     let resolved = resolve_case(case, &def, &vars)?;
     let mut ours = execute(case, Arc::new(def), &resolved, &parsed.frames, parsed.end, &vars)?;
