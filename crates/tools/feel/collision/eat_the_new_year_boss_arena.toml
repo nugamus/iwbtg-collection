@@ -1,0 +1,58 @@
+# eat_the_new_year's boss arena and clear gate (A4, ENT-051..ENT-062). The Kid enters room_4 and
+# is frozen for the boss's start loop: a held jump does nothing until alarm 0 clears the freeze.
+# The boss rises (FF 1) with its HP bar; the exit ladder does not exist yet (moving_platform is 0
+# and the run has not ended) because the 15 boss1creblocks only become platforms on the tick after
+# the clear (ENT-059/060), and the run end is the boss's death tick (ENT-057/062). Driving the
+# 30-net-hit kill from inputs is not a stable scenario; the death-to-clear tick is covered by the
+# package [timing] and the human clear recipe (TR-EAT-ROOM-3), and is recorded as such in the
+# deviation log.
+id = "collision/eat_the_new_year_boss_arena"
+impact = "F1"
+package = "eat_the_new_year"
+start = { room = "room_4", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:eat-the-new-year/ENT-051", "spec:eat-the-new-year/ENT-052", "spec:eat-the-new-year/ENT-059", "spec:eat-the-new-year/ENT-060", "spec:eat-the-new-year/ENT-061"]
+
+inputs = """
+frames 5-8: hold jump
+frames 20-25: hold jump
+frame 60: end
+"""
+
+# The arena starts with the boss and its HP bar, and no exit ladder yet.
+[[assert]]
+tick = 2
+"instance_number(@huzisan)" = { exact = 1.0 }
+"instance_number(@h_pbar)" = { exact = 1.0 }
+"instance_number(moving_platform)" = { exact = 0.0 }
+kid.y = { within = 0.5, of = 567.4, why = "the kid_start height; the Kid stands under the freeze" }
+
+# The start freeze ignores a held jump: the Kid does not move.
+[[window]]
+ticks = [5, 9]
+metric = "kid.y"
+max_delta = 0.0
+why = "the boss start freeze must ignore input until alarm 0 clears it"
+
+# The boss is in the fight loop (FF 1) and has risen from its start y 359.
+[[assert]]
+tick = 20
+"@huzisan.FF" = { exact = 1.0 }
+"@huzisan.y" = { within = 0.5, of = 304.0, why = "the boss climbs 5 px per tick; the exact height is not felt" }
+"instance_number(moving_platform)" = { exact = 0.0 }
+
+# Once the freeze clears, the same jump works.
+[[assert]]
+tick = 26
+kid.y = { within = 0.5, of = 524.9, why = "the first movable jump rose about 42 px" }
+
+# Still no clear while the boss is alive: the run is running and the exit ladder is absent.
+[[assert]]
+tick = 60
+"instance_number(@huzisan)" = { exact = 1.0 }
+"instance_number(moving_platform)" = { exact = 0.0 }
+clear = false
+status = "running"
+kid_count = 1
+death = 0

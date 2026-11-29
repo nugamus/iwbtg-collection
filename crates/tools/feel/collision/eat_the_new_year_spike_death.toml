@@ -1,0 +1,35 @@
+# eat_the_new_year's spike death (A4): the Kid drops onto the spikeUp at (320,2944) in room_3.
+# The player feels the tick the hit kills and the death count, so those are the assertions. The
+# last alive tick is 10, the Kid is gone and global.death is 1 from tick 11 (the collision runs
+# after the Step, so the death shows a tick after the overlap).
+id = "collision/eat_the_new_year_spike_death"
+impact = "F1"
+package = "eat_the_new_year"
+start = { room = "room_3", difficulty = 0 }
+save = { room = "room_3", x = 320.0, y = 2930.0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:research/specs/engines/gm8/kid/yuutu-machinary.md#A4-105", "spec:eat-the-new-year/ENT-091"]
+
+inputs = """
+frame 60: end
+"""
+
+# The last tick the Kid is alive: one kid, no death yet.
+[[assert]]
+tick = 10
+kid_count = 1
+death = 0
+
+# One tick later the Kid is gone and the death counts once.
+[[assert]]
+tick = 11
+kid_count = 0
+death = 1
+
+# No second death from sitting on the spike.
+[[assert]]
+tick = 60
+kid_count = 0
+death = 1
+status = "running"
