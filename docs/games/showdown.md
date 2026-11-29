@@ -214,13 +214,13 @@ values the spec does not record, the script header says "standard model".
   SHO-009's `roomTo = room015` gives, not `room_goto_next`. `room_24`'s exit was already the
   mid-boss whiteout's `room_goto(room_25)` (SHO-039), and `room_41`'s `TikakuWarp` already
   carries `roomTo = "room_42"`. `pkg check`'s 10 reach warnings are gone, so the timing chain
-  reaches `room_49` and `room_end`. Tier F1 (route). Contract: none — `pkg check`'s reachability
-  is the check, and the runtime gateway evidence is in Open below. Evidence: SHO-009/SHO-024
-  (updated), SHO-090, games#93. Decided 2026-11-29. **Open:** the push now follows A3-188
-  (2 px on support, gravity 1 with the fall capped at 4; `physics/showdown_push_block`), but
-  the lower block stops at (480,480) beside the (512,480) block, so the straight route to the
-  `warpIdouBlock` at (576,480) does not exist. The remaining route uses the upper block;
-  Open below, games#97.
+  reaches `room_49` and `room_end`. Tier F1 (route). Contract: `physics/showdown_push_block`
+  (the push and its stop). Evidence: SHO-009/SHO-024 (updated), SHO-090, SHO-085, games#93.
+  Decided 2026-11-29. **Script complete, route Open:** the push follows SHO-085/A3-188 (2 px on
+  support, airborne touches push; gravity 1 with the fall capped at 4), and `push_block` now
+  counts as `@push_block` so `warpIdouBlock`'s collision fires (the missing class was why the
+  script never ran). The lower block still stops at (480,480) beside the (512,416..480) solid
+  wall, so the exit is reachable only by the upper-block puzzle (Open below); games#97.
 
 ### Known differences
 
@@ -328,16 +328,22 @@ fidelity. All opened 2026-11-29.
   `blockKieru01`/`blockKieruUe` (SHO-075). Standard model with the claim's −4 push and reverse
   rules; the line-probe edge and speeds are deferred (research#53). Contract needed. Evidence:
   research#340, research#53.
-- **Room 14's pushBlock and exit route (F1, route)** — the push now follows A3-188: on support
-  it moves 2 px away from a kid touching a side (the side test is a precise `collision_line`, so
-  an airborne touch pushes too), and with no block under it gravity 1 caps the fall at 4;
-  `physics/showdown_push_block` pins the supported push (384,480 -> 480,480). The straight route
-  does NOT reach the exit: the (512,416..480) wall splits the lower corridor, so the lower block
-  stops at (480,480) and the `warpIdouBlock` at (576,480) is never touched. The remaining route
-  is the upper block (320,128): along the y=160 platform, dropped to the y=384 platform and
-  pushed off its right edge into the col18 shaft above the warp. No route contract yet: the
-  first leg needs airborne pushes along y=160 and the full route needs a played run. Evidence: A3-188,
-  SHO-085, COL-044; games#97 (open). Opened 2026-11-29.
+- **Room 14's exit: the upper-block puzzle (F1, route)** — the physics is spec-faithful
+  (SHO-085/A3-188: 2 px on support, airborne touches push, gravity 1 with the fall capped at 4)
+  and the chain is scripted: `push_block` counts as `@push_block` so `warpIdouBlock`'s collision
+  fires, and `warpBikkuri` is the literal `room_15`. The exit is not playable via the lower
+  (384,480) block: the (512,416..480) solid wall splits the lower corridor, so that block stops
+  at (480,480), which `physics/showdown_push_block` pins. The remaining route is the upper block
+  (320,128), a puzzle TAS left to the user's full-clear batch:
+  1. The block sits on the y=160 platform, and the Kid cannot stand left of it at that level, so
+     the first leg needs airborne pushes: jump from the row6 platform (y=192, x≈300) and touch
+     its left side; each contact moves it 2 px right.
+  2. At the y=160 gap (x=416) it falls to the y=384 platform, landing near (416,352).
+  3. Push it left off that platform's edge at x=416 so it lands at x≈414, leaving standing room
+     on col12; then stand at col12 and push it right along y=384.
+  4. At the col17 edge (x≈576) it falls down the col18 shaft onto the `warpIdouBlock` at
+     (576,480), which creates `warpBikkuri`; the fall then carries the Kid to `room_15`.
+  Evidence: SHO-085, SHO-009, A3-188, COL-044; games#97 (open). Opened 2026-11-29.
 - **Room gateway runtime proof (F1, route)** — static reach is proven by `pkg check`; the runtime
   half is partial. `lifecycle/showdown_midboss_trigger` (new) starts `room_24` from a save
   scaffold on the trigger and asserts that the trigger removes itself and creates `@obj_22`,
@@ -347,10 +353,10 @@ fidelity. All opened 2026-11-29.
   attack alarms (research#340); the whiteout's 200-tick `room_goto("room_25")` is the same
   script-Step mechanism as the final-boss whiteout contracted by
   `lifecycle/showdown_boss_whiteout_clear` (object916 -> `room_end`). `room_14`'s push is
-  contracted (`physics/showdown_push_block`), but its exit route is not: the lower block stops
-  at the (512,480) wall, and the upper-block route (airborne pushes along y=160, then the y=384
-  platform) is not scripted. It waits on games#97. Evidence: SHO-009, SHO-025, SHO-039, SHO-040;
-  client#776, research#340. Opened 2026-11-29.
+  contracted (`physics/showdown_push_block`) and its script chain is complete (the `@push_block`
+  class fix), but the exit route is the upper-block puzzle, unplayed (Open above). It waits on
+  games#97. Evidence: SHO-009, SHO-025, SHO-039, SHO-040, SHO-085; client#776, research#340.
+  Opened 2026-11-29.
 - **Jump blocks (F2)** — `JumpBlockS`/`JumpBlockD` (SHO-079) are destroyed on the kid's touch.
   Contract needed. Evidence: research#340.
 - **`hari_dossun` (F1)** — placed 13× on the route (`room_37`, `room_38`) with 41 lines of events
