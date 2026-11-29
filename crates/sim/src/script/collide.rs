@@ -156,7 +156,7 @@ pub(crate) fn register_collision_api(engine: &mut Engine, shared: &Rc<Shared>, d
     let s = Rc::clone(shared);
     docs.add(
         "instance_place",
-        "`instance_place(i, x, y, target)`: GML `instance_place`. The instance `place_meeting` would meet, the first in event order (rank, then id) when several do, or `()`. Changes nothing.",
+        "`instance_place(i, x, y, target)`: GML `instance_place`. The instance `place_meeting` would meet, the first in the GM instance-list order (depth, then room entry, then id; R21) when several do, or `()`. Changes nothing.",
     );
     engine.register_fn(
         "instance_place",
@@ -171,7 +171,7 @@ pub(crate) fn register_collision_api(engine: &mut Engine, shared: &Rc<Shared>, d
     let s = Rc::clone(shared);
     docs.add(
         "collision_point",
-        "`collision_point(x, y, target)` or `collision_point(x, y, target, prec, notme)`: GML `collision_point`. The first instance of `target` (event order) at the room pixel (`x`, `y`) rounds to, or `()`. `prec` (default true) tests precise masks pixel by pixel, else the bounding box; `notme` is an instance to skip, or `()`. Changes nothing.",
+        "`collision_point(x, y, target)` or `collision_point(x, y, target, prec, notme)`: GML `collision_point`. The first instance of `target` (GM instance-list order) at the room pixel (`x`, `y`) rounds to, or `()`. `prec` (default true) tests precise masks pixel by pixel, else the bounding box; `notme` is an instance to skip, or `()`. Changes nothing.",
     );
     {
         let s2 = Rc::clone(&s);
@@ -191,7 +191,7 @@ pub(crate) fn register_collision_api(engine: &mut Engine, shared: &Rc<Shared>, d
     let s = Rc::clone(shared);
     docs.add(
         "collision_rect",
-        "`collision_rect(x1, y1, x2, y2, target)` or `collision_rect(x1, y1, x2, y2, target, prec, notme)`: GML `collision_rectangle`. The first instance of `target` (event order) touching the rectangle between the two corners (both included, in any order), or `()`. `prec` and `notme` as for `collision_point`. Changes nothing.",
+        "`collision_rect(x1, y1, x2, y2, target)` or `collision_rect(x1, y1, x2, y2, target, prec, notme)`: GML `collision_rectangle`. The first instance of `target` (GM instance-list order) touching the rectangle between the two corners (both included, in any order), or `()`. `prec` and `notme` as for `collision_point`. Changes nothing.",
     );
     {
         let s2 = Rc::clone(&s);
@@ -216,7 +216,7 @@ pub(crate) fn register_collision_api(engine: &mut Engine, shared: &Rc<Shared>, d
     let s = Rc::clone(shared);
     docs.add(
         "collision_line",
-        "`collision_line(x1, y1, x2, y2, target)` or `collision_line(x1, y1, x2, y2, target, prec, notme)`: GML `collision_line`. The first instance of `target` (event order) on the 8-connected pixel line between the two rounded ends, both included, or `()`. `prec` and `notme` as for `collision_point`. Costs one budget unit per pixel sampled. Changes nothing.",
+        "`collision_line(x1, y1, x2, y2, target)` or `collision_line(x1, y1, x2, y2, target, prec, notme)`: GML `collision_line`. The first instance of `target` (GM instance-list order) on the 8-connected pixel line between the two rounded ends, both included, or `()`. `prec` and `notme` as for `collision_point`. Costs one budget unit per pixel sampled. Changes nothing.",
     );
     {
         let s2 = Rc::clone(&s);

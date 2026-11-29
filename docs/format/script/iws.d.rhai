@@ -72,6 +72,8 @@ fn collision_rect(_: ?, _: ?, _: ?, _: ?, _: ?, _: bool, _: ?) -> ?;
 
 fn cos(_: ?) -> float;
 
+fn count(_: string) -> float;
+
 fn darctan2(_: ?, _: ?) -> float;
 
 fn dcos(_: ?) -> float;
@@ -91,6 +93,8 @@ fn emit(_: string) -> ();
 fn exists(_: Instance) -> bool;
 
 fn exp(_: ?) -> float;
+
+fn find(_: string) -> ?;
 
 fn flag(_: string) -> bool;
 
@@ -295,6 +299,8 @@ fn mod(_: ?, _: ?) -> float;
 fn move_bounce_all(_: Instance, _: bool) -> ();
 
 fn move_bounce_solid(_: Instance, _: bool) -> ();
+
+fn nearest(_: string, _: ?, _: ?) -> ?;
 
 fn ord(_: ?) -> float;
 

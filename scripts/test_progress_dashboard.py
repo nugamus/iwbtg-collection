@@ -22,10 +22,12 @@ SCRIPTS = ROOT / "docs" / "architecture" / "sim" / "scripts.md"
 # start_timeline/stop_timeline in #1386. They remain in the census table for
 # the record but are no longer unregistered groups. instance_change (#1534)
 # is registered too, leaving bounce and kid actions planned. The four state
-# functions (global_get/global_set/flag/set_flag, #1384) landed on 2026-11-29.
+# functions (global_get/global_set/flag/set_flag, #1384) landed on 2026-11-29,
+# and count, nearest and find (#1388, the census' count and nearest groups)
+# with them.
 # EXPECTED_FUNCTIONS tracks the registered function count in
 # docs/format/script-api.md; update it in the PR that registers a function.
-EXPECTED_FUNCTIONS = 132
+EXPECTED_FUNCTIONS = 135
 EXPECTED_GROUPS = 2
 
 
