@@ -105,8 +105,20 @@ pub fn run(
             }),
     )
     .add_plugins((crate::render_fix::plugin, UiKitPlugin))
-    .insert_resource(ClearColor(tokens::GROUND))
-    .insert_resource(Backdrop {
+    .insert_resource(ClearColor(tokens::GROUND));
+    add(&mut app, variant, data);
+    if let Some(path) = screenshot {
+        let size = size.map(|(w, h)| UVec2::new(w, h));
+        crate::view::add_screenshot(&mut app, path, size);
+    }
+    crate::view::shot_result(app.run())
+}
+
+/// Adds the preview to an app that already has the kit and a window: the backdrop, the sample
+/// data, the camera and the card. `run` opens a real window and calls this; the headless scene
+/// (`testkit`) calls it directly (#1850).
+pub(crate) fn add(app: &mut App, variant: Variant, data: Card) {
+    app.insert_resource(Backdrop {
         dim: if variant == Variant::Footer {
             dim::SELECT
         } else {
@@ -117,11 +129,6 @@ pub fn run(
     .insert_resource(Preview(variant, data))
     .add_systems(Startup, setup)
     .add_systems(Update, fit_to_window);
-    if let Some(path) = screenshot {
-        let size = size.map(|(w, h)| UVec2::new(w, h));
-        crate::view::add_screenshot(&mut app, path, size);
-    }
-    crate::view::shot_result(app.run())
 }
 
 fn setup(mut commands: Commands, preview: Res<Preview>) {
