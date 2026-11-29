@@ -195,6 +195,7 @@ pub(crate) fn slot(room: RoomId) -> SaveSlot {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     }
 }
 

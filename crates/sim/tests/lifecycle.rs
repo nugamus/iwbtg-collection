@@ -92,6 +92,7 @@ fn fixture() -> Fixture {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     };
     Fixture {
         def,

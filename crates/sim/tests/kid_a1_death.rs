@@ -149,6 +149,7 @@ fn slot(deaths: u32, time: u32) -> SaveSlot {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     }
 }
 

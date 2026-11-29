@@ -691,6 +691,7 @@ impl Iws {
         // Our functions override the packages' (the `/` on two integers gives a FLOAT).
         let mut docs = super::docs::Docs::default();
         super::api::register_numeric(&mut engine, &shared, &mut docs);
+        super::api::register_state_api(&mut engine, &shared, &mut docs);
         super::inst::register_instance_api(&mut engine, &shared, &mut docs);
         super::inst::register_kid_api(&mut engine, &shared, &mut docs);
         super::array::register_array_api(&mut engine, &shared, &mut docs);

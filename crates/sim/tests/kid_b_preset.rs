@@ -51,6 +51,7 @@ fn the_b_lists_run_in_order_without_unsupported_actions() {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     });
     let scripts = ScriptRuntime::default();
     let mut ctx = Ctx {

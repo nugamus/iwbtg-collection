@@ -8,6 +8,8 @@
 //! (games that flip by object swap); games that flip by a flag are OPEN until `kid::api` has
 //! an accessor (follow-up issue).
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::collide::query::place_free;
@@ -107,6 +109,13 @@ pub struct SaveSlot {
     pub items: u16,
     /// Game cleared.
     pub clear: bool,
+    /// The names of the true progress flags when the slot was written (#1384). The flags
+    /// themselves live in the one global store (`World::globals`, [`crate::flags`]) and are
+    /// hashed there; this is the slot's copy of which ones a load sets again. Runtime only: it
+    /// is skipped by serde, so it is not part of the world's postcard encoding or its hash (the
+    /// globals are), and a slot decoded from an older save starts with none.
+    #[serde(skip)]
+    pub flags: BTreeSet<String>,
 }
 
 /// Why a legacy raw [`SaveSlot`] payload could not be decoded.
@@ -208,6 +217,7 @@ pub fn save_now(
         bosses: ctx.w.engine.mech.bosses,
         items: ctx.w.engine.mech.items,
         clear: run.clear,
+        flags: crate::flags::names(ctx.def, ctx.w),
     };
     ctx.w.save = Some(slot);
     Ok(())
@@ -246,6 +256,7 @@ pub fn save_without_kid(ctx: &mut Ctx) {
         bosses: ctx.w.engine.mech.bosses,
         items: ctx.w.engine.mech.items,
         clear: run.clear,
+        flags: crate::flags::names(ctx.def, ctx.w),
     });
 }
 
@@ -354,6 +365,9 @@ pub fn load_into(ctx: &mut Ctx, slot: &SaveSlot) -> Result<InstId, SimError> {
     ctx.w.engine.run.clear = slot.clear;
     ctx.w.engine.mech.bosses = slot.bosses;
     ctx.w.engine.mech.items = slot.items;
+    // The progress flags are globals (#1384), so a load replaces them before the kid's Create
+    // (inside the spawn below) and the room's creation code can read them.
+    crate::flags::restore(ctx.def, ctx.w, &slot.flags)?;
     let by_kind = flip_by_kind(ctx, slot);
     let role = match (by_kind, ctx.def.engine_kind(EngineKind::KidFlipped)) {
         (true, Some(_)) => EngineKind::KidFlipped,
@@ -486,6 +500,11 @@ pub struct Checkpoint {
     pub items: u16,
     /// Game cleared.
     pub clear: bool,
+    /// The names of the true progress flags (#1384), sorted. A load sets each one in the global
+    /// store again; the names are the persistence of [`SaveSlot::flags`]. A format 1 checkpoint
+    /// had no field here and reads as a checkpoint with no flags.
+    #[serde(default)]
+    pub flags: BTreeSet<String>,
 }
 
 /// Why a checkpoint could not be built, decoded or resolved.
@@ -515,8 +534,13 @@ pub enum CheckpointError {
 }
 
 impl Checkpoint {
-    /// The only checkpoint format this build writes.
-    pub const FORMAT: u16 = 1;
+    /// The only checkpoint format this build writes. Format 1 had no
+    /// [`flags`](Checkpoint::flags) field (#1384); it is still read.
+    pub const FORMAT: u16 = 2;
+
+    /// The format that carried no progress flags (#1384), read for saves and replays written
+    /// before them.
+    pub const FORMAT_V1: u16 = 1;
 
     /// The checkpoint for `slot`, naming the room [`GameDef::room`] gives it. Reads the
     /// precision `save_now` recorded on the slot.
@@ -548,6 +572,7 @@ impl Checkpoint {
             bosses: slot.bosses,
             items: slot.items,
             clear: slot.clear,
+            flags: slot.flags.clone(),
         })
     }
 
@@ -586,6 +611,7 @@ impl Checkpoint {
             bosses: self.bosses,
             items: self.items,
             clear: self.clear,
+            flags: self.flags.clone(),
         })
     }
 
@@ -594,28 +620,115 @@ impl Checkpoint {
         postcard::to_allocvec(self).map_err(|e| CheckpointError::Corrupt(e.to_string()))
     }
 
-    /// Checks the parts every reader must agree on before using a checkpoint: the format. Shared
-    /// by [`Checkpoint::decode`] and [`Checkpoint::to_slot`], so a foreign format is refused
+    /// Checks the parts every reader must agree on before using a checkpoint: the format and the
+    /// flag names (a hostile payload must not grow or break the global store). Shared by
+    /// [`Checkpoint::decode`] and [`Checkpoint::to_slot`], so a foreign format is refused
     /// identically whether it arrived as a replay payload or inside the client's envelope.
     pub fn validate(&self) -> Result<(), CheckpointError> {
         if self.format != Self::FORMAT {
             return Err(CheckpointError::Format(self.format));
+        }
+        if self.flags.len() > crate::flags::MAX_FLAGS {
+            return Err(CheckpointError::Corrupt(format!(
+                "more than {} flags",
+                crate::flags::MAX_FLAGS
+            )));
+        }
+        if self.flags.iter().any(String::is_empty) {
+            return Err(CheckpointError::Corrupt("an empty flag name".to_owned()));
         }
         Ok(())
     }
 
     /// Decodes the payload exactly: trailing bytes are refused, so an appended or unknown field
     /// is never silently ignored (#1325), and then checks the format with
-    /// [`Checkpoint::validate`]. The bytes a v0 replay kept are a raw [`SaveSlot`], not a
+    /// [`Checkpoint::validate`]. A format 1 payload (no progress flags, #1384) reads as a
+    /// checkpoint with no flags. The bytes a v0 replay kept are a raw [`SaveSlot`], not a
     /// checkpoint: use [`SaveSlot::decode`] for those.
     pub fn decode(bytes: &[u8]) -> Result<Checkpoint, CheckpointError> {
-        let (checkpoint, rest) = postcard::take_from_bytes::<Checkpoint>(bytes)
-            .map_err(|e| CheckpointError::Corrupt(e.to_string()))?;
+        let (format, _) =
+            postcard::take_from_bytes::<u16>(bytes).map_err(|e| CheckpointError::Corrupt(e.to_string()))?;
+        let (checkpoint, rest) = match format {
+            Self::FORMAT_V1 => postcard::take_from_bytes::<CheckpointV1>(bytes)
+                .map(|(v1, rest)| (v1.upgrade(), rest))
+                .map_err(|e| CheckpointError::Corrupt(e.to_string()))?,
+            Self::FORMAT => postcard::take_from_bytes::<Checkpoint>(bytes)
+                .map_err(|e| CheckpointError::Corrupt(e.to_string()))?,
+            other => return Err(CheckpointError::Format(other)),
+        };
         if !rest.is_empty() {
             return Err(CheckpointError::TrailingBytes(rest.len() as u64));
         }
         checkpoint.validate()?;
         Ok(checkpoint)
+    }
+}
+
+/// The checkpoint layout before progress flags (#1384): read for a save or replay written by a
+/// build whose [`Checkpoint::FORMAT`] was 1, never written. Its bytes are the format 2 layout
+/// without the trailing flag set.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct CheckpointV1 {
+    /// The stored format, 1.
+    pub format: u16,
+    /// The ruleset it was written under.
+    pub ruleset: RulesetId,
+    /// The compatibility profile it was written under.
+    pub profile: ProfileId,
+    /// The saved room's stable name.
+    pub room: RoomKey,
+    /// The save object's stable key.
+    pub point: Option<String>,
+    /// The stored position.
+    pub x: Real,
+    /// The stored position.
+    pub y: Real,
+    /// How the position was written.
+    pub precision: SavePrecision,
+    /// Gravity flipped.
+    pub flipped: bool,
+    /// Kid facing.
+    pub facing: i8,
+    /// Difficulty index.
+    pub difficulty: u8,
+    /// Death counter.
+    pub deaths: u32,
+    /// Play time counter.
+    pub time: u32,
+    /// Boss flags.
+    pub bosses: u16,
+    /// Item flags.
+    pub items: u16,
+    /// Game cleared.
+    pub clear: bool,
+}
+
+impl CheckpointV1 {
+    /// The format this layout was written with.
+    pub const FORMAT: u16 = 1;
+
+    /// The format 2 checkpoint for this one, with no progress flags.
+    #[must_use]
+    pub fn upgrade(self) -> Checkpoint {
+        Checkpoint {
+            format: Checkpoint::FORMAT,
+            ruleset: self.ruleset,
+            profile: self.profile,
+            room: self.room,
+            point: self.point,
+            x: self.x,
+            y: self.y,
+            precision: self.precision,
+            flipped: self.flipped,
+            facing: self.facing,
+            difficulty: self.difficulty,
+            deaths: self.deaths,
+            time: self.time,
+            bosses: self.bosses,
+            items: self.items,
+            clear: self.clear,
+            flags: BTreeSet::new(),
+        }
     }
 }
 
