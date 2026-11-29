@@ -207,7 +207,7 @@ impl crate::registration::ClientModule for Registration {
             },
             shelf::ShelfPlugin {
                 library: args.select,
-                with_library: startup.keep(),
+                keep: startup.keep(),
             },
             select::SelectPlugin(
                 library,

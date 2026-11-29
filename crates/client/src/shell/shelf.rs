@@ -8,8 +8,10 @@
 //! on the picked cover plays, Escape goes back to the main menu. Typing searches. The Played and
 //! Finished chips keep the games you played or finished in Classic.
 //!
-//! The numbers are the stats book's Classic ones (#1619). The furthest point is a room until
-//! packages declare sections, and the route line comes with m5 E7 (group 4).
+//! The numbers are the stats book's Classic ones (#1619), not the game's save: the shelf only
+//! checks whether a save exists, so a game with one but no recorded Classic stats reads `No
+//! stats yet` rather than `Not started` (#1743). The furthest point is a room until packages
+//! declare sections, and the route line comes with m5 E7 (group 4).
 
 use std::path::{Path, PathBuf};
 
@@ -62,18 +64,19 @@ const ART_RADIUS: usize = 8;
 
 pub struct ShelfPlugin {
     pub library: Option<PathBuf>,
-    /// List the imported library beside the folder (a `--screenshot` check keeps the folder's
-    /// only, so a capture never depends on this machine's library).
-    pub with_library: bool,
+    /// Use this machine's stored state: list the imported library beside the folder and read
+    /// the games' saves for the `No stats yet` line. A `--screenshot` check keeps neither, so a
+    /// capture never depends on this machine's library or save files (#1286).
+    pub keep: bool,
 }
 
 impl Plugin for ShelfPlugin {
     fn build(&self, app: &mut App) {
         let folder = self.library.clone();
-        let with_library = self.with_library;
+        let keep = self.keep;
         app.init_resource::<ShelfState>()
             .add_systems(OnEnter(AppScreen::Shelf), move |world: &mut World| {
-                enter(world, folder.as_deref(), with_library)
+                enter(world, folder.as_deref(), keep)
             })
             .add_observer(on_activate)
             .add_observer(on_click)
@@ -123,14 +126,18 @@ pub struct Facts {
     /// `seconds` and `deaths` are every mode together: the game was only played before the
     /// book kept modes apart.
     pub all_modes: bool,
+    /// A save exists for this game but the book has no Classic stats for it: a save copied in
+    /// from another install (#1743). The stats book stays the progress source, so the shelf says
+    /// `No stats yet` instead of calling the game new.
+    pub has_save: bool,
     /// Every package room id entered on any of its maps, in any mode: the route line's
     /// reached sections (#1656).
     pub rooms_seen: std::collections::BTreeSet<String>,
 }
 
 impl Facts {
-    /// `game`'s facts in `book`.
-    pub fn of(book: &Book, game: &str) -> Facts {
+    /// `game`'s facts in `book`; `has_save` is whether the game has a save file on this machine.
+    pub fn of(book: &Book, game: &str, has_save: bool) -> Facts {
         let g = book.game_mode(game, false);
         let maps = || book.maps.values().filter(|m| m.game == game);
         let any_modes = maps().any(|m| !m.modes.is_empty());
@@ -147,6 +154,7 @@ impl Facts {
                 deaths: maps().map(|m| m.deaths).sum(),
                 finished: classic_clears,
                 all_modes: maps().next().is_some(),
+                has_save,
                 rooms_seen,
                 ..Facts::default()
             };
@@ -160,6 +168,7 @@ impl Facts {
             last_session: g.last_session,
             furthest: g.furthest.map(|f| f.room),
             all_modes: false,
+            has_save,
             rooms_seen,
         }
     }
@@ -168,12 +177,14 @@ impl Facts {
         self.seconds > 0.0 || self.last_played.is_some()
     }
 
-    /// The cover's line: `Finished`, `Played` or `Not started`.
+    /// The cover's line: `Finished`, `Played`, `No stats yet` or `Not started`.
     pub fn status(&self) -> &'static str {
         if self.finished > 0 {
             crate::locale::text("shelf_status_finished")
         } else if self.played() {
             crate::locale::text("shelf_status_played")
+        } else if self.has_save {
+            crate::locale::text("shelf_status_no_stats")
         } else {
             crate::locale::text("shelf_status_new")
         }
@@ -255,10 +266,10 @@ pub enum ShelfButton {
 }
 
 /// Opening the shelf: the library (read once, kept with game select's), the facts, the page.
-fn enter(world: &mut World, folder: Option<&Path>, with_library: bool) {
+fn enter(world: &mut World, folder: Option<&Path>, keep: bool) {
     let mut paths = folder.map(super::select::packages).unwrap_or_default();
     let folder_len = paths.len();
-    if with_library {
+    if keep {
         paths.extend(crate::import::library_from_data());
     }
     let keys: Vec<library::PathKey> = paths.iter().map(|p| library::path_key(p)).collect();
@@ -272,12 +283,17 @@ fn enter(world: &mut World, folder: Option<&Path>, with_library: bool) {
         world.insert_resource(lib);
     }
     let empty = Book::default();
+    // A save copied in from another install has no Classic stats yet: the shelf says so rather
+    // than calling the game new (#1743). A `--screenshot` check has no stats and reads no saves.
     let facts: Vec<Facts> = {
         let book = world
             .get_resource::<crate::stats::Stats>()
             .map_or(&empty, |s| &s.book);
         let lib = world.resource::<Library>();
-        lib.games.iter().map(|g| Facts::of(book, &g.id)).collect()
+        lib.games
+            .iter()
+            .map(|g| Facts::of(book, &g.id, keep && crate::savefile::has_save(&g.id)))
+            .collect()
     };
     let player = {
         let book = world
@@ -1241,10 +1257,15 @@ fn hero(
 }
 
 /// The line under Your progress: the furthest room and the last finish (m5 A4); a game without
-/// stages says its sections come with the package.
+/// stages says its sections come with the package, and one with a save but no Classic stats yet
+/// says that instead of `Not started` (#1743).
 fn progress_line(f: &Facts, sections: bool) -> String {
     if !f.played() {
-        return crate::locale::text("shelf_not_started").to_owned();
+        return if f.has_save {
+            crate::locale::text("shelf_progress_no_stats").to_owned()
+        } else {
+            crate::locale::text("shelf_not_started").to_owned()
+        };
     }
     let furthest = f
         .furthest
@@ -1266,7 +1287,10 @@ fn progress_line(f: &Facts, sections: bool) -> String {
 }
 
 /// The five numbers on the left (m5 A4): time played, deaths, finished, furthest, last session.
+/// A save with no Classic stats yet shows dashes for the numbers it has none of, beside the
+/// `No stats yet` status (#1743).
 fn hero_stats(f: &Facts, now: u64) -> [(String, String); 5] {
+    let no_stats = !f.played() && f.has_save;
     let finished = if f.finished == 0 {
         (crate::locale::text("shelf_not_yet").to_owned(), String::new())
     } else {
@@ -1291,9 +1315,14 @@ fn hero_stats(f: &Facts, now: u64) -> [(String, String); 5] {
         ),
         None => ("—".to_owned(), String::new()),
     };
+    let (time, deaths) = if no_stats {
+        ("—".to_owned(), "—".to_owned())
+    } else {
+        (clock(f.seconds), crate::card::grouped(f.deaths))
+    };
     [
-        (clock(f.seconds), f.scope().to_owned()),
-        (crate::card::grouped(f.deaths), f.scope().to_owned()),
+        (time, f.scope().to_owned()),
+        (deaths, f.scope().to_owned()),
         finished,
         furthest,
         session,
@@ -1318,7 +1347,7 @@ pub fn clock(seconds: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::stats::{Board, MapStats};
+    use crate::stats::{Board, MapStats, ModeStats, mode_key};
 
     /// The shelf on the test fixtures, without a window.
     fn screen() -> App {
@@ -1334,7 +1363,7 @@ mod tests {
             .insert_state(AppScreen::Shelf)
             .add_plugins(ShelfPlugin {
                 library: Some(fixtures),
-                with_library: false,
+                keep: false,
             });
         app.update();
         app.update();
@@ -1474,12 +1503,55 @@ mod tests {
             },
         );
         book.maps.insert("g/main".into(), m);
-        let f = Facts::of(&book, "g");
+        let f = Facts::of(&book, "g", false);
         assert_eq!((f.deaths, f.finished), (12, 2));
         assert_eq!(f.status(), "Finished");
-        assert_eq!(Facts::of(&book, "other").status(), "Not started");
+        assert_eq!(Facts::of(&book, "other", false).status(), "Not started");
         assert_eq!(times(1), "Once");
         assert_eq!(clock(3725.0), "1:02:05");
+    }
+
+    /// #1743: the stats book stays the shelf's progress source (a save's own numbers do not
+    /// cover furthest, finishes, last played or the route). A save present without Classic stats
+    /// reads `No stats yet`, not `Not started`; recorded stats win over the save.
+    #[test]
+    fn a_save_without_classic_stats_reads_no_stats_yet() {
+        let empty = Book::default();
+        let save_only = Facts::of(&empty, "g", true);
+        assert!(!save_only.played());
+        assert_eq!(save_only.status(), "No stats yet");
+        assert_eq!(
+            progress_line(&save_only, false),
+            crate::locale::text("shelf_progress_no_stats")
+        );
+        assert_eq!(hero_stats(&save_only, 0)[0].0, "—", "no time recorded");
+
+        // No save and no stats is still a game never started.
+        let never = Facts::of(&empty, "g", false);
+        assert_eq!(never.status(), "Not started");
+        assert_eq!(
+            progress_line(&never, false),
+            crate::locale::text("shelf_not_started")
+        );
+
+        // Stats recorded here win over the save: the book, not the file, is the source.
+        let mut book = Book::default();
+        let mut m = MapStats {
+            game: "g".into(),
+            ..MapStats::default()
+        };
+        m.modes.insert(
+            mode_key(false).into(),
+            ModeStats {
+                play_seconds: 90.0,
+                deaths: 4,
+                ..ModeStats::default()
+            },
+        );
+        book.maps.insert("g/main".into(), m);
+        let played = Facts::of(&book, "g", true);
+        assert_eq!((played.seconds, played.deaths), (90.0, 4));
+        assert_eq!(played.status(), "Played", "the book's stats, not the save");
     }
 
     /// The shelf's route line: a stage is done once its room was seen, every one once the game
