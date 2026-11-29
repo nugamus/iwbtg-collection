@@ -1,4 +1,4 @@
-//! WP5c.4d (#301): poronkusema's `moving_block_por` collision run (kid/A1.md "Collision with
+//! WP5c.4d (#301): poronkusema's `moving_block_por` collision run (kid/yuutu.md "Collision with
 //! movingBlock") on a hand-built world. The block is 64 x 64 at (200, 200) with vspeed 0 unless
 //! a test says otherwise.
 

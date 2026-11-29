@@ -15,7 +15,7 @@
 //! The full jump from 1 px above the water (`ground_jump`) is the kid's: it tests the class
 //! (`water1` allows it, `water2` and `water3` do not), which the loader sets from this param.
 //!
-//! `area` (NY water, kid/A4.md): with `area_left`, `area_right`, `area_top` and `area_bottom` the
+//! `area` (NY water, kid/yuutu-machinary.md): with `area_left`, `area_right`, `area_top` and `area_bottom` the
 //! water has no collision event; each Step, every kid whose origin is strictly inside the
 //! rectangle (`left < x < right`, `top < y < bottom`) gets the same effects (cap, refresh,
 //! air jump). OPEN: the spec leaves the edge handling untested (kid-a4-water stayed inside).
@@ -28,7 +28,7 @@
 //! - `release_same_tick = true` (WAN water, ANI mugenjump, RBF object945): when Jump was released
 //!   this tick the kid's variable-jump release runs now (`kid::api::run_jump_release`).
 //!
-//! Showdown's spinning and moving water (kid/A3.md, "Per-game differences: showdown", Water):
+//! Showdown's spinning and moving water (kid/yuutu-showdown.md, "Per-game differences: showdown", Water):
 //!
 //! - `angle_step` (hidariSuityuu02 `1`, migiSuityuu02 `-1`): each Step adds it to `image_angle`,
 //!   with no wrap. The Create `image_angle = 1` is the instance's `angle`, not a param. A kind
@@ -179,7 +179,7 @@ pub struct WaterState {
     pub area: Option<(Real, Real, Real, Real)>,
     /// `djump_ignoring_flag`: the press jumps without `djump`, then clears it.
     pub air_ignores_flag: bool,
-    /// Family B: `curJumps` is set to this on touch.
+    /// Kaenbyou engine: `curJumps` is set to this on touch.
     pub cur_jumps: Option<u8>,
     /// A Jump release this tick cuts the jump now.
     pub release_same_tick: bool,

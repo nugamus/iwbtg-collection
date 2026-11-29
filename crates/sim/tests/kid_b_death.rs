@@ -1,4 +1,4 @@
-//! WP5b.5 (#263): family B's death order and the several-kid rules (kid/B.md "Death", "Saving";
+//! WP5b.5 (#263): Kaenbyou engine's death order and the several-kid rules (kid/kaenbyou.md "Death", "Saving";
 //! eat-the-lemon spawns more than one kid).
 
 use iwbtg_sim::def::physics::{DeathStep, SavePosition};
@@ -42,7 +42,7 @@ fn game(tweak: impl FnOnce(&mut PhysicsProfile)) -> (GameDef, Kinds) {
     let room = b.room(RoomDef::new("play", 800, 608));
     b.start_room(room);
     let mut p = PhysicsProfile::default();
-    // kid/B.md killPlayer: death sound, blood emitter, GAMEOVER, destroy every kid, deaths + 1,
+    // kid/kaenbyou.md killPlayer: death sound, blood emitter, GAMEOVER, destroy every kid, deaths + 1,
     // the death-only save.
     p.death.order = vec![
         DeathStep::Sound,

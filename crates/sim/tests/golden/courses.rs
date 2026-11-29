@@ -253,7 +253,7 @@ fn course(family: KidFamily, objects: fn(&mut Course)) -> Fixture {
     let bow = c.kind("bow", Builtin::Bow, &[]);
     let blood = c.kind("blood", Builtin::Blood, &[]);
     // Fewer drops than a game's 40 per Step for 20 Steps: a death still runs every blood path,
-    // and the corpus stays fast in a debug build. Family C's course streams particle blood.
+    // and the corpus stays fast in a debug build. Xia engine's course streams particle blood.
     let emitter_params = if family == KidFamily::C {
         vec![("mode", word("particles")), ("per_step", real(1.0))]
     } else {
@@ -670,7 +670,7 @@ fn a5_objects(c: &mut Course) {
 }
 
 /// B: music, a boss gate and item, a secret item, an item viewer, a sign, a difficulty warp to
-/// the annex, and a game clear the course never reaches (it would end the run). Family B's
+/// the annex, and a game clear the course never reaches (it would end the run). Kaenbyou engine's
 /// death runs the `death_sound` engine kind.
 fn b_objects(c: &mut Course) {
     let track = sound(c.def_mut(), "music", SoundKind::Multimedia);
@@ -736,7 +736,7 @@ fn b_objects(c: &mut Course) {
         ],
     );
     c.put(0, 400.0, -200.0, "game_clear", Builtin::GameClear, &[]);
-    // Spikes, so the kid dies and family B's death creates the `death_sound` engine kind.
+    // Spikes, so the kid dies and Kaenbyou engine's death creates the `death_sound` engine kind.
     c.put(0, 448.0, 544.0, "spike", Builtin::Spike, &[]);
 }
 
@@ -798,7 +798,7 @@ fn c_objects(c: &mut Course) {
 /// `block_check = "collision_destroy"` here.
 fn variant_objects(c: &mut Course) {
     let t = ParamValue::Bool(true);
-    // Bullets meet blocks in the collision phase (most A2/A3 games), not in their own Step,
+    // Bullets meet blocks in the collision phase (most Aslant-variant/Showdown-variant games), not in their own Step,
     // so they reach the blocks that break or vanish when shot.
     let bullet = c
         .def_mut()

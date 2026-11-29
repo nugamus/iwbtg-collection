@@ -1,4 +1,4 @@
-//! Kid actions specific to family C (kid/C.md: `vine_probe`, the vines, the suicide press;
+//! Kid actions specific to Xia engine (kid/xia.md: `vine_probe`, the vines, the suicide press;
 //! docs/architecture/sim/kid.md). `slide_block` and `slope_c` are not built: no xia
 //! room places a slide block or a slope (tier 3), so a profile listing them does not load.
 
@@ -25,7 +25,7 @@ pub enum CAction {
     VineProbe,
     /// Step 10: the Suicide key pressed (not held) runs `killPlayer`, when not frozen.
     SuicidePress,
-    /// Key C pressed (kid/C.md "Key C pressed"): the kid moves to the top-left of the
+    /// Key C pressed (kid/xia.md "Key C pressed"): the kid moves to the top-left of the
     /// `kid_start` marker (17 px left of and 23 px above the normal spawn). Speeds, `djump` and
     /// the room are unchanged; frozen does not gate it. Nothing without a marker in the room.
     /// Listed under `events.keys` for the client action `extra1`.

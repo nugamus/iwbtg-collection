@@ -1,7 +1,7 @@
 //! The `physics.toml` sections that only families A2-A5, B and C use: `[ice]`, `[slope]`,
 //! `[ladder]`, `[flip]` (docs/architecture/sim/kid.md).
 //!
-//! Split out of `physics.rs` so the family-specific sections stay separate. The only family B
+//! Split out of `physics.rs` so the family-specific sections stay separate. The only Kaenbyou engine
 //! field here is the `yflag` flip model, which [`FlipKind`] already lists; the remaining
 //! sections belong to families A2-A5 and C.
 
@@ -9,7 +9,7 @@ use serde::Deserialize;
 
 use crate::num::Real;
 
-/// `[ice]`: slip blocks and ice (kid/A1.md Step action 3, kid/A3.md showdown Step action 3).
+/// `[ice]`: slip blocks and ice (kid/yuutu.md Step action 3, kid/yuutu-showdown.md showdown Step action 3).
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -20,7 +20,7 @@ pub struct IceRules {
     pub probe: Real,
     /// Pixels in the gravity direction at which the slip value is read (10).
     pub read: Real,
-    /// Slip is clamped to the run speed (C); otherwise it is not (A1, A2, B).
+    /// Slip is clamped to the run speed (C); otherwise it is not (Rely, Aslant, Kaenbyou).
     pub clamp: bool,
     /// `ice_temp_hspeed` (showdown): pixels probed for a `slip` block (2).
     pub temp_probe: Real,
@@ -60,8 +60,8 @@ pub enum IceModel {
     Slip,
 }
 
-/// `[slope]`: the slopes of group A and eat-the-new-year (kid/A1.md poronkusema, rainbow, rori,
-/// fairy-tale; kid/A4.md). `slope` rises to the right, `slope_mirror` to the left. A game's slope
+/// `[slope]`: the slopes of group A and eat-the-new-year (kid/yuutu.md poronkusema, rainbow, rori,
+/// fairy-tale; kid/yuutu-machinary.md). `slope` rises to the right, `slope_mirror` to the left. A game's slope
 /// kinds carry only those classes (not `block`), so the kid's `slope` and `slope_mirror`
 /// collision rows run alone, as the original's child-object events do.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -84,7 +84,7 @@ pub struct SlopeModel {
     /// 0 means off.
     pub air_sprite_probe: Real,
     /// `walk` keeps `hspeed` while a slope is 1 px below and the key points downhill
-    /// (eat-the-new-year, kid/A4.md).
+    /// (eat-the-new-year, kid/yuutu-machinary.md).
     pub keep_hspeed: bool,
 }
 
@@ -102,7 +102,7 @@ impl Default for SlopeModel {
     }
 }
 
-/// The contact direction of the `slope_mirror` row's right hit (kid/A1.md, "Collision with
+/// The contact direction of the `slope_mirror` row's right hit (kid/yuutu.md, "Collision with
 /// nanameblockR").
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
@@ -238,7 +238,7 @@ impl SlopeRulesDraft {
     }
 }
 
-/// `[ladder]`: ladder entry (kid/A1.md Step action 2).
+/// `[ladder]`: ladder entry (kid/yuutu.md Step action 2).
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -267,7 +267,7 @@ pub struct FlipModel {
     /// `model = "..."`.
     pub model: FlipKind,
     /// `swap_object`: the flipped kid's solidblock contact does not restore `djump` (Kotaro
-    /// player2 sets a misspelled `djump2` there, kid/A2.md).
+    /// player2 sets a misspelled `djump2` there, kid/yuutu-aslant.md).
     pub solidblock_no_refresh: bool,
 }
 
@@ -281,8 +281,8 @@ pub enum FlipKind {
     None,
     /// Group A (11 games): swap to the flipped kid object at y - 4 (`flip_swap`).
     SwapObject,
-    /// Family B: the yflag.
+    /// Kaenbyou engine: the yflag.
     Yflag,
-    /// Family C: the sign of grav.
+    /// Xia engine: the sign of grav.
     GravSign,
 }

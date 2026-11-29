@@ -90,7 +90,7 @@ pub struct SaveSlot {
     pub point: Option<String>,
     /// Gravity flipped, as the game stores it. A game that flips by swapping to a second kid kind
     /// or by a flag on the kid (families A and C) stores whether the kid was flipped. A game that
-    /// flips by the `yflag` model (family B, `[flip] model = "yflag"`) stores `global.reverse`
+    /// flips by the `yflag` model (Kaenbyou engine, `[flip] model = "yflag"`) stores `global.reverse`
     /// here; it never flips by kind, so the two meanings never meet in one game. Only
     /// [`flip_by_kind`] tells the loader whether this field also picks the flipped kid kind and
     /// the `+dy` offset.
@@ -175,7 +175,7 @@ pub fn save_now(
     model: SavedPosition,
     fixed: Option<(Real, Real)>,
 ) -> Result<(), SimError> {
-    // Family B stores the first kid whichever kid touched the save point (R21).
+    // Kaenbyou engine stores the first kid whichever kid touched the save point (R21).
     let kid = if ctx.physics().save.first_kid {
         ctx.w.kid(&ctx.rules.tick).unwrap_or(kid)
     } else {
@@ -236,7 +236,7 @@ pub fn set_point(ctx: &mut Ctx, me: InstId) {
 /// A save with no kid (room creation code `save_game`, #629): the current room at x 0, y 0,
 /// not flipped (by-flag games store `global.reverse`), facing 1, and the run counters, flags
 /// and difficulty as [`save_now`] stores them. Confirmed (recorder) for showdown, whose save
-/// stores no facing or gravity: kid/A3.md "Saves", a3-t20-a f3-4. The facing and flip of other
+/// stores no facing or gravity: kid/yuutu-showdown.md "Saves", a3-t20-a f3-4. The facing and flip of other
 /// games' kid-less save are Inferred (no game of the 20 saves without a kid otherwise).
 pub fn save_without_kid(ctx: &mut Ctx) {
     let flipped = by_flag(ctx) && ctx.w.engine.kid.b.reverse;
@@ -260,7 +260,7 @@ pub fn save_without_kid(ctx: &mut Ctx) {
     });
 }
 
-/// True when the game flips gravity by a flag (`[flip] model = "yflag"`, family B): its save
+/// True when the game flips gravity by a flag (`[flip] model = "yflag"`, Kaenbyou engine): its save
 /// stores `global.reverse` in [`SaveSlot::flipped`].
 fn by_flag(ctx: &Ctx) -> bool {
     ctx.physics().flip.model == crate::def::physics::FlipKind::Yflag

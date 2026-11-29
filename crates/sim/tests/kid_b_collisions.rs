@@ -1,5 +1,5 @@
-//! WP5b.3 (#261): family B's block and platform contact, `killer_check` and Outside Room on
-//! hand-built worlds (kid/B.md "Collision with block", "Collision with platform", playerMisc,
+//! WP5b.3 (#261): Kaenbyou engine's block and platform contact, `killer_check` and Outside Room on
+//! hand-built worlds (kid/kaenbyou.md "Collision with block", "Collision with platform", playerMisc,
 //! "Key Q pressed and Outside Room").
 //!
 //! As in wp5a_collisions, each test starts with the kid at the position the solid put-back leaves

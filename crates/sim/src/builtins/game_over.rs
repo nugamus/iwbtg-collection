@@ -1,4 +1,4 @@
-//! Built-in `game_over` (GAMEOVER; kid/A1.md Death, kid/A2.md, kid/B.md;
+//! Built-in `game_over` (GAMEOVER; kid/yuutu.md Death, kid/yuutu-aslant.md, kid/kaenbyou.md;
 //! docs/architecture/sim/builtins.md; docs/format/builtins/game_over.md). Tier 1.
 //!
 //! Create places it relative to view 0 (`offset_x`, `offset_y`: rely 400, 304; POR 480, 270;

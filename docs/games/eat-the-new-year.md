@@ -27,7 +27,7 @@ Port target: games repo issues #50–#56 (parent
 Decisions only the user can make. Each carries the default the lead builds on. `revisit` marks a
 default that is cheap to undo (data, display text, a cut) and stays open until the user answers;
 an item without it would change boards or content once it ships. The engine facts come from the
-family A4 spec (`research/specs/engines/gm8/kid/A4.md`, `A4-2.md`) and the package census (#50);
+Machinary variant spec (`research/specs/engines/gm8/kid/yuutu-machinary.md`, `A4-2.md`) and the package census (#50);
 the ending and the menu flow are confirmed by the clean-room spec in #52.
 
 - **Q:** What does Time Attack cut? Context: the original's 9 rooms are boot `init` (rInit), title

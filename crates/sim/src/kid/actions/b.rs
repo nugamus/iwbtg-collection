@@ -1,4 +1,4 @@
-//! Kid actions specific to family B (kid/B.md: the `cur_jumps` jump, the polling Alarm 0 cut;
+//! Kid actions specific to Kaenbyou engine (kid/kaenbyou.md: the `cur_jumps` jump, the polling Alarm 0 cut;
 //! docs/architecture/sim/kid.md). `slope_b`, `set_view_angle` and the yflag flip are
 //! later sub-issues of #14.
 
@@ -58,7 +58,7 @@ pub fn run(ctx: &mut Ctx, me: InstId, action: &BAction) -> Result<Flow, SimError
     Ok(Flow::Continue)
 }
 
-/// `playerJump` for `jump.air = "cur_jumps"` (kid/B.md playerJump, kaenbyou version). The caller
+/// `playerJump` for `jump.air = "cur_jumps"` (kid/kaenbyou.md playerJump, kaenbyou version). The caller
 /// has checked `frozen` and that Jump was pressed.
 ///
 /// 1. With `jump.blocked_by_pause_press`, a tick with a Pause press does nothing.
@@ -137,7 +137,7 @@ pub(crate) fn jump(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     Ok(())
 }
 
-/// Alarm 0 with jump cancelling off (kid/B.md Alarm 0).
+/// Alarm 0 with jump cancelling off (kid/kaenbyou.md Alarm 0).
 fn cancel_poll(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     let phys = ctx.physics();
     let n = &ctx.rules.num;
@@ -155,7 +155,7 @@ fn cancel_poll(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     Ok(())
 }
 
-/// `playerMove` steps 1-2 (kid/B.md Step). The scale uses last tick's `yflag`; `yflag` is then
+/// `playerMove` steps 1-2 (kid/kaenbyou.md Step). The scale uses last tick's `yflag`; `yflag` is then
 /// set from the global.
 fn sync_yflag(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     let reversed = ctx.w.engine.kid.b.reverse;
@@ -169,7 +169,7 @@ fn sync_yflag(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     Ok(())
 }
 
-/// `playerReverse` on the kid `me` (kid/B.md Gravity flip). With several kids the script's
+/// `playerReverse` on the kid `me` (kid/kaenbyou.md Gravity flip). With several kids the script's
 /// per-kid toggling of the global is OPEN (a spec question, the multi-kid work in #263).
 pub(crate) fn player_reverse(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     ctx.w.engine.kid.b.reverse = !ctx.w.engine.kid.b.reverse;
@@ -234,7 +234,7 @@ fn killer_check(ctx: &mut Ctx, me: InstId) -> Result<Flow, SimError> {
     }
 }
 
-/// `playerSlope` (kid/B.md "End Step (player): slopes and gravity"), with `wall` the `slope_wall`
+/// `playerSlope` (kid/kaenbyou.md "End Step (player): slopes and gravity"), with `wall` the `slope_wall`
 /// class (`obj_wall`). `w*` are the position and `vspeed` the kid has at End Step; `f` is `yflag`
 /// (+1 or -1) and `gdir` the direction of gravity for `move_contact_solid` (270 or 90).
 ///

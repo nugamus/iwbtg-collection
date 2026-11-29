@@ -217,7 +217,7 @@ pub enum RoomAction {
         value: Value,
     },
     /// The game's save as its save point runs it (`[save]` position model); with no kid the
-    /// slot holds x 0, y 0 (kid/A3.md "Saves", showdown a3-t20-a; #629).
+    /// slot holds x 0, y 0 (kid/yuutu-showdown.md "Saves", showdown a3-t20-a; #629).
     SaveGame,
     /// The game's death and time save: the slot's counters only (`save::save_counters`).
     SaveDeathTime,

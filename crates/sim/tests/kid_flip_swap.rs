@@ -1,5 +1,5 @@
-//! WP5c.4b (#299): group A's flip by object swap (kid/A1.md Step action 5, kid/A2.md player2,
-//! kid/A3.md) on hand-built worlds.
+//! WP5c.4b (#299): group A's flip by object swap (kid/yuutu.md Step action 5, kid/yuutu-aslant.md player2,
+//! kid/yuutu-showdown.md) on hand-built worlds.
 
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{

@@ -1,6 +1,6 @@
-//! Kid actions specific to family A4 (kid/A4.md: machinary scale layers, ground jump without
+//! Kid actions specific to Machinary variant (kid/yuutu-machinary.md: machinary scale layers, ground jump without
 //! djump; docs/architecture/sim/kid.md).
-#![allow(unused_variables, reason = "no family A4 action is implemented yet")]
+#![allow(unused_variables, reason = "no Machinary variant action is implemented yet")]
 
 use serde::Deserialize;
 

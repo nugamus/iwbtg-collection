@@ -22,7 +22,7 @@ use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::InstId;
 use iwbtg_sim::{Sim, SimOptions};
 
-/// The A1 preset's gravity (kid/A1.md "Numeric constants").
+/// The A1 preset's gravity (kid/yuutu.md "Numeric constants").
 const GRAVITY: f64 = 0.4;
 /// The A1 preset's variable-jump release multiplier.
 const RELEASE_MULT: f64 = 0.45;

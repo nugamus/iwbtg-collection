@@ -377,7 +377,7 @@ pub(crate) fn placed<'d>(
 }
 
 /// #324: a slope kind's `shape` and `scale_x` pick its class; rising left is `slope_mirror`
-/// (eat-the-new-year yaneM is `scale_x = -1`, CR10; kid/A4.md, kid/A1.md RBF).
+/// (eat-the-new-year yaneM is `scale_x = -1`, CR10; kid/yuutu-machinary.md, kid/yuutu.md RBF).
 #[test]
 fn slope_shape_and_scale_x_pick_the_kind_class() {
     let objects: [(&str, &[u8]); 6] = [

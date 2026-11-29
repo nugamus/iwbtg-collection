@@ -6,14 +6,14 @@
 //! `world` built-in calls these at the world's rank, in the phase
 //! [`crate::def::game::RetryPolicy::trigger`] names; this module does not look at the trigger.
 //!
-//! Spec: CLONE_SPEC rooms, "game_restart" and "Retry timeline"; kid/A3.md showdown "Restart".
+//! Spec: CLONE_SPEC rooms, "game_restart" and "Retry timeline"; kid/yuutu-showdown.md showdown "Restart".
 //!
 //! Kid-side steps (`RestartModel::kid_steps`): B's +2 to the play timer and saveDeathTime, clearing
 //! `frozen` and `frozen2`, and showdown's jump-value reset after the load, through `kid::api`.
 //! Showdown's loadGame also resets the trigger arrays (`kid_steps.clear_triggers`). What is **not**
 //! here: its laser (reiza), move (idou), shift, rihuto and taru globals, which are game code
 //! (the package's own variables, #245 follow-up), and the dormant `global.tjump` (never set to 1,
-//! kid/A3.md).
+//! kid/yuutu-showdown.md).
 
 use crate::def::{ClassMask, DeathOnRestart, EngineKind, ResetKind, RestartKind, RoomId, RoomRole};
 use crate::error::SimError;
@@ -126,7 +126,7 @@ pub fn run_restart(ctx: &mut Ctx, world: InstId) -> Result<Flow, SimError> {
 /// Runs the lifecycle's reset policy (F2), called by the world instance `world`.
 ///
 /// `DeleteTempAndRestart` (groups A, B, C, go-the-spook-house): delete the temp marker, stop every
-/// sound (F2 feedback; CLONE_SPEC rooms, kid/A4.md) and request `game_restart` (the save is kept;
+/// sound (F2 feedback; CLONE_SPEC rooms, kid/yuutu-machinary.md) and request `game_restart` (the save is kept;
 /// the globals are cleared by the restart). `GameReset` (kaenbyou, eat-the-lemon gameReset):
 /// reset the run globals and go to the Boot-role room (`crate::room::restart_room`). OPEN for
 /// `GameReset`: which other globals the original resets, and whether it stops sounds (the
@@ -237,9 +237,9 @@ pub fn boot_step(ctx: &mut Ctx) -> Result<Flow, SimError> {
 }
 
 /// The kid-side steps that come before the kid is destroyed (`RestartModel::kid_steps`): B's +2
-/// to the play timer and saveDeathTime (kid/B.md Restart 3.1), and clearing `frozen` and
+/// to the play timer and saveDeathTime (kid/kaenbyou.md Restart 3.1), and clearing `frozen` and
 /// `frozen2` (B 3.3, showdown 1). The new kid's Create then sees whatever `reverse` the globals
-/// hold, because the load creates the kid before it reads the save (kid/B.md Restart, "stale
+/// hold, because the load creates the kid before it reads the save (kid/kaenbyou.md Restart, "stale
 /// `reverse`"); nothing here touches it.
 fn kid_steps_before(ctx: &mut Ctx, steps: crate::def::RetryKidSteps) -> Result<(), SimError> {
     if steps.release_death_sound {

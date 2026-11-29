@@ -6,7 +6,7 @@
 //! sprite (precise) and `dir` picks the sprite, both data. What the sim does:
 //!
 //! - Create applies the `visible` and `depth` overrides.
-//! - `auto_rotate` (family B, kid/B.md autoSpikeSprite): the sprite is the game's sprSpikeM, a
+//! - `auto_rotate` (Kaenbyou engine, kid/kaenbyou.md autoSpikeSprite): the sprite is the game's sprSpikeM, a
 //!   sprite whose origin is its center, so Create sets `image_angle` from `dir` (up 0, down 180,
 //!   left 90, right 270) and shifts the spike by the fixed per-direction offset.
 //! - `destroys_bullets` (eat-the-new-year): a Collision with the kid's bullet destroys the
@@ -72,7 +72,7 @@ pub struct SpikeState {
     pub visible: Option<bool>,
     /// `depth` override.
     pub depth: Option<Real>,
-    /// Set the angle and shift from `dir` in Create (family B).
+    /// Set the angle and shift from `dir` in Create (Kaenbyou engine).
     pub rotate: Option<Rotation>,
 }
 
@@ -105,7 +105,7 @@ pub fn event_set(kind: &KindDef) -> EventSet {
     set
 }
 
-/// (angle, dx, dy) of autoSpikeSprite for a direction and size (kid/B.md).
+/// (angle, dx, dy) of autoSpikeSprite for a direction and size (kid/kaenbyou.md).
 fn rotation(dir: &str, size: f64) -> Result<Rotation, ParamError> {
     let big = (size - 32.0).abs() < 1e-9;
     let mini = (size - 16.0).abs() < 1e-9;

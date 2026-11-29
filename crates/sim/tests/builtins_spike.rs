@@ -12,7 +12,7 @@ fn spike_auto_rotate_sets_angle_and_shift() {
     let g = spike_game();
     let mut w = World::new(g.room, 1);
     let spike = kind_id(&g, "spike");
-    // kid/B.md autoSpikeSprite.
+    // kid/kaenbyou.md autoSpikeSprite.
     for (dir, size, angle, dx, dy) in [
         ("up", 32.0, 0.0, 16.0, 16.0),
         ("down", 32.0, 180.0, 15.0, 15.0),

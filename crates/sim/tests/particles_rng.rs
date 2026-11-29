@@ -916,7 +916,7 @@ mod blood_emitter {
         k1_replay(fixture(true));
     }
 
-    /// k1 with family B's `outlives_stream` (#877): the same seeds to frame 90, the system gone
+    /// k1 with Kaenbyou engine's `outlives_stream` (#877): the same seeds to frame 90, the system gone
     /// with the R press.
     #[test]
     fn k1_replays_with_outlives_stream() {
@@ -1037,7 +1037,7 @@ mod blood_emitter {
     /// then nothing draws. Made before a tick's events (as k1's probe), alarm 0 fires in the 20th
     /// tick's alarm phase, so 19 updates stream; a death in a collision or key press event (after
     /// the alarm phase) streams in its own tick's update too, so 20 ("removed after 20 ticks",
-    /// kid/B.md Death).
+    /// kid/kaenbyou.md Death).
     #[test]
     fn streams_until_alarm_zero_then_stops() {
         let (mut fx, kind) = fixture(true);
@@ -1055,9 +1055,9 @@ mod blood_emitter {
         assert_eq!(fx.w.particles, p);
     }
 
-    /// `outlives_stream` (family B, #877): alarm 0 destroys only the emitter, so the stream and
+    /// `outlives_stream` (Kaenbyou engine, #877): alarm 0 destroys only the emitter, so the stream and
     /// its 90 draws a tick stop after the same 19 updates as without it, while the instance
-    /// stays (kid/B.md Death step 2; famb-death-timing-b: the bloodEmitter made on frame 12 is
+    /// stays (kid/kaenbyou.md Death step 2; famb-death-timing-b: the bloodEmitter made on frame 12 is
     /// still there on frame 80, 68 ticks later). Its live particles age out with no draws; the
     /// Step stops sending the client particles. Restart then destroys it and its system.
     #[test]

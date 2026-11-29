@@ -24,7 +24,7 @@
 //! - **Mute** (`mute`): a Mute press flips `MechGlobals::music_muted` (the original's
 //!   `global.music`, 1 is muted); music objects read it. The Ctrl in Ctrl+M (wanna, xia) is the
 //!   client's binding of the action.
-//! - **Play timer** (family B, research kid/B.md "Play timer"): `timer_per_tick` (2:
+//! - **Play timer** (Kaenbyou engine, research kid/kaenbyou.md "Play timer"): `timer_per_tick` (2:
 //!   centiseconds at 50 ticks) is added to `RunGlobals::time` in Step while the gates hold: not
 //!   paused; with `timer_play_rooms_only`, the room's role is `play` (not boot, title, menu or
 //!   select); with `timer_needs_fps`, GML `fps` does not read 0 (`tick::fps_reads_zero`); with
@@ -139,13 +139,13 @@ pub struct WorldState {
     pub pause_delay: u32,
     /// A Mute press flips the music flag.
     pub mute: bool,
-    /// Added to the play time every Step (family B: 2).
+    /// Added to the play time every Step (Kaenbyou engine: 2).
     pub timer_per_tick: u32,
-    /// The per-tick add only in rooms with role `play` (family B).
+    /// The per-tick add only in rooms with role `play` (Kaenbyou engine).
     pub timer_play_rooms_only: bool,
-    /// No per-tick add while GML `fps` reads 0 (family B).
+    /// No per-tick add while GML `fps` reads 0 (Kaenbyou engine).
     pub timer_needs_fps: bool,
-    /// No per-tick add once the game is cleared, `RunGlobals::clear` (family B).
+    /// No per-tick add once the game is cleared, `RunGlobals::clear` (Kaenbyou engine).
     pub timer_stops_on_clear: bool,
     /// Room Start sets `global.trigger[0..=n]` false (poronkusema: 10).
     pub clear_triggers_to: Option<u32>,
@@ -300,7 +300,7 @@ fn step(ctx: &mut Ctx, me: InstId, s: &WorldState) -> Result<Flow, SimError> {
     Ok(flow)
 }
 
-/// The family B timer gates other than pause (kid/B.md "Play timer", conditions 1, 3 and 4).
+/// The Kaenbyou engine timer gates other than pause (kid/kaenbyou.md "Play timer", conditions 1, 3 and 4).
 fn timer_gate_open(ctx: &Ctx, s: &WorldState) -> bool {
     let play_room = ctx.def.room(ctx.w.room).is_none_or(|r| r.role == RoomRole::Play);
     !(s.timer_play_rooms_only && !play_room)

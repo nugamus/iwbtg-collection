@@ -31,7 +31,7 @@ pub struct TickRules {
     pub direct_latch: DirectLatch,
     /// R28 (fps warm-up): GML `fps` reads 0 while `World::tick` is below this, then the tick
     /// rate. Default 0: normal play reads the tick rate from the first tick (Design; the real
-    /// GM8 runner's first non-zero frame is UNKNOWN, research kid/B.md "Play timer", and real
+    /// GM8 runner's first non-zero frame is UNKNOWN, research kid/kaenbyou.md "Play timer", and real
     /// play passes the menus for over a second). The trace runner sets it from the recorder's
     /// first non-zero frame (51), as the recorder's runs skip the menus.
     pub fps_zero_ticks: u64,

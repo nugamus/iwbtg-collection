@@ -1011,7 +1011,7 @@ pub fn register_kid_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Doc
         s,
         docs,
         "onVineL",
-        "A left vine is within reach (family C).",
+        "A left vine is within reach (Xia engine).",
         |k| k.ext.on_vine_l,
         None,
     );
@@ -1020,7 +1020,7 @@ pub fn register_kid_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Doc
         s,
         docs,
         "onVineR",
-        "A right vine is within reach (family C).",
+        "A right vine is within reach (Xia engine).",
         |k| k.ext.on_vine_r,
         None,
     );
