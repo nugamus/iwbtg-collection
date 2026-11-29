@@ -26,7 +26,13 @@ A trace is evidence for a feel contract, not a substitute for one. Conversely, a
 
 Contracts live beside the trace cases, in `crates/tools/feel/<area>/<name>.toml` (package ids, room and kind names, no creator content). Public contracts that CI can run without the private repos live in `crates/sim/tests/feel/*.toml` and use the same fixture builder as the golden courses.
 
-The port set today (2026-11-24) is `physics/rely_the_needle_double_jump` and `collision/kaenbyou_spike_death_timing`, each taken from a recorded trace. Neither port is in the games repo yet, so both run against the research converter packages and are OK in `crates/tools/feel-baseline.txt`.
+The port set today (2026-11-29) covers the two ports in the games repo. `rely_the_needle` has
+`physics/rely_the_needle_double_jump`, `physics/rely_the_needle_jump_envelope`,
+`lifecycle/rely_the_needle_death_and_respawn`, `lifecycle/rely_the_needle_save_restart`,
+`lifecycle/rely_the_needle_reset_f2` and `collision/rely_the_needle_spike_death`; `kaenbyou` has
+`collision/kaenbyou_spike_death_timing`. The RTN set is taken from the engine's recorded traces on
+`room_1` (plus the `djump` case), the kaenbyou one from its own trace. All run against the
+hand-worked packages in the games repo and are OK in `crates/tools/feel-baseline.txt`.
 
 ```toml
 # crates/tools/feel/lifecycle/retry_after_death.toml

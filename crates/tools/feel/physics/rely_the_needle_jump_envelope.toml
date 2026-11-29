@@ -1,0 +1,58 @@
+# rely_the_needle's jump (A1 family): one held jump from the room_1 spawn, its rise, apex, fall and
+# landing. The player judges it by the pressed step, the apex and the landing height, so those are
+# the assertions; the trace is exact, the contract allows only the half-pixel a player cannot see.
+# Scenario = research rely-the-needle-4-2/a1-full-jump (Shift frames 30-70; trace frame f is the
+# state at tick f + 1). Apex 481.3 (a rise of 86.1 from the settled 567.4), landing on frame 71 at
+# 567.3 (a quarter pixel above the spawn).
+id = "physics/rely_the_needle_jump_envelope"
+impact = "F1"
+package = "rely_the_needle"
+start = { room = "room_1", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:rely-the-needle-4-2/a1-full-jump", "spec:A1-092", "spec:A1-042"]
+
+inputs = """
+frames 30-70: hold jump
+frame 71: release jump
+frame 110: end
+"""
+
+# Standing at the spawn, settled, before the press.
+[[assert]]
+tick = 30
+room = "room_1"
+kid_count = 1
+kid.y = { within = 0.5, of = 567.4, why = "the settled standing height; half a pixel is below what a player sees" }
+kid.djump = { exact = 1.0 }
+
+# The press moves the Kid on the pressed step, and the held jump starts at -8.5 + 0.4.
+[[assert]]
+tick = 31
+control = { action = "jump", metric = "kid.y", latency_max = 0, why = "a grounded jump responds on the pressed step" }
+kid.y = { within = 0.5, of = 559.3, why = "the first rising step; half a pixel is below what a player sees" }
+kid.vspeed = { exact = -8.1 }
+kid.djump = { exact = 1.0 }
+
+# The held jump's apex: 86.1 px above the standing height.
+[[assert]]
+tick = 51
+kid.y = { within = 0.5, of = 481.3, why = "the held jump peaks at y = 481.3; half a pixel is the visible window" }
+
+# The landing tick: the Kid comes to rest a quarter pixel above the spawn height, the air jump
+# restored.
+[[assert]]
+tick = 72
+kid.y = { within = 0.5, of = 567.3, why = "the landing height keeps the sub-pixel remainder; half a pixel is the visible window" }
+kid.vspeed = { exact = 0.0 }
+kid.djump = { exact = 1.0 }
+death = 0
+
+# He stays landed: no bounce or drift after the jump.
+[[assert]]
+tick = 111
+status = "running"
+kid_count = 1
+death = 0
+kid.y = { within = 0.5, of = 567.3, why = "the landed height; half a pixel is below what a player sees" }

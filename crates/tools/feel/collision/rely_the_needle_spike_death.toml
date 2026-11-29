@@ -1,0 +1,55 @@
+# rely_the_needle's spike death (A1 family): from the room_1 spawn, walk right into the wall block,
+# then jump so the Kid's lower right corner clips the spikeUp above it. The player feels when the
+# hit kills, so the contract pins the tick the Kid is last alive and the tick it is gone.
+# Scenario = research rely-the-needle-4-2/trick-killer-timing (Right frames 22-70, Shift frames
+# 30-33, released on 34; trace frame f is the state at tick f + 1). The release cut on the death
+# tick brings him to (61, 534.695), where the precise spike mask hits, and the death runs in that
+# same tick's collision phase.
+id = "collision/rely_the_needle_spike_death"
+impact = "F1"
+package = "rely_the_needle"
+start = { room = "room_1", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:rely-the-needle-4-2/trick-killer-timing", "spec:A1-052", "spec:A1-098"]
+
+inputs = """
+frames 22-70: hold right
+frames 30-33: hold jump
+frame 34: release jump
+frame 80: end
+"""
+
+# Last alive tick: he has cleared the wall top and the spike is one step away.
+[[assert]]
+tick = 34
+kid_count = 1
+death = 0
+kid.x = { exact = 58.0 }
+kid.y = { within = 0.5, of = 537.4, why = "his last position, where the blood appears; half a pixel is the visible window" }
+
+# One tick later the spike kills: the Kid is gone, the death counts once and its feedback appears.
+[[assert]]
+tick = 35
+kid_count = 0
+death = 1
+"instance_number(blood_emitter)" = { exact = 1.0 }
+"instance_number(game_over)" = { exact = 1.0 }
+
+# Holding Right into the death adds no second death.
+[[assert]]
+tick = 36
+kid_count = 0
+death = 1
+room = "room_1"
+
+# The blood emitter expires after its 20 steps; the GAMEOVER banner stays and the run is still
+# going (only R brings the Kid back).
+[[assert]]
+tick = 81
+status = "running"
+kid_count = 0
+death = 1
+"instance_number(blood_emitter)" = { exact = 0.0 }
+"instance_number(game_over)" = { exact = 1.0 }
