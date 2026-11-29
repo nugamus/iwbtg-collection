@@ -558,6 +558,7 @@ impl<'a> Loader<'a> {
                 start_room
             }
         };
+        let (sprites, sprite_names) = self.sprites_in_order();
         let mut def = GameDef {
             id: self.m.id.get_ref().clone(),
             tick_rate: self.m.tick_rate(),
@@ -569,7 +570,8 @@ impl<'a> Loader<'a> {
             },
             uninit_reads_zero: engine.and_then(|e| e.uninit_reads_zero).unwrap_or(true),
             first_runtime_id: self.first_runtime_id(engine, &room_defs),
-            sprites: self.sprites_in_order(),
+            sprites,
+            sprite_names,
             masks: std::mem::take(&mut self.masks),
             kinds: std::mem::take(&mut self.kinds),
             variants,

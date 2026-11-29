@@ -964,6 +964,7 @@ impl RoomTransaction {
             }
             let init = SpawnInit {
                 params: p.params.clone(),
+                sprite: None,
                 variant: None,
                 rank: Some(p.rank),
                 xscale: p.xscale,

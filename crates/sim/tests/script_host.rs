@@ -6,7 +6,7 @@ use iwbtg_sim::def::script::ScriptRules;
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{
     Builtin, ClassMask, GameDef, GroupId, KindDef, KindId, NameId, RoomDef, RoomId, ScriptDef, ScriptId,
-    VarId,
+    SpriteId, VarId,
 };
 use iwbtg_sim::events::EventSet;
 use iwbtg_sim::hash::state_hash;
@@ -36,6 +36,10 @@ fn fx_rules(source: &str, walker_events: bool, script_rules: ScriptRules) -> Fx 
     let mut b = GameDefBuilder::new("wp9");
     let room = b.room(RoomDef::new("room", 320, 240));
     let spr = b.sprite_rect((16, 16), (0, 0));
+    // A second sprite and package ids, for the `sprite_index` property (#1724).
+    let big = b.sprite_rect((24, 24), (0, 0));
+    b.name_sprite(spr, "small");
+    b.name_sprite(big, "big");
     let mut walker = KindDef::new("walker", Builtin::Block);
     walker.script = Some(ScriptId(0));
     walker.sprite = Some(spr);
@@ -725,5 +729,95 @@ fn global_triggered_is_the_engine_mechanic_global() {
     assert!(
         !f.w.globals.values().any(|v| *v == Value::Real(Real::new(5.0))),
         "the write did not go to a second global"
+    );
+}
+
+/// #1724: `sprite_index` reads the kind's sprite as a package id and writes another one. The
+/// setter is GML `sprite_index =`: an `image_index` at or past the new sprite's frame count
+/// resets to 0, and clearing with `()` keeps the index.
+#[test]
+fn sprite_index_reads_the_kind_sprite_and_writes_another() {
+    let src = r#"
+fn create() {
+    if this.sprite_index != "small" { throw "the kind's sprite"; }
+    this.sprite_index = "big";
+    if this.sprite_index != "big" { throw "the write did not stick"; }
+    this.image_index = 5.0;
+    this.sprite_index = "big";
+    if this.image_index != 0.0 { throw "an index past the frame count did not reset"; }
+    this.image_index = 2.0;
+    this.sprite_index = ();
+    if this.sprite_index != () || this.image_index != 2.0 { throw "clear keeps the index"; }
+    this.sprite_index = "big";
+}
+"#;
+    let mut f = fx(src, true);
+    let id = f.spawn(0, 0.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(
+        f.w.get(id).expect("walker").img.sprite(),
+        Some(SpriteId(1)),
+        "the instance draws the sprite the script set"
+    );
+    // An unknown sprite is a script error.
+    let mut f = fx("fn step() { this.sprite_index = \"nope\"; }", true);
+    f.spawn(0, 0.0, 0.0);
+    f.run(1);
+    assert!(
+        f.halted().expect("halted").contains("unknown sprite `nope`"),
+        "{:?}",
+        f.halted()
+    );
+}
+
+/// #1724: `instance_create`'s map sets `sprite_index` before the new instance's Create runs, so
+/// Create already reads it.
+#[test]
+fn instance_create_map_sets_sprite_index_before_create() {
+    let src = r#"
+fn create() {
+    if this.kind == "walker" {
+        instance_create("target", 5.0, 6.0, #{ sprite_index: "big" });
+    } else if this.sprite_index == "big" {
+        this.hp = 7.0;
+    } else {
+        throw "the map's sprite was not set before Create";
+    }
+}
+"#;
+    let mut f = fx(src, true);
+    let walker = f.spawn(0, 0.0, 0.0);
+    assert_eq!(f.halted(), None);
+    let target =
+        f.w.iter_alive()
+            .map(|i| i.id)
+            .find(|id| *id != walker)
+            .expect("the spawned target");
+    assert_eq!(hp(&f, target), Some(Real::new(7.0)));
+    assert_eq!(f.w.get(target).expect("target").img.sprite(), Some(SpriteId(1)));
+}
+
+/// #1724: the sprite is part of the hashed instance state, so a run that changes it is
+/// reproducible and a run that keeps another sprite cannot share its hash.
+#[test]
+fn sprite_index_is_hashed_and_deterministic() {
+    let big = "fn step() { this.sprite_index = \"big\"; }";
+    let small = "fn step() { this.sprite_index = \"small\"; }";
+    let mut a = fx(big, true);
+    let id = a.spawn(0, 0.0, 0.0);
+    a.run(3);
+    let mut b = fx(big, true);
+    b.spawn(0, 0.0, 0.0);
+    b.run(3);
+    let mut c = fx(small, true);
+    c.spawn(0, 0.0, 0.0);
+    c.run(3);
+    assert_eq!(a.halted(), None);
+    assert_eq!(a.w.get(id).expect("walker").img.sprite(), Some(SpriteId(1)));
+    assert_eq!(state_hash(&a.w), state_hash(&b.w), "the same run hashes the same");
+    assert_ne!(
+        state_hash(&a.w),
+        state_hash(&c.w),
+        "the sprite is part of the instance state"
     );
 }

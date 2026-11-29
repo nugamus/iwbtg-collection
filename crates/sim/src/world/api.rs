@@ -8,7 +8,8 @@
 
 use super::{Ctx, InstId, Instance, KindState, Persistence, SimStatus, Value, World};
 use crate::def::{
-    Builtin, ClassMask, EngineKind, GameDef, GroupId, KindDef, KindId, NameId, ParamValue, Params, VariantSel,
+    Builtin, ClassMask, EngineKind, GameDef, GroupId, KindDef, KindId, NameId, ParamValue, Params, SpriteId,
+    VariantSel,
 };
 use crate::error::SimError;
 use crate::events::{self, EventKind, ProbeState};
@@ -64,6 +65,10 @@ impl Flow {
 pub struct SpawnInit {
     /// Params, applied before Create (instance creation code).
     pub params: Params,
+    /// A sprite the instance starts with instead of the kind's (#1724: `instance_create`'s map
+    /// `sprite_index`). `None` keeps the kind's sprite; `Some(None)` clears it. Applied before
+    /// Create, like the params.
+    pub sprite: Option<Option<SpriteId>>,
     /// The variant selector that picks the rank (`GameDef::rank_for`).
     pub variant: Option<VariantSel>,
     /// A rank fixed in advance (room-file instances carry `PlacedInstance::rank`). `None` asks
@@ -95,6 +100,7 @@ impl Default for SpawnInit {
     fn default() -> SpawnInit {
         SpawnInit {
             params: Params::default(),
+            sprite: None,
             variant: None,
             rank: None,
             xscale: Real::ONE,
@@ -287,8 +293,9 @@ impl<'a> Ctx<'a> {
     /// GML `instance_create`: a new instance of `kind` at `(x, y)`. Runs Create now (Inferred;
     /// Confirmed (recorder)), so when this returns, Create has run.
     ///
-    /// The instance takes the kind's sprite, mask, solid, visible, depth, persistent and
-    /// classes, `init`'s scale, angle, name and group, and its rank from `init.rank` or
+    /// The instance takes the kind's sprite (or `init.sprite`, #1724), mask, solid, visible,
+    /// depth, persistent and classes, `init`'s scale, angle, name and group, and its rank from
+    /// `init.rank` or
     /// `GameDef::rank_for`. Params (the kind's, overridden by `init.params`) build the
     /// built-in state and are stored as custom variables when the game knows their names
     /// (`GameDef::var_names`). An error from Create halts the sim and is returned.
@@ -329,7 +336,7 @@ impl<'a> Ctx<'a> {
         inst.depth = init.depth.unwrap_or(kd.depth);
         inst.persistent = kd.persistent;
         inst.persistence = Persistence::of(kd);
-        inst.img.set_sprite(kd.sprite);
+        inst.img.set_sprite(init.sprite.unwrap_or(kd.sprite));
         inst.img.set_mask(kd.mask);
         inst.img.set_xscale(init.xscale)?;
         inst.img.set_yscale(init.yscale)?;

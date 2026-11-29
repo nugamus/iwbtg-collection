@@ -77,6 +77,7 @@ impl GameDefBuilder {
                 uninit_reads_zero: true,
                 first_runtime_id: None,
                 sprites: Vec::new(),
+                sprite_names: Vec::new(),
                 masks: Vec::new(),
                 kinds: Vec::new(),
                 variants: Vec::new(),
@@ -126,7 +127,17 @@ impl GameDefBuilder {
             origin,
             masks: MaskSet::Shared(mask),
         });
+        // Keep the name table the same length as the sprite table; `name_sprite` fills an entry.
+        self.def.sprite_names.push(String::new());
         id
+    }
+
+    /// Gives a sprite a package id, the name a script's `sprite_index` reads and writes (#1724).
+    pub fn name_sprite(&mut self, id: SpriteId, name: impl Into<String>) {
+        let Some(slot) = id.index().and_then(|i| self.def.sprite_names.get_mut(i)) else {
+            return;
+        };
+        *slot = name.into();
     }
 
     /// A one-frame sprite whose mask is its whole `size` rectangle.

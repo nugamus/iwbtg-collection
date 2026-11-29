@@ -192,6 +192,8 @@ fn get solid(_: Instance) -> bool;
 
 fn get speed(_: Instance) -> float;
 
+fn get sprite_index(_: Instance) -> ?;
+
 fn get tempHspeed(_: Instance) -> float;
 
 fn get tjump(_: Instance) -> bool;
@@ -409,6 +411,8 @@ fn set scale(_: Instance, _: ?) -> ();
 fn set solid(_: Instance, _: bool) -> ();
 
 fn set speed(_: Instance, _: ?) -> ();
+
+fn set sprite_index(_: Instance, _: ?) -> ();
 
 fn set tempHspeed(_: Instance, _: ?) -> ();
 
