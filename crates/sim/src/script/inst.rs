@@ -181,6 +181,45 @@ fn kind_id(host: &super::host::Host, name: &str) -> Res<KindId> {
         .ok_or_else(|| runtime_error(format!("unknown kind `{name}`")))
 }
 
+/// The live instances of `kind`'s group, in the GM instance-list order (#1079, R21): depth
+/// largest first, then the order the instances entered the room, then id.
+///
+/// The **group** is the kind itself and every kind the loader derived from it
+/// (`GameDef::kind_covers`: a `[defaults.<kind>]` variant or a placed instance whose params
+/// picked another class or event set), as a GM object index covers its children (#694). It is
+/// defined here once, so `instances`, `count` and `nearest` select the same set (#1388).
+/// Destroyed and deactivated instances are not members (R22; `dead_in_queries` is the gm8
+/// opt-in, which no package uses).
+fn group_members<'a>(
+    w: &'a World,
+    def: &crate::def::GameDef,
+    kind: KindId,
+    dead_in_queries: bool,
+) -> Vec<&'a Instance> {
+    let mut found: Vec<&Instance> = w
+        .instances()
+        .iter()
+        .filter(|x| World::visible_instance(x, dead_in_queries) && def.kind_covers(kind, x.kind))
+        .collect();
+    found.sort_by_key(|x| w.list_key(x));
+    found
+}
+
+/// The room-file name of `inst`, or `None` when it has none.
+fn room_name<'a>(def: &'a crate::def::GameDef, inst: &Instance) -> Option<&'a str> {
+    inst.name
+        .and_then(|n| n.index())
+        .and_then(|n| def.names.get(n))
+        .map(String::as_str)
+}
+
+/// The stored instances a `count`, `nearest` or `find` call scans, as budget units (one per
+/// instance; `budget::COSTS`).
+fn scan_cost(s: &Shared, w: &World, what: &str) -> Res<()> {
+    let scanned = u64::try_from(w.instances().len()).unwrap_or(u64::MAX);
+    s.charge(cost(what).1.saturating_mul(scanned))
+}
+
 /// The kind a script spawn of `name` with `params` creates, chosen as the loader chooses a placed
 /// instance's. First the `[defaults.<kind>]` variant the params match (`spike` with
 /// `dir: "down"` takes `spike[dir=down]` and its sprite and mask, `GameDef::variant_kind`, #701).
@@ -727,19 +766,80 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "instances",
-            "The live instances of a kind and of the kinds the loader derived from it (`water[variant=2]` is a `water`, as a GM object covers its children) as an array, in event order, as a snapshot at call time.",
+            "The live instances of a kind and of the kinds the loader derived from it (`water[variant=2]` is a `water`, as a GM object covers its children): the kind's group, as an array in the GM instance-list order (depth largest first, then room entry, then id; #1079), a snapshot at call time. `count` and `nearest` select the same group.",
         );
         engine.register_fn("instances", move |kind: ImmutableString| -> Res<Array> {
             s.with_world(|w, host| {
                 let k = kind_id(host, &kind)?;
-                let mut found: Vec<(u16, InstId)> = w
-                    .iter_visible()
-                    .filter(|x| host.def.kind_covers(k, x.kind))
-                    .map(|x| (x.rank, x.id))
-                    .collect();
-                found.sort();
+                let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
                 s.charge(cost("instances").1.saturating_mul(found.len() as u64))?;
-                Ok(found.into_iter().map(|(_, id)| Dynamic::from(Inst(id))).collect())
+                Ok(found.into_iter().map(|x| Dynamic::from(Inst(x.id))).collect())
+            })?
+        });
+        let s = Rc::clone(shared);
+        docs.add(
+            "count",
+            "`count(kind)` is the number of live instances in the kind's group: the kind and the kinds the loader derived from it (`count(\"water\")` counts every `water` and `water[variant=2]`), as `instances(kind).len()`. Destroyed and deactivated instances do not count (R22). Costs one budget unit per stored instance scanned.",
+        );
+        engine.register_fn("count", move |kind: ImmutableString| -> Res<f64> {
+            s.with_world(|w, host| {
+                let k = kind_id(host, &kind)?;
+                let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
+                scan_cost(&s, w, "count")?;
+                #[allow(clippy::cast_precision_loss, reason = "instance counts stay far below 2^53")]
+                Ok(found.len() as f64)
+            })?
+        });
+        let s = Rc::clone(shared);
+        docs.add(
+            "nearest",
+            "`nearest(kind, x, y)` is the live instance of the kind's group (as `instances(kind)`) closest to the point (`x`, `y`) by straight-line distance between the point and the instance's position, or `()` when the group is empty. A tie goes to the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.",
+        );
+        engine.register_fn(
+            "nearest",
+            move |kind: ImmutableString, x: Dynamic, y: Dynamic| -> Res<Dynamic> {
+                let (x, y) = (num(&x, "nearest")?, num(&y, "nearest")?);
+                if !x.is_finite() || !y.is_finite() {
+                    return Err(runtime_error("nearest: `x` and `y` must be finite"));
+                }
+                s.with_world(|w, host| {
+                    let k = kind_id(host, &kind)?;
+                    let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
+                    scan_cost(&s, w, "nearest")?;
+                    let mut best: Option<(f64, InstId)> = None;
+                    for inst in found {
+                        let (dx, dy) = (inst.m.x().get() - x, inst.m.y().get() - y);
+                        let d = dx * dx + dy * dy;
+                        if best.is_none_or(|(bd, _)| d < bd) {
+                            best = Some((d, inst.id));
+                        }
+                    }
+                    Ok(best.map_or(Dynamic::UNIT, |(_, id)| Dynamic::from(Inst(id))))
+                })?
+            },
+        );
+        let s = Rc::clone(shared);
+        docs.add(
+            "find",
+            "`find(name)` is the live instance whose room-file `name` is that string, or `()` when the current room has none (the name is read, not checked at load: it belongs to a room). When several instances share the name, the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.",
+        );
+        engine.register_fn("find", move |name: ImmutableString| -> Res<Dynamic> {
+            s.with_world(|w, host| {
+                let dead = host.rules.tick.dead_in_queries;
+                let mut best: Option<((u64, u64, InstId), InstId)> = None;
+                for inst in w.instances() {
+                    if !World::visible_instance(inst, dead) {
+                        continue;
+                    }
+                    if room_name(&host.def, inst) == Some(name.as_str()) {
+                        let key = w.list_key(inst);
+                        if best.is_none_or(|(bk, _)| key < bk) {
+                            best = Some((key, inst.id));
+                        }
+                    }
+                }
+                scan_cost(&s, w, "find")?;
+                Ok(best.map_or(Dynamic::UNIT, |(_, id)| Dynamic::from(Inst(id))))
             })?
         });
         let s = Rc::clone(shared);

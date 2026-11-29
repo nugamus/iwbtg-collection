@@ -184,6 +184,8 @@ pub const NUMBER_FNS: &[&str] = &[
     "chr",
     "ord",
     "get_alarm",
+    // The group size (#1388).
+    "count",
     "random",
     "random_range",
     "irandom",
@@ -202,6 +204,9 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     "gm_repeat",
     "exists",
     "instances",
+    // Instance lookups over a kind's group (#1388).
+    "nearest",
+    "find",
     "kid",
     "place_meeting",
     "place_free",
@@ -334,6 +339,8 @@ pub const NAME_ARGS: &[(&str, usize, Names)] = &[
     // The instance argument moves the kind name to index 1, as for path_start.
     ("instance_change", 1, Names::Kind),
     ("instances", 0, Names::Kind),
+    ("count", 0, Names::Kind),
+    ("nearest", 0, Names::Kind),
     ("play_sound", 0, Names::Sound),
     ("play_music", 0, Names::Sound),
     ("room_goto", 0, Names::Room),
