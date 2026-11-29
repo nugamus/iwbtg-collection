@@ -26,6 +26,8 @@ use iwbtg_sim::num::Real;
 ///   walking right meets both on one tick.
 /// - `lifecycle_retry`: the #1149 retry fixture: an engine Boot room, one play room with its
 ///   music object, and a checkpoint the contract supplies (`StartPoint::FromSave`).
+/// - `lifecycle_retry_globals`: `lifecycle_retry` with `flag1`/`item1`/`boss1` declared as saved
+///   package globals (#1775), so a contract can assert they survive a retry-from-save.
 /// - `sound_unknown_length`: `sound_events` with a one-shot track (`loop = false`) whose package
 ///   gives no `length_ticks` (0, unknown; CR9), so it plays until stopped (#1173).
 /// - `rng_effects`: the same room with a one-Step blood emitter, so its Step draws the blood's
@@ -53,8 +55,9 @@ pub fn fixture(name: &str) -> Result<GameDef, String> {
         "sound_unknown_length" => Ok(sound_unknown_length()),
         "rng_effects" => Ok(build("feel-rng-effects", false, false, false, true)),
         "lifecycle_retry" => Ok(lifecycle_retry()),
+        "lifecycle_retry_globals" => Ok(with_saved_globals(lifecycle_retry())),
         other => Err(format!(
-            "no public fixture named {other:?} (known: jump, retry, retry_reordered, retry_moved_save, collision, sound_events, sound_unknown_length, rng_effects, lifecycle_retry)"
+            "no public fixture named {other:?} (known: jump, retry, retry_reordered, retry_moved_save, collision, sound_events, sound_unknown_length, rng_effects, lifecycle_retry, lifecycle_retry_globals)"
         )),
     }
 }
@@ -139,6 +142,20 @@ fn lifecycle_retry() -> GameDef {
         volume: Real::ONE,
         pan: Real::ZERO,
     }];
+    def
+}
+
+/// `lifecycle_retry` with the New Year port's ticket and boss globals (`flag1`/`item1`/`boss1`,
+/// #1775) declared as saved package globals, and their names interned so a contract's
+/// `global.<name>` metric resolves. A contract supplies the values in its `save.globals`.
+fn with_saved_globals(mut def: GameDef) -> GameDef {
+    use iwbtg_sim::def::VarId;
+    let names = ["boss1", "flag1", "item1"];
+    for (i, name) in names.iter().enumerate() {
+        let id = VarId(u32::try_from(i).expect("the fixture declares few globals"));
+        def.var_names.insert((*name).into(), id);
+    }
+    def.saved_globals = names.iter().map(|n| (*n).into()).collect();
     def
 }
 

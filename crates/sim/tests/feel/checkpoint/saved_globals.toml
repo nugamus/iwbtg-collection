@@ -1,0 +1,52 @@
+# A save restores the package globals it declared (#1775). The New Year port writes its ticket
+# chain and clear through `global.flag1`/`global.item1`/`global.boss1` (ENT-070, ENT-072,
+# ENT-075); they are ordinary globals the standard checkpoint would drop. Declared in
+# `[save] globals`, they are captured by the save point and set again on a load and a
+# retry-from-save, before the room's creation code reads them.
+#
+# The gating executable copy is `crates/sim/tests/save.rs::load_into_restores_the_declared_globals`.
+# The fixture declares the three names; this contract supplies their values in `save.globals`.
+id = "checkpoint/saved_globals"
+impact = "F1"
+package = "fixture:lifecycle_retry_globals"
+ruleset = "gm8@0"
+start = { room = "play", difficulty = 0 }
+# Ticket collected (flag1, item1) and the boss cleared (boss1): the progression a reload must keep.
+save = { room = "play", x = 200.0, y = 500.0, globals = { flag1 = 1.0, item1 = 1.0, boss1 = 1.0 } }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["#1775", "research:eat-the-new-year ENT-070", "research:eat-the-new-year ENT-072"]
+
+inputs = """
+frame 0: end
+frame 1: press suicide
+frame 2: release suicide
+frame 4: press restart
+frame 5: release restart
+frame 7: end
+"""
+
+# The run starts from the checkpoint: the declared globals are set before the room's creation
+# code, from the save's values.
+[[assert]]
+tick = 1
+room = "play"
+global.flag1 = 1.0
+global.item1 = 1.0
+global.boss1 = 1.0
+
+# N: R starts the retry through the Boot-role room; the checkpoint file survives.
+[[assert]]
+tick = 5
+room = "init"
+kid_count = 0
+
+# N+1: the load enters the saved room and sets the declared globals again.
+[[assert]]
+tick = 6
+room = "play"
+kid_count = 1
+global.flag1 = 1.0
+global.item1 = 1.0
+global.boss1 = 1.0

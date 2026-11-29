@@ -41,7 +41,7 @@ use iwbtg_sim::input::{Action, ParsedInputs, parse_action_inputs};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::probe::{self, Column, ProbeTarget, registry};
-use iwbtg_sim::save::{Checkpoint, SaveSlot};
+use iwbtg_sim::save::{Checkpoint, SaveSlot, SavedGlobal};
 use iwbtg_sim::sound::{SoundOutput, SoundTarget};
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::trace::Value;
@@ -555,6 +555,10 @@ pub struct RawSave {
     /// Saved clear flag (default false).
     #[serde(default)]
     pub clear: Option<bool>,
+    /// Saved package globals (`globals = { flag1 = 1.0 }`), by name (#1775). Only a name the
+    /// package declares in `GameDef::saved_globals` is restored; a number or string value.
+    #[serde(default)]
+    pub globals: BTreeMap<String, toml::Value>,
 }
 
 /// One raw `[[window]]`.
@@ -736,6 +740,14 @@ fn validate_save(raw: &RawSave, start: &Start, def: &GameDef, errors: &mut Vec<S
             def.room(start_room).map(|r| r.name.as_str()).unwrap_or("?")
         ));
     }
+    let mut saved_globals = BTreeMap::new();
+    for (name, value) in &raw.globals {
+        let Some(value) = contract_global(value) else {
+            errors.push(format!("save global {name:?}: give a number, boolean or string"));
+            return None;
+        };
+        saved_globals.insert(name.clone(), value);
+    }
     Some(SaveSlot {
         room,
         x: Real::new(raw.x),
@@ -751,6 +763,18 @@ fn validate_save(raw: &RawSave, start: &Start, def: &GameDef, errors: &mut Vec<S
         items: raw.items.unwrap_or(0),
         clear: raw.clear.unwrap_or(false),
         flags: Default::default(),
+        saved_globals,
+    })
+}
+
+/// A `save.globals` value as a [`SavedGlobal`]: a number, a string, or a boolean as 1/0.
+fn contract_global(value: &toml::Value) -> Option<SavedGlobal> {
+    Some(match value {
+        toml::Value::Integer(i) => SavedGlobal::Real(Real::new(*i as f64)),
+        toml::Value::Float(f) => SavedGlobal::Real(Real::new(*f)),
+        toml::Value::String(s) => SavedGlobal::Str(s.clone()),
+        toml::Value::Boolean(b) => SavedGlobal::Real(if *b { Real::ONE } else { Real::ZERO }),
+        _ => return None,
     })
 }
 

@@ -110,6 +110,9 @@ instances = [
   { room = "stage1_01", name = "save_hint" },
 ]
 
+[save]                           # optional; the package globals the save file persists (#1775)
+globals = ["flag1", "item1", "boss1"]   # see Save globals
+
 [tricks]                         # keys: research/specs/tricks.md, Format keys
 distance_vines = "on"            # on | off | required (off only on a switch)
 
@@ -160,6 +163,7 @@ Field rules:
 | `[timing]` | yes | `start` and `end` triggers, and `stages` in order. Each stage ends at its trigger. |
 | `[[maps]]` | no | `id`, `name`, optional `difficulty`, `category`, `version`, optional `start`, `end`, `stages` that override `[timing]`, and optional `stripped_start` that overrides `[stripped].start`. See [Maps](#maps). |
 | `[stripped]` | no | Ranked (stripped) mode: `start` (room and globals), `cut` (rooms, kinds, instances), `cutscenes` and `dialogues`. See [Stripped mode](#stripped-mode). |
+| `[save]` | no | `globals`: the package globals the save file persists across a reload, by name. See [Save globals](#save-globals). Counts for the `gameplay_hash`. |
 | `[tricks]` | no | Trick switches and labels. The keys are the table in `research/specs/tricks.md`, section Format keys (`[tricks]`): a trick id without its `trick.`, `input.` or `bug.` prefix (`restart_glitch`, `ad_align`, `drift_28_second`). Each key has a type. A `switch` key is an engine behavior the package declares `on` or `off`. An `emergent` key follows from the physics profile, kid family and objects, so `on` and `required` only label it, and `off` is an error. A key that is not in the table, and a key of type `unknown` (`shift_buffering`), is an error. A switch marked `required` needs its switch on in the physics profile: the loader checks `dual_shift` and `restart_glitch`; the switches of `ad_align`, `disable_cancels`, `sub_frame_tap` are not in the profile yet, and `vdiet`, `coyote_time`, `jump_buffer`, `numpad_cancel`, `cactus_phantom_release`, `water_full_jump_1f`, `water1_low_check`, `restart_f2_same_frame` are never on. |
 | `[key_art]` | no | `image` (the game's key art) and `maps` (per-map overrides, map id to path). See [Key art](#key-art). |
 | `[controls]` | no | A label for each generic extra action the game uses: `extra1` to `extra4`, one line of 1 to 24 characters ("Teleport", "Nudge left"). The client shows a game's labels where the player binds keys and in the HUD's input display, and shows only the extra actions a game labels. Every extra action the game reads (its physics `events.keys`, its scripts) should have one. Labels are cosmetic: they are not in the gameplay hash. |
@@ -220,6 +224,21 @@ Ranked (stripped) mode plays the game without its frame: no title screen, menus,
 - **Regions in the sim** (#34). `stripped::begin_tick` runs at tick row 0, before the input is latched, on the world as the previous tick left it. A tick that starts with any region holding is frozen; the timer's other ticks are ranked time (`TimingState::ranked_ticks`, `Sim::ranked_ticks`, the replay trailer's `ranked_ticks`). The tick the start trigger fires in is not the timer's, the tick the end fires in is, so ranked plus frozen ticks is `end.tick - start.tick`. A dialogue's count goes up once per tick it holds, goes to 0 on a real press of `advance` (holding is no press) or when the region stops holding, and in the tick it reaches `timeout_ticks` the frame gets `advance` held and pressed and the count goes back to 0: with `timeout_ticks = 150` the first derived press is the region's 150th tick. Play original has no regions.
 - **The derived press is press-only** (#574). It sets `advance` held and pressed for its one tick and adds no `released` edge on the next tick: the next tick runs exactly as the player's frame says. The reason is what the 20 games' text reads. Their text is shown by the runner's modal `show_message` box (13 pause boxes, signs, endings, RBF's quiz), which the runner's own dialog closes rather than game input, or opened by a press: signs use a "Key up pressed" event or an Up press check. No game has a Key Release event, and the only `keyboard_check_released` reads in the input survey are the kid's jump cut (research `specs/engines/gm8/CLONE_SPEC.md`, events used by the 20 games and How the 20 games read input; `specs/mechanics.md`, builtin.sign and Client features implied). So no text box waits for a release. If a port ever adds one, `advance` gets a `released` edge then, decided in that port's issue.
 - **No stripped-mode query for scripts** (decided in #561, `revisit`). Scripts behave the same in both modes; everything stripped mode changes is data in `[stripped]`, so a port's two modes cannot drift apart in code and a reviewer sees every ranked difference in `game.toml`. If a game needs a script to know (for example a menu object that also runs in play rooms), a query can be added later without breaking any package.
+
+## Save globals
+
+The standard checkpoint carries the room and spot, facing/flip, difficulty, the death and time counters, the boss and item words, the clear flag and the true progress flags (`Checkpoint`, [rooms](../architecture/sim/rooms.md#saves); #1384). A port whose original save stores more — a ticket, a boss stage, a version flag in its own `global.<name>` — declares those names here and keeps writing them as ordinary globals, so its scripts and every `global.*` reader stay unchanged (#1775).
+
+```toml
+[save]
+globals = ["flag1", "item1", "boss1"]   # the values a save captures and a load sets again
+```
+
+- A save point (and the first-play or creation-code save) captures the **scalar** value of each declared global that is set when it writes: a number or a string. A declared name the run has not set is not captured. An instance reference and an array are not saved values (an instance id is a runtime identity a later run cannot reuse; an array is mutable state), so a declared global holding one is not captured and a load clears it; persist progress as a number, a string or a flag (#1384).
+- A load sets every declared global before the room's creation code runs: a name the save carries gets its saved value, and a declared name it does not carry is cleared, like the boss and item words. Only the package's own declared names are restored, so a save cannot create or write a global the package did not declare.
+- Names are GML variable names (letters, digits and `_`, not starting with a digit) and are interned at load, so their ids do not depend on write order. A name the checkpoint already carries in its own field (`difficulty`, `death`, `time`, `savenum`, `clear`) is refused, and so is a name declared twice.
+- The declaration is **gameplay**: it changes what a retry-from-save and Classic's own Continue restore, so `[save]` is part of the `gameplay_hash`. A package that starts persisting a global is a new board. A package without `[save]` hashes exactly as before.
+- The values live in the one global store (`World::globals`) and are hashed there; the slot's and checkpoint's copy is the persistence for a reload (checkpoint format 3; a format 2 checkpoint reads with none). See [Save globals in the sim](../architecture/sim/rooms.md#saves).
 
 ## Key art
 

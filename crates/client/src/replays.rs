@@ -1014,6 +1014,7 @@ mod tests {
             items: 0,
             clear: false,
             flags: Default::default(),
+            saved_globals: Default::default(),
         };
         let checkpoint = iwbtg_sim::save::Checkpoint::from_slot(&pkg.def, &slot).unwrap();
         let options = SimOptions {

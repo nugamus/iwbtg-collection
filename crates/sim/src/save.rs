@@ -8,7 +8,7 @@
 //! (games that flip by object swap); games that flip by a flag are OPEN until `kid::api` has
 //! an accessor (follow-up issue).
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
@@ -17,7 +17,12 @@ use crate::def::{EngineKind, GameDef, KidFamily, KindId, NameId, RoomId, RoomRol
 use crate::error::SimError;
 use crate::num::{self, Real};
 use crate::rules::NumRules;
-use crate::world::{Ctx, InstId, SpawnInit};
+use crate::world::{Ctx, InstId, SpawnInit, Value, World};
+
+/// The most declared package globals one checkpoint may carry (#1775). The declaration is a
+/// package's own progress, so this bounds a hostile or runaway payload the way [`crate::flags`]
+/// bounds its flag set; a port needing more raises it with the reason.
+pub const MAX_SAVED_GLOBALS: usize = 1024;
 
 /// How a save wrote its position: the exact `f64` (`standard@1`), or one of the original
 /// formats' quantizations (`gm8`, selected by the save point or the game's `[save]` model).
@@ -65,6 +70,78 @@ impl SavePrecision {
             SavePrecision::FloorNudge => Some(SavedPosition::FloorNudge),
         }
     }
+}
+
+/// The scalar value a declared package global held when a save was written (#1775). A save
+/// persists numbers and strings only: an instance reference names a runtime id a load cannot
+/// reuse, and an array is mutable state whose elements can hold instance references, so neither
+/// is a safe saved value. A declared global holding one is not captured, and a load clears that
+/// name; progress that must persist uses a number, a string or a flag (#1384).
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum SavedGlobal {
+    /// A number (`global.flag1 = 1.0`).
+    Real(Real),
+    /// A string.
+    Str(String),
+}
+
+impl SavedGlobal {
+    /// The runtime value this sets in the global store.
+    fn to_value(&self) -> Value {
+        match self {
+            SavedGlobal::Real(v) => Value::Real(*v),
+            SavedGlobal::Str(s) => Value::Str(s.clone()),
+        }
+    }
+}
+
+/// The declared package globals' scalar values when a save is written: [`GameDef::saved_globals`]
+/// in name order, each present one read from the one global store. A name the run never set, or
+/// one holding an instance or an array, is left out.
+#[must_use]
+pub fn capture_globals(def: &GameDef, w: &World) -> BTreeMap<String, SavedGlobal> {
+    let mut out = BTreeMap::new();
+    for name in &def.saved_globals {
+        let Some(id) = crate::room::known_var(def, w, name) else {
+            continue;
+        };
+        match w.globals.get(&id) {
+            Some(Value::Real(v)) => {
+                out.insert(name.clone(), SavedGlobal::Real(*v));
+            }
+            Some(Value::Str(s)) => {
+                out.insert(name.clone(), SavedGlobal::Str(s.clone()));
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Replaces the declared globals with the save's values, as a load does: a declared name the save
+/// does not carry is cleared, so a value written after the save never leaks through a load.
+///
+/// Only [`GameDef::saved_globals`] is walked, so a hostile checkpoint can never create or write a
+/// global the package did not declare: an extra name in the payload is ignored.
+pub fn restore_globals(
+    def: &GameDef,
+    w: &mut World,
+    saved: &BTreeMap<String, SavedGlobal>,
+) -> Result<(), SimError> {
+    for name in &def.saved_globals {
+        match saved.get(name) {
+            Some(value) => {
+                let id = crate::room::run_time_var(def, w, name)?;
+                w.globals.insert(id, value.to_value());
+            }
+            None => {
+                if let Some(id) = crate::room::known_var(def, w, name) {
+                    w.globals.remove(&id);
+                }
+            }
+        }
+    }
+    Ok(())
 }
 
 /// What the game's save file holds.
@@ -116,6 +193,13 @@ pub struct SaveSlot {
     /// globals are), and a slot decoded from an older save starts with none.
     #[serde(skip)]
     pub flags: BTreeSet<String>,
+    /// The declared package globals' scalar values when the slot was written (#1775), by name.
+    /// Like [`flags`](Self::flags), the values live in the one global store and are hashed there;
+    /// this is the slot's copy of what a load sets again. Runtime only: skipped by serde, so it
+    /// is not part of the world's postcard encoding or its hash, and a slot decoded from an older
+    /// save starts with none.
+    #[serde(skip)]
+    pub saved_globals: BTreeMap<String, SavedGlobal>,
 }
 
 /// Why a legacy raw [`SaveSlot`] payload could not be decoded.
@@ -218,6 +302,7 @@ pub fn save_now(
         items: ctx.w.engine.mech.items,
         clear: run.clear,
         flags: crate::flags::names(ctx.def, ctx.w),
+        saved_globals: capture_globals(ctx.def, ctx.w),
     };
     ctx.w.save = Some(slot);
     Ok(())
@@ -257,6 +342,7 @@ pub fn save_without_kid(ctx: &mut Ctx) {
         items: ctx.w.engine.mech.items,
         clear: run.clear,
         flags: crate::flags::names(ctx.def, ctx.w),
+        saved_globals: capture_globals(ctx.def, ctx.w),
     });
 }
 
@@ -368,6 +454,9 @@ pub fn load_into(ctx: &mut Ctx, slot: &SaveSlot) -> Result<InstId, SimError> {
     // The progress flags are globals (#1384), so a load replaces them before the kid's Create
     // (inside the spawn below) and the room's creation code can read them.
     crate::flags::restore(ctx.def, ctx.w, &slot.flags)?;
+    // The declared package globals (#1775) are restored the same way, before the room's creation
+    // code reads them. A declared name the save did not carry is cleared.
+    restore_globals(ctx.def, ctx.w, &slot.saved_globals)?;
     let by_kind = flip_by_kind(ctx, slot);
     let role = match (by_kind, ctx.def.engine_kind(EngineKind::KidFlipped)) {
         (true, Some(_)) => EngineKind::KidFlipped,
@@ -505,6 +594,12 @@ pub struct Checkpoint {
     /// had no field here and reads as a checkpoint with no flags.
     #[serde(default)]
     pub flags: BTreeSet<String>,
+    /// The declared package globals' scalar values (#1775), by name. A load sets each one in the
+    /// global store again; the values are the persistence of [`SaveSlot::saved_globals`]. A
+    /// format 2 checkpoint had no field here and reads with none. Only names the package still
+    /// declares are restored; an extra name is ignored ([`restore_globals`]).
+    #[serde(default)]
+    pub saved_globals: BTreeMap<String, SavedGlobal>,
 }
 
 /// Why a checkpoint could not be built, decoded or resolved.
@@ -535,8 +630,13 @@ pub enum CheckpointError {
 
 impl Checkpoint {
     /// The only checkpoint format this build writes. Format 1 had no
-    /// [`flags`](Checkpoint::flags) field (#1384); it is still read.
-    pub const FORMAT: u16 = 2;
+    /// [`flags`](Checkpoint::flags) field (#1384) and format 2 no
+    /// [`saved_globals`](Checkpoint::saved_globals) field (#1775); both are still read.
+    pub const FORMAT: u16 = 3;
+
+    /// The format that carried progress flags but no saved globals (#1775), read for saves and
+    /// replays written before them.
+    pub const FORMAT_V2: u16 = 2;
 
     /// The format that carried no progress flags (#1384), read for saves and replays written
     /// before them.
@@ -573,6 +673,7 @@ impl Checkpoint {
             items: slot.items,
             clear: slot.clear,
             flags: slot.flags.clone(),
+            saved_globals: slot.saved_globals.clone(),
         })
     }
 
@@ -612,6 +713,7 @@ impl Checkpoint {
             items: self.items,
             clear: self.clear,
             flags: self.flags.clone(),
+            saved_globals: self.saved_globals.clone(),
         })
     }
 
@@ -637,20 +739,31 @@ impl Checkpoint {
         if self.flags.iter().any(String::is_empty) {
             return Err(CheckpointError::Corrupt("an empty flag name".to_owned()));
         }
+        if self.saved_globals.len() > MAX_SAVED_GLOBALS {
+            return Err(CheckpointError::Corrupt(format!(
+                "more than {MAX_SAVED_GLOBALS} saved globals"
+            )));
+        }
+        if self.saved_globals.keys().any(String::is_empty) {
+            return Err(CheckpointError::Corrupt("an empty saved global name".to_owned()));
+        }
         Ok(())
     }
 
     /// Decodes the payload exactly: trailing bytes are refused, so an appended or unknown field
     /// is never silently ignored (#1325), and then checks the format with
-    /// [`Checkpoint::validate`]. A format 1 payload (no progress flags, #1384) reads as a
-    /// checkpoint with no flags. The bytes a v0 replay kept are a raw [`SaveSlot`], not a
-    /// checkpoint: use [`SaveSlot::decode`] for those.
+    /// [`Checkpoint::validate`]. A format 1 payload (no progress flags, #1384) reads with no
+    /// flags and a format 2 payload (no saved globals, #1775) with none. The bytes a v0 replay
+    /// kept are a raw [`SaveSlot`], not a checkpoint: use [`SaveSlot::decode`] for those.
     pub fn decode(bytes: &[u8]) -> Result<Checkpoint, CheckpointError> {
         let (format, _) =
             postcard::take_from_bytes::<u16>(bytes).map_err(|e| CheckpointError::Corrupt(e.to_string()))?;
         let (checkpoint, rest) = match format {
             Self::FORMAT_V1 => postcard::take_from_bytes::<CheckpointV1>(bytes)
                 .map(|(v1, rest)| (v1.upgrade(), rest))
+                .map_err(|e| CheckpointError::Corrupt(e.to_string()))?,
+            Self::FORMAT_V2 => postcard::take_from_bytes::<CheckpointV2>(bytes)
+                .map(|(v2, rest)| (v2.upgrade(), rest))
                 .map_err(|e| CheckpointError::Corrupt(e.to_string()))?,
             Self::FORMAT => postcard::take_from_bytes::<Checkpoint>(bytes)
                 .map_err(|e| CheckpointError::Corrupt(e.to_string()))?,
@@ -707,7 +820,7 @@ impl CheckpointV1 {
     /// The format this layout was written with.
     pub const FORMAT: u16 = 1;
 
-    /// The format 2 checkpoint for this one, with no progress flags.
+    /// The current checkpoint for this one, with no progress flags or saved globals.
     #[must_use]
     pub fn upgrade(self) -> Checkpoint {
         Checkpoint {
@@ -728,6 +841,78 @@ impl CheckpointV1 {
             items: self.items,
             clear: self.clear,
             flags: BTreeSet::new(),
+            saved_globals: BTreeMap::new(),
+        }
+    }
+}
+
+/// The checkpoint layout before saved globals (#1775): read for a save or replay written by a
+/// build whose [`Checkpoint::FORMAT`] was 2, never written. Its bytes are the format 3 layout
+/// without the trailing saved-globals map.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct CheckpointV2 {
+    /// The stored format, 2.
+    pub format: u16,
+    /// The ruleset it was written under.
+    pub ruleset: RulesetId,
+    /// The compatibility profile it was written under.
+    pub profile: ProfileId,
+    /// The saved room's stable name.
+    pub room: RoomKey,
+    /// The save object's stable key.
+    pub point: Option<String>,
+    /// The stored position.
+    pub x: Real,
+    /// The stored position.
+    pub y: Real,
+    /// How the position was written.
+    pub precision: SavePrecision,
+    /// Gravity flipped.
+    pub flipped: bool,
+    /// Kid facing.
+    pub facing: i8,
+    /// Difficulty index.
+    pub difficulty: u8,
+    /// Death counter.
+    pub deaths: u32,
+    /// Play time counter.
+    pub time: u32,
+    /// Boss flags.
+    pub bosses: u16,
+    /// Item flags.
+    pub items: u16,
+    /// Game cleared.
+    pub clear: bool,
+    /// The true progress flags.
+    pub flags: BTreeSet<String>,
+}
+
+impl CheckpointV2 {
+    /// The format this layout was written with.
+    pub const FORMAT: u16 = 2;
+
+    /// The current checkpoint for this one, with no saved globals.
+    #[must_use]
+    pub fn upgrade(self) -> Checkpoint {
+        Checkpoint {
+            format: Checkpoint::FORMAT,
+            ruleset: self.ruleset,
+            profile: self.profile,
+            room: self.room,
+            point: self.point,
+            x: self.x,
+            y: self.y,
+            precision: self.precision,
+            flipped: self.flipped,
+            facing: self.facing,
+            difficulty: self.difficulty,
+            deaths: self.deaths,
+            time: self.time,
+            bosses: self.bosses,
+            items: self.items,
+            clear: self.clear,
+            flags: self.flags,
+            saved_globals: BTreeMap::new(),
         }
     }
 }

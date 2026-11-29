@@ -590,6 +590,7 @@ mod tests {
             items: 0,
             clear: false,
             flags: Default::default(),
+            saved_globals: Default::default(),
         };
         let checkpoint = Checkpoint::from_slot(&def, &slot).unwrap();
         let replay = |start_mode| Replay {
@@ -670,6 +671,7 @@ mod tests {
             items: 0,
             clear: false,
             flags: Default::default(),
+            saved_globals: Default::default(),
         };
         let mut checkpoint = Checkpoint::from_slot(&def, &slot).unwrap();
         checkpoint.format = Checkpoint::FORMAT + 1;
@@ -697,7 +699,12 @@ mod tests {
         .encode()
         .unwrap();
         let error = replay_input(&bytes, "foreign format").unwrap_err();
-        assert!(error.to_string().contains("checkpoint format 3"), "{error}");
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("checkpoint format {}", Checkpoint::FORMAT + 1)),
+            "{error}"
+        );
     }
 
     /// The `[stripped]` example has two maps: `medium` times `[timing]` from `[stripped].start`
