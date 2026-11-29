@@ -150,6 +150,12 @@ contracts this package ships are
 
 ### Fixed bugs
 
+- **The title did nothing on Jump** — Tier F1 (Classic flow). Contract:
+  `lifecycle/eat_the_lemon_title_advance`. `titleButton` was an inert decor placeholder, so the
+  title art could not advance and Classic could not be entered through its own flow (user report,
+  client#1830). `title_button` is now a scripted kind whose Step goes to `menu` on a Jump press
+  (ELM-005); the title room is cut in Time Attack, so a ranked run is unchanged. The script reads
+  the action through the new `input.pressed("jump")` API (client#1185). Decided 2026-11-29.
 - **The Kid start marker drew over the Kid at every spawn** — Tier F2 (visible). Contract: none —
   a conversion bug fixed against the original, whose `playerStart` is invisible (B-103). The
   built-in `kid_start` defaults to visible, so `sprplayerstart` (the green "START" and a Kid
@@ -162,8 +168,9 @@ contracts this package ships are
 
 - **Classic's title, menu, select and options screens are placeholders** — Tier F2 (visible in
   Classic). Contract: none — Classic's menus are games#62. Evidence: ELM-005..ELM-011, ELM-100,
-  research#318, #62. Decided 2026-11-29. The title art and the spinning lemon draw, but the menu
-  labels, slot cursor and door text use substituted fonts; the ranked run cuts all four rooms.
+  research#318, #62. Decided 2026-11-29. The title art and the spinning lemon draw, and the title's
+  Jump goes to the menu (ELM-005); the menu labels, slot cursor and door text use substituted
+  fonts; the ranked run cuts all four rooms.
 - **The `font24`/`font12` glyphs and the `objButton`/`warpText` creation-code overrides are not
   converted** — Tier F3 for a ranked run (it draws none of them), Tier F2 in Classic. Contract:
   none — Classic (#62). Evidence: ELM-100, ELM-101, research#305, research#318. Decided

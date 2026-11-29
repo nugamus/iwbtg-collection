@@ -50,9 +50,9 @@ are confirmed by the clean-room spec in #66 and its follow-up (research#341).
   reachable route (Q2). No room on the route is a cutscene or a dialogue scene, and none is
   optional. Options: (a) cut the three menu rooms only, (b) also cut the boot room, (c) also cut
   the unreachable sample rooms (Q10). **Default (`revisit`):** a ranked run starts directly in
-  `stage01`; `[stripped.cut] rooms` maps `title`, `menu` and `select_stage` to `stage01`, and
-  `[stripped.cut] kinds` lists the UI kinds `@title_button`, `@menu_select`, `@warp_start` and
-  `@miniblock`. The boot room is not a cut: the engine boot creates the `world` controller and
+  `stage01`; `[stripped.cut] rooms` maps `title`, `menu` and `select_stage` to `stage01`, and the
+  UI kinds placed only there (`@menu_select`, `@warp_start`, `@miniblock`) are left out by the
+  room cuts; `@title_button` is a Classic-only scripted kind now (ANI-004). The boot room is not a cut: the engine boot creates the `world` controller and
   enters the start room. Everything else stays — all 22 route rooms and every enemy, save point,
   water tile, vine and the boss item.
 - **Q:** Where does a ranked run start and end, and what are the stage splits? Context: a new game
@@ -216,6 +216,14 @@ player can do; F2 is visible or audible; F3 no player can observe.
 
 ### Fixed bugs
 
+- **The title did nothing on Jump** — Tier F1 (Classic flow). Contract:
+  `lifecycle/animus_title_advance`. The port had dropped `@title_button` with the other menu
+  objects, so the title could not advance (user report, client#1830). It is back as a scripted
+  kind placed at (160, 448) from `A/Rooms/rTitle.xml`; its Step goes to `menu` on a Jump press
+  when `global.lite = 0` and zeroes `global.death` (ANI-004). The title room is cut in Time
+  Attack. Its Create's slot cache (the `saveExe` pass over the three slots and the same-room
+  restart) is still the Classic slot menu's job (#48). The script reads the action through the
+  new `input.pressed("jump")` API (client#1185). Decided 2026-11-29.
 - **`ochimus` could not run: `this.hp` and `this.flash` were undeclared script variables** —
   Tier F1 (room60b crashed on Create, so the route's last room could not be played). Contract
   `collision/animus_boss_gate`. The object now declares `params = { hp = 30, flash = 0 }`

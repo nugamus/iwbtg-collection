@@ -36,6 +36,12 @@ fn begin_step() {
 fn step() {
     let t = room_tick();
     let course = gm_eq(this.xstart, 400.0);
+    // Input (#1185): the three readers of this tick's action frame, over the action table. The
+    // course runs with no input, so the reads are false; times 0 keeps the hash unchanged.
+    this.phase = this.phase
+        + (if input.held("jump") { 1.0 } else { 0.0 }) * 0.0
+        + (if input.pressed("jump") { 1.0 } else { 0.0 }) * 0.0
+        + (if input.released("jump") { 1.0 } else { 0.0 }) * 0.0;
     // Parameters (#1389): the object sets `speed`; the bare form reads `this` and the method
     // form reads the same value, times 0 so the run and its hash do not change.
     this.phase = this.phase + param("speed") * 0.0;

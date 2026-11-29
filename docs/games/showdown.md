@@ -194,6 +194,11 @@ values the spec does not record, the script header says "standard model".
 
 ### Fixed bugs
 
+- **The title did nothing on Jump** — Tier F1 (Classic flow). Contract:
+  `lifecycle/showdown_title_advance`. `titleButton` was an inert decor placeholder, so the title
+  could not advance (user report, client#1830). It is now a scripted kind whose Step goes to
+  `menu` on a Jump press (SHO-004); the title room is cut in Time Attack. The script reads the
+  action through the new `input.pressed("jump")` API (client#1185). Decided 2026-11-29.
 - **DQ01 warp soft-lock** — `dq01_player` calls `room_goto(rStage999)` and `DQ01Warp`
   `room_goto(rStage07)`, and neither room exists (SHO-096, research#274). `dq01_warp` targets
   `room_end` instead, so entering the orphan puzzle cannot soft-lock. Tier F3 (unreachable in

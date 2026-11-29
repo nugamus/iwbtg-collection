@@ -265,3 +265,48 @@ fn reserved_bits_do_not_change_the_outcome() {
     }
     assert_eq!(run(0), run(RESERVED));
 }
+
+/// #1185: the key event bits are the shared action table, named every action. A press, a held
+/// tick and a release of each action reach an instance whose event set covers all keys, and the
+/// probe log names the action. A duplicate or a missing bit fails here.
+#[test]
+fn every_action_reaches_the_probe_by_name() {
+    use iwbtg_sim::events::{ProbeState, probe_event_set};
+
+    let mut b = GameDefBuilder::new("key-sync");
+    b.room(RoomDef::new("r", 800, 608));
+    let mut k = KindDef::new("probe", Builtin::Probe);
+    k.events = probe_event_set();
+    let probe = b.kind(k);
+    let def = b.build().expect("key-sync def");
+    let mut fx = crate::support::Fx::new(def);
+    fx.probe(probe, 10.0, 10.0, ProbeState::new("P", Some(crate::support::LOG)));
+
+    for a in Action::ALL {
+        fx.tick(InputFrame {
+            held: a.bit(),
+            pressed: a.bit(),
+            released: 0,
+        });
+        fx.tick(InputFrame {
+            held: a.bit(),
+            pressed: 0,
+            released: 0,
+        });
+        fx.tick(InputFrame {
+            held: 0,
+            pressed: 0,
+            released: a.bit(),
+        });
+    }
+    let log = fx.log();
+    for a in Action::ALL {
+        for code in [
+            format!("kh{}", a.name()),
+            format!("kp{}", a.name()),
+            format!("kr{}", a.name()),
+        ] {
+            assert!(log.contains(&code), "`{code}` in the probe log: {log}");
+        }
+    }
+}

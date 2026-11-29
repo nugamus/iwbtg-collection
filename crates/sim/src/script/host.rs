@@ -695,6 +695,7 @@ impl Iws {
         let mut docs = super::docs::Docs::default();
         super::api::register_numeric(&mut engine, &shared, &mut docs);
         super::api::register_state_api(&mut engine, &shared, &mut docs);
+        super::input::register_input_api(&mut engine, &shared, &mut docs);
         super::inst::register_instance_api(&mut engine, &shared, &mut docs);
         super::inst::register_kid_api(&mut engine, &shared, &mut docs);
         super::array::register_array_api(&mut engine, &shared, &mut docs);
@@ -790,6 +791,7 @@ impl Iws {
         // engine's variable resolver gives its value at run time (`array.rs`, #997).
         let mut scope = Scope::new();
         scope.push_constant(super::array::GLOBAL, super::array::Globals);
+        scope.push_constant(super::input::INPUT, super::input::InputHandle);
         self.engine.compile_with_scope(&scope, source)
     }
 

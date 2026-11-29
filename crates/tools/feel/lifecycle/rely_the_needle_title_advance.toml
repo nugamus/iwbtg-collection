@@ -1,0 +1,30 @@
+# Rely the Needle 4.2's title screen (CLONE_SPEC RTN-016): titleButton's Step goes to rMenu on a
+# Jump press (the transition fade is visual and not modelled). The slot snapshot its Create
+# builds (RTN-017) is the Classic slot menu's job (#48).
+#
+# The user report (nugamus/iwbtg-collection#1830) covers the ports' title art not advancing;
+# evidence: RTN-016 (RTN/Objects/titleButton.events/Step.xml); the script is
+# scripts/title_button.rhai.
+id = "lifecycle/rely_the_needle_title_advance"
+impact = "F1"
+package = "rely_the_needle"
+start = { room = "title", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:rely-the-needle-4-2/RTN-016", "issue:nugamus/iwbtg-collection#1830"]
+
+inputs = """
+frame 10: press jump
+frame 11: release jump
+frame 40: end
+"""
+
+# Before the press the title stays.
+[[assert]]
+tick = 10
+room = "title"
+
+# The press reaches the Step at tick 11, which goes to rMenu.
+[[assert]]
+tick = 20
+room = "menu"

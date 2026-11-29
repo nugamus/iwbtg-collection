@@ -1,0 +1,30 @@
+# I wanna eat the New Year!'s title screen (CLONE_SPEC ENT-006/ENT-007): titleroom is the title
+# art; titleobje's Step waits for a press of the original's global.button3 (the Jump binding,
+# Shift) and calls room_goto_next, which enters selectroom. The port's title was inert until the
+# script input API landed (nugamus/iwbtg-collection#1830).
+#
+# Evidence: ENT-006, ENT-007 (E/Objects/titleobje.events/Step.xml); the script is
+# scripts/titleobje.rhai.
+id = "lifecycle/eat_the_new_year_title_advance"
+impact = "F1"
+package = "eat_the_new_year"
+start = { room = "titleroom", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:eat-the-new-year/ENT-006", "spec:eat-the-new-year/ENT-007", "issue:nugamus/iwbtg-collection#1830"]
+
+inputs = """
+frame 10: press jump
+frame 11: release jump
+frame 40: end
+"""
+
+# Before the press the title stays.
+[[assert]]
+tick = 10
+room = "titleroom"
+
+# The press reaches the Step at tick 11, which goes to the next room, selectroom.
+[[assert]]
+tick = 20
+room = "selectroom"

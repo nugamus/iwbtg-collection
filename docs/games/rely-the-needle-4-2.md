@@ -194,6 +194,12 @@ contract when one exists and the evidence behind the choice.
 
 ### Fixed bugs
 
+- **The title did nothing on Jump** — Tier F1 (Classic flow). Contract:
+  `lifecycle/rely_the_needle_title_advance`. `titleButton` was an inert decor placeholder, so the
+  title could not advance (user report, client#1830). It is now a scripted kind whose Step goes to
+  `menu` on a Jump press (RTN-016); the `transition(21,30)` fade is visual and not modelled. The
+  title room is cut in Time Attack. The script reads the action through the new
+  `input.pressed("jump")` API (client#1185). Decided 2026-11-29.
 - **The Kid start marker drew over the Kid in every room** — Tier F2 (visible). Contract: none — a
   conversion bug fixed against the original, whose `playerStart` hides itself in Create (spec
   A1-088). The built-in `kid_start` defaults to visible, so `sprplayerstart` (the green "START"
@@ -218,10 +224,11 @@ contract when one exists and the evidence behind the choice.
   create the entry fade (see Open). Evidence: the CR3 load warning drops `@init`/`@world_2`; spec
   A1-090, RTN-006. Decided 2026-11-29. The client HUD owns the title and the timer, so the caption
   is presentation the shell replaces.
-- **The title, save-slot menu and difficulty-select rooms are sprite-only placeholders** — Tier F2
-  (visible in Classic). Contract: none — Classic's own title/menus are games#48; Time Attack cuts
-  the three rooms (`[stripped.cut]`). Evidence: `objects/title.toml`, `title_button.toml`,
-  `menu_select.toml`, `warp_start.toml`; RTN-014..RTN-032. Decided 2026-11-29. The title logo draws
+- **The save-slot menu and difficulty-select rooms are sprite-only placeholders** — Tier F2
+  (visible in Classic). Contract: none — Classic's own menus are games#48; Time Attack cuts the
+  three rooms (`[stripped.cut]`). Evidence: `objects/title.toml`, `title_button.toml`,
+  `menu_select.toml`, `warp_start.toml`; RTN-014..RTN-032. Decided 2026-11-29. The title's Jump now
+  goes to the slot menu (RTN-016, `lifecycle/rely_the_needle_title_advance`); the title logo draws
   but does not bob (`objTitle` Step, RTN-015) and the slot menu has no behaviour, so Classic is not
   a playable mode until #48.
 - **Classic's menu labels fall back to a system font** — Tier F2 (visible in Classic). Contract:
