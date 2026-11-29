@@ -233,7 +233,21 @@ pub struct Library {
 impl Library {
     /// Reads every package's manifest in `paths` (cheap, so the list is ordered and searchable
     /// at once) and starts the preview worker; previews are requested by [`want`](Self::want).
+    /// [`load_with`](Self::load_with) for a folder's paths only, as the tests list fixtures.
+    #[cfg(test)]
     pub fn load(folder: Option<&Path>, paths: &[PathBuf], images: &mut Assets<Image>) -> Library {
+        Self::load_with(folder, paths, paths.len(), images)
+    }
+
+    /// [`Library::load`] with the first `folder_len` paths the folder's and the rest imported
+    /// into the library. An imported copy whose id the folder already lists is skipped, so a
+    /// game does not show twice; folder copies keep their own rows even when two share an id.
+    pub fn load_with(
+        folder: Option<&Path>,
+        paths: &[PathBuf],
+        folder_len: usize,
+        images: &mut Assets<Image>,
+    ) -> Library {
         let placeholder_fruit = images.add(fruit_image(None));
         let (job_tx, job_rx) = mpsc::channel::<Job>();
         let (done_tx, done_rx) = mpsc::channel::<Preview>();
@@ -273,13 +287,25 @@ impl Library {
             wanted: HashSet::new(),
             revision: 0,
         };
-        for path in paths {
+        // One row per imported package: a library copy whose id is already listed is skipped
+        // (the folder's copy wins, as it is first). Folder copies keep their own rows even when
+        // two share an id (a test folder of copies).
+        let mut seen = HashSet::new();
+        for (i, path) in paths.iter().enumerate() {
             let files = package::read_manifest(path).ok();
             let manifest = files.as_ref().and_then(manifest_of);
-            lib.games.push(match manifest {
+            let game = match manifest {
                 Some(m) => GameInfo::new(path, &m),
                 None => GameInfo::unreadable(path),
-            });
+            };
+            let imported = i >= folder_len;
+            if imported && !seen.insert(game.id.clone()) {
+                continue;
+            }
+            if !imported {
+                seen.insert(game.id.clone());
+            }
+            lib.games.push(game);
             lib.art.push(None);
             lib.cover.push(None);
             lib.fruit.push(None);
@@ -788,6 +814,24 @@ mod tests {
             elapsed < Duration::from_secs(10),
             "the metadata pass took {elapsed:?}"
         );
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_imported_copy_duplicating_the_folder_is_skipped() {
+        let d = std::env::temp_dir().join(format!("iwbtg-library-dup-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        std::fs::copy(fixture("maps.pkg/game.toml"), d.join("game.toml")).unwrap();
+        let mut images = Assets::<Image>::default();
+        let paths = [fixture("maps.pkg"), d.clone()];
+
+        let lib = Library::load_with(None, &paths, 1, &mut images);
+        assert_eq!(lib.games.len(), 1, "the imported copy is skipped");
+        assert_eq!(lib.games[0].path, fixture("maps.pkg"), "the folder's row stays");
+
+        let lib = Library::load_with(None, &paths, 2, &mut images);
+        assert_eq!(lib.games.len(), 2, "both folder copies keep their rows");
         let _ = std::fs::remove_dir_all(&d);
     }
 

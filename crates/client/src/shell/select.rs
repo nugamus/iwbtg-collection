@@ -1,5 +1,7 @@
-//! The select screen (`--select <folder>`): the packages in a folder as game select's list
-//! (#149, `select/list.rs`): a panel per game with its key art, its maps under the selected one.
+//! The select screen (`--select <folder>`): the packages in a folder, and the imported library
+//! (`import::library_from_data`), as game select's list (#149, `select/list.rs`): a panel per
+//! game with its key art, its maps under the selected one. Delete removes the client's copy of
+//! an imported game and goes back to the menu (`import::forget`).
 //! Up and Down pick a map, Left and Right a game, a click picks either; Enter (or a click on the
 //! selected map) plays in the picked mode (m5: Time Attack the stripped game, Classic the game as
 //! made until the shelf, #851), Escape goes back to the main menu. The toolbar (`ui::toolbar`)
@@ -64,13 +66,16 @@ fn no_packages() -> &'static str {
 
 /// The select screen: added by main.rs with the window (it needs the UI kit). The flag is
 /// `--mod-select-preview`: the mod select sheet opens with the screen.
-pub struct SelectPlugin(pub Option<PathBuf>, pub bool, pub bool);
+pub struct SelectPlugin(pub Option<PathBuf>, pub bool, pub bool, pub bool);
 
 impl Plugin for SelectPlugin {
     fn build(&self, app: &mut App) {
         let folder = self.0.clone();
         let preview = self.1;
         let practice_preview = self.2;
+        // List the imported library beside the folder (a `--screenshot` check keeps the list
+        // exactly the folder's, so a capture never depends on this machine's library).
+        let with_library = self.3;
         // The player's favorites and collections (a test inserts its own empty set first).
         if app.world().get_resource::<Collections>().is_none() {
             app.insert_resource(Collections::open(crate::storage::Store::data()));
@@ -103,7 +108,11 @@ impl Plugin for SelectPlugin {
                       mut backdrop: ResMut<Backdrop>,
                       mode: Option<Res<Mode>>,
                       mut window: Query<&mut Window, With<PrimaryWindow>>| {
-                    let paths = folder.as_deref().map(packages).unwrap_or_default();
+                    let mut paths = folder.as_deref().map(packages).unwrap_or_default();
+                    let folder_len = paths.len();
+                    if with_library {
+                        paths.extend(crate::import::library_from_data());
+                    }
                     let empty = Book::default();
                     let book = stats.as_ref().map_or(&empty, |s| &s.book);
                     // The sheet's picks live in `RunMods` and `SlowSpeed`; a headless test has
@@ -146,7 +155,12 @@ impl Plugin for SelectPlugin {
                             )
                         }
                         _ => {
-                            let mut lib = Library::load(folder.as_deref(), &paths, &mut images);
+                            let mut lib = Library::load_with(
+                                folder.as_deref(),
+                                &paths,
+                                folder_len,
+                                &mut images,
+                            );
                             lib.refresh(book, mods);
                             let sel = enter(
                                 &mut commands,
@@ -437,6 +451,11 @@ fn keys(
     let maps: Vec<usize> = lib.games.iter().map(|g| g.maps.len()).collect();
     let order = shown.order();
     let typing = search.iter().any(|(_, s)| !s.value().to_string().is_empty());
+    // The search field has the keyboard even when it is empty: Delete there edits text, it does
+    // not remove the selected game.
+    let searching = focus
+        .get()
+        .is_some_and(|e| search.iter().any(|(field, _)| field == e));
     let naming = focus.get().is_some_and(|e| names.contains(e));
     for key in [
         KeyCode::ArrowDown,
@@ -482,6 +501,29 @@ fn keys(
                 // No Home button: Back steps towards the main menu (m5 B8).
                 next.set(AppScreen::Menu);
             }
+        }
+    }
+    // Delete removes the client's copy of an imported game (`import::forget`). A game in the
+    // player's own folder is not ours to delete: the notice says so and nothing changes. The
+    // screen goes back to the menu, so the next open reads the library again without the game.
+    if keys.just_pressed(KeyCode::Delete) && !typing && !searching && !naming && menus.is_empty()
+        && let Some(game) = lib.games.get(sel.game)
+    {
+        if crate::import::is_library(&game.path) {
+            let message = match crate::import::forget(&game.id) {
+                Ok(()) => format!("Removed {} from the library.", game.title),
+                Err(e) => format!("Could not remove {}: {e}", game.title),
+            };
+            notice::post(notice::Kind::Library, &message);
+            next.set(AppScreen::Menu);
+        } else {
+            notice::post(
+                notice::Kind::Library,
+                &format!(
+                    "{} is in a folder, not the library; remove its file there.",
+                    game.title
+                ),
+            );
         }
     }
 }
@@ -576,7 +618,7 @@ mod tests {
             .init_resource::<Collections>()
             .init_resource::<crate::practice::Practice>()
             .init_state::<AppScreen>()
-            .add_plugins(SelectPlugin(Some(fixtures), false, false));
+            .add_plugins(SelectPlugin(Some(fixtures), false, false, false));
         app.update();
         app.update();
         app
@@ -839,7 +881,7 @@ mod tests {
             .init_resource::<Collections>()
             .init_resource::<crate::practice::Practice>()
             .insert_state(AppScreen::Menu)
-            .add_plugins(SelectPlugin(Some(fixtures), false, false));
+            .add_plugins(SelectPlugin(Some(fixtures), false, false, false));
         app.update();
         assert!(!app.world().contains_resource::<Library>());
         let entity = app.world_mut().spawn_empty().id();

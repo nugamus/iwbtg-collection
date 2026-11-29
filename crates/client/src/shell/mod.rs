@@ -207,8 +207,14 @@ impl crate::registration::ClientModule for Registration {
             },
             shelf::ShelfPlugin {
                 library: args.select,
+                with_library: startup.keep(),
             },
-            select::SelectPlugin(library, args.mod_select_preview, args.practice_preview),
+            select::SelectPlugin(
+                library,
+                args.mod_select_preview,
+                args.practice_preview,
+                startup.keep(),
+            ),
             menu::MenuPlugin {
                 preview: args.menu_preview,
             },
