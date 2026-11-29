@@ -45,6 +45,11 @@ pub struct GameDef {
     pub first_runtime_id: Option<u32>,
     /// Sprites.
     pub sprites: Vec<SpriteDef>,
+    /// Sprite package ids by [`SpriteId`] (#1724): `sprite_names[i]` names `sprites[i]`. The
+    /// loader fills it from the package's sprite keys; a definition built by hand leaves it empty
+    /// (then no sprite has a name). Scripts read and write an instance's sprite by this name
+    /// (`sprite_index`).
+    pub sprite_names: Vec<String>,
     /// Masks, referenced by sprites and kinds.
     pub masks: Vec<Mask>,
     /// Kinds.
@@ -214,6 +219,26 @@ impl GameDef {
     /// The sprite with this id.
     pub fn sprite(&self, id: SpriteId) -> Option<&SpriteDef> {
         self.sprites.get(id.index()?)
+    }
+
+    /// The package id of the sprite with this id (#1724), or `None` when it has none (a
+    /// hand-built def's unnamed sprites).
+    pub fn sprite_name(&self, id: SpriteId) -> Option<&str> {
+        self.sprite_names
+            .get(id.index()?)
+            .filter(|name| !name.is_empty())
+            .map(String::as_str)
+    }
+
+    /// The sprite with this package id, as a script's `sprite_index` names it; the first in
+    /// [`GameDef::sprite_names`] order. `None` for an unknown (or empty) name, which a script
+    /// reports as an error.
+    pub fn sprite_by_name(&self, name: &str) -> Option<SpriteId> {
+        if name.is_empty() {
+            return None;
+        }
+        let index = self.sprite_names.iter().position(|n| n == name)?;
+        u32::try_from(index).ok().map(SpriteId)
     }
 
     /// The mask with this id.

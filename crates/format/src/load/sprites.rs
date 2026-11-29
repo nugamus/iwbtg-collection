@@ -214,11 +214,13 @@ impl<'a> Loader<'a> {
         }
     }
 
-    pub(super) fn sprites_in_order(&mut self) -> Vec<SpriteDef> {
+    /// The sprites in [`SpriteId`] order, with their package ids in the same order (#1724: a
+    /// script's `sprite_index` names a sprite this way).
+    pub(super) fn sprites_in_order(&mut self) -> (Vec<SpriteDef>, Vec<String>) {
         std::mem::take(&mut self.sprite_ids)
-            .into_values()
-            .map(|e| e.def)
-            .collect()
+            .into_iter()
+            .map(|(name, e)| (e.def, name))
+            .unzip()
     }
 
     /// A sprite by id, or an error at `span` of `file`.
