@@ -1,0 +1,51 @@
+# animus's ranked clear (A2 Aslant family, ANI-036/ANI-114): `ed`'s kid_start (1744,480) is on the
+# `@objgameclear` cell, so a run entering `ed` clears on its first tick; the clear sets
+# global.clear and saves with the Kid's position (save_with_position). `@edfrozen` arms a 1-tick
+# freeze and a 30-tick unfreeze, so the Kid is frozen from the first tick to tick 30 (post-clear,
+# ANI-038/145). The player feels the clear and the brief freeze, so those are the assertions.
+# A direct room start has no map timing, so the run_end status is the ranked harness's job; the
+# clear flag and the saved position are what this contract can prove.
+id = "lifecycle/animus_clear"
+impact = "F1"
+package = "animus"
+start = { room = "ed", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:ANI-036", "spec:ANI-114", "spec:ANI-038", "spec:ANI-145"]
+
+inputs = """
+frame 60: end
+"""
+
+# The entry tick clears: the Kid spawns on the clear cell, and the clear saves that position.
+[[assert]]
+tick = 1
+room = "ed"
+kid_count = 1
+clear = true
+save.room = "ed"
+save.x = { exact = 1761.0 }
+save.y = { exact = 503.0 }
+
+# `edfrozen` freezes the Kid from the first tick.
+[[assert]]
+tick = 1
+kid.frozen = { exact = 1.0 }
+
+[[assert]]
+tick = 29
+kid.frozen = { exact = 1.0 }
+
+# The 30-tick alarm unfreezes him; the clear stays set.
+[[assert]]
+tick = 30
+kid.frozen = { exact = 0.0 }
+clear = true
+
+[[assert]]
+tick = 61
+status = "running"
+kid_count = 1
+clear = true
+save.room = "ed"
