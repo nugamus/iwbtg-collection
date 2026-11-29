@@ -27,16 +27,17 @@ Port target: games repo issues #64–#70 (parent
 Decisions only the user can make. Each carries the default the lead builds on. `revisit` marks a
 default that is cheap to undo (data, display text, a cut) and stays open until the user answers;
 an item without it would change boards or content once it ships. The engine facts come from the
-family A2 spec (`research/specs/engines/gm8/kid/A2.md`), the engine menu template
+family A2 spec (`research/specs/engines/gm8/kid/yuutu-aslant.md`), the engine menu template
 (`research/specs/engines/gm8/menus.md`) and the package census (#64); the clear and the menu flow
-are confirmed by the clean-room spec in #66.
+are confirmed by the clean-room spec in #66 and its follow-up (research#341).
 
 - **Q:** What does Time Attack cut? Context: the game has 32 rooms. Four are the frame: the boot
   room `init` (`@init` hands over to the next room, `@world_2` is the controller), the title
   `title` (one `@title_button`), the slot chooser `menu` (one `@menu_select`; three save slots,
   Jump goes on to `select_stage`), and the difficulty/load chooser `select_stage` (five
-  `@warp_start` doors — `dif` 0 "Medium" at (624,80), 4 "LoadGame" at (144,80), 1 "Hard" at
-  (144,368), 3 "Impossible" at (384,368), 2 "VeryHard" at (624,368) — plus 176 `@miniblock` and 12
+  `@warp_start` doors — `dif` 0 "Medium" at (624,80), 4 "LoadGame" at (144,80), 1 `"  Hard"`
+  (two leading spaces) at (144,368), 3 "Impossible" at (384,368), 2 "VeryHard" at (624,368); the
+  room's `playerStart` at (384,96) spawns the kid at (401,119) — plus 176 `@miniblock` and 12
   `block` forming the room frame). The other 28 rooms are play rooms; 22 of them are the one
   reachable route (Q2). No room on the route is a cutscene or a dialogue scene, and none is
   optional. Options: (a) cut the three menu rooms only, (b) also cut the boot room, (c) also cut
@@ -76,7 +77,8 @@ are confirmed by the clean-room spec in #66.
   `kanbanED` in its doc). Text drawn by the menu rooms is cut with them, and `@objmiku`'s countdown
   text is in an unreachable sample room (Q10). The `ed` helper `@edfrozen` does run: its Create
   arms Alarm 0 for 1 tick (set the kid's frozen flag) and Alarm 1 for 30 ticks (clear it), so
-  entering `ed` freezes the kid for 30 ticks from the next tick on. It sits off the spawn and the
+  entering `ed` freezes the kid for 30 ticks (freeze on the first tick in `ed`, unfreeze on tick
+  30). It sits off the spawn and the
   clear fires in the entry tick's collision phase, so in a ranked run the freeze is post-clear
   (ANI-038/039). **Default (`revisit`):** no `[stripped] cutscenes` and
   no `dialogues`; `@kanban_ed` becomes the `sign` built-in in both modes and shows the client's
