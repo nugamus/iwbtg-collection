@@ -86,6 +86,7 @@ fn slot(flipped: bool, facing: i8) -> SaveSlot {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     }
 }
 

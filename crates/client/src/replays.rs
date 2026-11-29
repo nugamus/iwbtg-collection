@@ -1013,6 +1013,7 @@ mod tests {
             bosses: 0,
             items: 0,
             clear: false,
+            flags: Default::default(),
         };
         let checkpoint = iwbtg_sim::save::Checkpoint::from_slot(&pkg.def, &slot).unwrap();
         let options = SimOptions {

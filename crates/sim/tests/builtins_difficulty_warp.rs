@@ -29,6 +29,7 @@ fn difficulty_warp_starts_a_new_game() {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     });
     w.engine.run.deaths = 4;
     w.engine.run.time = 5;

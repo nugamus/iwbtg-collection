@@ -750,6 +750,7 @@ fn validate_save(raw: &RawSave, start: &Start, def: &GameDef, errors: &mut Vec<S
         bosses: raw.bosses.unwrap_or(0),
         items: raw.items.unwrap_or(0),
         clear: raw.clear.unwrap_or(false),
+        flags: Default::default(),
     })
 }
 

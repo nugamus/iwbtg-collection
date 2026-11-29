@@ -1039,6 +1039,7 @@ mod tests {
             bosses: 0,
             items: 0,
             clear: false,
+            flags: Default::default(),
         });
         assert_eq!(
             save_value(sim.def(), sim.world(), SaveField::Exists),

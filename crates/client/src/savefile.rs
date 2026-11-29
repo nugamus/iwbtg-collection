@@ -14,7 +14,9 @@
 //! may read the save at all: a save from another package or another built-in revision is
 //! refused rather than resumed under rules it was not written for (#1019). The version 2
 //! envelope (#1019) and version 1 (#1145) migrate on read; neither recorded the precision, so
-//! the migration infers it from the room's profile. A file that does not parse as a versioned
+//! the migration infers it from the room's profile. Version 3 (#1384) carried a format 1
+//! checkpoint, which had no progress flags; it migrates to the current checkpoint with none. A
+//! file that does not parse as a versioned
 //! envelope (an older build's raw slot) is refused; the bytes are kept beside it as `<name>.old`.
 //! Every refusal is one warning and a new game, never a silent resume. `--no-save-file` never
 //! reads or writes it: a ranked run always starts a new game. A Classic run also never reads it
@@ -31,7 +33,11 @@ use iwbtg_sim::save::{Checkpoint, CheckpointError, RoomKey, SavePrecision, SaveS
 use serde::{Deserialize, Serialize};
 
 /// The only save format this build reads and writes.
-const VERSION: u8 = 3;
+const VERSION: u8 = 4;
+
+/// The envelope that carried a format 1 checkpoint (#1384): read and migrated, so a save written
+/// before progress flags keeps loading.
+const VERSION_CHECKPOINT_V1: u8 = 3;
 
 /// The #1019 envelope: package id and revision, room name and the sim slot, but no checkpoint.
 const VERSION_SAVE_SLOT: u8 = 2;
@@ -177,6 +183,13 @@ fn decode(bytes: &[u8], def: &GameDef, place: &str) -> Result<SaveSlot, String> 
             check_provenance(&file.package, file.engine_rev, def, place)?;
             migrate(place, def, file.room, file.slot)
         }
+        VERSION_CHECKPOINT_V1 => {
+            let (package, engine_rev, checkpoint) = decode_checkpoint_v1(bytes)
+                .map_err(|e| not_a_save(place, def, bytes, &e))?;
+            check_provenance(&package, engine_rev, def, place)?;
+            // `Checkpoint::decode` reads a format 1 payload as one with no flags (#1384).
+            resolve(place, checkpoint.to_slot(def))
+        }
         VERSION_NAMED_ROOM => {
             let file: SaveFileV1 = exact(bytes).map_err(|e| not_a_save(place, def, bytes, &e))?;
             // No provenance to compare: the room name is the whole identity a version 1 save
@@ -195,6 +208,20 @@ fn exact<T: for<'de> Deserialize<'de>>(bytes: &[u8]) -> Result<T, String> {
         return Err(format!("{} trailing bytes", rest.len()));
     }
     Ok(value)
+}
+
+/// A version 3 envelope (#1384): the same fields as [`SaveFile`], but its checkpoint is a format
+/// 1 payload (no progress flags). Decoded field by field because the checkpoint layout changed
+/// with the format, and [`Checkpoint::decode`] accepts both formats and refuses trailing bytes.
+fn decode_checkpoint_v1(bytes: &[u8]) -> Result<(String, u16, Checkpoint), String> {
+    let (version, rest) = postcard::take_from_bytes::<u8>(bytes).map_err(|e| e.to_string())?;
+    if version != VERSION_CHECKPOINT_V1 {
+        return Err(format!("not a version {VERSION_CHECKPOINT_V1} envelope"));
+    }
+    let (package, rest) = postcard::take_from_bytes::<String>(rest).map_err(|e| e.to_string())?;
+    let (engine_rev, rest) = postcard::take_from_bytes::<u16>(rest).map_err(|e| e.to_string())?;
+    let checkpoint = Checkpoint::decode(rest).map_err(|e| e.to_string())?;
+    Ok((package, engine_rev, checkpoint))
 }
 
 fn check_provenance(
@@ -416,6 +443,7 @@ impl Plugin for SavePlugin {
 mod tests {
     use super::*;
     use iwbtg_sim::def::RoomId;
+    use iwbtg_sim::save::CheckpointV1;
 
     fn slot() -> SaveSlot {
         SaveSlot {
@@ -432,6 +460,7 @@ mod tests {
             bosses: 0,
             items: 3,
             clear: false,
+            flags: Default::default(),
         }
     }
 
@@ -458,6 +487,31 @@ mod tests {
             engine_rev: def.engine_rev,
             checkpoint,
         }
+    }
+
+    /// The version 3 envelope (#1384): a format 1 checkpoint, written before progress flags.
+    fn envelope_v3(def: &GameDef, room: &str, slot: SaveSlot) -> Vec<u8> {
+        let mut checkpoint = Checkpoint::from_slot(def, &slot).unwrap();
+        checkpoint.room = RoomKey(room.into());
+        let v1 = CheckpointV1 {
+            format: CheckpointV1::FORMAT,
+            ruleset: checkpoint.ruleset,
+            profile: checkpoint.profile,
+            room: checkpoint.room,
+            point: checkpoint.point,
+            x: checkpoint.x,
+            y: checkpoint.y,
+            precision: checkpoint.precision,
+            flipped: checkpoint.flipped,
+            facing: checkpoint.facing,
+            difficulty: checkpoint.difficulty,
+            deaths: checkpoint.deaths,
+            time: checkpoint.time,
+            bosses: checkpoint.bosses,
+            items: checkpoint.items,
+            clear: checkpoint.clear,
+        };
+        postcard::to_stdvec(&(VERSION_CHECKPOINT_V1, def.id.clone(), def.engine_rev, v1)).unwrap()
     }
 
     fn showcase() -> std::sync::Arc<GameDef> {
@@ -543,7 +597,8 @@ mod tests {
     fn a_save_with_trailing_bytes_is_refused() {
         let def = demo_def();
         let store = temp("trailing");
-        let v3 = postcard::to_stdvec(&envelope(&def, "stage", slot())).unwrap();
+        let v4 = postcard::to_stdvec(&envelope(&def, "stage", slot())).unwrap();
+        let v3 = envelope_v3(&def, "stage", slot());
         let v2 = postcard::to_stdvec(&SaveFileV2 {
             version: VERSION_SAVE_SLOT,
             package: def.id.clone(),
@@ -558,7 +613,7 @@ mod tests {
             slot: slot(),
         })
         .unwrap();
-        for (envelope, mut bytes) in [("v3", v3), ("v2", v2), ("v1", v1)] {
+        for (envelope, mut bytes) in [("v4", v4), ("v3", v3), ("v2", v2), ("v1", v1)] {
             bytes.push(0);
             store.write(NAME, &bytes).unwrap();
             let error = read(&store, NAME, &def).unwrap_err();
@@ -566,8 +621,18 @@ mod tests {
         }
     }
 
+    /// #1384: the version 3 envelope carried a format 1 checkpoint with no progress flags; it
+    /// still loads, as a save with no flags.
+    #[test]
+    fn a_version_3_save_migrates_with_no_flags() {
+        let def = demo_def();
+        let store = temp("v3-migrate");
+        store.write(NAME, &envelope_v3(&def, "stage", slot())).unwrap();
+        assert_eq!(read(&store, NAME, &def).unwrap(), Some(slot()));
+    }
+
     /// #1325: the client reads the checkpoint inside its envelope, so `to_slot` must run the
-    /// same format validator the replay's `FromSave` path uses. A v3 save with a foreign
+    /// same format validator the replay's `FromSave` path uses. A v4 save with a foreign
     /// checkpoint format is refused instead of resumed.
     #[test]
     fn a_save_with_a_foreign_checkpoint_format_is_refused() {
@@ -577,7 +642,7 @@ mod tests {
         file.checkpoint.format = Checkpoint::FORMAT + 1;
         store.write(NAME, &postcard::to_stdvec(&file).unwrap()).unwrap();
         let error = read(&store, NAME, &def).unwrap_err();
-        assert!(error.contains("checkpoint format 2"), "{error}");
+        assert!(error.contains("checkpoint format 3"), "{error}");
     }
 
     /// #1144: the save names its room, so a save in a play room resolves to that room now; a

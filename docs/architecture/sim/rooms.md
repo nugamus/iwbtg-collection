@@ -96,13 +96,13 @@ pub enum SavePrecision { Exact, XyBase100Bytes, XyBase256Bytes, XyText2Dec, XyPr
 // `flipped` is `global.reverse` for a `yflag` game (family B), the kid's flip state otherwise (#267).
 pub struct SaveSlot { pub room: RoomId, pub x: Real, pub y: Real, pub precision: SavePrecision,
     pub point: Option<String>, pub flipped: bool, pub facing: i8, pub difficulty: u8, pub deaths: u32,
-    pub time: u32, pub bosses: u16, pub items: u16, pub clear: bool }
+    pub time: u32, pub bosses: u16, pub items: u16, pub clear: bool, pub flags: BTreeSet<String> } // flags is #[serde(skip)]
 pub enum SavedPosition { XyBase100Bytes, XyBase256Bytes, XyText2Dec, XyPrevious, FixedPoint, FloorNudge }
 // The persisted form: a stable room name and the provenance of the run that wrote it.
 pub struct Checkpoint { pub format: u16, pub ruleset: RulesetId, pub profile: ProfileId, pub room: RoomKey,
     pub point: Option<String>, pub x: Real, pub y: Real, pub precision: SavePrecision,
     pub flipped: bool, pub facing: i8, pub difficulty: u8, pub deaths: u32, pub time: u32,
-    pub bosses: u16, pub items: u16, pub clear: bool }
+    pub bosses: u16, pub items: u16, pub clear: bool, pub flags: BTreeSet<String> }
 pub fn save_now(ctx: &mut Ctx, kid: InstId, model: SavedPosition, fixed: Option<(Real, Real)>) -> Result<(), SimError>;
 pub fn save_counters(ctx: &mut Ctx) -> Result<(), SimError>;        // death-only save
 pub fn quantize(x: Real, y: Real, model: SavedPosition, r: &NumRules) -> (Real, Real);
@@ -113,7 +113,7 @@ pub fn load_into(ctx: &mut Ctx, slot: &SaveSlot) -> Result<InstId, SimError>;
 - Death-only saves update counters only. `deaths` and `time` use `checked_add` (10.3).
 - `World.save = None` means "save file missing"; the kid Create's first-play save (rely Create step 4, B Create step 4) tests it.
 - **The runtime keeps the resolved slot; the start point does not.** `World.save` holds a `SaveSlot` with a numeric `RoomId`, and so does the runtime side of a load. `StartPoint::FromSave` carries the persisted `Checkpoint` itself, and `start_game` resolves it: a persisted save decodes to a `Checkpoint` and `Checkpoint::to_slot` resolves its stable room name (`RoomKey`) and save-point key against the package when it is loaded. No persisted byte names a numeric room, so adding, removing elsewhere or reordering rooms does not move a save.
-- The client persists the checkpoint inside its version-3 envelope (package id, built-in revision; [client storage](../client/storage.md)); a replay's `FromSave` carries the same versioned checkpoint from format 7 ([replay](../replay.md), [save built-in](../../format/builtins/save.md)). `Checkpoint` records the `ruleset`/`profile` provenance, the stored position and counters, and the `SavePrecision`.
+- The client persists the checkpoint inside its version-4 envelope (package id, built-in revision; [client storage](../client/storage.md)); a replay's `FromSave` carries the same versioned checkpoint from format 7 ([replay](../replay.md), [save built-in](../../format/builtins/save.md)). `Checkpoint` records the `ruleset`/`profile` provenance, the stored position and counters, the `SavePrecision` and the true progress flags (`flags`, #1384). A flag is a `flag:<name>` global in the one global store, so it is hashed there; the slot's `flags` is the serde-skipped list of names a save persists, and the checkpoint's `flags` is the persisted list (format 2; a format 1 checkpoint reads with none).
 - **`SavePrecision` is provenance, not hashed state.** It says how the position was written (`Exact` for `standard@1`, else the original quantization model). The runtime `SaveSlot::precision` is `#[serde(skip)]` and is **not hashed**; the persisted `Checkpoint` carries it. A future hashing change must not start hashing it — the state hash, hash vectors and golden corpus do not move for it.
 - A persisted save is a `Checkpoint`: `from_slot`/`from_parts` build it and `to_slot` resolves the stable room name and save-point key (`Checkpoint::room` is the one name-to-index lookup; `to_slot` uses it). The client, the replay tool and the feel runner hand the `Checkpoint` itself to `StartPoint::FromSave`; the resolution happens in `start_game`, not in the caller (#1238). The format check is `Checkpoint::validate`, run by both `Checkpoint::decode` and `to_slot`, so the replay's `FromSave` and the client's disk path refuse a foreign format identically. Both decoders are exact — bytes after the payload are refused — and the legacy raw slot has its own exact `SaveSlot::decode`, so an appended or unknown field fails closed (#1325).
 
