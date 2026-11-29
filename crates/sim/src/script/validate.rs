@@ -86,6 +86,7 @@ pub const RNG_FNS: &[&str] = &["random", "random_range", "irandom", "irandom_ran
 pub const STATE_FNS: &[&str] = &[
     "set_alarm",
     "instance_create",
+    "instance_change",
     "destroy",
     "move_bounce_solid",
     "move_bounce_all",
@@ -330,6 +331,8 @@ pub enum Names {
 /// `engine:<pack>/<id>` and are in `GameDef::sounds` under that name, like the package's own.
 pub const NAME_ARGS: &[(&str, usize, Names)] = &[
     ("instance_create", 0, Names::Kind),
+    // The instance argument moves the kind name to index 1, as for path_start.
+    ("instance_change", 1, Names::Kind),
     ("instances", 0, Names::Kind),
     ("play_sound", 0, Names::Sound),
     ("play_music", 0, Names::Sound),
