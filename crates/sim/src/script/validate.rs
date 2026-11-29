@@ -299,8 +299,9 @@ pub const BOOL_PROPS: &[&str] = &[
     "onVineR",
 ];
 
-/// Instance properties that read as a string (the room-file name and group).
-pub const STR_PROPS: &[&str] = &["name", "group"];
+/// Instance properties that read as a string (the room-file name and group, and the sprite id;
+/// each is `()` when the instance has none).
+pub const STR_PROPS: &[&str] = &["name", "group", "sprite_index"];
 
 /// Functions Rhai itself handles (function pointers); they cannot be checked statically.
 const ENGINE_FNS: &[&str] = &["Fn", "call", "curry", "is_def_fn", "is_def_var"];

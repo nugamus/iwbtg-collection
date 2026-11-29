@@ -6,7 +6,7 @@ use crate::load::*;
 use crate::load_engine_packs::with_pack;
 use iwbtg_format::load::load_report;
 use iwbtg_format::{PackageFiles, Severity};
-use iwbtg_sim::def::{ClassMask, EngineKind, GameDef, ParamValue, RoomId};
+use iwbtg_sim::def::{ClassMask, EngineKind, GameDef, ParamValue, RoomId, SpriteId};
 use iwbtg_sim::num::Real;
 
 /// The WP7a order with a `save` object appended (`@saver`, `base = "save"`).
@@ -1278,6 +1278,25 @@ fn sprite_pngs_follow_the_order_of_the_loaded_sprites() {
         let width = u32::from_be_bytes(bytes[16..20].try_into().unwrap());
         assert_eq!(width, sprite.size.0 * u32::from(sprite.frames), "{key}");
     }
+}
+
+/// #1724: the loader keeps each sprite's package id in `GameDef::sprite_names`, aligned with
+/// the sprite table, so a script's `sprite_index` resolves a name to the sprite a kind draws.
+#[test]
+fn sprite_names_follow_the_loaded_sprites_and_resolve() {
+    let files = with_pack(|_| {});
+    let (def, _) = load_ok(&files, STRICT);
+    let keys: Vec<String> = iwbtg_format::sprites::sprite_pngs(&files)
+        .into_iter()
+        .map(|(key, _)| key)
+        .collect();
+    assert_eq!(def.sprite_names, keys, "one name per sprite, in SpriteId order");
+    for (index, name) in def.sprite_names.iter().enumerate() {
+        let id = SpriteId(u32::try_from(index).expect("few sprites"));
+        assert_eq!(def.sprite_name(id), Some(name.as_str()), "{name}");
+        assert_eq!(def.sprite_by_name(name), Some(id), "{name}");
+    }
+    assert_eq!(def.sprite_by_name("no such sprite"), None);
 }
 
 #[test]

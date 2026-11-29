@@ -22,7 +22,7 @@ use crate::alarm;
 use crate::collide::bounce::{Against, move_bounce};
 use crate::def::class::{kind_classes, kind_params, picks_other_kind};
 use crate::def::script::ValueModel;
-use crate::def::{ClassMask, KindId, ParamValue, Params, RoomId, TimelineId};
+use crate::def::{ClassMask, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
 use crate::error::SimError;
 use crate::kid::{self, KidState, api::KillCause};
 use crate::num::Real;
@@ -143,6 +143,21 @@ fn param_from(name: &str, d: &Dynamic) -> Res<ParamValue> {
     Err(runtime_error(format!(
         "spawn: property `{name}` must be a number, bool or string"
     )))
+}
+
+/// A sprite a script names: a package sprite id string, or `()` for no sprite (#1724). An
+/// unknown name or another type is a script error.
+fn sprite_value(def: &crate::def::GameDef, d: &Dynamic) -> Res<Option<SpriteId>> {
+    if d.is_unit() {
+        return Ok(None);
+    }
+    let name = d
+        .clone()
+        .try_cast::<ImmutableString>()
+        .ok_or_else(|| runtime_error("sprite_index: expected a sprite id string or `()`"))?;
+    def.sprite_by_name(&name)
+        .map(Some)
+        .ok_or_else(|| runtime_error(format!("unknown sprite `{name}`")))
 }
 
 fn alarm_index(n: &Dynamic) -> Res<u8> {
@@ -333,6 +348,37 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
     real_prop(engine, shared, "xstart", |i| i.m.xstart(), None);
     docs.add("ystart", "`y` where the instance was created.");
     real_prop(engine, shared, "ystart", |i| i.m.ystart(), None);
+    // ---- The sprite: a package id, per instance (#1724) ----
+    {
+        let s = Rc::clone(shared);
+        docs.add(
+            "sprite_index",
+            "The instance's sprite as a package sprite id (`\"spr\"`), or `()` when it has none. Setting it applies GML `sprite_index =`: `image_index` resets to 0 when it is at or past the new sprite's frame count; `()` keeps the index. An unknown sprite is an error.",
+        );
+        engine.register_get("sprite_index", move |i: &mut Inst| -> Res<Dynamic> {
+            let i = *i;
+            s.with_world(|w, host| {
+                let x = live(w, i)?;
+                Ok(x.img
+                    .sprite()
+                    .and_then(|id| host.def.sprite_name(id))
+                    .map_or(Dynamic::UNIT, |name| Dynamic::from(ImmutableString::from(name))))
+            })?
+        });
+        let s = Rc::clone(shared);
+        engine.register_set("sprite_index", move |i: &mut Inst, v: Dynamic| -> Res<()> {
+            let i = *i;
+            s.with_world(|w, host| {
+                let id = sprite_value(&host.def, &v)?;
+                let frames = id
+                    .and_then(|id| host.def.sprite(id))
+                    .map_or(0, |sprite| sprite.frames);
+                let x = live_mut(w, i)?;
+                x.img.change_sprite(id, frames);
+                Ok(())
+            })?
+        });
+    }
     docs.add("image_index", "Current animation frame.");
     real_prop(
         engine,
@@ -651,12 +697,12 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             });
         }
         let s = Rc::clone(shared);
-        docs.add("instance_create", "Creates an instance of a kind at (`x`, `y`) and runs its Create event; an optional map sets its parameters. Params that match a `[defaults.<kind>]` variant (`spike` with `dir: \"down\"`) take the variant's kind, with its sprite and mask, as a placed instance does. Params that pick a class or an event set (water `variant`, vine `side`, killer `bounce`, ...) take the kind the loader derived with those values; an error when there is none. Returns the handle.");
+        docs.add("instance_create", "Creates an instance of a kind at (`x`, `y`) and runs its Create event; an optional map sets its parameters and its `sprite_index` (a sprite id string, or `()`, applied before Create). Params that match a `[defaults.<kind>]` variant (`spike` with `dir: \"down\"`) take the variant's kind, with its sprite and mask, as a placed instance does. Params that pick a class or an event set (water `variant`, vine `side`, killer `bounce`, ...) take the kind the loader derived with those values; an error when there is none. Returns the handle.");
         engine.register_fn(
             "instance_create",
             move |kind: ImmutableString, x: Dynamic, y: Dynamic| -> Res<Inst> {
                 let (x, y) = (Real::new(num(&x, "spawn")?), Real::new(num(&y, "spawn")?));
-                spawn(&s, &kind, x, y, Params::default())
+                spawn(&s, &kind, x, y, Params::default(), None)
             },
         );
         let s = Rc::clone(shared);
@@ -665,10 +711,17 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             move |kind: ImmutableString, x: Dynamic, y: Dynamic, props: Map| -> Res<Inst> {
                 let (x, y) = (Real::new(num(&x, "spawn")?), Real::new(num(&y, "spawn")?));
                 let mut params = Params::default();
+                let mut sprite = None;
                 for (k, v) in &props {
+                    // `sprite_index` is a built-in (#1724), not a kind parameter: take it out
+                    // before the params reach the variant and class match.
+                    if k == "sprite_index" {
+                        sprite = Some(s.with_world(|_, host| sprite_value(&host.def, v))??);
+                        continue;
+                    }
                     params.0.insert(k.to_string(), param_from(k, v)?);
                 }
-                spawn(&s, &kind, x, y, params)
+                spawn(&s, &kind, x, y, params, sprite)
             },
         );
         let s = Rc::clone(shared);
@@ -1346,12 +1399,20 @@ fn text_draw(d: &Map) -> Res<crate::draw::TextDraw> {
     })
 }
 
-fn spawn(s: &Rc<Shared>, kind: &str, x: Real, y: Real, params: Params) -> Res<Inst> {
+fn spawn(
+    s: &Rc<Shared>,
+    kind: &str,
+    x: Real,
+    y: Real,
+    params: Params,
+    sprite: Option<Option<SpriteId>>,
+) -> Res<Inst> {
     s.budget.count_spawn().map_err(runtime_error)?;
     s.charge(cost("instance_create").0)?;
     let k = s.with_world(|_, host| spawn_kind(host, kind, &params))??;
     let init = SpawnInit {
         params,
+        sprite,
         ..SpawnInit::default()
     };
     let id = s.with_ctx(|ctx| ctx.spawn(k, x, y, init))?;

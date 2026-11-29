@@ -15,6 +15,9 @@ fn create() {
     this.depth = -1.0;
     this.solid = false;
     this.visible = true;
+    // The per-instance sprite (#1724): read it back and write the same one.
+    this.sprite_index = "small";
+    if this.sprite_index != "small" { emit("mover_bad"); }
     this.hp = 2.0;
     this.set_alarm(0, 200);
 }

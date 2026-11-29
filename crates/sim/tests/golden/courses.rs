@@ -986,6 +986,8 @@ fn script_objects(c: &mut Course) {
     let api = c.kind("api", Builtin::Scripted, &[("speed", real(2.0))]);
     let mover = c.kind("mover", Builtin::Scripted, &[]);
     let small = c.small;
+    // The mover's sprite has a package id, so the scripts cover `sprite_index` (#1724).
+    c.b.name_sprite(small, "small");
     let def = c.def_mut();
     def.kinds[api.0 as usize].script = Some(ScriptId(0));
     def.kinds[mover.0 as usize].script = Some(ScriptId(1));
