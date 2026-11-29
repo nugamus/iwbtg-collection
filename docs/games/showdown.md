@@ -32,13 +32,15 @@ to games #18.
 
 - **Q:** What does Time Attack cut? Context: the frame is boot `init` → subtitle/update check
   `sub_title` (Shift) → `title` (Jump) → save-slot `menu` (slots 1–3) → difficulty/load
-  `select_stage` (five `@warp_start` doors with `dif` 0 Medium, 1 Hard, 2 Very Hard, 3 Impossible
-  and 4 Load) → `stage01`. `sub_title` holds `@update_check_button`, the game's only mouse handler,
+  `select_stage` (five `@warp_start` doors, all at x 584: `dif` 0 Medium at y 400, 1 Hard at 304,
+  2 Very Hard at 208, 3 Impossible at 112 and 4 Load at 480, with the `playerStart` at (224,480))
+  → `stage01`. `sub_title` holds `@update_check_button`, the game's only mouse handler,
   which `execute_shell`s a website URL. A new game deletes `saveN`, zeroes the slot's
   death/time/stage, and warps to `stage01`. The in-game HUD is `@time_set` (with
-  `@room_endyou_mode` in the results room); it draws stage/time/death and the difficulty icon,
-  increments `global.time[savenum]` once per second, and hides itself in `room_49` and
-  `room_end`.
+  `@room_endyou_mode` in the results room): in play rooms it adds 1 to `global.time[savenum]`
+  once a second (alarm 0 re-armed for the room speed) and draws `Stage`/`Time`/`Death` at
+  (250,560)/(360,560)/(499,560) in `font5` (colour `565656`, zero-padded) plus the difficulty
+  icon at (32,32); it hides itself in `room_49` (drawing `??`) and `room_end`.
   Options: (a) cut the five menu rooms, the update-check button and the game HUD; start in
   `stage01` with the map's globals; (b) keep the title/menus/select; (c) cut only the title.
   **Default (`revisit`):** (a). Cut `init`, `sub_title`, `title`, `menu`, `select_stage` (mapped to
@@ -96,11 +98,13 @@ to games #18.
 
 - **Q:** Which difficulties and categories become maps? Context: the select doors offer dif 0
   Medium, 1 Hard, 2 Very Hard and 3 Impossible (dif 4 is Load). Difficulty changes checkpoint
-  density, not layout: each stage room's creation code auto-saves at its start when `difficulty <
-  N`, with N cycling 1, 2, 1, 3 (stage 2 `<1`, stage 3 `<2`, stage 4 `<1`, stage 5 `<3`, …), so
-  Medium auto-saves at all 50 stages, Hard at the odd stages from 3 plus stage 50, Very Hard at
-  stages 5, 9, …, 49, 50, and Impossible never. The shootable save-point kinds (`save`,
-  `@save_point_medium`, `@save_point_hard`, `@save_point_imp`) are placed only in the orphan stage
+  density, not layout: each stage room's creation code auto-saves at its start when
+  `difficulty < N`, with N cycling 1, 2, 1, 3 (stage 2 `<1`, stage 3 `<2`, stage 4 `<1`,
+  stage 5 `<3`, …), and `stage01` and `room_49` both `<3`. So Medium (0) auto-saves at every
+  stage, Hard (1) wherever N > 1 (stage01, then the stages whose N is 2 or 3 — stage 3, 5, 7, …
+  — and stage 50), Very Hard (2) only where N is 3 (stage01, stage 5, 9, …, 49 and stage 50),
+  and Impossible (3) never. The shootable save-point kinds (`save`, `@save_point_medium`,
+  `@save_point_hard`, `@save_point_imp`) are placed only in the orphan stage
   rooms (last question), not on the route. There are no items and no alternate ending, so there is no 100%/True Ending category.
   Options: (a) four maps `medium`, `hard`, `very_hard`, `impossible`, one Any% board each; (b) two
   maps `with_saves`/`no_saves`; (c) one map at Medium. **Default (`revisit` until the first public
@@ -172,3 +176,59 @@ to games #18.
 ## Answered
 
 _None yet._
+
+## Deviation log
+
+Entries from the script/preset pass (games#74). The census-family scripts are in
+`games/showdown/scripts/`, each citing its `SHO-`/`A3-` claim. Where a claim defers values the
+spec does not record, the script header says "standard model".
+
+### Kept quirks
+
+- **The trigger bus is a package global array** (`global.trigger`/`reiza`/`idou`), created on
+  first use by the scripts that read it, because the original's boot makes it before any room and
+  the format has no global-init hook. Tier F3. Contract: none — pinned by the 20/20 trace run.
+  Evidence: SHO-069, A3-056. Decided 2026-11-29.
+
+### Fixed bugs
+
+- **DQ01 warp soft-lock** — `dq01_player` calls `room_goto(rStage999)` and `DQ01Warp`
+  `room_goto(rStage07)`, and neither room exists (SHO-096, research#274). `dq01_warp` targets
+  `room_end` instead, so entering the orphan puzzle cannot soft-lock. Tier F3 (unreachable in
+  play). Contract: none. Evidence: SHO-096. Decided 2026-11-29.
+
+### Known differences
+
+- **Music track per `playMusic00N`** — the spec records that `playMusic001`–`004` play a guarded
+  track (SHO-066) but not which of `bgm0`–`bgm4` each plays; the port maps 001→`bgm1`,
+  002→`bgm2`, 003→`bgm3`, 004→`bgm4` as a standard default. Tier F2 (audible). Contract needed:
+  an audio check. Evidence: SHO-027, SHO-066; the gap is on research#340. Decided 2026-11-29.
+- **`@time_set` HUD is not reproduced** — the in-game HUD adds to `global.time[savenum]` and
+  draws Stage/Time/Death only in play rooms (SHO-016, SHO-017, SHO-053), but the script API has no
+  room getter, so a package script cannot tell a play room from a menu room. `@time_set` loads
+  inert; Time Attack uses the client HUD and Classic shows no game HUD. Tier F2 (visible in
+  Classic). Contract needed. The missing API is filed on client#776.
+- **Player forms are inert** — `player_dekai`, `player_gradhiusu` and `dami_player_kid` need
+  input, host file and save/load calls the script API does not expose (client#776) and
+  `player_gradhiusu` also a timeline (research#312). They load as `decor`; the `room_24` mid-boss
+  trigger therefore keeps the kid controllable instead of replacing him (SHO-039's player destroy
+  is not reproduced), so the boss room cannot soft-lock. Tier F1 in the mid-boss and barrel
+  sections; the port issue is games#74.
+
+### Open
+
+- **Per-object event values not in the spec** — the coarse families (objects 880–883, 804/805,
+  835, 704–707, the alarm spawners, the barrel motion) have a claim that defers the numeric
+  behaviour to creation code the converter did not transcribe, so their scripts are a standard
+  model. Impact F?. Contract needed: a feel contract per family. Evidence needed: the
+  per-object creation-code values (research#340). Opened 2026-11-29.
+- **`hari_dossun` has no claim** — it is placed 13 times on the route (`room_37`, `room_38`)
+  with 41 lines of events, and the spec does not describe it. It loads as a static `killer`
+  preset. Impact F1. Evidence needed: a spec claim from the extraction (research#340).
+  Opened 2026-11-29.
+- **Path and timeline movers** — 32 `path_start` creation-code calls (on `@killer_5`–`8`,
+  `@killer_11`, `@killer_21`, `@dq01_player`) and the timeline of `timelinetuki_sakuzyo` are not
+  converted (research#312, research#336), so those objects stand still and
+  `timelinetuki_sakuzyo` is a `decor`. Impact F2. Evidence needed: research#312/#336.
+  Opened 2026-11-29.
+
