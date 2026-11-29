@@ -61,6 +61,12 @@
             "command": "python",
             "args": ["-I", "${CLAUDE_PROJECT_DIR}/iwbtg-collection/.claude/hooks/conflict_guard.py"],
             "timeout": 20
+          },
+          {
+            "type": "command",
+            "command": "python",
+            "args": ["-I", "${CLAUDE_PROJECT_DIR}/iwbtg-collection/.claude/hooks/ui_evidence.py"],
+            "timeout": 20
           }
         ]
       }
