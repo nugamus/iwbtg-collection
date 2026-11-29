@@ -136,7 +136,9 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
   F1 for Classic and retry (the ticket/boss progression is lost on reload). Contract: none yet —
   the scripts write `global.*`, but `SaveSlot` carries only `bosses`/`items`/`clear`
   (`crates/sim/src/save.rs`), and the save must restore all three (ENT-070, ENT-072). Evidence:
-  `crates/sim/src/save.rs`. Decided 2026-11-29; tracked in #1775.
+  `crates/sim/src/save.rs`. Decided 2026-11-29. The fix is one package declaration,
+  `[save] globals = ["flag1", "item1", "boss1"]` in `game.toml`, landing with client #1775
+  (games#94); the scripts keep the `global.flag1/item1/boss1` names.
 - **The moving platforms carry no motion** — Tier F1 (platform feel). Contract:
   `physics/eat_the_new_year_platform` pins stand-on; the yuuutu carry rule cannot be exercised
   because no placed platform has a speed in the converted data (no movingPlatform creation code;
