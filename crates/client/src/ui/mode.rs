@@ -16,7 +16,9 @@ pub enum Mode {
     /// The game stripped to the run, timed, with leaderboards.
     #[default]
     TimeAttack,
-    /// The game as it was made: its title, saves and difficulty select.
+    /// The game as it was made: a new game at the game's own first room, its saves belong to the
+    /// game. Play never resumes a save itself (#1748, #1620); the artboard's title/file-select/
+    /// difficulty copy is the #100 target (revisit).
     Classic,
 }
 
@@ -89,5 +91,28 @@ mod tests {
             "{}",
             Mode::Classic.save_line()
         );
+    }
+
+    /// #1768: the Classic copy outside the loading card says what Play does today (a new game at
+    /// the game's own first room; Classic saves belong to the game), not the #100 title-screen or
+    /// game-owned-Continue target #1745 removed from the loading card.
+    #[test]
+    fn the_classic_copy_names_the_first_room_not_a_title_screen() {
+        use crate::locale::text_in;
+        use crate::settings::Language::En;
+        for key in [
+            "shelf_play_sub",
+            "shelf_play_note",
+            "shelf_not_started",
+            "menu_caption_classic",
+            "session_note",
+        ] {
+            let s = text_in(En, key);
+            assert!(!s.contains("title screen"), "{key}: {s}");
+            assert!(!s.contains("Continue"), "{key}: {s}");
+        }
+        assert!(text_in(En, "shelf_not_started").contains("first room"));
+        assert!(text_in(En, "shelf_play_note").contains("first room"));
+        assert!(text_in(En, "menu_caption_classic").contains("saves belong to the game"));
     }
 }

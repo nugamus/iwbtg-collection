@@ -1,0 +1,38 @@
+# eat_the_new_year's platforms (A4 movingPlatform): the Kid drops onto the pair of platforms at
+# (416,96)/(448,96) in room_1 and rests on top instead of falling through, and stays put because
+# these room_1 platforms carry no speed in the data (ENT-096: no movingPlatform creation code is
+# converted; there is no moving platform in this package, so the carry rule cannot be exercised).
+# The boss-clear ladder (ENT-059/060) uses the same kind; the boss contract covers its gating.
+id = "physics/eat_the_new_year_platform"
+impact = "F1"
+package = "eat_the_new_year"
+start = { room = "room_1", difficulty = 0 }
+save = { room = "room_1", x = 432.0, y = 80.0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:research/specs/engines/gm8/kid/yuutu-machinary.md#A4-103", "spec:eat-the-new-year/ENT-015", "spec:eat-the-new-year/ENT-096"]
+
+inputs = """
+frame 60: end
+"""
+
+# The Kid lands on the platform and rests there (the yuuutu platform carry keeps him 2 px above
+# it), never falling to the floor below.
+[[window]]
+ticks = [20, 40]
+metric = "kid.y"
+max_delta = 0.5
+why = "the Kid rests on the platform; the small oscillation is the carry step, not a fall"
+
+[[assert]]
+tick = 40
+kid.x = { exact = 432.0 }
+kid.y = { within = 0.5, of = 87.2, why = "the resting height on the platform at y 96" }
+kid.djump = { exact = 1.0 }
+kid_count = 1
+
+[[assert]]
+tick = 60
+status = "running"
+death = 0
+kid_count = 1

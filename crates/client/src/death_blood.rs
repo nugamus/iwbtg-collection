@@ -12,10 +12,15 @@
 //!
 //! A `particle_system` kind's systems are drawn by [`crate::particles`]; a particles-mode
 //! `blood_emitter` is not in that module's tracker (#766) and its picture comes from here.
+//!
+//! The original destroys the emitter on Room End, so a room load takes the drops away; an R
+//! restart reloads the same room without changing its id or going back in the tick, so it is
+//! read from the sim's [`RoomOutput::Entered`] event rather than from the room id (#1770).
 
 use bevy::prelude::*;
 use iwbtg_sim::builtins::BuiltinOutput;
 use iwbtg_sim::output::OutputEvent;
+use iwbtg_sim::room::RoomOutput;
 
 use crate::shell::{run_resource, RUN_ONLY};
 use crate::view::order::Layer;
@@ -111,6 +116,13 @@ struct Drop {
     size: f32,
 }
 
+/// Whether the drops on screen belong to an earlier room, run or life: a different room, a room
+/// load (an R restart reloads the same room), or a sim that went back in time (a retry clears
+/// them because the new sim counts from the start).
+fn starts_over(new_room: bool, entered: bool, tick: u64, last_tick: u64) -> bool {
+    new_room || entered || tick < last_tick
+}
+
 /// After each tick: spawn this tick's drops, move and fade the ones on screen, and clear the
 /// old room's or the previous run's.
 #[allow(
@@ -125,10 +137,18 @@ fn simulate(
     mut drops: Query<(Entity, &mut Transform, &mut Sprite, &mut Drop)>,
 ) {
     let world = game.sim.world();
-    // A room change or a retry (a new sim, its tick back at the start) takes the old blood away,
-    // as the original's Room End and game_restart destroy the system (B-064).
+    // A room load takes the old blood away, as the original's Room End destroys the system
+    // (B-064). A room change shows in the id, but an R restart reloads the same room at a higher
+    // tick, so any `Entered` also clears - it is the one event both cases share (#1770). A retry
+    // builds a new sim whose tick went back.
+    let entered = world.output.iter().any(|e| {
+        matches!(
+            e,
+            OutputEvent::Room(RoomOutput::Entered { .. } | RoomOutput::GameRestarted)
+        )
+    });
     let new_room = blood.room != Some(world.room);
-    if new_room || world.tick < blood.tick {
+    if starts_over(new_room, entered, world.tick, blood.tick) {
         for (entity, ..) in &mut drops {
             commands.entity(entity).despawn();
         }
@@ -185,5 +205,38 @@ fn simulate(
         transform.translation.y -= drop.vy;
         transform.scale = Vec3::splat(drop.size);
         sprite.color = Color::srgba(1.0, 0.0, 0.0, 1.0 - drop.age / LIFE);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::starts_over;
+
+    /// R reloads the same room: the id stays and the tick rises, so only `Entered` says the
+    /// life restarted.
+    #[test]
+    fn a_room_load_clears_the_blood_even_when_the_room_id_stays() {
+        assert!(starts_over(false, true, 200, 199));
+    }
+
+    /// A plain tick leaves the drops that are still falling.
+    #[test]
+    fn an_ordinary_tick_keeps_the_blood() {
+        assert!(!starts_over(false, false, 200, 199));
+    }
+
+    /// A room change, a game restart and a retry clear it too.
+    #[test]
+    fn a_room_change_a_game_restart_and_a_retry_clear_the_blood() {
+        assert!(starts_over(true, false, 200, 199));
+        assert!(starts_over(true, true, 200, 199));
+        assert!(starts_over(false, false, 5, 199));
+    }
+
+    /// The first step keeps `Sim::new`'s room-start output (#466); the empty screen is cleared
+    /// harmlessly.
+    #[test]
+    fn the_first_room_start_is_harmless() {
+        assert!(starts_over(false, true, 1, 0));
     }
 }

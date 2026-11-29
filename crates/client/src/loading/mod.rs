@@ -726,10 +726,15 @@ mod tests {
             "TIME PLAYED",
             " back to the shelf",
             "Nothing here goes on a leaderboard",
+            // What Play does today (#1745): a new game at the game's own first room.
+            "first room",
         ] {
             assert!(all.contains(want), "{want}: {all}");
         }
-        assert!(!all.contains("YOUR PB") && !all.contains("Tip: "), "{all}");
+        assert!(
+            !all.contains("YOUR PB") && !all.contains("Tip: ") && !all.contains("title screen"),
+            "{all}"
+        );
     }
 
     /// The card stays for the minimum time and then asks for `RunScreen::Playing`; the preview

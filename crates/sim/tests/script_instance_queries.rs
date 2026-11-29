@@ -1,0 +1,272 @@
+//! Instance queries (#1388): `count(kind)` ranks 27 and `nearest(kind, x, y)` rank 28, plus
+//! `find(name)` and the group rule `instances(kind)` shares with them.
+//!
+//! A script names a kind, and the query selects that kind's **group**: the kind itself and every
+//! kind the loader derived from it (`GameDef::kind_covers`, #694). The order is the GM
+//! instance-list order of #1079: depth largest first, then room entry, then id. R22 applies, so
+//! an instance destroyed this step is not counted, found or nearest.
+
+use iwbtg_sim::def::testing::GameDefBuilder;
+use iwbtg_sim::def::{
+    Builtin, GameDef, KindDef, KindId, NameId, RoomDef, RoomId, ScriptDef, ScriptId, VarId,
+};
+use iwbtg_sim::num::Real;
+use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::script::ScriptRuntime;
+use iwbtg_sim::sound::DllMode;
+use iwbtg_sim::world::{Ctx, InstId, SimStatus, SpawnInit, Value, World};
+
+struct Fx {
+    def: GameDef,
+    rules: RunnerRules,
+    scripts: ScriptRuntime,
+    w: World,
+}
+
+/// Kinds: 0 `probe` (the scripted Block), 1 `gem`, 2 `gem[v=1]` (derived from `gem`), 3
+/// `gemstone` (shares the name prefix but is not derived), 4 `wall`, 5 `orb` (never placed).
+/// Variables `a`..`h` are the script's result slots.
+fn fx(source: &str) -> Fx {
+    let mut b = GameDefBuilder::new("queries");
+    let room = b.room(RoomDef::new("room", 320, 240));
+    let sq = b.sprite_rect((16, 16), (0, 0));
+    let mut probe = KindDef::new("probe", Builtin::Block);
+    probe.script = Some(ScriptId(0));
+    probe.sprite = Some(sq);
+    b.kind(probe);
+    for name in ["gem", "gem[v=1]", "gemstone", "wall", "orb"] {
+        let mut k = KindDef::new(name, Builtin::Block);
+        k.sprite = Some(sq);
+        b.kind(k);
+    }
+    b.start_room(room);
+    let mut def = b.build().expect("def");
+    def.scripts.push(ScriptDef {
+        name: "scripts/probe.rhai".into(),
+        source: source.into(),
+    });
+    for (i, n) in ["a", "b", "c", "d", "e", "f", "g", "h"].iter().enumerate() {
+        def.var_names
+            .insert((*n).into(), VarId(u32::try_from(i).unwrap()));
+    }
+    def.names = vec!["alpha".into(), "solo".into()];
+    let rules = RunnerRules::default();
+    let scripts = ScriptRuntime::new(&def, &rules).expect("scripts compile");
+    def.kinds[0].events = scripts.event_set(ScriptId(0));
+    Fx {
+        def,
+        rules,
+        scripts,
+        w: World::new(RoomId(0), 7),
+    }
+}
+
+fn deep(depth: f64) -> SpawnInit {
+    SpawnInit {
+        depth: Some(Real::new(depth)),
+        ..SpawnInit::default()
+    }
+}
+
+fn named(name: u32, depth: f64) -> SpawnInit {
+    SpawnInit {
+        name: Some(NameId(name)),
+        depth: Some(Real::new(depth)),
+        ..SpawnInit::default()
+    }
+}
+
+impl Fx {
+    fn ctx(&mut self) -> Ctx<'_> {
+        Ctx {
+            def: &self.def,
+            rules: &self.rules,
+            w: &mut self.w,
+            scripts: &self.scripts,
+            dll_mode: DllMode::Stub,
+        }
+    }
+
+    fn spawn(&mut self, kind: KindId, x: f64, y: f64) -> InstId {
+        self.spawn_with(kind, x, y, SpawnInit::default())
+    }
+
+    fn spawn_with(&mut self, kind: KindId, x: f64, y: f64, init: SpawnInit) -> InstId {
+        self.ctx()
+            .spawn(kind, Real::new(x), Real::new(y), init)
+            .expect("spawn")
+    }
+
+    /// Result slot `n` (`a` is 0) of `i`.
+    fn var(&self, i: InstId, n: u32) -> f64 {
+        match self.w.get(i).expect("instance").vars.get(&VarId(n)) {
+            Some(Value::Real(r)) => r.get(),
+            other => panic!("var {n} is {other:?}"),
+        }
+    }
+
+    fn halted(&self) -> Option<String> {
+        match &self.w.status {
+            SimStatus::Halted(e) => Some(e.to_string()),
+            _ => None,
+        }
+    }
+}
+
+#[allow(clippy::cast_precision_loss, reason = "test ids are small")]
+fn id(i: InstId) -> f64 {
+    i.0 as f64
+}
+
+/// `instances(kind)` walks the kind's group in the GM instance-list order: the derived kind with
+/// the larger depth comes first even though its dispatch rank and its id are later (#1079).
+#[test]
+fn instances_are_in_the_gm_instance_list_order() {
+    let src = r#"fn create() {
+        let g = instances("gem");
+        this.a = g[0].id;
+        this.b = g[1].id;
+        this.c = to_float(g.len());
+        // The group is the same set the world's list has for those kinds.
+        this.d = to_float(instances("gemstone").len());
+    }"#;
+    let mut f = fx(src);
+    let shallow = f.spawn(KindId(1), 0.0, 0.0);
+    let deeper = f.spawn_with(KindId(2), 32.0, 0.0, deep(5.0));
+    f.spawn(KindId(3), 64.0, 0.0);
+    let probe = f.spawn(KindId(0), 100.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 2), 2.0, "gemstone is not in the gem group");
+    assert_eq!(f.var(probe, 0), id(deeper), "depth 5 sorts first (#1079)");
+    assert_eq!(f.var(probe, 1), id(shallow));
+    assert_eq!(f.var(probe, 3), 1.0, "gemstone is its own group");
+
+    // The same order as the world's instance list, filtered to the group and live instances.
+    let want: Vec<InstId> =
+        f.w.instance_list()
+            .into_iter()
+            .filter(|i| {
+                let inst = f.w.get(*i).expect("stored");
+                inst.alive && inst.active && f.def.kind_covers(KindId(1), inst.kind)
+            })
+            .collect();
+    assert_eq!(
+        want,
+        vec![deeper, shallow],
+        "the script order is the world's list order"
+    );
+}
+
+/// `count` is the group's size; a derived kind is in its base's group, a destroyed instance is
+/// not counted (R22), and a kind with no instances counts 0.
+#[test]
+fn count_is_the_group_size_and_ignores_dead_instances() {
+    let src = r#"fn create() {
+        let g = instance_create("gem", 200.0, 0.0);
+        destroy(g);
+        this.a = count("gem");
+        this.b = count("gemstone");
+        this.c = count("orb");
+        this.d = to_float(instances("gem").len());
+    }"#;
+    let mut f = fx(src);
+    f.spawn(KindId(1), 0.0, 0.0);
+    f.spawn_with(KindId(2), 32.0, 0.0, deep(5.0));
+    f.spawn(KindId(3), 64.0, 0.0);
+    let probe = f.spawn(KindId(0), 100.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 0), 2.0, "gem + gem[v=1], not the destroyed one");
+    assert_eq!(f.var(probe, 1), 1.0);
+    assert_eq!(f.var(probe, 2), 0.0);
+    assert_eq!(f.var(probe, 3), 2.0, "count agrees with instances().len()");
+}
+
+/// `nearest` is the closest instance of the group; a tie goes to the first in the instance list.
+#[test]
+fn nearest_is_the_closest_and_ties_follow_the_instance_list() {
+    let src = r#"fn create() {
+        this.a = nearest("gem", 0.0, 0.0).id;
+        this.b = nearest("gem", 32.0, 0.0).id;
+        // Equidistant from both gems: the deeper one, which the instance list puts first.
+        this.c = nearest("gem", 16.0, 0.0).id;
+        this.d = if nearest("orb", 0.0, 0.0) == () { 1.0 } else { 0.0 };
+        this.e = nearest("gemstone", 0.0, 0.0).id;
+        // The derived kind is a group of its own: `gem[v=1]` does not cover `gem`.
+        this.f = nearest("gem[v=1]", 0.0, 0.0).id;
+    }"#;
+    let mut f = fx(src);
+    let shallow = f.spawn(KindId(1), 0.0, 0.0);
+    let deeper = f.spawn_with(KindId(2), 32.0, 0.0, deep(5.0));
+    let stone = f.spawn(KindId(3), 64.0, 90.0);
+    let probe = f.spawn(KindId(0), 100.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 0), id(shallow));
+    assert_eq!(f.var(probe, 1), id(deeper));
+    assert_eq!(f.var(probe, 2), id(deeper), "tie: depth first (#1079)");
+    assert_eq!(f.var(probe, 3), 1.0, "an empty group gives ()");
+    assert_eq!(f.var(probe, 4), id(stone));
+    assert_eq!(f.var(probe, 5), id(deeper));
+}
+
+/// A destroyed instance is not the nearest (R22), even when it is the only one at the point.
+#[test]
+fn nearest_skips_a_destroyed_instance() {
+    let src = r#"fn create() {
+        let near = instance_create("gem", 0.0, 0.0);
+        destroy(near);
+        this.a = nearest("gem", 0.0, 0.0).id;
+    }"#;
+    let mut f = fx(src);
+    let far = f.spawn(KindId(1), 100.0, 0.0);
+    let probe = f.spawn(KindId(0), 0.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 0), id(far));
+}
+
+/// `find` is the room-file name lookup; a shared name goes to the instance-list first, an
+/// unknown or destroyed name is `()`.
+#[test]
+fn find_matches_the_room_file_name() {
+    let src = r#"fn create() {
+        this.a = find("alpha").id;
+        this.b = if find("beta") == () { 1.0 } else { 0.0 };
+        this.c = if find("solo") == () { 0.0 } else { 1.0 };
+        // After destroying the only `solo` instance, its name finds nothing.
+        let s = find("solo");
+        destroy(s);
+        this.d = if find("solo") == () { 1.0 } else { 0.0 };
+    }"#;
+    let mut f = fx(src);
+    // Two instances share `alpha`; the deeper one is first in the instance list (#1079).
+    f.spawn_with(KindId(1), 0.0, 0.0, named(0, 0.0));
+    let second_alpha = f.spawn_with(KindId(1), 32.0, 0.0, named(0, 5.0));
+    f.spawn_with(KindId(1), 64.0, 0.0, named(1, 0.0));
+    let probe = f.spawn(KindId(0), 100.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(
+        f.var(probe, 0),
+        id(second_alpha),
+        "the shared name takes the list first"
+    );
+    assert_eq!(f.var(probe, 1), 1.0, "an unused name is ()");
+    assert_eq!(f.var(probe, 2), 1.0, "solo exists before the destroy");
+    assert_eq!(f.var(probe, 3), 1.0, "a destroyed instance is not found (R22)");
+}
+
+/// A name that is no kind of the package is a script error in every instance query.
+#[test]
+fn unknown_kind_names_are_script_errors() {
+    for src in [
+        "fn create() { count(\"nope\"); }",
+        "fn create() { nearest(\"nope\", 0.0, 0.0); }",
+        "fn create() { let i = instances(\"nope\"); }",
+    ] {
+        let mut f = fx(src);
+        // The error halts the sim, and `spawn` reports it: the fixture keeps the status.
+        let _ = f
+            .ctx()
+            .spawn(KindId(0), Real::new(0.0), Real::new(0.0), SpawnInit::default());
+        let e = f.halted().unwrap_or_else(|| panic!("{src} did not halt"));
+        assert!(e.contains("unknown kind `nope`"), "{src}: {e}");
+    }
+}

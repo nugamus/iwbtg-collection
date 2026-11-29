@@ -421,6 +421,9 @@ mod script_host;
 #[path = "script_instance_change.rs"]
 mod script_instance_change;
 
+#[path = "script_instance_queries.rs"]
+mod script_instance_queries;
+
 #[path = "script_int_args.rs"]
 mod script_int_args;
 

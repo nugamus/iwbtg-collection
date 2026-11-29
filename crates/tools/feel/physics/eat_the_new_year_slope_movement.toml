@@ -1,0 +1,50 @@
+# eat_the_new_year's slope movement (A4 yaneH/yaneM): the Kid drops onto the lower yaneH at
+# (256,480) in room_1, walks right up it (x+3, y-3 per tick), is stopped by the block on the roof
+# top, then walks left back down. The trace research eat-the-new-year/kid-a4-slope-a and its case
+# pin the same per-tick motion; this contract pins the landmarks a player sees. Start is a save at
+# the trace's spawn (262,480) because the case teleports the Kid there.
+id = "physics/eat_the_new_year_slope_movement"
+impact = "F1"
+package = "eat_the_new_year"
+start = { room = "room_1", difficulty = 0 }
+save = { room = "room_1", x = 262.0, y = 480.0 }
+play_mode = "original"
+seed = 0
+evidence = ["research:eat-the-new-year/kid-a4-slope-a", "case:eat_the_new_year/kid-a4-slope-a", "spec:research/specs/engines/gm8/kid/yuutu-machinary.md#A4-126"]
+
+inputs = """
+frames 12-31: hold right
+frames 32-51: hold left
+frame 62: end
+"""
+
+# Settled on the slope: only the slope event runs, the Kid is not falling.
+[[assert]]
+tick = 9
+kid.x = { within = 0.5, of = 262.0, why = "the slope-landing x; half a pixel is the visible window" }
+kid.y = { within = 0.5, of = 491.2, why = "the slope-landing height" }
+
+# Climbing right: the diagonal step is 3 px in x and 3 px in y.
+[[assert]]
+tick = 20
+kid.x = { within = 0.5, of = 286.0, why = "the climbing x; the slope moves 3 px per tick" }
+kid.y = { within = 0.5, of = 467.2, why = "the climbing height, 3 px per tick" }
+
+# The block on the roof top stops the climb.
+[[assert]]
+tick = 33
+kid.x = { within = 0.5, of = 304.0, why = "the blocked x under the roof block" }
+kid.y = { within = 0.5, of = 449.2, why = "the blocked height under the roof block" }
+
+# Walking left back down the slope.
+[[assert]]
+tick = 45
+kid.x = { within = 0.5, of = 268.0, why = "the descending x; the slope moves 3 px per tick" }
+kid.y = { within = 0.5, of = 485.2, why = "the descending height, 3 px per tick" }
+
+# Off the slope: free fall at the standard gravity step.
+[[assert]]
+tick = 62
+kid.x = { within = 0.5, of = 247.0, why = "the Kid leaves the slope at this x" }
+kid.y = { within = 0.5, of = 529.6, why = "the free-fall height after the slope ends" }
+kid.djump = { exact = 1.0 }

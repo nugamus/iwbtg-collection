@@ -126,6 +126,11 @@ fn card(c: &mut ChildSpawner, info: &Info, art: Option<Handle<Image>>) {
 
 /// A Classic run's facts in this game and what Play opens (m5 A5): where you last got to, time
 /// played and deaths in Classic, and when you last played (else how often you finished).
+///
+/// The `Opens` row describes what Play does today (#1745): a new game at the package's start
+/// room, its own first room, never the client resuming a save. The approved artboard's title,
+/// file-select and difficulty wording is the #100 target; restore it once the ports keep those
+/// rooms (revisit, #100).
 fn classic_body(c: &mut ChildSpawner, facts: &Facts, save_hint: Option<&str>) {
     let line = match (&facts.furthest, facts.played()) {
         (Some(room), _) => locale::format("loading_last_played_up_to", &[("room", room)]),

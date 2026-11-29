@@ -1,0 +1,54 @@
+# eat_the_new_year's double jump (A4 family): a held first jump, a held second jump in the air,
+# then the landing. The player judges it by the two apexes, the landing tick and the restored air
+# jump, so those are the assertions. Measured in room_6 (the empty floor left over from the
+# original; no hazards, no slopes), which is why the envelope is clean. Constants are A4-100
+# (jump 8.5, double jump 7, gravity 0.4); the apexes are what those constants produce.
+id = "physics/eat_the_new_year_double_jump"
+impact = "F1"
+package = "eat_the_new_year"
+start = { room = "room_6", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:research/specs/engines/gm8/kid/yuutu-machinary.md#A4-100", "spec:eat-the-new-year/ENT-010"]
+
+inputs = """
+frames 10-29: hold jump
+frames 32-70: hold jump
+frame 130: end
+"""
+
+# The first press moves the Kid on the pressed step, at the spawn.
+[[assert]]
+tick = 11
+kid.x = { exact = 241.0 }
+kid.y = { within = 0.5, of = 559.3, why = "the first rising step; half a pixel is below what a player sees" }
+
+# The held first jump peaks just under y 482; the air jump is still available.
+[[assert]]
+tick = 31
+kid.y = { within = 0.5, of = 481.5, why = "the first apex; half a pixel is the visible window" }
+kid.djump = { exact = 1.0 }
+
+# The air jump spends the double jump.
+[[assert]]
+tick = 33
+kid.y = { within = 0.5, of = 475.6, why = "the air jump starts rising on the pressed step" }
+kid.djump = { exact = 0.0 }
+
+# The second apex is higher than the first, the full double-jump height.
+[[assert]]
+tick = 50
+kid.y = { within = 0.5, of = 424.6, why = "the double-jump apex; half a pixel is the visible window" }
+
+# Landed: the air jump is restored and the Kid rests a fraction above the spawn height.
+[[assert]]
+tick = 100
+kid.y = { within = 0.5, of = 567.2, why = "the landing height; the original rests just above the 567 spawn" }
+kid.vspeed = { exact = 0.0 }
+kid.djump = { exact = 1.0 }
+
+[[assert]]
+tick = 130
+status = "running"
+death = 0
+kid_count = 1
