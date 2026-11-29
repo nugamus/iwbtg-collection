@@ -81,10 +81,12 @@ fn main() -> ExitCode {
                 None => doctor(&root, Scope::All, warm),
             }
         }
+        Some("ui-test") => ui_test(&root),
+        Some("ui-shots") => ui_shots(&root, &args),
         Some("fidelity") => fidelity(&root, args.iter().any(|a| a == "--bless")),
         Some("feel") => feel(&root, args.iter().any(|a| a == "--bless")),
         _ => Err(
-            "usage: cargo xtask <check [--all] | plan [--all] | repin | regen | pr-body [--issue N] | doctor [--scope native|browser|wasi|all] [--warm] | fidelity [--bless] | feel [--bless]>"
+            "usage: cargo xtask <check [--all] | plan [--all] | repin | regen | pr-body [--issue N] | doctor [--scope native|browser|wasi|all] [--warm] | ui-test | ui-shots [--scene ID]... [--all] [--all-sizes] [--check --baseline DIR] [--out DIR] | fidelity [--bless] | feel [--bless]>"
                 .to_string(),
         ),
     };
@@ -171,6 +173,193 @@ struct Plan {
     compile: Vec<String>,
     identity: String,
     step_identities: BTreeMap<String, String>,
+}
+
+/// `cargo xtask ui-test`: the headless scene suite, with the number of headless scenes the
+/// manifest declares.
+fn ui_test(root: &Path) -> Result<(), String> {
+    let python = python_command(root)?;
+    let (ok, text) = output(
+        root,
+        python,
+        &["-I", "scripts/check_ui_scenes.py", "--list-headless"],
+        &[],
+    )?;
+    if !ok {
+        return Err("scripts/check_ui_scenes.py --list-headless failed".into());
+    }
+    let scenes = text.lines().filter(|line| !line.trim().is_empty()).count();
+    run(
+        root,
+        "cargo",
+        &[
+            "test",
+            "-p",
+            "iwbtg-client",
+            "testkit::",
+            "--locked",
+            "--",
+            "--nocapture",
+        ],
+        &[],
+    )?;
+    println!("{scenes} scenes, {scenes} passed");
+    Ok(())
+}
+
+/// `cargo xtask ui-shots`: one process per scene x size with the manifest's flags and
+/// `--screenshot`, writing the pictures, the layout JSON, the report and the stamp.
+fn ui_shots(root: &Path, args: &[String]) -> Result<(), String> {
+    let python = python_command(root)?;
+    let mut plan: Vec<String> = vec![
+        "-I".to_owned(),
+        "scripts/check_ui_scenes.py".to_owned(),
+        "--plan".to_owned(),
+    ];
+    let mut out = root.join("target/ui");
+    let mut check = false;
+    let mut baseline: Option<PathBuf> = None;
+    let mut i = 1;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--scene" => {
+                let id = args.get(i + 1).ok_or("--scene needs an id")?;
+                plan.push("--scene".to_owned());
+                plan.push(id.clone());
+                i += 2;
+            }
+            "--all-sizes" => {
+                plan.push("--all-sizes".to_owned());
+                i += 1;
+            }
+            "--out" => {
+                out = root.join(args.get(i + 1).ok_or("--out needs a folder")?);
+                i += 2;
+            }
+            "--check" => {
+                check = true;
+                i += 1;
+            }
+            "--baseline" => {
+                baseline = Some(root.join(args.get(i + 1).ok_or("--baseline needs a folder")?));
+                i += 2;
+            }
+            "--all" => i += 1,
+            other => return Err(format!("ui-shots: unknown flag {other}")),
+        }
+    }
+    let plan_refs: Vec<&str> = plan.iter().map(String::as_str).collect();
+    let (ok, text) = output(root, python, &plan_refs, &[])?;
+    if !ok {
+        return Err("scripts/check_ui_scenes.py --plan failed".into());
+    }
+    let rows: Vec<(String, String, String)> = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| {
+            let mut parts = line.split('\t');
+            (
+                parts.next().unwrap_or_default().to_owned(),
+                parts.next().unwrap_or_default().to_owned(),
+                parts.next().unwrap_or_default().to_owned(),
+            )
+        })
+        .collect();
+    if rows.is_empty() {
+        return Err("ui-shots: the plan has no rows".into());
+    }
+    run(root, "cargo", &["build", "-p", "iwbtg-client", "--locked"], &[])?;
+    std::fs::create_dir_all(&out).map_err(|e| format!("{}: {e}", out.display()))?;
+    let binary = root.join(format!(
+        "target/debug/iwbtg-client{}",
+        std::env::consts::EXE_SUFFIX
+    ));
+    let rel = |path: &Path| {
+        path.strip_prefix(root)
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|_| path.display().to_string())
+    };
+    let out_arg = rel(&out);
+    let mut shots = String::new();
+    let mut ok_count = 0;
+    for (id, scene_args, size) in &rows {
+        let name = format!("{id}-{size}");
+        let png = out.join(format!("{name}.png"));
+        let layout_json = out.join(format!("{name}.layout.json"));
+        let scene_args_vec: Vec<String> = scene_args.split_whitespace().map(str::to_owned).collect();
+        let status = Command::new(&binary)
+            .args(&scene_args_vec)
+            .arg("--window")
+            .arg(size)
+            .arg("--screenshot")
+            .arg(&png)
+            .arg("--mute")
+            .env("IWBTG_SHOT_LAYOUT", &layout_json)
+            .current_dir(root)
+            .status()
+            .map_err(|e| format!("{}: {e}", binary.display()))?;
+        let state = if status.success() && png.exists() {
+            "ok"
+        } else {
+            "fail"
+        };
+        if state == "ok" {
+            ok_count += 1;
+        }
+        shots.push_str(&format!(
+            "{id}\t{scene_args}\t{size}\t{}\t{}\t{state}\n",
+            rel(&png),
+            rel(&layout_json)
+        ));
+    }
+    std::fs::write(out.join("shots.tsv"), &shots).map_err(|e| format!("shots.tsv: {e}"))?;
+    let report = run(
+        root,
+        python,
+        &[
+            "-I",
+            "scripts/check_ui_scenes.py",
+            "--report",
+            "--out",
+            &out_arg,
+            "--stamp",
+            "target/xtask/ui-stamp.json",
+        ],
+        &[],
+    );
+    if check {
+        let Some(baseline) = &baseline else {
+            return Err("--check needs --baseline DIR".into());
+        };
+        let mut diffs = 0;
+        for (id, _, size) in &rows {
+            let file = format!("{id}-{size}.png");
+            let reference = baseline.join(&file);
+            if !reference.exists() {
+                continue;
+            }
+            let shot = rel(&out.join(&file));
+            let reference = rel(&reference);
+            run(
+                root,
+                python,
+                &["-I", ".claude/screenshot_diff.py", &shot, &reference],
+                &[],
+            )?;
+            diffs += 1;
+        }
+        println!("checked {diffs} shots against {}", baseline.display());
+    }
+    report?;
+    println!("{} shots, {ok_count} ok", rows.len());
+    if ok_count != rows.len() {
+        return Err(format!(
+            "{} of {} shots failed",
+            rows.len() - ok_count,
+            rows.len()
+        ));
+    }
+    Ok(())
 }
 
 fn python_command(root: &Path) -> Result<&'static str, String> {

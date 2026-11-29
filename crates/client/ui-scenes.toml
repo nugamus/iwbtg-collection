@@ -1,0 +1,98 @@
+# UI scenes: the one list both lanes run (umbrella #1834, PR 2).
+#
+# Each scene names an existing CLI flag set (never a per-screen test mode), the source it
+# protects, and the Rust test that asserts it headlessly. `scripts/check_ui_scenes.py --plan`
+# turns this file into `id<TAB>args<TAB>size` rows for `cargo xtask ui-shots`; the test in
+# `crates/client/src/testkit/scenes.rs` reads the same file and fails when a scene and its
+# builder/test drift apart.
+
+[defaults]
+sizes = ["1920x1080", "960x540"]
+all_sizes = [
+    "1920x1080",
+    "1440x1080",
+    "1280x1024",
+    "1024x768",
+    "960x540",
+    "2560x1080",
+    "800x1000",
+]
+
+[[scenes]]
+id = "shell.menu"
+args = ["--select", "crates/client", "--menu-preview", "initial"]
+covers = [
+    "crates/client/src/shell/mod.rs",
+    "crates/client/src/shell/menu.rs",
+]
+test = "testkit::scenes::shell_menu"
+
+[[scenes]]
+id = "select.time-attack"
+args = ["--select", "crates/client", "--select-preview", "time-attack"]
+covers = [
+    "crates/client/src/shell/select.rs",
+    "crates/client/src/shell/select/*.rs",
+]
+test = "testkit::scenes::select_time_attack"
+allow.overlap = [
+    ["TextInput", "Search 1 games", "the placeholder sits under the empty editable line"],
+]
+
+[[scenes]]
+id = "settings.overlay"
+args = ["--select", "crates/client", "--settings-preview="]
+covers = [
+    "crates/client/src/settings_screen.rs",
+    "crates/client/src/settings_screen/*.rs",
+]
+test = "testkit::scenes::settings_overlay"
+
+[[scenes]]
+id = "hud.run"
+args = [
+    "crates/client/tests/fixtures/clear.pkg",
+    "--hud-preview-leaderboard",
+    "local",
+]
+covers = [
+    "crates/client/src/hud/*.rs",
+    "crates/client/src/view/hud.rs",
+]
+# The HUD lays out against the renderer's game camera (its viewport and room size); the
+# HUD-vs-game geometry scene is PR 5's in-run work. The visual lane still renders it.
+visual_only = "HUD geometry needs the renderer's game camera; in-run geometry is PR 5 (#1834)"
+
+[[scenes]]
+id = "results.pb"
+args = ["crates/client/tests/fixtures/clear.pkg", "--results-preview", "pb"]
+covers = ["crates/client/src/results/*.rs"]
+test = "testkit::scenes::results_pb"
+
+[[scenes]]
+id = "pause.continue"
+args = [
+    "crates/client/tests/fixtures/clear.pkg",
+    "--pause-preview",
+    "continue",
+]
+covers = [
+    "crates/client/src/pause.rs",
+    "crates/client/src/pause/*.rs",
+]
+test = "testkit::scenes::pause_continue"
+
+[[scenes]]
+id = "loading.card"
+args = ["crates/client/tests/fixtures/clear.pkg", "--loading-preview"]
+covers = ["crates/client/src/loading/*.rs"]
+test = "testkit::scenes::loading_card"
+
+[[scenes]]
+id = "ui.gallery"
+args = ["--ui-gallery"]
+covers = [
+    "crates/client/src/ui/mod.rs",
+    "crates/client/src/ui/gallery.rs",
+]
+test = "testkit::scenes::ui_gallery"

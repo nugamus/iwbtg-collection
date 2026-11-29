@@ -1,40 +1,165 @@
-//! The scenes the headless suite opens (umbrella #1834). PR 1 ships `pause.continue`; PR 2 adds
-//! the manifest and the other seven scenes, and `the_manifest_and_the_registry_agree`.
+//! The scenes the two lanes run (umbrella #1834, PR 2): one builder per headless scene, the
+//! registry the manifest must agree with, and a test per scene that calls `finish()`. A
+//! `visual_only` scene has no builder; `cargo xtask ui-shots` renders it and the manifest names
+//! why it cannot be headless.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use bevy::ui_widgets::Button;
 
 use crate::pause::{Menu, PauseArgs, PausePlugin};
+use crate::registration::{ClientModule, Startup};
 use crate::shell::{AppScreen, RunScreen};
 use crate::ui::backdrop::{Backdrop, dim};
 
 use super::{Scene, WINDOW, init};
 
-/// The pause menu on Continue, over a Classic run (`clear.pkg`), built through the real
-/// `PausePlugin`. The scene app adds no HUD, so it also proves the page lays out on its own
-/// camera target (#1835).
-pub fn pause_continue() -> Scene {
+/// The folder the client lists as its library: the client package itself (`showcase.pkg`).
+fn library() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+}
+
+/// One headless scene's registry entry: (id, test fn, builder).
+pub(crate) type SceneEntry = (&'static str, &'static str, fn() -> Scene);
+
+/// Every headless scene: the ids and test names are the manifest's.
+pub(crate) fn registry() -> Vec<SceneEntry> {
+    vec![
+        ("shell.menu", "testkit::scenes::shell_menu", build_shell_menu),
+        (
+            "select.time-attack",
+            "testkit::scenes::select_time_attack",
+            build_select_time_attack,
+        ),
+        (
+            "settings.overlay",
+            "testkit::scenes::settings_overlay",
+            build_settings_overlay,
+        ),
+        ("results.pb", "testkit::scenes::results_pb", build_results_pb),
+        (
+            "pause.continue",
+            "testkit::scenes::pause_continue",
+            build_pause_continue,
+        ),
+        (
+            "loading.card",
+            "testkit::scenes::loading_card",
+            build_loading_card,
+        ),
+        ("ui.gallery", "testkit::scenes::ui_gallery", build_ui_gallery),
+    ]
+}
+
+/// The main menu (`shell.menu`): the real menu over an empty library.
+pub(crate) fn build_shell_menu() -> Scene {
     init();
     let mut scene = Scene::empty(WINDOW);
-    scene.id = "pause.continue";
-    scene.min_nodes = 80;
-    scene.expect_run_screen = Some(RunScreen::Paused);
-    scene.expect_dim = Some(dim::GAMEPLAY);
+    scene.id = "shell.menu";
+    scene.min_nodes = 20;
+    scene.app.add_plugins((
+        crate::shell::ShellPlugin {
+            library: Some(library()),
+            trace_mode: false,
+            start: AppScreen::Menu,
+        },
+        crate::shell::menu::MenuPlugin {
+            preview: Some(crate::shell::menu::MenuPreview::Initial),
+        },
+    ));
+    scene
+}
+
+/// Game select, Time Attack (`select.time-attack`), over the real library worker.
+pub(crate) fn build_select_time_attack() -> Scene {
+    init();
+    let mut scene = Scene::empty(WINDOW);
+    scene.id = "select.time-attack";
+    scene.min_nodes = 200;
+    // The player's own collections would make a capture depend on this machine; the screen
+    // inserts an empty set when none is there (its own tests do the same).
+    scene
+        .app
+        .world_mut()
+        .insert_resource(crate::shell::select::collections::Collections::default());
+    scene.app.add_plugins((
+        crate::shell::ShellPlugin {
+            library: Some(library()),
+            trace_mode: false,
+            start: AppScreen::Select,
+        },
+        crate::shell::select::SelectPlugin(Some(library()), false, false, false),
+    ));
+    scene
+}
+
+/// The settings overlay (`settings.overlay`) over the real main menu host.
+pub(crate) fn build_settings_overlay() -> Scene {
+    let mut scene = build_shell_menu();
+    scene.id = "settings.overlay";
+    scene.min_nodes = 200;
+    let args = crate::settings_screen::SettingsScreenArgs {
+        settings_preview: Some(String::new()),
+        ..default()
+    };
+    crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
+    scene
+}
+
+/// The UI gallery (`ui.gallery`) on a headless window.
+pub(crate) fn build_ui_gallery() -> Scene {
+    init();
+    let mut scene = Scene::empty(WINDOW);
+    scene.id = "ui.gallery";
+    scene.min_nodes = 200;
+    crate::ui::gallery::add(&mut scene.app, false, false);
+    scene
+}
+
+/// A scene with the `clear.pkg` run loaded but not entered; the caller adds the screen's plugins
+/// and then calls [`enter_run`].
+fn run_scene(id: &'static str, min_nodes: usize) -> Scene {
+    init();
+    let mut scene = Scene::empty(WINDOW);
+    scene.id = id;
+    scene.min_nodes = min_nodes;
     scene.app.add_sub_state::<RunScreen>();
     crate::view::insert_test_run_config(scene.app.world_mut());
     let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
     crate::shell::load(scene.app.world_mut(), &package, false).expect("the clear.pkg fixture opens");
-    scene.app.add_plugins(PausePlugin {
-        args: PauseArgs::default(),
-    });
-    // A paused run sits over the gameplay backdrop dim (the run sets it; the scene states it).
     scene.app.world_mut().insert_resource(Backdrop {
         dim: dim::GAMEPLAY,
         ..default()
     });
-    // Enter the run (OnEnter inserts `Menu` and `Fruit`), then pause it.
+    scene
+}
+
+/// Enters the run, then the screen: `OnEnter(AppScreen::Run)` runs the screen plugins' run
+/// resources, and the next frame opens `screen`.
+fn enter_run(scene: &mut Scene, screen: RunScreen) {
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<AppScreen>>()
+        .set(AppScreen::Run);
+    scene.update();
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<RunScreen>>()
+        .set(screen);
+    scene.update();
+}
+
+/// The pause menu on Continue (`pause.continue`), over a Classic run.
+pub(crate) fn build_pause_continue() -> Scene {
+    let mut scene = run_scene("pause.continue", 80);
+    scene.expect_run_screen = Some(RunScreen::Paused);
+    scene.expect_dim = Some(dim::GAMEPLAY);
+    scene.app.add_plugins(PausePlugin {
+        args: PauseArgs::default(),
+    });
     scene
         .app
         .world_mut()
@@ -51,10 +176,174 @@ pub fn pause_continue() -> Scene {
     scene
 }
 
+/// The loading card (`loading.card`) of the `clear.pkg` run.
+pub(crate) fn build_loading_card() -> Scene {
+    let mut scene = run_scene("loading.card", 40);
+    scene.expect_run_screen = Some(RunScreen::Loading);
+    scene.app.add_plugins(crate::loading::LoadingPlugin {
+        args: crate::loading::LoadingArgs {
+            loading_preview: true,
+            ..default()
+        },
+        skip: false,
+    });
+    enter_run(&mut scene, RunScreen::Loading);
+    scene
+}
+
+/// The results page on a personal best (`results.pb`) with the artboards' sample run.
+pub(crate) fn build_results_pb() -> Scene {
+    let mut scene = run_scene("results.pb", 100);
+    scene.expect_run_screen = Some(RunScreen::Results);
+    scene
+        .app
+        .add_plugins(crate::results::ResultsPlugin(crate::results::ResultsArgs {
+            results_preview: Some(crate::results::Scenario::Pb),
+            ..default()
+        }));
+    enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
+
+/// Applies the manifest's declared overlaps for this scene (the one source of truth).
+fn checked(mut scene: Scene) -> Scene {
+    let text = include_str!("../../ui-scenes.toml");
+    if let Ok(doc) = text.parse::<toml::Table>()
+        && let Some(scenes) = doc.get("scenes").and_then(|v| v.as_array())
+    {
+        for entry in scenes {
+            if entry.get("id").and_then(|v| v.as_str()) != Some(scene.id) {
+                continue;
+            }
+            if let Some(allow) = entry
+                .get("allow")
+                .and_then(|v| v.get("overlap"))
+                .and_then(|v| v.as_array())
+            {
+                for pair in allow {
+                    let Some(parts) = pair.as_array() else { continue };
+                    scene.allow.overlap.push((
+                        parts.first().and_then(|v| v.as_str()).unwrap_or("").to_owned(),
+                        parts.get(1).and_then(|v| v.as_str()).unwrap_or("").to_owned(),
+                        parts.get(2).and_then(|v| v.as_str()).unwrap_or("").to_owned(),
+                    ));
+                }
+            }
+            break;
+        }
+    }
+    scene
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::testkit::Kind;
+    use std::collections::BTreeSet;
+
+    /// Every headless scene opens the real screen and passes every audit.
+    #[test]
+    fn shell_menu() {
+        checked(build_shell_menu()).finish();
+    }
+
+    #[test]
+    fn select_time_attack() {
+        checked(build_select_time_attack()).finish();
+    }
+
+    #[test]
+    fn settings_overlay() {
+        checked(build_settings_overlay()).finish();
+    }
+
+    #[test]
+    fn ui_gallery() {
+        checked(build_ui_gallery()).finish();
+    }
+
+    #[test]
+    fn pause_continue() {
+        checked(build_pause_continue()).finish();
+    }
+
+    #[test]
+    fn loading_card() {
+        checked(build_loading_card()).finish();
+    }
+
+    #[test]
+    fn results_pb() {
+        checked(build_results_pb()).finish();
+    }
+
+    /// The manifest and the registry cannot drift: every headless scene has a builder and a test,
+    /// every test is listed, and a `visual_only` scene names its reason and has neither.
+    #[test]
+    fn the_manifest_and_the_registry_agree() {
+        let text = include_str!("../../ui-scenes.toml");
+        let doc: toml::Table = text.parse().expect("ui-scenes.toml parses");
+        let scenes = doc
+            .get("scenes")
+            .and_then(|v| v.as_array())
+            .expect("ui-scenes.toml has [[scenes]]");
+        let reg = registry();
+        let mut ids = BTreeSet::new();
+        for scene in scenes {
+            let id = scene
+                .get("id")
+                .and_then(|v| v.as_str())
+                .unwrap_or_else(|| panic!("a scene has no id"));
+            assert!(ids.insert(id.to_owned()), "duplicate scene id {id}");
+            if let Some(reason) = scene.get("visual_only").and_then(|v| v.as_str()) {
+                assert!(!reason.trim().is_empty(), "{id}: visual_only needs a reason");
+                assert!(
+                    scene.get("test").is_none(),
+                    "{id}: a visual_only scene has no headless test"
+                );
+                assert!(
+                    !reg.iter().any(|(rid, _, _)| *rid == id),
+                    "{id}: visual_only must not be in the registry"
+                );
+                continue;
+            }
+            let test = scene
+                .get("test")
+                .and_then(|v| v.as_str())
+                .unwrap_or_else(|| panic!("{id}: a headless scene needs `test`"));
+            let (_, registry_test, _) = reg
+                .iter()
+                .find(|(rid, _, _)| *rid == id)
+                .unwrap_or_else(|| panic!("{id}: no builder in the registry"));
+            assert_eq!(
+                *registry_test, test,
+                "{id}: manifest test and registry test differ"
+            );
+        }
+        for (id, _, _) in &reg {
+            assert!(ids.contains(*id), "registry scene {id} is not in the manifest");
+        }
+    }
+
+    /// #1835: the pause page root has a non-zero `ComputedNode` size with no `HudPlugin`.
+    #[test]
+    fn the_pause_page_lays_out_without_the_hud() {
+        let mut scene = build_pause_continue();
+        scene.settle();
+        let world = scene.app.world_mut();
+        let mut roots = world.query::<(&Node, &ComputedNode)>();
+        let sizes: Vec<Vec2> = roots
+            .iter(world)
+            .filter(|(node, _)| {
+                node.width == Val::Percent(100.0) || node.width == Val::Px(scene.size.x as f32)
+            })
+            .map(|(_, computed)| computed.size())
+            .collect();
+        assert!(
+            sizes.iter().any(|s| s.x > 100.0 && s.y > 100.0),
+            "no page-sized root laid out: {sizes:?}"
+        );
+    }
 
     /// Collapses the first wide button's box: a zero-width panel.
     fn collapse_first_button(world: &mut World) {
@@ -76,32 +365,6 @@ mod tests {
         node.flex_shrink = 0.0;
     }
 
-    /// The scene opens the real pause page and passes every audit.
-    #[test]
-    fn the_pause_page_passes_every_audit() {
-        pause_continue().finish();
-    }
-
-    /// #1835: the page root has a non-zero `ComputedNode` size with no `HudPlugin`.
-    #[test]
-    fn the_pause_page_lays_out_without_the_hud() {
-        let mut scene = pause_continue();
-        scene.settle();
-        let world = scene.app.world_mut();
-        let mut roots = world.query::<(&Node, &ComputedNode)>();
-        let sizes: Vec<Vec2> = roots
-            .iter(world)
-            .filter(|(node, _)| {
-                node.width == Val::Percent(100.0) || node.width == Val::Px(scene.size.x as f32)
-            })
-            .map(|(_, computed)| computed.size())
-            .collect();
-        assert!(
-            sizes.iter().any(|s| s.x > 100.0 && s.y > 100.0),
-            "no page-sized root laid out: {sizes:?}"
-        );
-    }
-
     fn failures_after(scene: &mut Scene, seed: impl FnOnce(&mut World)) -> Vec<String> {
         scene.settle();
         seed(scene.app.world_mut());
@@ -117,7 +380,7 @@ mod tests {
     /// A zero-width row (a panel that is also a button) fails the target-size audit.
     #[test]
     fn a_zero_width_panel_fails_the_target_size_audit() {
-        let mut scene = pause_continue();
+        let mut scene = build_pause_continue();
         let rules = failures_after(&mut scene, collapse_first_button);
         assert!(
             rules.iter().any(|r| r == "target sizes"),
@@ -128,7 +391,7 @@ mod tests {
     /// An image whose handle resolves to nothing fails the art audit.
     #[test]
     fn a_zero_image_fails_the_art_audit() {
-        let mut scene = pause_continue();
+        let mut scene = build_pause_continue();
         let rules = failures_after(&mut scene, |world| {
             let mut q = world.query::<(Entity, &ImageNode)>();
             let fruit = q.iter(world).next().map(|(e, _)| e).expect("the fruit image");
@@ -140,10 +403,33 @@ mod tests {
         );
     }
 
+    /// Two buttons drawn over each other fail the overlap audit.
+    #[test]
+    fn two_overlapping_buttons_fail_the_overlap_audit() {
+        let mut scene = build_pause_continue();
+        let rules = failures_after(&mut scene, |world| {
+            let mut q = world.query::<(Entity, &Button, &UiGlobalTransform)>();
+            let mut items: Vec<(Entity, f32)> = q
+                .iter(world)
+                .map(|(e, _, transform)| (e, transform.to_scale_angle_translation().2.y))
+                .collect();
+            assert!(items.len() >= 2, "the page has buttons");
+            let (first, first_y) = items.remove(0);
+            let (second, second_y) = items.remove(0);
+            let _ = first;
+            // Shift the second over the first: a deliberate overlap.
+            world.get_mut::<Node>(second).unwrap().top = Val::Px(first_y - second_y);
+        });
+        assert!(
+            rules.iter().any(|r| r == "overlap"),
+            "expected an overlap failure, got {rules:?}"
+        );
+    }
+
     /// A no-wrap line cut by its box, without an ellipsis, fails the text-fit audit.
     #[test]
     fn silently_cut_text_fails_the_text_fit_audit() {
-        let mut scene = pause_continue();
+        let mut scene = build_pause_continue();
         let rules = failures_after(&mut scene, |world| {
             let mut q = world.query::<(Entity, &Text)>();
             let text = q.iter(world).next().map(|(e, _)| e).expect("a text node");
@@ -159,16 +445,16 @@ mod tests {
     /// The three seeded regressions together exercise at least three distinct audits.
     #[test]
     fn the_seeded_regressions_cover_three_audits() {
-        let mut seen = std::collections::BTreeSet::new();
-        let mut zero_width = pause_continue();
+        let mut seen = BTreeSet::new();
+        let mut zero_width = build_pause_continue();
         seen.extend(failures_after(&mut zero_width, collapse_first_button));
-        let mut zero_image = pause_continue();
+        let mut zero_image = build_pause_continue();
         seen.extend(failures_after(&mut zero_image, |world| {
             let mut q = world.query::<(Entity, &ImageNode)>();
             let fruit = q.iter(world).next().map(|(e, _)| e).expect("the fruit image");
             world.get_mut::<ImageNode>(fruit).unwrap().image = Handle::default();
         }));
-        let mut cut = pause_continue();
+        let mut cut = build_pause_continue();
         seen.extend(failures_after(&mut cut, |world| {
             let mut q = world.query::<(Entity, &Text)>();
             let text = q.iter(world).next().map(|(e, _)| e).expect("a text node");
@@ -180,7 +466,7 @@ mod tests {
             "the seeded regressions must cover at least three audits, covered {seen:?}"
         );
         // The scene itself still has text and an image, so those audits are not vacuous.
-        let mut scene = pause_continue();
+        let mut scene = build_pause_continue();
         scene.settle();
         let snapshot = scene.snapshot();
         assert!(

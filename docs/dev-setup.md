@@ -167,6 +167,18 @@ Then open http://127.0.0.1:8765/: the page fetches `showcase.iwbz` from the same
 
 CI builds the same bundle (`web` job), runs `wasm-opt -Oz` (pinned binaryen via `.github/actions/wasm-opt`) on `iwbtg-client_bg.wasm`, checks the compressed result against `scripts/check_web_size.py`'s budget (17 MiB), uploads it as `web-bundle` (with `showcase.iwbz`) for 7 days, and runs `scripts/web_smoke.py`: it packs `crates/client/tests/fixtures/clear.pkg`, loads `?package=clear.iwbz` in headless Chrome (SwiftShader WebGL2) and asserts the console gameplay hash equals `iwbtg pkg pack`'s. It then plays `crates/client/tests/fixtures/audio.pkg` (a looping tune) through the DevTools protocol, holding Right and tapping Shift for a sustained session, and fails if the page stops answering, panics or crashes — the check a load-only run missed (#1127). Run it locally with `python -I scripts/web_smoke.py` (pass `--chrome` to pick a browser, `--no-sustained` for the load check only); it needs the `pkg/` bundle above and works without `wasm-opt`. The bundle uses the workspace release profile and the normal build fingerprint; only the post-build `wasm-opt` step and the measured budget encode the size decision (#1131).
 
+## UI scenes
+
+UI checks go through the scene manifest (`crates/client/ui-scenes.toml`) instead of one hand-run per state:
+
+```
+cargo xtask ui-test                              # every headless scene, windowless and GPU-free
+cargo xtask ui-shots --all                       # one PNG + layout JSON per scene x size, plus the report
+cargo xtask ui-shots --scene shell.menu --all-sizes
+```
+
+`ui-test` prints `PASS <scene> :: <audit>` and `N scenes, N passed`. It opens each real screen through its plugin, lays it out with bevy_ui and no renderer, and runs the audits (text fits, target sizes, window bounds, overlap, shape/image and backdrop geometry); `cargo test -p iwbtg-client testkit::` runs the same suite. `ui-shots` builds the debug client once, runs it once per scene x size with the manifest's existing flags and `--window WxH --screenshot <out>.png --mute`, and writes `target/ui/<scene>-<size>.png`, its `.layout.json`, `target/ui/report.md`/`report.html` (red boxes over undeclared overlaps) and `target/xtask/ui-stamp.json`. `--check --baseline DIR` diffs against an optional baseline with `.claude/screenshot_diff.py` (tolerance 8, at most 0.5%); no baseline is committed, and screenshots stay review evidence, never a required pixel gate. A change under a covered UI path adds or extends its scene and test ([client architecture, UI](architecture/client/ui.md)).
+
 ## Check a machine
 
 From the workspace root:
