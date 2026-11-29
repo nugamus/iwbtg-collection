@@ -1,7 +1,9 @@
 //! The save slot between sessions (docs/architecture/sim/world.md, Globals and save slot), kept through
 //! `storage.rs`: a file natively, browser storage on the web. The sim keeps the slot in
-//! its state and never touches files; the client writes it whenever it changes and reads it when
-//! the game starts, so closing the window keeps the save like the originals' save file.
+//! its state and never touches files; the client writes it whenever it changes, so closing the
+//! window keeps the game's save like the originals' save file. A Classic run never reads it to
+//! choose a start (#1620): Play opens the game as it starts, and the game's own menu reads the
+//! save for Continue (#100). Practice still offers the saved spot as a start ([`start_point`]).
 //!
 //! One entry per game, `saves/<game id>.save` in the data area: postcard bytes of [`SaveFile`],
 //! the versioned package provenance plus a [`Checkpoint`] (the same encoding a replay's
@@ -15,7 +17,8 @@
 //! the migration infers it from the room's profile. A file that does not parse as a versioned
 //! envelope (an older build's raw slot) is refused; the bytes are kept beside it as `<name>.old`.
 //! Every refusal is one warning and a new game, never a silent resume. `--no-save-file` never
-//! reads or writes it: ranked runs and checks always start from a new game.
+//! reads or writes it: a ranked run always starts a new game. A Classic run also never reads it
+//! to start (#1620), so a check does not depend on the machine's save state (#1286).
 
 use std::sync::OnceLock;
 
@@ -264,7 +267,8 @@ fn write(store: &Store, name: &str, def: &GameDef, slot: &SaveSlot) -> Result<()
     store.write(name, &bytes)
 }
 
-/// Where the game starts: the saved spot when a good save exists, else a new game. A broken
+/// The saved spot when a good save exists, else a new game: practice's Save row (`practice.rs`,
+/// #1579). A Classic run never calls this (#1620): Play opens the game as it starts. A broken
 /// save or unreadable storage is a warning, not an error.
 pub fn start_point(def: &GameDef) -> StartPoint {
     let new_game = StartPoint::NewGame { difficulty: 0 };

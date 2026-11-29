@@ -689,9 +689,12 @@ fn startup_phases() {
     let started = Instant::now();
     let prepared = iwbtg_sim::sim::Sim::prepare(&pkg.def).unwrap();
     let scripts = started.elapsed();
-    // The first room: build the sim and run its start-room Create, as `view::new_run` does.
+    // The first room: build the sim and run its start-room Create, as a Classic `view::new_run` does.
     let options = iwbtg_sim::sim::SimOptions {
-        start: crate::savefile::start_point(&pkg.def),
+        start: iwbtg_sim::room::StartPoint::Room {
+            room: pkg.def.start_room,
+            difficulty: 0,
+        },
         seed: 0,
         dll_mode: iwbtg_sim::sound::DllMode::Model,
         mode: iwbtg_sim::stripped::PlayMode::Original,
