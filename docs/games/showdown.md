@@ -215,14 +215,17 @@ values the spec does not record, the script header says "standard model".
   mid-boss whiteout's `room_goto(room_25)` (SHO-039), and `room_41`'s `TikakuWarp` already
   carries `roomTo = "room_42"`. `pkg check`'s 10 reach warnings are gone, so the timing chain
   reaches `room_49` and `room_end`. Tier F1 (route). Contract: `physics/showdown_push_block`
-  runs the whole room_14 exit (see below). Evidence: SHO-009/SHO-024 (updated), SHO-090,
-  SHO-085, games#93. Decided 2026-11-29. **Fixed:** the push is SHO-085's model (2 px on
-  support, gravity 1 with the fall capped at 4), and the route is playable: the (512,480) wall
-  is a **fake** block (`@block_fake`: the room's tile layer draws it, it does not collide), so
-  the (384,480) block slides through it to the `warpIdouBlock` at (576,480) and the Kid follows
-  it through; `warpBikkuri` appears at (224,-300), falls, and carries the Kid to `room_15`
-  (`physics/showdown_push_block`, 1400 ticks). The room format has no per-instance `solid`, so
-  the one fake cell uses a non-solid kind; filed as a format gap (client#1826).
+  (client#1827, staged). Evidence: SHO-009/SHO-024 (updated), SHO-090, SHO-085, games#93.
+  Decided 2026-11-29. **Implementation:** the push is SHO-085/A3-188's model (2 px on support,
+  gravity 1 with the fall capped at 4), `push_block` now counts as `@push_block` so
+  `warpIdouBlock`'s collision fires, and the (512,480) tile wall is modelled as a fake block
+  (`@block_fake`, non-solid) so the (384,480) block slides through it to the warp at (576,480)
+  and the Kid follows; `physics/showdown_push_block` runs that route to `room_15`.
+  **Evidence pending:** the fake-wall claim is inferred from SHO-085's played-route sentence
+  (research `8667617`) plus the room geometry, not from the extracted tile/instance collision;
+  research is checking. If the wall is solid, the fake block and the lower route are wrong and
+  the exit stays Open (the upper-block puzzle is then the route, Open below). The room format's
+  missing per-instance `solid` is client#1826.
 
 ### Known differences
 
@@ -339,9 +342,20 @@ fidelity. All opened 2026-11-29.
   attack alarms (research#340); the whiteout's 200-tick `room_goto("room_25")` is the same
   script-Step mechanism as the final-boss whiteout contracted by
   `lifecycle/showdown_boss_whiteout_clear` (object916 -> `room_end`). `room_14`'s route is
-  contracted end to end: `physics/showdown_push_block` pushes the (384,480) block through the
-  fake (512,480) wall to the warp, creates warpBikkuri and enters `room_15`. Evidence: SHO-009,
-  SHO-025, SHO-039, SHO-040, SHO-085; client#776, research#340. Opened 2026-11-29.
+  contracted in client#1827 (`physics/showdown_push_block`: the block through the fake (512,480)
+  wall to the warp, `warpBikkuri`, `room_15`), but the fake-wall evidence is pending research;
+  the client PR is staged until then. Evidence: SHO-009, SHO-025, SHO-039, SHO-040, SHO-085;
+  client#776, research#340. Opened 2026-11-29.
+- **Room 14's exit evidence (F1, route)** — the physics is spec-faithful (SHO-085/A3-188: 2 px
+  on support, airborne touches push) and the chain is implemented (`push_block` counts as
+  `@push_block`, `warpBikkuri` is the literal `room_15`). The playable route depends on whether
+  the (512,480) tile wall collides. The port models it as a non-solid `@block_fake` because
+  SHO-085 says the (384,480) block goes to the warp at (576,480), and
+  `physics/showdown_push_block` (client#1827) runs that route; research is checking the extracted
+  room's collision. If the wall is solid, the exit remains unplayed and the route is the
+  upper-block puzzle: block (320,128) along the y=160 platform with airborne pushes, drop to the
+  y=384 platform, push right and off the col17 edge into the col18 shaft above the warp.
+  Evidence: SHO-085, SHO-009, A3-188; games#97 (open, playtest hint). Opened 2026-11-29.
 - **Jump blocks (F2)** — `JumpBlockS`/`JumpBlockD` (SHO-079) are destroyed on the kid's touch.
   Contract needed. Evidence: research#340.
 - **`hari_dossun` (F1)** — placed 13× on the route (`room_37`, `room_38`) with 41 lines of events
