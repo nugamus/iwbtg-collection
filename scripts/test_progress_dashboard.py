@@ -23,7 +23,7 @@ SCRIPTS = ROOT / "docs" / "architecture" / "sim" / "scripts.md"
 # the record but are no longer unregistered groups.
 # EXPECTED_FUNCTIONS tracks the registered function count in
 # docs/format/script-api.md; update it in the PR that registers a function.
-EXPECTED_FUNCTIONS = 126
+EXPECTED_FUNCTIONS = 127
 EXPECTED_GROUPS = 3
 
 

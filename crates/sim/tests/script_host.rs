@@ -211,6 +211,68 @@ fn run_walker() -> (f64, f64, [u8; 32]) {
 }
 
 #[test]
+fn a_draw_is_output_only_and_never_state() {
+    let drawing = "fn step() { draw(#{ text: \"HI\", x: 10.0, y: 20.0, size: 24.0, colour: \"#ff0000\", alpha: 0.5 }); }";
+    let quiet = "fn step() { }";
+    let mut a = fx(drawing, true);
+    let mut b = fx(quiet, true);
+    a.spawn(0, 0.0, 0.0);
+    b.spawn(0, 0.0, 0.0);
+    a.run(1);
+    b.run(1);
+
+    let calls: Vec<&iwbtg_sim::draw::TextDraw> =
+        a.w.output
+            .iter()
+            .filter_map(|e| match e {
+                OutputEvent::Script(ScriptOutput::Draw(iwbtg_sim::draw::Draw::Text(t))) => Some(t),
+                _ => None,
+            })
+            .collect();
+    assert_eq!(calls.len(), 1, "one call this tick");
+    let t = calls[0];
+    assert_eq!(t.text, "HI");
+    assert_eq!((t.x.get(), t.y.get(), t.size.get()), (10.0, 20.0, 24.0));
+    assert_eq!((t.colour, t.alpha.get()), (0xff_0000, 0.5));
+    assert_eq!(
+        state_hash(&a.w),
+        state_hash(&b.w),
+        "a draw is not part of the state"
+    );
+
+    a.w.output.clear();
+    a.run(1);
+    let again =
+        a.w.output
+            .iter()
+            .filter(|e| matches!(e, OutputEvent::Script(ScriptOutput::Draw(_))))
+            .count();
+    assert_eq!(again, 1, "the next tick draws again and nothing is kept");
+}
+
+#[test]
+fn a_draw_with_a_bad_map_is_an_error() {
+    for (source, message) in [
+        ("fn step() { draw(#{ x: 0.0, y: 0.0 }); }", "`text`"),
+        ("fn step() { draw(#{ text: \"a\" }); }", "`x`"),
+        (
+            "fn step() { draw(#{ text: \"a\", x: 0.0, y: 0.0, colour: \"red\" }); }",
+            "`colour`",
+        ),
+        (
+            "fn step() { draw(#{ text: \"a\", x: 0.0, y: 0.0, size: 0.0 }); }",
+            "`size`",
+        ),
+    ] {
+        let mut f = fx(source, true);
+        f.spawn(0, 0.0, 0.0);
+        f.run(1);
+        let halted = f.halted().expect("a bad draw halts the sim");
+        assert!(halted.contains(message), "{halted}");
+    }
+}
+
+#[test]
 fn create_step_alarm_and_collide_run_and_are_deterministic() {
     let (bx, hp, h1) = run_walker();
     // Collide moved `target` away on the first tick; its own step then added 1 per tick.

@@ -82,6 +82,8 @@ fn destroy(_: Instance) -> ();
 
 fn div(_: ?, _: ?) -> float;
 
+fn draw(_: map) -> ();
+
 fn dsin(_: ?) -> float;
 
 fn emit(_: string) -> ();

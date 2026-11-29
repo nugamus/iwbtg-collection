@@ -701,6 +701,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             })
         });
         register_audio(engine, shared, docs);
+        register_draw(engine, shared, docs);
         register_rooms(engine, shared, docs);
         register_timelines(engine, shared, docs);
         let s = Rc::clone(shared);
@@ -1256,6 +1257,77 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
 
 fn host_tick(host: &super::host::Host) -> crate::rules::TickRules {
     host.rules.tick.clone()
+}
+
+/// `draw(d)` (#1385): a per-tick draw for the client, never state.
+fn register_draw(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
+    let s = Rc::clone(shared);
+    docs.add(
+        "draw",
+        "Draws this tick, for the client only: `draw(#{ text: \"Hi\", x: 100.0, y: 50.0, size: 16.0, colour: \"#ffffff\", alpha: 1.0 })`. `x` and `y` are the top-left corner in room pixels; `size` is 1 to 512 (16 when absent), `colour` `#rrggbb` (white), `alpha` 0 to 1 (1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.",
+    );
+    engine.register_fn("draw", move |d: Map| -> Res<()> {
+        let call = text_draw(&d)?;
+        s.with_world(|w, _| {
+            w.output
+                .push(OutputEvent::Script(ScriptOutput::Draw(crate::draw::Draw::Text(
+                    call,
+                ))));
+        })
+    });
+}
+
+/// The `draw` map as a [`crate::draw::TextDraw`].
+fn text_draw(d: &Map) -> Res<crate::draw::TextDraw> {
+    let text = d
+        .get("text")
+        .and_then(|v| v.clone().try_cast::<ImmutableString>())
+        .ok_or_else(|| runtime_error("draw: `text` must be a string"))?
+        .to_string();
+    if text.chars().count() > 256 {
+        return Err(runtime_error("draw: `text` is at most 256 characters"));
+    }
+    let required = |name: &str| -> Res<f64> {
+        d.get(name)
+            .ok_or_else(|| runtime_error(format!("draw: `{name}` is required")))
+            .and_then(|v| num(v, "draw"))
+    };
+    let optional =
+        |name: &str, default: f64| -> Res<f64> { d.get(name).map_or(Ok(default), |v| num(v, "draw")) };
+    let (x, y) = (required("x")?, required("y")?);
+    if !x.is_finite() || !y.is_finite() {
+        return Err(runtime_error("draw: `x` and `y` must be finite"));
+    }
+    let size = optional("size", 16.0)?;
+    if !(1.0..=512.0).contains(&size) {
+        return Err(runtime_error("draw: `size` is 1 to 512"));
+    }
+    let alpha = optional("alpha", 1.0)?;
+    if !(0.0..=1.0).contains(&alpha) {
+        return Err(runtime_error("draw: `alpha` is 0 to 1"));
+    }
+    let colour = match d.get("colour").or_else(|| d.get("color")) {
+        Some(v) => {
+            let s = v
+                .clone()
+                .try_cast::<ImmutableString>()
+                .ok_or_else(|| runtime_error("draw: `colour` is \"#rrggbb\""))?;
+            let hex = s.trim_start_matches('#');
+            if hex.len() != 6 {
+                return Err(runtime_error("draw: `colour` is \"#rrggbb\""));
+            }
+            u32::from_str_radix(hex, 16).map_err(|_| runtime_error("draw: `colour` is \"#rrggbb\""))?
+        }
+        None => 0x00ff_ffff,
+    };
+    Ok(crate::draw::TextDraw {
+        text,
+        x: Real::new(x),
+        y: Real::new(y),
+        size: Real::new(size),
+        colour,
+        alpha: Real::new(alpha),
+    })
 }
 
 fn spawn(s: &Rc<Shared>, kind: &str, x: Real, y: Real, params: Params) -> Res<Inst> {

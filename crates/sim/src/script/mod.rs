@@ -70,6 +70,8 @@ pub enum ScriptOutput {
         /// Pixels of shake.
         strength: crate::num::Real,
     },
+    /// `draw(d)`: a draw call for the client this tick (#1385). Never state.
+    Draw(crate::draw::Draw),
 }
 
 /// Runs the script part of an event, after the base built-in's handler, through `ctx.scripts`.

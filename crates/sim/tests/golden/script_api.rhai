@@ -161,6 +161,7 @@ fn alarm(n) {
                 this.hp = 3.0;
                 shake(10.0, 2.0);
                 emit("api_tick");
+                draw(#{ text: "api", x: 0.0, y: 0.0, size: 16.0, colour: "#ffffff", alpha: 1.0 });
             }
             this.x = clamp(k.x, 100.0, 700.0);
             // The kid field API (decision 0004): every getter reads, and every writable field
