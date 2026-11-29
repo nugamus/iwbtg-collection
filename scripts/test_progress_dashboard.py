@@ -24,10 +24,11 @@ SCRIPTS = ROOT / "docs" / "architecture" / "sim" / "scripts.md"
 # is registered too, leaving bounce and kid actions planned. The four state
 # functions (global_get/global_set/flag/set_flag, #1384) landed on 2026-11-29,
 # and count, nearest and find (#1388, the census' count and nearest groups)
-# with them.
+# with them; the three input readers (held/pressed/released, #1185) landed later
+# the same day.
 # EXPECTED_FUNCTIONS tracks the registered function count in
 # docs/format/script-api.md; update it in the PR that registers a function.
-EXPECTED_FUNCTIONS = 136
+EXPECTED_FUNCTIONS = 139
 EXPECTED_GROUPS = 2
 
 
