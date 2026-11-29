@@ -618,6 +618,21 @@ pub fn package_id(dir: &Path) -> Option<String> {
     table.get("id")?.as_str().map(str::to_string)
 }
 
+/// The trace key map of the package in `dir`: the IWBTG default, or with A/D bound when the kid
+/// Step list reads `ad_nudge` (#1791). A package that does not load keeps the default map, so the
+/// import still reports the raw-key mapping it can.
+fn package_key_map(dir: &Path) -> Option<KeyMap> {
+    let files = crate::trace_cmd::load_package(dir).ok()?;
+    let def = iwbtg_format::load_game(
+        &files,
+        iwbtg_format::LoadMode::Trace {
+            unmapped_kinds_inert: true,
+        },
+    )
+    .ok()?;
+    Some(input::trace_key_map(&def.physics))
+}
+
 /// The research repo root above a trace path (`.../research/specs/engines/gm8/traces/...`).
 pub fn research_root_of(trace: &Path) -> Option<PathBuf> {
     trace
@@ -643,12 +658,15 @@ pub fn trace_stem(path: &Path) -> PathBuf {
 }
 
 /// Imports one trace from its `.inputs` and `.csv` text. `names` maps original names (the
-/// package's trace map), `None` keeps them as they are with a warning.
+/// package's trace map), `None` keeps them as they are with a warning. `key_map` is the package's
+/// trace key map ([`input::trace_key_map`]): the default IWBTG map, or with A/D bound when the
+/// package's kid Step list reads `ad_nudge` (#1791).
 pub fn import_text(
     source: &str,
     inputs: &str,
     csv: &str,
     names: Option<&TraceNames>,
+    key_map: &KeyMap,
 ) -> Result<Imported, ToolError> {
     let command = input::trace_command(inputs).ok_or_else(|| {
         ToolError::Message(format!(
@@ -657,7 +675,7 @@ pub fn import_text(
     })?;
     let args = RecorderArgs::parse(&command).map_err(|e| ToolError::Message(format!("{source}: {e}")))?;
     let table = TraceTable::parse(csv).map_err(|e| ToolError::Message(format!("{source}.csv: {e}")))?;
-    let keys = input::parse_key_inputs_lenient(inputs, &KeyMap::iwbtg())
+    let keys = input::parse_key_inputs_lenient(inputs, key_map)
         .map_err(|e| ToolError::Message(format!("{source}.inputs: {e}")))?;
     let trace_name = source.rsplit('/').next().unwrap_or(source);
 
@@ -872,7 +890,12 @@ pub fn import_text(
     let mut unprobed = BTreeMap::new();
     let empty_def = names_only_def();
     for column in table.columns.iter().skip(FIXED_COLUMNS.len()) {
-        match translate_column(&column.name, &mut |o| object_of(o, &mut open), empty_def.as_ref()) {
+        match translate_column(
+            &column.name,
+            &mut |o| object_of(o, &mut open),
+            empty_def.as_ref(),
+            key_map,
+        ) {
             Ok(ours) if ours == column.name => {}
             Ok(ours) => {
                 vars.insert(column.name.clone(), ours);
@@ -988,6 +1011,7 @@ fn translate_column(
     name: &str,
     object_of: &mut dyn FnMut(&str) -> String,
     empty_def: Option<&iwbtg_sim::GameDef>,
+    key_map: &KeyMap,
 ) -> Result<String, String> {
     let plain_field = |f: &str| -> Result<(), String> {
         match empty_def.map(|d| registry::resolve(f, d)) {
@@ -1013,7 +1037,7 @@ fn translate_column(
             if matches!(code, input::vk::LEFT_SHIFT | input::vk::RIGHT_SHIFT) {
                 return Err("a one-hand Shift read; actions fold both hands (input.dual_shift)".into());
             }
-            let action = KeyMap::iwbtg()
+            let action = key_map
                 .action(code)
                 .ok_or_else(|| format!("key {arg} has no client action"))?;
             return Ok(format!("{func}({})", action.name()));
@@ -1135,7 +1159,11 @@ pub fn main(
         .as_deref()
         .and_then(package_id)
         .unwrap_or_else(|| pkg.to_string());
-    let imported = import_text(&source, &inputs, &csv, names.as_ref())?;
+    let key_map = package
+        .as_deref()
+        .and_then(package_key_map)
+        .unwrap_or_else(KeyMap::iwbtg);
+    let imported = import_text(&source, &inputs, &csv, names.as_ref(), &key_map)?;
     if let Some(case) = &imported.case {
         let name = source.rsplit('/').next().unwrap_or(&source);
         let dir = cases.join(&pkg_id);
@@ -1265,7 +1293,7 @@ mod tests {
             "bullet" => "@bullet".to_string(),
             o => o.to_string(),
         };
-        let mut t = |n: &str| translate_column(n, &mut map, def.as_ref());
+        let mut t = |n: &str| translate_column(n, &mut map, def.as_ref(), &KeyMap::iwbtg());
         assert_eq!(t("player.x"), Ok("kid.x".into()));
         assert_eq!(
             t("instance_number(bullet)"),
@@ -1314,7 +1342,14 @@ mod tests {
             "[rooms]\n\"rTemplate\" = { id = \"template\" }\n[objects]\n\"player\" = { kind = \"kid\" }\n\"bullet\" = { kind = \"@bullet\" }\n",
         )
         .expect("map");
-        let i = import_text("kaenbyou/t-alarm-1", T_ALARM, T_ALARM_CSV, Some(&names)).expect("import");
+        let i = import_text(
+            "kaenbyou/t-alarm-1",
+            T_ALARM,
+            T_ALARM_CSV,
+            Some(&names),
+            &KeyMap::iwbtg(),
+        )
+        .expect("import");
         assert_eq!(i.kind, TraceKind::DiffTarget);
         let case = i.case.expect("case");
         assert_eq!(case.open, None);
@@ -1343,7 +1378,8 @@ mod tests {
         let text = case.to_toml(&i.header);
         assert_eq!(TraceCase::parse(&text).expect("parse"), case);
         // Without a trace map the names stay original and the importer warns.
-        let i = import_text("kaenbyou/t-alarm-1", T_ALARM, T_ALARM_CSV, None).expect("import");
+        let i =
+            import_text("kaenbyou/t-alarm-1", T_ALARM, T_ALARM_CSV, None, &KeyMap::iwbtg()).expect("import");
         assert!(!i.warnings.is_empty());
         assert_eq!(i.case.expect("case").object, "bullet");
     }
@@ -1354,17 +1390,32 @@ mod tests {
             "--gml '1:global.difficulty=1;global.grav=0'",
             "--gml '1:object_event_add(world,0,0,\"x\")'",
         );
-        let i = import_text("kaenbyou/t-x", &probe, T_ALARM_CSV, None).expect("import");
+        let i = import_text("kaenbyou/t-x", &probe, T_ALARM_CSV, None, &KeyMap::iwbtg()).expect("import");
         assert_eq!(i.kind, TraceKind::SpecProbe);
         assert!(i.case.is_none());
-        let i = import_text("kaenbyou/zz-anything", T_ALARM, T_ALARM_CSV, None).expect("import");
+        let i = import_text(
+            "kaenbyou/zz-anything",
+            T_ALARM,
+            T_ALARM_CSV,
+            None,
+            &KeyMap::iwbtg(),
+        )
+        .expect("import");
         assert_eq!(i.kind, TraceKind::SpecProbe);
         let ad = T_ALARM.replace("frame 20: press Z", "frame 20: press D");
-        let i = import_text("animus/a-ad-nudge", &ad, T_ALARM_CSV, None).expect("import");
+        let i = import_text("animus/a-ad-nudge", &ad, T_ALARM_CSV, None, &KeyMap::iwbtg()).expect("import");
         assert_eq!(i.kind, TraceKind::DiffTarget);
         let open = i.case.and_then(|c| c.open).expect("open");
         assert!(open.contains("press D"), "{open}");
-        assert!(import_text("x/y", "frame 1: end\n", T_ALARM_CSV, None).is_err());
+        // With the package's `ad_nudge` profile, D compiles to extra2 and the case is not open.
+        let mut physics = iwbtg_sim::def::physics::PhysicsProfile::default();
+        physics.events.step.push(iwbtg_sim::kid::KidAction::A2(
+            iwbtg_sim::kid::actions::a2::A2Action::AdNudge,
+        ));
+        let map = input::trace_key_map(&physics);
+        let i = import_text("animus/a-ad-nudge", &ad, T_ALARM_CSV, None, &map).expect("import");
+        assert_eq!(i.case.expect("case").open, None);
+        assert!(import_text("x/y", "frame 1: end\n", T_ALARM_CSV, None, &KeyMap::iwbtg()).is_err());
     }
 
     /// Every research trace imports into one of the three kinds, with the package's trace map
@@ -1425,7 +1476,7 @@ mod tests {
                         continue;
                     }
                 };
-                let i = import_text(&source, &inputs, &csv, names.as_ref())
+                let i = import_text(&source, &inputs, &csv, names.as_ref(), &KeyMap::iwbtg())
                     .unwrap_or_else(|e| panic!("{source}: {e}"));
                 if let Some(case) = &i.case {
                     let text = case.to_toml(&i.header);

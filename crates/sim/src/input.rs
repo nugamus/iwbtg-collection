@@ -41,6 +41,10 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use serde::{Deserialize, Serialize};
 
+use crate::def::physics::PhysicsProfile;
+use crate::kid::KidAction;
+use crate::kid::actions::a2::A2Action;
+
 /// One client action. Each is one bit of a `u32`; bits above `Extra4` are reserved.
 ///
 /// `Pause`, `Mute` and `Reset` are the engines' P, M and F2 (docs/architecture/sim/tick.md):
@@ -272,6 +276,10 @@ pub mod vk {
     /// F1; F2..F12 follow.
     pub const F1: u8 = 112;
     pub const F2: u8 = 113;
+    /// The A2 `ad_nudge` left key (`extra1`), bound only for a package that uses it.
+    pub const A: u8 = b'A';
+    /// The A2 `ad_nudge` right key (`extra2`), bound only for a package that uses it.
+    pub const D: u8 = b'D';
     pub const M: u8 = b'M';
     pub const P: u8 = b'P';
     pub const Q: u8 = b'Q';
@@ -446,6 +454,24 @@ impl Default for KeyMap {
     fn default() -> KeyMap {
         KeyMap::iwbtg()
     }
+}
+
+/// The trace key map for a kid physics profile: the IWBTG default, plus A and D bound to
+/// `extra1`/`extra2` when the profile's Step list contains the A2 `ad_nudge` action (animus,
+/// easy-miku-2; docs/format/physics.md). A package without `ad_nudge` keeps A and D unmapped, so
+/// the raw-key policy for every other game does not change (#1791).
+pub fn trace_key_map(profile: &PhysicsProfile) -> KeyMap {
+    let mut map = KeyMap::iwbtg();
+    if profile
+        .events
+        .step
+        .iter()
+        .any(|action| matches!(action, KidAction::A2(A2Action::AdNudge)))
+    {
+        map.bind(vk::A, Action::Extra1);
+        map.bind(vk::D, Action::Extra2);
+    }
+    map
 }
 
 /// Whether a press of a key that is already down sets its `pressed` bit again when compiling a
@@ -1325,6 +1351,30 @@ frame 3: end",
             trace_command("# iwc trace --game 1 --out x\n# iwc trace --game 2\n"),
             Some("iwc trace --game 1 --out x".to_string())
         );
+    }
+
+    #[test]
+    fn trace_key_map_binds_ad_only_for_ad_nudge() {
+        let plain = PhysicsProfile::default();
+        let map = trace_key_map(&plain);
+        assert_eq!(map.action(vk::A), None);
+        assert_eq!(map.action(vk::D), None);
+        // The rest of the default map is unchanged.
+        assert_eq!(map.action(vk::Z), Some(Action::Shoot));
+
+        let mut nudging = PhysicsProfile::default();
+        nudging.events.step.push(KidAction::A2(A2Action::AdNudge));
+        let map = trace_key_map(&nudging);
+        assert_eq!(map.action(vk::A), Some(Action::Extra1));
+        assert_eq!(map.action(vk::D), Some(Action::Extra2));
+        let parsed =
+            parse_key_inputs("frame 1: press A D\nframe 2: release A\nframe 3: end", &map).expect("valid");
+        assert_eq!(
+            parsed.frames[1].pressed,
+            Action::Extra1.bit() | Action::Extra2.bit()
+        );
+        let lenient = parse_key_inputs_lenient("frame 1: press D\nframe 2: end", &map).expect("ok");
+        assert!(lenient.unmapped.is_empty());
     }
 
     #[test]
