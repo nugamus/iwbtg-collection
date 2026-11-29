@@ -1,0 +1,82 @@
+# rely_the_needle's save point and R reload (A1 family): Z on a save point writes the Kid's spot
+# (quantized to the save file's base-100 bytes), and R respawns there with the Kid falling from the
+# saved integer height. The player feels where the checkpoint lands, so the saved spot and the
+# respawn height are the assertions.
+# Scenario = research rely-the-needle-4-2/a1-save-and-restart run a (Shift frames 32-36, Z frame 34
+# in the air over the save point at 16,544, R frame 80; trace frame f is the state at tick f + 1).
+id = "lifecycle/rely_the_needle_save_restart"
+impact = "F1"
+package = "rely_the_needle"
+start = { room = "room_1", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:rely-the-needle-4-2/a1-save-and-restart", "research:rely-the-needle-4-2/trick-respawn-valign", "spec:A1-063", "spec:A1-102"]
+
+inputs = """
+frames 32-36: hold jump
+frame 34: press shoot
+frame 35: release shoot
+frame 80: press restart
+frame 81: release restart
+frame 120: end
+"""
+
+# Before the save the file holds the spawn save (49, 567).
+[[assert]]
+tick = 34
+kid_count = 1
+save.room = "room_1"
+save.x = { exact = 49.0 }
+save.y = { exact = 567.0 }
+kid.y = { within = 0.5, of = 551.6, why = "the airborne position one tick before the save; half a pixel is the visible window" }
+
+# Z over the save point saves the Kid's spot that tick and does not interrupt the jump: his
+# 544.3 becomes the save file's integer 544.
+[[assert]]
+tick = 35
+save.room = "room_1"
+save.x = { exact = 49.0 }
+save.y = { exact = 544.0 }
+kid.y = { within = 0.5, of = 544.3, why = "the jump keeps going on the save tick; half a pixel is the visible window" }
+death = 0
+
+# The R tick restarts into the engine boot room with no Kid; the save is kept.
+[[assert]]
+tick = 81
+room = "init"
+kid_count = 0
+save.y = { exact = 544.0 }
+
+# The next tick loads the save: the Kid stands at the quantized spot with no motion that tick.
+[[assert]]
+tick = 82
+room = "room_1"
+kid_count = 1
+kid.x = { exact = 49.0 }
+kid.y = { exact = 544.0 }
+kid.vspeed = { exact = 0.0 }
+
+# He then falls from the saved integer height: first step under gravity.
+[[assert]]
+tick = 83
+kid.y = { within = 0.05, of = 544.4, why = "one gravity step from the saved height" }
+
+# First block contact on the fall, and the settle step after it (the trace's 567.0 -> 567.4).
+[[assert]]
+tick = 93
+kid.y = { within = 0.5, of = 567.0, why = "the first landing tick; half a pixel is the visible window" }
+kid.vspeed = { exact = 0.0 }
+
+[[assert]]
+tick = 94
+kid.y = { within = 0.5, of = 567.4, why = "the settle step keeps the landing remainder; half a pixel is the visible window" }
+kid.vspeed = { exact = 0.4 }
+
+# Back on the ground and staying there; the respawn did not count a death.
+[[assert]]
+tick = 121
+status = "running"
+kid_count = 1
+death = 0
+kid.y = { within = 0.5, of = 567.4, why = "the settled height; half a pixel is below what a player sees" }

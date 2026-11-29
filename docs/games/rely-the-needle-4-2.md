@@ -49,6 +49,7 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   `@world_2`, which sets room speed 50, A1-090), and the three menu rooms are left out of the
   chain. `select_stage` is cut too even though no path reaches it, so a stray room change cannot
   land in the dead template room. The ranked timer starts on the first input (`docs/product.md`).
+  Dated default: 2026-11-29 (`revisit` if the user disagrees).
 
 - **Q: Where does the ranked run end?**
   Context: the play chain is `room_1` … `room_12`, each ending in an `@warp_2` to the next room;
@@ -64,6 +65,7 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   `game_clear` would be a fabrication (there is no original clear object). The room's save point
   and the player's continued movement after entry do not change the latched end (RTN-039,
   RTN-040). The ending shown after the clear is not timed.
+  Dated default: 2026-11-29 (`revisit` if the user disagrees).
 
 - **Q: Which difficulties and categories become maps?**
   Context: the difficulty select (`select_stage`) offers four new-game touches, `Medium` (`dif` 0),
@@ -85,6 +87,7 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   directly, not this game's map, so none is declared. `LoadGame` is not a map: it is Classic's
   Continue. Map names use the original's names, with the leading spaces in the original's
   `"  Hard"` normalized away.
+  Dated default: 2026-11-29 (`revisit` if the user disagrees).
 
 - **Q: How are cutscenes and dialogue handled?**
   Context: no room on the play path has text, signs or dialogue; no placed object uses the four
@@ -96,6 +99,7 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   plays; (c) time the ending.
   Default: (a), confirmed by the spec: the room has no wait, so neither table is declared and the
   run's end is the room entry (RTN-038).
+  Dated default: 2026-11-29 (`revisit` if the user disagrees).
 
 - **Q: Which items are secrets?**
   Context: the package places no collectible. `@delicious_fruit` (the cherry killer) has zero
@@ -104,6 +108,7 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   Options: (a) none; (b) keep anything #45 finds hidden on the route (secrets stay in the game,
   `docs/product.md`).
   Default (revisit): (a) none: nothing is cut and nothing counts as a secret.
+  Dated default: 2026-11-29.
 
 - **Q: Which mods apply?**
   Context: the game has no items, bosses, alternate routes or game-specific hook; a mod would
@@ -111,6 +116,7 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   Options: (a) the standard client set only (SD/FL/NB ranked; HB/SS/SL/FA practice); (b) a
   game-specific mod.
   Default (revisit): (a).
+  Dated default: 2026-11-29.
 
 - **Q: How is the run split into stages?**
   Context: the original is 12 screens (`room_1` … `room_12`) and the ending room (`room_13`);
@@ -119,6 +125,7 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   Options: (a) one split per room entered: `enter_room` for `room_2` … `room_12` plus
   `room_13` as the "Ending" split (12 stages); (b) one split per group of screens; (c) no splits.
   Default (revisit): (a), so the route line gets 12 named blocks.
+  Dated default: 2026-11-29.
 
 - **Q: Do saves and checkpoints work inside a ranked run?**
   Context: the original's saves are touch-saves (S or Z on a save point; 26 placed) and exist
@@ -136,6 +143,7 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   Impossible) without leaking progress between runs. A ranked run never reads the client's save
   file and the sim's new game drops its slot, so no stale `save0` reaches the run; Classic keeps
   its own slots and the shelf only reads them.
+  Dated default: 2026-11-29 (`revisit` if the user disagrees).
 
 - **Q: Which of the original's global keys stay game input?**
   Context: the original binds R = reload the save, Q = suicide, P = the "Paused" message,
@@ -145,3 +153,115 @@ data; a `revisit` default is cheap to change, and the Time Attack (games#47) and
   Options: (a) keep R, Q and P as game input and make Esc, F2 and F4 client keys (pause,
   quit/Back to the shelf); (b) also keep F2 as a game key in Classic.
   Default (revisit): (a).
+  Dated default: 2026-11-29.
+
+## Deviation log
+
+Tiers are the fidelity/feel tiers (`docs/plans/fidelity-tiers.md`). Each entry names its feel
+contract when one exists and the evidence behind the choice.
+
+### Kept quirks
+
+- **R respawns at the save file's byte-rounded position, so the Kid falls from the quantized
+  height** — Tier F1. Contract `lifecycle/rely_the_needle_save_restart` (a save at 544.3 reloads at
+  544 and the Kid falls from there). Evidence: `a1-save-and-restart`, `trick-respawn-valign`, spec
+  A1-102. Kept 2026-11-29. Players use the quarter-pixel offset to read where a checkpoint lands;
+  the contract allows only what the screen cannot show.
+- **Death removes only the Kid; nothing respawns him until R** — Tier F1. Contract
+  `lifecycle/rely_the_needle_death_and_respawn`. Evidence: `a1-suicide-restart`, spec A1-061. Kept
+  2026-11-29. Hazards, music and the world keep running; the player presses R.
+- **The play timer's first second is tick 31, then one every 50 ticks** — Tier F3 (the ranked
+  timer counts ticks; the in-game `time` is only the window caption and the save's time bytes).
+  Contract: none — `lifecycle/rely_the_needle_reset_f2` pins what a reset clears, not the cadence;
+  the cadence is pinned by `t-alarm-2` and spec A1-011/A1-105. Kept 2026-11-29. The Kid's Create
+  reads the room file's speed 30 before the world sets 50.
+- **The warp destroys the Kid, so every room entry spawns a fresh Kid at the next room's start** —
+  Tier F2 (visible: the Kid vanishes at the warp and reappears). Contract: none — every contract
+  starts at a `kid_start`; the behaviour is the original's `roomChanger` with no `warpX`/`warpY`.
+  Evidence: spec A1-087, RTN-029, ROOM-076. Kept 2026-11-29. It resets the air jump and the fade-in
+  alpha at each screen, which players use.
+- **A save writes the spot only; speed, `djump` and facing are not saved** — Tier F3 (the respawn
+  starts with the Create defaults, which is what the player expects). Contract
+  `lifecycle/rely_the_needle_save_restart` asserts the restored position and the Create-default
+  `vspeed` 0. Evidence: spec A1-064. Kept 2026-11-29.
+- **The bow exists only on Medium and removes itself above difficulty 0** — Tier F2 (visible: the
+  bow behind the Kid). Contract: none — only Medium is a map (the difficulties question), so the
+  other difficulties are not reachable new games. Evidence: spec A1-089, RTN-009, RTN-058. Kept
+  2026-11-29.
+- **The title's slot snapshot is taken once, when the title room loads, and never refreshed** —
+  Tier F2 (visible in Classic). Contract: none — Classic's menus are games#48 and Time Attack cuts
+  them. Evidence: RTN-017, RTN-023, RTN-061. Kept 2026-11-29.
+
+### Fixed bugs
+
+- **The Kid start marker drew over the Kid in every room** — Tier F2 (visible). Contract: none — a
+  conversion bug fixed against the original, whose `playerStart` hides itself in Create (spec
+  A1-088). The built-in `kid_start` defaults to visible, so `sprplayerstart` (the green "START"
+  and a Kid figure) drew at every start. Every `kid_start` instance now sets `visible = false` (14
+  rooms, `select_stage` included). Evidence: Time Attack `room_1` screenshots before and after at
+  `--window 800x608`; the marker's 174 green pixels in a 16×22 box at the spawn are gone after the
+  fix, the same difference as hiding only that instance in an isolated copy. Fixed 2026-11-29. It
+  is the same conversion bug kaenbyou's log records.
+
+### Known differences
+
+- **The ranked run ends on entering `room_13`, not at a clear object** — Tier F1 (ranked outcome).
+  Contract: none — the end is package data (`[timing].end = enter_room room_13`), and the room's
+  two bobbing images are the scripted `@obj_1`/`@obj_2` (`scripts/ending_bob.rhai`). Evidence:
+  RTN-033..RTN-040, RTN-068 (no trace enters the room; static data only). Decided 2026-11-29.
+  Nothing in the game sets `global.clear`, so a `game_clear` would be a fabrication; the run ends
+  on the first tick whose room is `room_13`, and the ending images play outside the timed run.
+- **The original's placed `world` controller is the sim's `world` built-in** — Tier F3 (invisible
+  except the window caption). Contract: none — `[engine].boot = ["world"]` and `roles.world`. The
+  built-in sets room speed 50 in Room Start (A1-090) and runs R/F2, but it does not build the
+  window caption (title + difficulty + `SaveData<n>` + `[Esc]:End`, RTN-006, RTN-062) and does not
+  create the entry fade (see Open). Evidence: the CR3 load warning drops `@init`/`@world_2`; spec
+  A1-090, RTN-006. Decided 2026-11-29. The client HUD owns the title and the timer, so the caption
+  is presentation the shell replaces.
+- **The title, save-slot menu and difficulty-select rooms are sprite-only placeholders** — Tier F2
+  (visible in Classic). Contract: none — Classic's own title/menus are games#48; Time Attack cuts
+  the three rooms (`[stripped.cut]`). Evidence: `objects/title.toml`, `title_button.toml`,
+  `menu_select.toml`, `warp_start.toml`; RTN-014..RTN-032. Decided 2026-11-29. The title logo draws
+  but does not bob (`objTitle` Step, RTN-015) and the slot menu has no behaviour, so Classic is not
+  a playable mode until #48.
+- **Classic's menu labels fall back to a system font** — Tier F2 (visible in Classic). Contract:
+  none — the extraction has no Exo glyph data (research#318, RTN-049), so the port substitutes a
+  font for "Data1/2/3", "Death:", "Time:", the difficulty words, "No Data", "Clear!!" and the door
+  labels. Evidence: RTN-047..RTN-049. Decided 2026-11-29. Ranked draws none of them.
+- **`select_stage` ships though no play path reaches it** — Tier F3 (not on a map; Time Attack cuts
+  it). Contract: none. It is the original's rSelectStage (RTN-026..RTN-032), kept so the room list
+  and the `warp_start`/difficulty data stay loadable for #48; `[stripped.cut]` sends any stray
+  change to `room_1`. Evidence: RTN-008, RTN-032. Decided 2026-11-29.
+- **The unreachable engine objects are not placed; `damageblock` is dropped and
+  `outsideroom_changer` stays as an unplaced decor placeholder** — Tier F3 (invisible: placed in
+  no room and named by no live object). Contract: none. Evidence: RTN-055, RTN-056 (census
+  classes unreachable/unmapped). Decided 2026-11-29.
+- **F2 is a client key, not game input; R, Q and P stay game input** — Tier F2 (the key map is
+  visible). Contract: none — the keys question's default; `lifecycle/rely_the_needle_reset_f2`
+  pins the engine reset's scope if it is ever passed. Evidence: spec A1-014, A1-071. Decided
+  2026-11-29.
+
+### Open
+
+- **Kid sound effects and the background music are not wired** — Impact F2 (audible). The assets
+  are in the package (`sounds/*.ogg`, `music/bgm.ogg`) but `physics.toml` has no `[sounds]` roles
+  and no room spawns a `music` object, so the port is silent; a probe asserting the jump sound
+  passes only with `absent = true`. Contract: none yet. Evidence: RTN-043; spec A1-050, A1-046,
+  A1-059. Filed as a client follow-up. Opened 2026-11-29.
+- **The play-room entry fade (`objRestartBlack`) is not created** — Impact F2 (visible: the
+  original fades from black at each room entry). The script exists (`scripts/restart_black.rhai`)
+  and the object is written, but the `world` built-in does not create it and no room spawns it
+  (RTN-041, RTN-052). Contract: none yet. Filed as a games follow-up. Opened 2026-11-29.
+- **A non-retry restart stops in the engine boot room** — Impact F3 while F2 is a client key (F2
+  if the client ever passes F2 to the sim). `game_restart` enters the Boot-role room `init`; the
+  original's `@init` Step then goes to the title, but the built-in has no boot advance
+  (`lifecycle/rely_the_needle_reset_f2` deliberately leaves the room unasserted). The boot-room
+  lifecycle is client#1208. Opened 2026-11-29.
+- **No trace covers the 12 screens' routes or the ending room** — Impact F1. The four trace cases
+  are `stand` and `djump` on `room_1`, `num-rng-a` on `room_1`'s effect draws and `right` on the
+  template room; none walks the needle or enters `room_13` (RTN-068, RTN-069). Evidence needed: a
+  full-clear replay (`iwbtg replay verify` expected `verified`) and the user's playtest. Moved to
+  the human batch (games#49, parent #1). Opened 2026-11-29.
+- **The `room_13` entry tick rests on static data** — Impact F1. No recorder run goes
+  `room_12`→`room_13` (RTN-068), so the end tick and the two images' first positions are inferred
+  from the room data. Evidence needed: a `room_12`→`room_13` recorder segment. Opened 2026-11-29.
