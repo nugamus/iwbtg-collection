@@ -1,5 +1,6 @@
 # Feel baseline (#1167, #1168): every port contract's status on the package source it ran against.
 # Written by `cargo xtask feel --bless`; names and statuses only. A skipped contract keeps its last entry.
+checkpoint/eat_the_new_year_saved_globals OK
 collision/animus_boss_gate OK
 collision/eat_the_lemon_bullet_hazards OK
 collision/eat_the_new_year_boss_arena OK

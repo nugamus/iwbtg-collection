@@ -1,0 +1,56 @@
+# eat_the_new_year declares its ticket-chain and clear globals so the standard checkpoint keeps
+# them (games#94, client#1775). The scripts write `global.flag1` (shooting object306, ENT-022),
+# `global.item1` (the ticket, ENT-023) and `global.boss1` (the boss's death, ENT-057); the save
+# must restore all three across a reload and a retry (ENT-070, ENT-072, ENT-075). This mirrors the
+# public contract checkpoint/saved_globals: start from a checkpoint holding the post-ticket,
+# post-boss values, then suicide and R; the retry goes through the game's boot room and the load
+# sets the declared globals again before room_1's creation code reads them.
+id = "checkpoint/eat_the_new_year_saved_globals"
+impact = "F1"
+package = "eat_the_new_year"
+start = { room = "room_1", difficulty = 0 }
+save = { room = "room_1", x = 353.0, y = 567.0, globals = { flag1 = 1.0, item1 = 1.0, boss1 = 1.0 } }
+play_mode = "original"
+seed = 0
+evidence = ["#1775", "spec:eat-the-new-year/ENT-070", "spec:eat-the-new-year/ENT-072", "spec:eat-the-new-year/ENT-075"]
+
+inputs = """
+frame 0: end
+frame 1: press suicide
+frame 2: release suicide
+frame 4: press restart
+frame 5: release restart
+frame 7: end
+"""
+
+# The run starts from the checkpoint: the declared globals are set before room_1's creation code,
+# from the save's values (the ticket collected and the boss cleared).
+[[assert]]
+tick = 1
+room = "room_1"
+kid_count = 1
+global.flag1 = { exact = 1.0 }
+global.item1 = { exact = 1.0 }
+global.boss1 = { exact = 1.0 }
+
+# R restarts through the game's boot room (titleroom); the checkpoint file survives.
+[[assert]]
+tick = 5
+room = "titleroom"
+kid_count = 0
+
+# The load enters the saved room and sets the declared globals again.
+[[assert]]
+tick = 6
+room = "room_1"
+kid_count = 1
+global.flag1 = { exact = 1.0 }
+global.item1 = { exact = 1.0 }
+global.boss1 = { exact = 1.0 }
+
+[[assert]]
+tick = 7
+room = "room_1"
+kid_count = 1
+status = "running"
+death = 1
