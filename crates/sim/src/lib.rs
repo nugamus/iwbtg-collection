@@ -24,6 +24,7 @@ pub mod anim;
 pub mod builtins;
 pub mod collide;
 pub mod def;
+pub mod draw;
 pub mod error;
 pub mod events;
 pub mod hash;

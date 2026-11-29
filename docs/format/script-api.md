@@ -129,6 +129,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `degtorad(?) -> float` (can fail) (cost: 1): Degrees to radians.
 - `destroy(Instance) -> ()` (can fail) (cost: 1): Destroys an instance now; its Destroy event runs first.
 - `div(?, ?) -> float` (can fail) (cost: 1): GML `a div b`: integer division truncated toward zero; a zero divisor is an error.
+- `draw(map) -> ()` (can fail) (cost: 1): Draws this tick, for the client only: `draw(#{ text: "Hi", x: 100.0, y: 50.0, size: 16.0, colour: "#ffffff", alpha: 1.0 })`. `x` and `y` are the top-left corner in room pixels; `size` is 1 to 512 (16 when absent), `colour` `#rrggbb` (white), `alpha` 0 to 1 (1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.
 - `dsin(?) -> float` (can fail) (cost: 1): Sine of an angle in degrees.
 - `emit(string) -> ()` (can fail) (cost: 1): Queues a named signal for the client (a sound cue, a flash); at most 64 bytes.
 - `exists(Instance) -> bool` (cost: 1): Whether the instance handle still refers to a live instance.

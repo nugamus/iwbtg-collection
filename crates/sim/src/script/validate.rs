@@ -99,6 +99,8 @@ pub const STATE_FNS: &[&str] = &[
     "play_music",
     "stop_music",
     "shake",
+    // A draw is an effect for the client this tick (#1385), so it is not allowed to short-circuit.
+    "draw",
     "print",
     "debug",
     // They change the array value they are called on (#1383).
