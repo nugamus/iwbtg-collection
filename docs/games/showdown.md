@@ -7,8 +7,8 @@ slug: showdown
 source: https://delicious-fruit.com/game/14697
 engine: gm8
 status: converted
-objects_total: 277
-objects_specced: 118
+objects_total: 283
+objects_specced: 124
 objects_scripted: 159
 traces_passing: 20
 traces_total: 20
@@ -20,7 +20,7 @@ Port target: games repo issue #18. The package is `games/showdown/` (base and ce
 and presets #74). The clean-room spec is games #73. Progress front-matter is read by
 `progress/generate.py`. `null` and `unknown` mean **not measured yet**; filling them is tracked by
 [#1367](https://github.com/nugamus/iwbtg-collection/issues/1367). The package has **108 scripts**
-covering 159 objects and 118 preset/built-in objects (277 in all); 20/20 trace cases pass. Status
+covering 159 objects and 124 preset/built-in objects (283 in all); 20/20 trace cases pass. Status
 stays `converted` until the user's playtest approves Beta. Add the game's open questions and
 deviation log below as work reaches it, following the [per-game page template](README.md).
 
@@ -235,7 +235,9 @@ values the spec does not record, the script header says "standard model".
   `script =`, instead of a raw `script =` line pointing at a missing `.rhai`. That keeps every
   placed instance resolving and the package loadable (`pkg check` 0 errors), at the cost of those
   kinds doing nothing. Tier F3 — none is placed on the route or traced. Contract: none — pinned by
-  `pkg check` and the 20/20 trace run. Evidence: games#74, SHO-063, SHO-092. Decided 2026-11-29.
+  `pkg check` and the 20/20 trace run. The six path launcher kinds (`@object665_path` …
+  `@object775_path`) are no longer inert: they follow their captured paths (Open below).
+  Evidence: games#74, SHO-063, SHO-092. Decided 2026-11-29.
 - **The bosses are not fightable in normal play** — the final boss `object908` is placed at
   (556,308) above a shelf the Kid cannot reach from `room_49`'s floor, and the mid-boss
   `object889` is created at (432,-200); their movement and attack alarms are not in the spec
@@ -245,12 +247,14 @@ values the spec does not record, the script header says "standard model".
   patterns and the room layout land). Contract: `lifecycle/showdown_boss_whiteout_clear` (the
   scaffold start; the reachability itself is Open below). Evidence: SHO-041, SHO-124,
   research#340. Decided 2026-11-29.
-- **The remaining `pkg check` reach warnings (10)** — the script pass cleared the pre-#74
-  warnings (the 40 timing-room reach warnings from the missing scripts); 10 remain and all follow
-  from the `room_14` route break (games#93): `room_15` … `room_24` are reported unreachable. They
-  are reach warnings, not structural or script errors. Tier F1 (route). Contract: none — the route
-  break is Open below and cannot have a route contract until the `room_14` exit is fixed.
-  Evidence: `pkg check`, games#93. Decided 2026-11-29.
+- **The remaining `pkg check` warnings (17)** — the script pass cleared the pre-#74 warnings (the
+  40 timing-room reach warnings from the missing scripts). 10 remain and all follow from the
+  `room_14` route break (games#93): `room_15` … `room_24` are unreachable. The other 7 come with
+  the path movers: 1 smooth-path warning (`ringo_p01`, not followed by any mover) and 6
+  `launch = "path"` format-0 alias warnings on the six `@object*_path` presets (#1267). They are
+  warnings, not structural or script errors. Tier F1 (route) for the reach set; F3 for the format
+  warnings. Contract: none — the route break is Open below. Evidence: `pkg check`, games#93,
+  research#312. Decided 2026-11-29.
 - **Orphan stage rooms stay for Classic only** — `stage010` and `stage02`–`stage06` are listed
   after `room_end`, are entered by nothing, and are kept in the package (Classic can load them)
   but are not on the ranked chain or in any map. `stage06`'s DQ01 puzzle is broken (SHO-096).
@@ -314,10 +318,12 @@ fidelity. All opened 2026-11-29.
 - **`hari_dossun` (F1)** — placed 13× on the route (`room_37`, `room_38`) with 41 lines of events
   and no spec claim; loads as a static `killer` preset. Evidence needed: a claim from the
   extraction (research#323, research#340).
-- **Path and timeline movers (F2)** — 32 `path_start` creation-code calls (`@killer_5`–`8`,
-  `@killer_11`, `@killer_21`, `@dq01_player`) and the `timelinetuki_sakuzyo` timeline are not
-  converted (research#312, research#336); those objects stand still and `timelinetuki_sakuzyo`
-  is a `decor`. Evidence needed: research#312/#336.
+- **Timeline and DQ01 path (F2)** — the 31 path movers are now wired: the six `@object*_path`
+  trap presets follow their `paths/` entries at the captured `path_speed` with
+  `path_end = "restart"`, pinned by `physics/showdown_path_mover` (SHO-101, SHO-104, SHO-129).
+  What remains unconverted is the `timelinetuki_sakuzyo` timeline (still a `decor`) and
+  `@dq01_player`'s `path_position` in the orphan room (research#312, research#336). Contract
+  needed: none for the movers; evidence needed: research#312/#336 for the two remaining items.
 - **The route breaks at stage 15 (F1)** — the converted `room_14` places no exit warp to
   `room_15` (its only warp-like instance is `@warp_idou_block`), so `pkg check` warns that
   `room_15` … `room_24` are unreachable and a ranked run cannot pass stage 15. Tracked as
