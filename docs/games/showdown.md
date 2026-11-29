@@ -206,6 +206,15 @@ values the spec does not record, the script header says "standard model".
   F1. Contract: `lifecycle/showdown_boss_whiteout_clear` (asserts the tick-1 freeze and that a
   Shoot press afterwards creates a bullet). Evidence: SHO-041, A3-017, client#1796. Decided
   2026-11-29.
+- **Room 14's exit (the ranked route break)** — the original exit is a push-block chain, not a
+  placed warp: `warpIdouBlock` at (576,480) creates `warpBikkuri` at (224,-300) when a
+  `pushBlock` touches it, and the falling warp (vspeed 0.5) sends the Kid to `room_15` on touch
+  (SHO-090, SHO-085; games#93, research `d4f62c4`). The port now scripts that chain and keeps the
+  push-block requirement; `room_24`'s exit was already the mid-boss whiteout's
+  `room_goto(room_25)` (SHO-039), and `room_41`'s `TikakuWarp` already carries
+  `roomTo = "room_42"`. `pkg check`'s 10 reach warnings are gone, so the timing chain reaches
+  `room_49` and `room_end`. Tier F1 (route). Contract: none — `pkg check`'s reachability is the
+  check. Evidence: SHO-009/SHO-024 (updated), SHO-090, games#93. Decided 2026-11-29.
 
 ### Known differences
 
@@ -244,17 +253,15 @@ values the spec does not record, the script header says "standard model".
   (SHO-124, research#340) and the port's scripts leave `step()` empty. The HP, death, whiteout and
   results chain is implemented and pinned by `lifecycle/showdown_boss_whiteout_clear`, which
   reaches the boss from a save-point scaffold. Tier F1 (a ranked run cannot finish until the boss
-  patterns and the room layout land). Contract: `lifecycle/showdown_boss_whiteout_clear` (the
-  scaffold start; the reachability itself is Open below). Evidence: SHO-041, SHO-124,
+  patterns land; the route itself is whole now). Contract: `lifecycle/showdown_boss_whiteout_clear`
+  (the scaffold start; the reachability itself is Open below). Evidence: SHO-041, SHO-124,
   research#340. Decided 2026-11-29.
-- **The remaining `pkg check` warnings (11)** — the script pass cleared the pre-#74 warnings (the
-  40 timing-room reach warnings from the missing scripts). 10 remain and all follow from the
-  `room_14` route break (games#93): `room_15` … `room_24` are unreachable. The other is the
-  smooth-path warning (`ringo_p01`, not followed by any mover). They are warnings, not structural
-  or script errors. Tier F1 (route) for the reach set; F3 for the smooth path. Contract: none —
-  the route break is Open below. Evidence: `pkg check`, games#93, research#312. Decided
-  2026-11-29. (The 6 `launch = "path"` alias warnings the path movers first raised were a client
-  false positive, fixed in #1795: `launch = "path"` is a general trap form.)
+- **The remaining `pkg check` warning (1)** — the smooth path `ringo_p01` is loaded but no mover
+  follows it, and the sim does not follow smooth paths yet (M8). It is a warning, not a structural
+  or script error. Tier F3. Contract: none — pinned by `pkg check`. Evidence: `pkg check`,
+  research#312. Decided 2026-11-29. The 10 `room_15`…`room_24` reach warnings are gone with the
+  `room_14` exit fix (Fixed bugs above); the 6 `launch = "path"` alias warnings were a client
+  false positive, fixed in #1795.
 - **Orphan stage rooms stay for Classic only** — `stage010` and `stage02`–`stage06` are listed
   after `room_end`, are entered by nothing, and are kept in the package (Classic can load them)
   but are not on the ranked chain or in any map. `stage06`'s DQ01 puzzle is broken (SHO-096).
@@ -299,8 +306,10 @@ fidelity. All opened 2026-11-29.
   `movingPlatform` is contracted (`physics/showdown_moving_platform`, from a3-t15-a/t-mot-08-a);
   the scripted variants' full motion is still Open. Contract needed for the variants. Evidence:
   research#340.
-- **Proximity warp radius (F1, route)** — `TikakuWarp` (SHO-067) warps to `roomTo` within 32 px.
-  Contract needed. Evidence: research#340.
+- **Proximity warp radius and fade (F1/F2)** — `TikakuWarp` (SHO-067) warps to `roomTo` within
+  32 px and fades its alpha with the distance (Create alpha 0). The radius and the exact ramp are
+  Inferred, so the port uses a 32 px radius and a linear fade (standard model); room_41's exit
+  works. Contract needed for the exact radius/ramp. Evidence: research#340, SHO-067.
 - **Warp targets without a captured `roomTo` (F1, route)** — `warpIdou`, `warpIdouC`,
   `warpBikkuri`, `sawattarakieruWarp` use `room_goto_next` (SHO-090). Contract needed.
   Evidence: research#340.
@@ -324,7 +333,3 @@ fidelity. All opened 2026-11-29.
   What remains unconverted is the `timelinetuki_sakuzyo` timeline (still a `decor`) and
   `@dq01_player`'s `path_position` in the orphan room (research#312, research#336). Contract
   needed: none for the movers; evidence needed: research#312/#336 for the two remaining items.
-- **The route breaks at stage 15 (F1)** — the converted `room_14` places no exit warp to
-  `room_15` (its only warp-like instance is `@warp_idou_block`), so `pkg check` warns that
-  `room_15` … `room_24` are unreachable and a ranked run cannot pass stage 15. Tracked as
-  games#93 (base/converter).
