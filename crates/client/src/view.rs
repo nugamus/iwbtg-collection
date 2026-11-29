@@ -354,48 +354,38 @@ impl NewRun {
     }
 }
 
-/// Whether a save's `room` belongs to `map`: its stage rooms or its ranked start room. A map
-/// that declares no rooms at all never rejects a save (there is no evidence it is another map's).
-fn save_in_map(def: &iwbtg_sim::def::GameDef, map: Option<&str>, room: &str) -> bool {
-    let Some(index) = def.map_index(map) else {
-        return true;
-    };
-    let Some(map) = def.maps.get(usize::from(index)) else {
-        return true;
-    };
-    let mut declared = false;
-    for trigger in &map.timing.stages {
-        let iwbtg_sim::timing::TimingTrigger::EnterRoom(id) = trigger else {
-            continue;
-        };
-        let Ok(at) = usize::try_from(id.0) else {
-            continue;
-        };
-        let Some(def_room) = def.rooms.get(at) else {
-            continue;
-        };
-        declared = true;
-        if def_room.name == room {
-            return true;
+/// Where a run opens: an explicit point (game select's practice pickers, #39) wins.
+///
+/// Time Attack (stripped) is always a new game at the ranked start. Classic opens the game as it
+/// starts (#1620, m5; docs/product.md, Two ways to play each game): the package's first room
+/// (`GameDef::start_room`), so a game that keeps its title, file select and difficulty select
+/// runs them, and one without them just starts, as the original did. The client never reads its
+/// save file to choose a start; the game's own menu (New game, Continue) owns the saves.
+fn run_start(
+    def: &iwbtg_sim::def::GameDef,
+    mode: iwbtg_sim::stripped::PlayMode,
+    explicit: Option<iwbtg_sim::room::StartPoint>,
+) -> iwbtg_sim::room::StartPoint {
+    use iwbtg_sim::room::StartPoint;
+    if let Some(start) = explicit {
+        return start;
+    }
+    if mode == iwbtg_sim::stripped::PlayMode::Stripped {
+        StartPoint::NewGame { difficulty: 0 }
+    } else {
+        StartPoint::Room {
+            room: def.start_room,
+            difficulty: 0,
         }
     }
-    if let Some(start) = map.start.room {
-        declared = true;
-        let at = usize::try_from(start.0).unwrap_or(usize::MAX);
-        if def.rooms.get(at).is_some_and(|r| r.name == room) {
-            return true;
-        }
-    }
-    !declared
 }
 
 /// Builds the sim for `pkg` (`shell::load` calls this before the run opens, so a game that cannot
 /// be set up never opens; nothing in `world` changes). A start that halts is not an error here.
 /// `map` is the map id, `None` the first; `mode` is the run's play mode, `None` the command
 /// line's default (`--ranked` or Play original); `start` is an explicit start point (game
-/// select's practice pickers, #39), `None` the mode's own (a new game for Ranked, the save or a
-/// new game for Play original). `sprites` are `pkg`'s decoded strips
-/// (`package::sprite_images`), decoded by the caller off the UI thread when it can.
+/// select's practice pickers, #39), `None` the mode's own ([`run_start`]). `sprites` are `pkg`'s
+/// decoded strips (`package::sprite_images`), decoded by the caller off the UI thread when it can.
 pub(crate) fn new_run(
     world: &World,
     pkg: &Package,
@@ -413,25 +403,9 @@ pub(crate) fn new_run(
     });
     let def = Arc::clone(&pkg.def);
     let options = SimOptions {
-        // Ranked (stripped) is always a new game; Play original resumes the save file when
-        // there is one, else a new game in the game's `new_game_room`. The title and menus come
-        // with the rest of the client; until then the first thing on screen is the first room.
-        // An explicit `start` (practice) wins over both.
-        start: start.unwrap_or(if mode == PlayMode::Stripped {
-            iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 }
-        } else {
-            let saved = crate::savefile::start_point(&def);
-            // A save made in another map (kaenbyou's extra Boss hub) is not the save of the map
-            // being opened: Play opens this map as it starts, not a room of the other one.
-            match saved {
-                iwbtg_sim::room::StartPoint::FromSave(ref c)
-                    if !save_in_map(&def, map, &c.room.0) =>
-                {
-                    iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 }
-                }
-                other => other,
-            }
-        }),
+        // Classic opens the game as it starts; Ranked is always a new game at the ranked start;
+        // an explicit `start` (practice) wins over both ([`run_start`]).
+        start: run_start(&def, mode, start),
         // Every run draws a random seed, as the originals do (docs/product.md; the replay keeps
         // it). A `--screenshot` check keeps seed 0, so it looks the same every time.
         seed: if config.fresh_seed {
@@ -1334,6 +1308,76 @@ fn take_screenshot(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// #1620 (m5): Classic opens the game as it starts, its own first room, and never reads the
+    /// save file to resume a run. Time Attack still starts a new game at the ranked start, and an
+    /// explicit start (practice) wins. The package's `start_room` is the title/menu room when it
+    /// keeps one, so this proves the client does not pick `new_game_room` or a save instead.
+    #[test]
+    fn a_classic_run_opens_the_games_first_room_and_never_resumes_a_save() {
+        use iwbtg_sim::stripped::PlayMode;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
+        let opened = crate::package::open(&dir, false).unwrap();
+        let mut def = (*opened.def).clone();
+        let room = |d: &iwbtg_sim::def::GameDef, name: &str| {
+            iwbtg_sim::def::RoomId(
+                u32::try_from(d.rooms.iter().position(|r| r.name == name).unwrap()).unwrap(),
+            )
+        };
+        // A game whose own start is its title room and whose new game (after the menu) is another.
+        def.start_room = room(&def, "goal");
+        def.new_game_room = room(&def, "stage");
+        let first = room(&def, "goal");
+        let new_game = room(&def, "stage");
+        let pkg = Package {
+            files: Arc::clone(&opened.files),
+            def: Arc::new(def),
+            gameplay_hash: opened.gameplay_hash,
+            sound_bytes: opened.sound_bytes.clone(),
+        };
+        let mut world = World::new();
+        world.insert_resource(RunConfig {
+            ranked: false,
+            fresh_seed: false,
+            interpolate: false,
+        });
+
+        let classic = new_run(&world, &pkg, None, Some(PlayMode::Original), None, Vec::new()).unwrap();
+        assert_eq!(
+            classic.game.sim.world().room,
+            first,
+            "Classic opens the game's own first room"
+        );
+        assert_eq!(
+            classic.start.options.start,
+            iwbtg_sim::room::StartPoint::Room {
+                room: first,
+                difficulty: 0
+            }
+        );
+
+        let ranked = new_run(&world, &pkg, None, Some(PlayMode::Stripped), None, Vec::new()).unwrap();
+        assert_eq!(
+            ranked.game.sim.world().room,
+            new_game,
+            "Time Attack's start is unchanged"
+        );
+
+        let practice = iwbtg_sim::room::StartPoint::Room {
+            room: new_game,
+            difficulty: 2,
+        };
+        let run = new_run(
+            &world,
+            &pkg,
+            None,
+            Some(PlayMode::Original),
+            Some(practice.clone()),
+            Vec::new(),
+        )
+        .unwrap();
+        assert_eq!(run.start.options.start, practice, "an explicit start wins");
+    }
 
     #[test]
     fn a_screenshot_run_advances_time_by_frames_not_by_the_wall_clock() {
