@@ -663,6 +663,8 @@ pub fn write_to(store: &Store, s: &Settings) -> Result<(), String> {
 struct Slot {
     store: Option<Store>,
     current: Settings,
+    /// A change is in memory that the file does not have yet ([`flush`] writes it).
+    dirty: bool,
 }
 
 static STORE: Mutex<Option<Slot>> = Mutex::new(None);
@@ -680,6 +682,7 @@ pub fn load(isolated: bool) -> Settings {
     *store() = Some(Slot {
         store: backing,
         current: current.clone(),
+        dirty: false,
     });
     current
 }
@@ -694,22 +697,41 @@ pub fn isolated() -> bool {
     store().as_ref().is_some_and(|s| s.store.is_none())
 }
 
-/// Changes the settings and writes the file when something changed.
-pub fn update(change: impl FnOnce(&mut Settings)) {
+/// Changes the settings in memory. [`flush`] writes the file; [`update`] does both. A drag can
+/// call this every frame and flush once when the pointer is released.
+pub fn set_memory(change: impl FnOnce(&mut Settings)) -> bool {
     let mut guard = store();
-    let Some(st) = guard.as_mut() else { return };
+    let Some(st) = guard.as_mut() else { return false };
     let mut next = st.current.clone();
     change(&mut next);
     if next == st.current {
+        return false;
+    }
+    st.current = next;
+    st.dirty = true;
+    true
+}
+
+/// Writes the settings changed since the last write. A failed write keeps them for the next try.
+pub fn flush() {
+    let mut guard = store();
+    let Some(st) = guard.as_mut() else { return };
+    if !st.dirty {
         return;
     }
     if let Some(store) = &st.store
-        && let Err(e) = write_to(store, &next)
+        && let Err(e) = write_to(store, &st.current)
     {
-        // Keep the change for this session; the next change tries again.
         storage::warn(&format!("settings {e}"));
+        return;
     }
-    st.current = next;
+    st.dirty = false;
+}
+
+/// Changes the settings and writes the file when something changed.
+pub fn update(change: impl FnOnce(&mut Settings)) {
+    set_memory(change);
+    flush();
 }
 
 #[cfg(test)]
