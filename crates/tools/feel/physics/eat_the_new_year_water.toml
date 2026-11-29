@@ -1,0 +1,48 @@
+# eat_the_new_year's water (A4-092): the Kid drops inside the room_2 water rectangle, its fall
+# speed is capped, the air jump is refreshed every tick, and a double jump works from inside. The
+# trace research eat-the-new-year/kid-a4-water pins the same cap and refresh (the trace removed the
+# nearby fish with --gml; this contract keeps the run short so the hazard stays out of play).
+id = "physics/eat_the_new_year_water"
+impact = "F1"
+package = "eat_the_new_year"
+start = { room = "room_2", difficulty = 0 }
+save = { room = "room_2", x = 1200.0, y = 680.0 }
+play_mode = "original"
+seed = 0
+evidence = ["research:eat-the-new-year/kid-a4-water", "spec:research/specs/engines/gm8/kid/yuutu-machinary.md#A4-092", "spec:eat-the-new-year/ENT-016"]
+
+inputs = """
+frames 30-31: hold jump
+frame 34: end
+"""
+
+# Falling inside the water: the end-of-tick speed is the cap (2) plus one gravity step (0.4),
+# so the Kid sinks at a constant 2.4 px per tick instead of accelerating.
+[[assert]]
+tick = 10
+kid.vspeed = { within = 0.5, of = 2.4, why = "the capped fall speed; the cap is 2 then gravity adds 0.4" }
+kid.y = { within = 0.5, of = 698.0, why = "the capped fall position" }
+
+# The water refreshes the air jump every tick, so the double jump is available.
+[[assert]]
+tick = 12
+kid.djump = { exact = 1.0 }
+
+# A jump pressed inside the water rises on the pressed step and the refresh restores the air jump
+# in the same tick. The water does not eat the jump.
+[[assert]]
+tick = 32
+kid.vspeed = { within = 1.0, of = -6.2, why = "the air jump starts rising; the release cut and the exact speed vary a little" }
+kid.y = { within = 0.5, of = 733.2, why = "the air-jump start height" }
+kid.djump = { exact = 1.0 }
+
+# Still inside the water, still rising, and still in play (the run stays short so the nearby fish
+# and killer props never enter the scenario).
+[[assert]]
+tick = 34
+kid.vspeed = { within = 1.0, of = -2.3, why = "the released jump keeps rising under the water cap" }
+kid.y = { within = 0.5, of = 728.2, why = "the rising height" }
+kid.djump = { exact = 1.0 }
+status = "running"
+kid_count = 1
+death = 0
