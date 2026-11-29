@@ -219,8 +219,8 @@ values the spec does not record, the script header says "standard model".
   (updated), SHO-090, games#93. Decided 2026-11-29. **Open:** the push now follows A3-188
   (2 px on support, gravity 1 with the fall capped at 4; `physics/showdown_push_block`), but
   the lower block stops at (480,480) beside the (512,480) block, so the straight route to the
-  `warpIdouBlock` at (576,480) does not exist. The exit needs the upper block route; Open
-  below, games#97.
+  `warpIdouBlock` at (576,480) does not exist. The remaining route uses the upper block;
+  Open below, games#97.
 
 ### Known differences
 
@@ -333,10 +333,10 @@ fidelity. All opened 2026-11-29.
   an airborne touch pushes too), and with no block under it gravity 1 caps the fall at 4;
   `physics/showdown_push_block` pins the supported push (384,480 -> 480,480). The straight route
   does NOT reach the exit: the (512,416..480) wall splits the lower corridor, so the lower block
-  stops at (480,480) and the `warpIdouBlock` at (576,480) is never touched. The exit needs the
-  upper block (320,128) moved along the y=160 platform, dropped to the y=384 platform and pushed
-  off its right edge into the col18 shaft above the warp. No route contract yet: the first leg
-  needs airborne pushes along y=160 and the full route needs a played run. Evidence: A3-188,
+  stops at (480,480) and the `warpIdouBlock` at (576,480) is never touched. The remaining route
+  is the upper block (320,128): along the y=160 platform, dropped to the y=384 platform and
+  pushed off its right edge into the col18 shaft above the warp. No route contract yet: the
+  first leg needs airborne pushes along y=160 and the full route needs a played run. Evidence: A3-188,
   SHO-085, COL-044; games#97 (open). Opened 2026-11-29.
 - **Room gateway runtime proof (F1, route)** — static reach is proven by `pkg check`; the runtime
   half is partial. `lifecycle/showdown_midboss_trigger` (new) starts `room_24` from a save
