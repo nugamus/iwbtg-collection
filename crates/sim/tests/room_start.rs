@@ -79,6 +79,68 @@ fn start_points() {
     );
 }
 
+/// #1748: Classic at the game's own start carries the client's save file on the world, without
+/// resuming at it: the start room is still the room asked for, the difficulty is the start's,
+/// and the slot is there for the game's own menu (its load room's `LoadGame`) to read.
+#[test]
+fn a_room_start_installs_the_save_without_resuming_at_it() {
+    let (def, select, _load, saved) = load_game();
+    let rules = RunnerRules::default();
+    let mut s = slot(saved);
+    s.difficulty = 1;
+    let mut host = Probe::default();
+    let (w, r) = start(
+        &def,
+        &rules,
+        &mut host,
+        StartPoint::RoomWithSave {
+            room: select,
+            difficulty: 3,
+            save: s.clone(),
+        },
+    );
+    r.unwrap();
+    assert_eq!(w.room, select, "the run starts at its own room, not the save's");
+    assert_eq!(w.save, Some(s), "the file's slot is on the world");
+    assert_eq!(
+        w.engine.run.difficulty, 3,
+        "the start's difficulty, not the slot's"
+    );
+}
+
+/// #1748: the room's creation code can use the installed slot: `rLoad`'s `LoadGame` loads the
+/// saved room and spot, exactly as after a real Continue.
+#[test]
+fn the_start_rooms_creation_code_can_load_the_installed_save() {
+    let (def, _select, load, saved) = load_game();
+    let rules = RunnerRules::default();
+    let s = slot(saved);
+    let mut host = Probe::default();
+    let (w, r) = start(
+        &def,
+        &rules,
+        &mut host,
+        StartPoint::RoomWithSave {
+            room: load,
+            difficulty: 3,
+            save: s.clone(),
+        },
+    );
+    r.unwrap();
+    assert_eq!(w.room, saved, "LoadGame entered the saved room");
+    assert_eq!(w.save, Some(s.clone()));
+    assert_eq!(
+        w.engine.run.difficulty, s.difficulty,
+        "LoadGame applies the save's difficulty"
+    );
+    let kid = ids_of(&w, &def, "kid");
+    assert_eq!(
+        w.get(kid[0]).map(|k| (k.m.x(), k.m.y())),
+        Some((s.x, s.y)),
+        "the kid is at the saved spot"
+    );
+}
+
 /// #1238: `FromSave` carries the checkpoint's stable room name, not an index. A reordering that
 /// moves the room keeps the name pointing at it, and a name this package does not have halts the
 /// start instead of landing in whatever room holds the old index.

@@ -174,6 +174,18 @@ pub enum StartPoint {
         /// Difficulty index.
         difficulty: u8,
     },
+    /// Classic at the game's own start with the client's save file installed before the first
+    /// room's Create (#1748). The slot is on the world, so the game's own menu can Continue
+    /// (`rLoad`'s `LoadGame` action reads it) or delete it (New game); the run itself enters
+    /// `room` and never resumes at the slot. A run with no save uses [`StartPoint::Room`].
+    RoomWithSave {
+        /// The room to enter (the game's own start).
+        room: RoomId,
+        /// Difficulty index.
+        difficulty: u8,
+        /// The file's slot, installed before any room's Create runs.
+        save: SaveSlot,
+    },
     /// From a persisted checkpoint (practice, route testing): the save file a client wrote or a
     /// replay's `FromSave` payload. The checkpoint names its room by the package name
     /// ([`Checkpoint::room`]), so [`start_game`] resolves it against the room sequence; no
@@ -294,7 +306,9 @@ impl RoomHost for EngineHost {
 /// stands in for rInit, Design). Then the start room is entered as the first room of the game:
 /// steps 2 to 7, with Game Start. `NewGame` deletes the save, sets the difficulty and enters
 /// `GameDef::new_game_room` (what warpStart does). `Room` sets the difficulty and enters the
-/// room (the recorder's `--room` jump). `FromSave` resolves the checkpoint's stable room name
+/// room (the recorder's `--room` jump); `RoomWithSave` does the same and puts the client's save
+/// slot on the world before the room's Create (#1748), so the game's own load room can read it,
+/// while the run never resumes at it. `FromSave` resolves the checkpoint's stable room name
 /// here ([`checkpoint_slot`]), stores the runtime slot, sets the difficulty, loads it (the kid
 /// is created before the room, so he is carried in) and enters the saved room.
 /// Before the load, `room`, `room_speed` (the saved room's file speed, R14) and the views are
@@ -371,7 +385,7 @@ fn start_inner<H: RoomHost + ?Sized>(
     stop_if_halted(ctx)?;
     ctx.w.pending.clear();
     create_boot(ctx, host)?;
-    if matches!(start, StartPoint::Room { .. }) {
+    if matches!(start, StartPoint::Room { .. } | StartPoint::RoomWithSave { .. }) {
         age_boot(ctx)?;
     }
     let target = match start {
@@ -389,6 +403,18 @@ fn start_inner<H: RoomHost + ?Sized>(
             }
         }
         StartPoint::Room { room, difficulty } => {
+            ctx.w.engine.run.difficulty = *difficulty;
+            redirect(ctx, *room)
+        }
+        StartPoint::RoomWithSave {
+            room,
+            difficulty,
+            save,
+        } => {
+            // The client's save is on the world before the start room's Create, but the run
+            // still starts at the room: nothing resumes at the slot (#1748). The game's own
+            // load room reads it; its New game deletes it through the normal reset path.
+            ctx.w.save = Some(save.clone());
             ctx.w.engine.run.difficulty = *difficulty;
             redirect(ctx, *room)
         }

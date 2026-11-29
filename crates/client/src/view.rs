@@ -360,7 +360,9 @@ impl NewRun {
 /// starts (#1620, m5; docs/product.md, Two ways to play each game): the package's first room
 /// (`GameDef::start_room`), so a game that keeps its title, file select and difficulty select
 /// runs them, and one without them just starts, as the original did. The client never reads its
-/// save file to choose a start; the game's own menu (New game, Continue) owns the saves.
+/// save file to choose a start; the game's own menu (New game, Continue) owns the saves. When a
+/// save exists it is installed in the start room's world (#1748), so that menu can Continue or
+/// delete it, but the run still starts at `start_room` and never resumes at the slot.
 fn run_start(
     def: &iwbtg_sim::def::GameDef,
     mode: iwbtg_sim::stripped::PlayMode,
@@ -373,9 +375,16 @@ fn run_start(
     if mode == iwbtg_sim::stripped::PlayMode::Stripped {
         StartPoint::NewGame { difficulty: 0 }
     } else {
-        StartPoint::Room {
-            room: def.start_room,
-            difficulty: 0,
+        match crate::savefile::classic_slot(def) {
+            Some(save) => StartPoint::RoomWithSave {
+                room: def.start_room,
+                difficulty: 0,
+                save,
+            },
+            None => StartPoint::Room {
+                room: def.start_room,
+                difficulty: 0,
+            },
         }
     }
 }
@@ -1348,13 +1357,18 @@ mod tests {
             first,
             "Classic opens the game's own first room"
         );
-        assert_eq!(
-            classic.start.options.start,
-            iwbtg_sim::room::StartPoint::Room {
-                room: first,
-                difficulty: 0
-            }
-        );
+        match &classic.start.options.start {
+            // A save file may be installed (#1748); the room is the game's own start either way.
+            iwbtg_sim::room::StartPoint::Room { room, difficulty }
+            | iwbtg_sim::room::StartPoint::RoomWithSave {
+                room, difficulty, ..
+            } => assert_eq!(
+                (*room, *difficulty),
+                (first, 0),
+                "Classic opens the game's own first room"
+            ),
+            other => panic!("Classic must start at its own room, got {other:?}"),
+        }
 
         let ranked = new_run(&world, &pkg, None, Some(PlayMode::Stripped), None, Vec::new()).unwrap();
         assert_eq!(
