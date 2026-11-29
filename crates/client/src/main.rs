@@ -22,6 +22,7 @@ mod locale;
 mod logging;
 mod registration;
 mod render_fix;
+mod save_hint;
 mod settings;
 mod startup_profile;
 mod storage;

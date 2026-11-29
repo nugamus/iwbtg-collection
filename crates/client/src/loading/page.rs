@@ -117,7 +117,7 @@ fn card(c: &mut ChildSpawner, info: &Info, art: Option<Handle<Image>>) {
                 },
                 children![classic_pill()],
             ));
-            classic_body(c, facts);
+            classic_body(c, facts, info.save_hint.as_deref());
         } else {
             body(c, info);
         }
@@ -126,7 +126,7 @@ fn card(c: &mut ChildSpawner, info: &Info, art: Option<Handle<Image>>) {
 
 /// A Classic run's facts in this game and what Play opens (m5 A5): where you last got to, time
 /// played and deaths in Classic, and when you last played (else how often you finished).
-fn classic_body(c: &mut ChildSpawner, facts: &Facts) {
+fn classic_body(c: &mut ChildSpawner, facts: &Facts, save_hint: Option<&str>) {
     let line = match (&facts.furthest, facts.played()) {
         (Some(room), _) => locale::format("loading_last_played_up_to", &[("room", room)]),
         (None, true) => locale::text("loading_played_before").to_owned(),
@@ -166,6 +166,9 @@ fn classic_body(c: &mut ChildSpawner, facts: &Facts) {
             text(&line, Type::barlow(18.0, 600), tokens::INK),
             TextLayout::no_wrap(),
         ));
+        if let Some(hint) = save_hint {
+            c.spawn(text(hint, Type::barlow(14.0, 500), tokens::SOFT));
+        }
         c.spawn(Node {
             display: Display::Grid,
             grid_template_columns: RepeatedGridTrack::flex(3, 1.0),
@@ -310,6 +313,9 @@ fn body(c: &mut ChildSpawner, info: &Info) {
                 TextLayout::no_wrap(),
             ));
         });
+        if let Some(hint) = &info.save_hint {
+            c.spawn(text(hint, Type::barlow(14.0, 500), tokens::SOFT));
+        }
         numbers(c, info);
         mods(c, info);
     });
