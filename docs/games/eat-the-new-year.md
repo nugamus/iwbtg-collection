@@ -128,6 +128,16 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
   Contract: none. Added the eight Kid/engine sprites (`player_idle/running/jump/fall`,
   `mask_player`, `bow`, `blood`, `gameover`) to `[[third_party]]`, rewrote `CREDITS.md` to match,
   and wrote the repo `assets-index.toml`. Evidence: `game.toml`, `CREDITS.md`. Fixed 2026-11-29.
+- **A reload dropped the ticket/boss progression** — Tier F1 (Classic and retry). Contract:
+  `checkpoint/eat_the_new_year_saved_globals`. The scripts write `global.flag1` (ENT-022),
+  `global.item1` (ENT-023) and `global.boss1` (ENT-057), which the standard checkpoint alone did
+  not carry; the package now declares `[save] globals = ["flag1", "item1", "boss1"]` (games#94,
+  client#1775, [save globals](../../format/game.md#save-globals)), so a save point captures them
+  and a load or retry-from-save restores them before `room_1`'s creation code (ENT-070, ENT-072,
+  ENT-075). The declaration is gameplay: the hash moves by design, gameplay
+  `e945ff8c5448c317ef489250615f30c289cf32a04fe987ccacc05a67aa6b4a41` →
+  `4e5e08ebbcb89426e7f4c732297e1ef9fc4d45f615cf17dad8fd452b1bc31f46`, content
+  `83dd2f4c20b31288d162da22dcff909ebb141a54ea35872f4a0584fe0e90dc5d`. Fixed 2026-11-29.
 
 ### Known differences
 
@@ -135,16 +145,6 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
   — `@play_music` is the `music` built-in's `on_create`; the original plays a track only if it is
   not already playing (ENT-097, research#329). Evidence: `objects/play_music.toml`, ENT-097.
   Decided 2026-11-29.
-- **Package globals `flag1`/`item1`/`boss1` are not yet declared for the save** — Tier F1 for
-  Classic and retry (the ticket/boss progression is lost on reload). Contract:
-  `checkpoint/saved_globals`. The scripts write `global.*` and `SaveSlot` carries only
-  `bosses`/`items`/`clear`; the engine now persists globals a package declares in `[save]
-  globals` (client #1775, `crates/sim/src/save.rs`, [save globals](../../format/game.md#save-globals)),
-  so the fix is one package declaration, `[save] globals = ["flag1", "item1", "boss1"]` in
-  `game.toml` (games#94), and the scripts keep the `global.flag1/item1/boss1` names. The package
-  does not declare it yet, so until then a reload loses the state the save must restore (ENT-070,
-  ENT-072). Evidence: `crates/sim/tests/save.rs`,
-  `crates/sim/tests/feel/checkpoint/saved_globals.toml`. Decided 2026-11-29.
 - **The moving platforms carry no motion** — Tier F1 (platform feel). Contract:
   `physics/eat_the_new_year_platform` pins stand-on; the yuuutu carry rule cannot be exercised
   because no placed platform has a speed in the converted data (no movingPlatform creation code;
