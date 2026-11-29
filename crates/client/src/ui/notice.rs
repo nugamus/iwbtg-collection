@@ -32,6 +32,9 @@ pub enum Kind {
     /// A file or folder dropped on the window did not open (`import.rs`, #648). The message is
     /// the body as it stands: the file's name and why.
     Drop,
+    /// The imported library changed (game select's `Delete`, `import::forget`) or a game cannot
+    /// be removed from where it is. The message is the line as it stands.
+    Library,
     /// The browser does not map a controller to its standard layout, so its buttons may be wrong
     /// (`input::watch_unmapped_pads`, web only, #717). The message is not shown: the console has
     /// the controller's name.
@@ -64,6 +67,7 @@ impl Kind {
         match self {
             Kind::Storage => locale::text("notice_not_saved"),
             Kind::Drop => locale::text("notice_not_opened"),
+            Kind::Library => locale::text("notice_library"),
             Kind::Pad => locale::text("notice_controller"),
             Kind::Controls => locale::text("notice_controls"),
             Kind::Update => locale::text("notice_update"),
@@ -79,7 +83,9 @@ impl Kind {
                 let _ = message;
                 locale::text("notice_storage_body").to_string()
             }
-            Kind::Drop | Kind::Controls | Kind::Update | Kind::UpdateReady => message.to_string(),
+            Kind::Drop | Kind::Library | Kind::Controls | Kind::Update | Kind::UpdateReady => {
+                message.to_string()
+            }
             Kind::Pad => {
                 let _ = message;
                 locale::text("notice_pad_body").to_string()
@@ -92,7 +98,9 @@ impl Kind {
         match self {
             Kind::Storage => tokens::AMBER,
             Kind::Drop => tokens::BEHIND,
-            Kind::Pad | Kind::Controls | Kind::Update | Kind::UpdateReady => tokens::RANKED,
+            Kind::Library | Kind::Pad | Kind::Controls | Kind::Update | Kind::UpdateReady => {
+                tokens::RANKED
+            }
         }
     }
 
@@ -100,7 +108,7 @@ impl Kind {
     pub fn icon(self) -> Icon {
         match self {
             Kind::Storage => Icon::NoteWarn,
-            Kind::Drop => Icon::NoteFile,
+            Kind::Drop | Kind::Library => Icon::NoteFile,
             Kind::Pad => Icon::NotePad,
             Kind::Controls => Icon::NoteInfo,
             Kind::Update | Kind::UpdateReady => Icon::Update,
@@ -111,7 +119,7 @@ impl Kind {
     pub fn once(self) -> bool {
         match self {
             Kind::Storage | Kind::Pad => true,
-            Kind::Drop | Kind::Controls | Kind::Update | Kind::UpdateReady => false,
+            Kind::Drop | Kind::Library | Kind::Controls | Kind::Update | Kind::UpdateReady => false,
         }
     }
 

@@ -62,14 +62,18 @@ const ART_RADIUS: usize = 8;
 
 pub struct ShelfPlugin {
     pub library: Option<PathBuf>,
+    /// List the imported library beside the folder (a `--screenshot` check keeps the folder's
+    /// only, so a capture never depends on this machine's library).
+    pub with_library: bool,
 }
 
 impl Plugin for ShelfPlugin {
     fn build(&self, app: &mut App) {
         let folder = self.library.clone();
+        let with_library = self.with_library;
         app.init_resource::<ShelfState>()
             .add_systems(OnEnter(AppScreen::Shelf), move |world: &mut World| {
-                enter(world, folder.as_deref())
+                enter(world, folder.as_deref(), with_library)
             })
             .add_observer(on_activate)
             .add_observer(on_click)
@@ -251,15 +255,19 @@ pub enum ShelfButton {
 }
 
 /// Opening the shelf: the library (read once, kept with game select's), the facts, the page.
-fn enter(world: &mut World, folder: Option<&Path>) {
-    let paths = folder.map(super::select::packages).unwrap_or_default();
+fn enter(world: &mut World, folder: Option<&Path>, with_library: bool) {
+    let mut paths = folder.map(super::select::packages).unwrap_or_default();
+    let folder_len = paths.len();
+    if with_library {
+        paths.extend(crate::import::library_from_data());
+    }
     let keys: Vec<library::PathKey> = paths.iter().map(|p| library::path_key(p)).collect();
     let fresh = world
         .get_resource::<Library>()
         .is_none_or(|l| !l.matches(folder, &paths, &keys));
     if fresh {
         let lib = world.resource_scope(|_, mut images: Mut<Assets<Image>>| {
-            Library::load(folder, &paths, &mut images)
+            Library::load_with(folder, &paths, folder_len, &mut images)
         });
         world.insert_resource(lib);
     }
@@ -1326,6 +1334,7 @@ mod tests {
             .insert_state(AppScreen::Shelf)
             .add_plugins(ShelfPlugin {
                 library: Some(fixtures),
+                with_library: false,
             });
         app.update();
         app.update();

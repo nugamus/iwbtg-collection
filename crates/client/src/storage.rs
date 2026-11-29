@@ -65,6 +65,13 @@ impl Store {
         self.inner.describe(name)
     }
 
+    /// The store's folder on this machine, or `None` where the store has no file paths (the
+    /// browser's `localStorage`). The imported library is a folder of files
+    /// ([`crate::import`]); this is the one place that needs its path.
+    pub fn root(&self) -> Option<&std::path::Path> {
+        self.inner.root()
+    }
+
     /// Reads bytes. `Ok(None)` is nothing stored under `name`.
     pub fn read(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
         self.inner.read(name)
@@ -135,6 +142,11 @@ mod backend {
 
         pub fn describe(&self, name: &str) -> String {
             self.path(name).display().to_string()
+        }
+
+        /// The folder of this store: the native store has one.
+        pub fn root(&self) -> Option<&Path> {
+            Some(&self.root)
         }
 
         pub fn read(&self, name: &str) -> Result<Option<Vec<u8>>, String> {
@@ -298,6 +310,11 @@ mod backend {
 
         pub fn describe(&self, name: &str) -> String {
             format!("localStorage[{}]", self.key(name))
+        }
+
+        /// The browser's storage is not a folder: there are no paths to list or open.
+        pub fn root(&self) -> Option<&std::path::Path> {
+            None
         }
 
         pub fn read_text(&self, name: &str) -> Result<Option<String>, String> {

@@ -1,15 +1,17 @@
 //! Importing packages (docs/architecture/client/import.md, #36).
 //!
 //! - An `.iwbz` the client opens (from the command line, which is also what an OS file
-//!   association calls) is kept in the library, `library/<id>.iwbz` in the data folder, for game
-//!   select (M6) to list.
+//!   association calls) is kept in the library, `library/<id>.iwbz` in the data folder, and game
+//!   select lists the library beside its folder ([`library_packages`]; a `Delete` there removes
+//!   the copied file, [`forget`]).
 //! - A package dropped on the window (an `.iwbz` file or a package folder) opens in the same
 //!   window, from the select screen or during a run (`shell::start`, #841): a run in progress
 //!   ends as when it is left (its replay and stats are finished on `OnExit(Run)`), and the
 //!   client keeps the flags it started with. A drop that does not open shows a notice with the
-//!   file's name and why (`ui::notice`, #648) and nothing changes.
+//!   file's name and why (`ui::notice`, #648) and nothing changes. While a file is held over the
+//!   window, a card says what dropping it does. A `--screenshot` check keeps and shows nothing.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use bevy::prelude::*;
 use bevy::window::FileDragAndDrop;
@@ -18,6 +20,8 @@ use crate::package::{self, OpenError};
 use crate::shell::{self, AppScreen, InRun, LoadedPackage, StartError, StartFailure};
 use crate::storage::{self, Store};
 use crate::ui::notice;
+use crate::ui::widgets::text;
+use crate::ui::{fonts::Type, tokens};
 
 /// Keeps each opened `.iwbz` and opens dropped packages.
 pub struct ImportPlugin {
@@ -50,7 +54,8 @@ impl Plugin for ImportPlugin {
         if self.keep {
             app.add_systems(OnEnter(AppScreen::Run), keep_opened.in_set(InRun));
         }
-        app.add_systems(Update, open_dropped);
+        app.init_resource::<Hovering>()
+            .add_systems(Update, (track_hover, draw_hover.after(track_hover), open_dropped));
     }
 }
 
@@ -72,6 +77,128 @@ fn keep_opened(loaded: Res<LoadedPackage>) {
 /// The library file of a package.
 pub fn library_name(id: &str) -> String {
     format!("library/{id}.{}", iwbtg_format::iwbz::EXTENSION)
+}
+
+/// The imported packages in `store`'s library, by file name. Empty on the web, whose store has
+/// no folder (the browser's library was fetched, not copied, #29) and for a store with nothing
+/// imported.
+pub fn library_packages(store: &Store) -> Vec<PathBuf> {
+    let Some(root) = store.root() else {
+        return Vec::new();
+    };
+    let Ok(read) = std::fs::read_dir(root.join("library")) else {
+        return Vec::new();
+    };
+    let mut out: Vec<PathBuf> = read
+        .filter_map(Result::ok)
+        .map(|e| e.path())
+        .filter(|p| package::is_iwbz(p))
+        .collect();
+    out.sort();
+    out
+}
+
+/// [`library_packages`] in the data store this machine has.
+pub fn library_from_data() -> Vec<PathBuf> {
+    Store::data().map_or_else(Vec::new, |s| library_packages(&s))
+}
+
+/// Whether `path` is the client's copy of a game in the data library (the only games game
+/// select's `Delete` may remove: the player's own folder is theirs, not ours).
+pub fn is_library(path: &Path) -> bool {
+    Store::data().is_some_and(|store| is_library_in(&store, path))
+}
+
+fn is_library_in(store: &Store, path: &Path) -> bool {
+    let Some(root) = store.root() else {
+        return false;
+    };
+    path.parent().is_some_and(|dir| dir == root.join("library"))
+}
+
+/// Removes package `id`'s copy from the data library. The player's own file is untouched; the
+/// save, stats and replays stay (they are keyed by the package id, and an imported game with the
+/// same id finds them again).
+pub fn forget(id: &str) -> Result<(), String> {
+    let store = Store::data().ok_or("there is no data folder")?;
+    store.remove(&library_name(id))
+}
+
+/// A file is held over the window.
+#[derive(Resource, Default, Debug)]
+struct Hovering(bool);
+
+/// The card shown while a file is held over the window.
+#[derive(Component)]
+struct DropOverlay;
+
+/// Reads the window's drag-and-drop events: a held file shows the card, leaving or dropping
+/// takes it away. [`open_dropped`] reads the same events to open a dropped package.
+fn track_hover(mut drops: MessageReader<FileDragAndDrop>, mut hovering: ResMut<Hovering>) {
+    for drop in drops.read() {
+        hovering.0 = matches!(drop, FileDragAndDrop::HoveredFile { .. });
+    }
+}
+
+/// Shows the drop card over whatever is on screen while a file is held over the window.
+fn draw_hover(
+    mut commands: Commands,
+    hovering: Res<Hovering>,
+    shown: Query<Entity, With<DropOverlay>>,
+) {
+    if !hovering.0 {
+        for entity in &shown {
+            commands.entity(entity).despawn();
+        }
+        return;
+    }
+    if !shown.is_empty() {
+        return;
+    }
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                top: Val::Px(0.0),
+                bottom: Val::Px(0.0),
+                justify_content: JustifyContent::Center,
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            BackgroundColor(tokens::black(0.55)),
+            GlobalZIndex(35),
+            Pickable::IGNORE,
+            DropOverlay,
+        ))
+        .with_children(|root| {
+            root.spawn((
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    align_items: AlignItems::Center,
+                    row_gap: Val::Px(8.0),
+                    padding: UiRect::all(Val::Px(28.0)),
+                    border: UiRect::all(Val::Px(2.0)),
+                    border_radius: BorderRadius::all(Val::Px(14.0)),
+                    ..default()
+                },
+                BackgroundColor(tokens::CARD_MID),
+                BorderColor::all(tokens::RANKED),
+            ))
+            .with_children(|card| {
+                card.spawn(text(
+                    crate::locale::text("drop_title"),
+                    Type::barlow(22.0, 700),
+                    tokens::INK,
+                ));
+                card.spawn(text(
+                    crate::locale::text("drop_body"),
+                    Type::barlow(14.0, 400),
+                    tokens::SOFT,
+                ));
+            });
+        });
 }
 
 /// Stores `bytes` as the library copy of package `id`. Returns false when the same file was
@@ -209,6 +336,55 @@ mod tests {
             "a new version replaces it"
         );
         assert_eq!(std::fs::read(dir.join("library/demo.iwbz")).unwrap(), b"two");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn a_held_file_shows_the_drop_card() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_message::<FileDragAndDrop>()
+            .add_plugins(ImportPlugin { keep: false });
+        app.update();
+        assert_eq!(cards(&mut app), 0, "nothing held: no card");
+
+        app.world_mut().write_message(FileDragAndDrop::HoveredFile {
+            window: Entity::PLACEHOLDER,
+            path_buf: PathBuf::from("game.iwbz"),
+        });
+        app.update();
+        assert_eq!(cards(&mut app), 1, "a held file says what a drop does");
+
+        app.world_mut().write_message(FileDragAndDrop::HoveredFileCanceled {
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+        assert_eq!(cards(&mut app), 0, "leaving the window takes it away");
+    }
+
+    fn cards(app: &mut App) -> usize {
+        let world = app.world_mut();
+        world
+            .query_filtered::<Entity, With<DropOverlay>>()
+            .iter(world)
+            .count()
+    }
+
+    #[test]
+    fn the_library_lists_its_imported_packages() {
+        let dir = std::env::temp_dir().join(format!("iwbtg-library-list-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("library")).unwrap();
+        std::fs::write(dir.join("library/demo.iwbz"), b"one").unwrap();
+        std::fs::write(dir.join("library/notes.txt"), b"x").unwrap();
+        let store = Store::at(dir.clone());
+        let paths = library_packages(&store);
+        assert_eq!(paths, vec![dir.join("library/demo.iwbz")], "only .iwbz files");
+        assert!(is_library_in(&store, &paths[0]));
+        assert!(!is_library_in(&store, &dir.join("demo.iwbz")), "not the library's copy");
+
+        store.remove(&library_name("demo")).unwrap();
+        assert!(library_packages(&store).is_empty(), "removed: no longer listed");
         std::fs::remove_dir_all(&dir).ok();
     }
 
