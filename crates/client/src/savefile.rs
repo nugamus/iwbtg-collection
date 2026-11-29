@@ -18,7 +18,9 @@
 //! envelope (an older build's raw slot) is refused; the bytes are kept beside it as `<name>.old`.
 //! Every refusal is one warning and a new game, never a silent resume. `--no-save-file` never
 //! reads or writes it: a ranked run always starts a new game. A Classic run also never reads it
-//! to start (#1620), so a check does not depend on the machine's save state (#1286).
+//! to start (#1620). The shelf checks only whether one exists, to tell a save with no Classic
+//! stats apart from an unplayed game (#1743); a `--screenshot` check keeps neither the stats nor
+//! this check, so a capture still does not depend on the machine's save state (#1286).
 
 use std::sync::OnceLock;
 
@@ -129,6 +131,21 @@ fn enabled() -> bool {
 /// `<data folder>/iwbtg-collection/saves/<game id>.save`; web: a `localStorage` entry).
 pub fn name_for(game_id: &str) -> String {
     format!("saves/{game_id}.save")
+}
+
+/// Whether a save exists for `game_id`, without decoding it: the shelf asks so a save copied in
+/// from another install, which has no Classic stats yet, reads `No stats yet` instead of `Not
+/// started` (#1743). It never resumes, lists or deletes the save; the game's own menu does that.
+/// `--no-save-file` never reads it, so neither does this.
+pub fn has_save(game_id: &str) -> bool {
+    enabled() && Store::data().is_some_and(|store| has_save_in(&store, game_id))
+}
+
+/// [`has_save`] with a store, so tests can exercise it without this machine's data folder.
+fn has_save_in(store: &Store, game_id: &str) -> bool {
+    store
+        .read(&name_for(game_id))
+        .is_ok_and(|bytes| bytes.is_some())
 }
 
 /// Reads a save. `Ok(None)` is nothing saved.
@@ -481,6 +498,21 @@ mod tests {
             start_from(&temp("start-empty"), &def),
             StartPoint::NewGame { difficulty: 0 }
         );
+    }
+
+    /// #1743: the shelf only asks whether a save is there, never whether it is usable; a save
+    /// this build cannot decode is still a save on disk, so a game it belongs to is not reported
+    /// as never played.
+    #[test]
+    fn has_save_reports_a_file_without_decoding_it() {
+        let def = demo_def();
+        let store = temp("has-save");
+        assert!(!has_save_in(&store, &def.id));
+        write(&store, &name_for(&def.id), &def, &slot()).unwrap();
+        assert!(has_save_in(&store, &def.id));
+        store.write(&name_for(&def.id), b"junk").unwrap();
+        assert!(has_save_in(&store, &def.id), "a broken save is still a save");
+        assert!(!has_save_in(&store, "another_game"));
     }
 
     #[test]

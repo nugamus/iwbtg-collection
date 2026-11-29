@@ -190,7 +190,9 @@ impl Info {
             save_hint: None,
             standing: standing(run),
             classic: (run.original && !run.practice)
-                .then(|| crate::shell::shelf::Facts::of(book, id)),
+                // The loading card shows the run's own facts; the save-present case is the
+                // shelf's (#1743).
+                .then(|| crate::shell::shelf::Facts::of(book, id, false)),
         }
     }
 }
