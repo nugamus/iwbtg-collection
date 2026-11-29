@@ -31,6 +31,7 @@ The PR owner reviews the diff once against this list before requesting merge ([0
 - **Does the ruleset or profile change?** A change to a ruleset, `[compat]` profile or deviation says so, and a change that can move an outcome carries the user's decision ([versioning](architecture/versioning.md)).
 - **Is the board migration explicit?** A behavior change gets a new `gameplay_hash` and board; the old board and its replays stay verifiable on the old build. No silent edit to a ranked outcome.
 - **Is the docs trail complete?** Behavior docs land in the same PR, and a deliberate deviation has a deviation-log entry and a feel contract ([games](games/README.md#deviation-log)).
+- **Is the UI evidence there?** A change under a path `crates/client/ui-scenes.toml` covers names its scene and assertion in `## UI evidence`, with the `cargo xtask ui-shots` pictures; a genuinely non-visual change says `No visual change: <why>`.
 
 ## Issues and triage
 

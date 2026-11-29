@@ -11,6 +11,10 @@ Which docs this PR updates, or why none are needed.
 
 Issues filed for findings during this work, or "none".
 
+## UI evidence
+
+Scene ids and the assertion that covers this change (`cargo xtask ui-test`), and the `cargo xtask ui-shots` pictures; or `No visual change: <why>` when the change is not visual.
+
 ## Review checklist
 
 The PR owner ticks this against the diff before requesting merge; the full list and the tier definitions are in [agent workflow](docs/agent-workflow.md#pr-review-checklist) and [fidelity tiers](docs/plans/fidelity-tiers.md).

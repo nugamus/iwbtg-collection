@@ -12,6 +12,9 @@ jobs:
       # `Part of`/`Refs`/`Tracking:` link without closing. A keyword inside a sentence is prose.
       LINK_LINE: '^[[:space:]]*([-*+][[:space:]]+)?(closes|fixes|resolves|part[[:space:]]+of|refs|tracking):?[[:space:]]+([a-z0-9_.-]+/[a-z0-9_.-]+)?#[0-9]+'
     steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
       - name: Self-test the issue-link line pattern
         run: |
           matches() { printf '%s\n' "$1" | grep -Eiq "$LINK_LINE"; }
@@ -40,8 +43,17 @@ jobs:
           fail=0
           body=$(printf '%s\n' "$BODY" | tr -d '\r')
           printf '%s\n' "$body" | grep -Eiq "$LINK_LINE" || { echo "::error::PR body needs an issue link on its own line: 'Closes #<issue>' when this PR finishes the issue, or 'Part of #<issue>' / 'Refs #<issue>' when it is one part of a multi-repo issue. A keyword in prose does not count."; fail=1; }
-          for s in "Docs updated" "Follow-up issues" "User check"; do
-            sec=$(printf '%s\n' "$body" | awk -v h="## $s" '$0==h{f=1;next} /^## /{f=0} f' | grep -v '^\s*$' | grep -v -e 'Which docs this PR' -e 'Issues filed for findings' -e 'Commands to run' || true)
+          for s in "Docs updated" "Follow-up issues" "UI evidence" "User check"; do
+            sec=$(printf '%s\n' "$body" | awk -v h="## $s" '$0==h{f=1;next} /^## /{f=0} f' | grep -v '^\s*$' | grep -v -e 'Which docs this PR' -e 'Issues filed for findings' -e 'Scene ids and the assertion' -e 'Commands to run' || true)
             [ -n "$sec" ] || { echo "::error::Fill in the '$s' section"; fail=1; }
           done
           exit $fail
+      - name: UI evidence names the expected scenes
+        if: github.event_name == 'pull_request'
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          printf '%s\n' "$BODY" | tr -d '\r' > "$RUNNER_TEMP/pr.md"
+          base=$(git merge-base "$BASE" HEAD)
+          python3 -I scripts/check_ui_scenes.py --pr --base "$base" --body-file "$RUNNER_TEMP/pr.md"
