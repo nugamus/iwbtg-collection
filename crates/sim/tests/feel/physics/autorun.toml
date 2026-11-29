@@ -1,0 +1,52 @@
+# A room's forced run (#1792, A2-101/A2-139): the kid moves at the room's `autorun` speed every
+# Step without reading L/R, so held Left or Right cannot change it. The original sets `running`
+# in an action after the movement action, so the kid's first Step in the room is its only normal
+# read; the forced speed applies that tick too, because the autorun action runs after it.
+# Animus's `room_15`/`room_16` are the confirmed case (ANI-138); the public fixture declares the
+# same `autorun = 3` so the mechanism is gated without the private package.
+id = "physics/autorun"
+impact = "F1"
+package = "fixture:autorun"
+start = { room = "room_0", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:ANI-138", "spec:A2-101", "spec:A2-139", "#1792"]
+
+# The kid starts at x 96; the room runs him right at 3 px/tick. Left is held on frames 4-10 and
+# Right on frames 11-20, and neither changes the speed.
+inputs = """
+frame 4: press left
+frame 10: release left
+frame 11: press right
+frame 20: release right
+frame 24: end
+"""
+
+# The entry tick: the movement reads the keys once (none here), then the autorun action writes
+# the forced speed, so the kid already moves 3 px.
+[[assert]]
+tick = 1
+kid.x = { exact = 99.0 }
+kid.hspeed = { exact = 3.0 }
+
+[[assert]]
+tick = 2
+kid.x = { exact = 102.0 }
+
+# Left held: still 3 px/tick to the right, not left.
+[[assert]]
+tick = 6
+kid.x = { exact = 114.0 }
+kid.hspeed = { exact = 3.0 }
+
+# Right held: the same 3 px/tick; the key is never read.
+[[assert]]
+tick = 12
+kid.x = { exact = 132.0 }
+kid.hspeed = { exact = 3.0 }
+
+[[assert]]
+tick = 24
+kid.x = { exact = 168.0 }
+kid_count = 1

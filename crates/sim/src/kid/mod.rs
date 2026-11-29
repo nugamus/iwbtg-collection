@@ -250,7 +250,14 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         EventKind::EndStep => &e.end_step,
         _ => return Ok(Flow::Continue),
     };
-    run_list(ctx, me, list)
+    let flow = run_list(ctx, me, list)?;
+    if flow == Flow::Continue && matches!(ev, EventKind::Step) {
+        // The original's autorun action is the Step's fifth action, after movement, nudge and
+        // vines (#1792, A2-101); running it after the whole list keeps that order without adding
+        // an action to every profile's event list.
+        actions::common::apply_autorun(ctx, me)?;
+    }
+    Ok(flow)
 }
 
 /// What a kid kind with this profile handles.

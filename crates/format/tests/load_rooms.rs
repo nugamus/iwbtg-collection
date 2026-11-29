@@ -312,3 +312,46 @@ fn a_kind_with_a_missing_script_is_not_also_reported_as_not_a_kind() {
         "{errs:?}"
     );
 }
+
+// ---- #1792: the room's forced run ------------------------------------------------------
+
+#[test]
+fn autorun_is_read_into_the_room_definition() {
+    for (value, want) in [("3", 3.0), ("-2.5", -2.5)] {
+        let stage = STAGE1.replace(
+            "size = [800, 608]",
+            &format!("size = [800, 608]\nautorun = {value}"),
+        );
+        let files = package(|f| set(f, "rooms/stage1.toml", stage.into_bytes()));
+        let (def, report) = load_ok(&files, STRICT);
+        assert!(report.ok(), "{}", render(&report));
+        let room = def.rooms.iter().find(|r| r.name == "stage1").expect("stage1");
+        assert_eq!(room.autorun, Some(Real::new(want)), "{value}");
+    }
+}
+
+#[test]
+fn a_package_without_autorun_has_none() {
+    let (def, _) = load_ok(&package(|_| {}), STRICT);
+    assert!(def.rooms.iter().all(|r| r.autorun.is_none()));
+}
+
+#[test]
+fn autorun_must_be_a_finite_non_zero_speed() {
+    let stage = STAGE1.replace("size = [800, 608]", "size = [800, 608]\nautorun = 0");
+    let files = package(|f| set(f, "rooms/stage1.toml", stage.into_bytes()));
+    let errs = errors(&load_report(&files, STRICT));
+    assert!(
+        errs.iter()
+            .any(|e| e.contains("autorun") && e.contains("non-zero")),
+        "{errs:?}"
+    );
+}
+
+#[test]
+fn autorun_must_be_a_number() {
+    let stage = STAGE1.replace("size = [800, 608]", "size = [800, 608]\nautorun = \"fast\"");
+    let files = package(|f| set(f, "rooms/stage1.toml", stage.into_bytes()));
+    let errs = errors(&load_report(&files, STRICT));
+    assert!(errs.iter().any(|e| e.contains("expected a number")), "{errs:?}");
+}
