@@ -52,6 +52,10 @@ pub enum Kind {
     /// A newer build is downloaded and verified (#1606, #1675). The message names it; its row in
     /// the bell's list opens the update dialog ([`Kind::opens`]).
     UpdateReady,
+    /// A Time Attack run will not use the save file (#1732): shown once a session so a
+    /// first-time player does not take it for a game with no saves and no resume. The message is
+    /// the line as it stands.
+    NoSaves,
 }
 
 /// A click on a notification whose kind [`Kind::opens`] something: whoever owns that thing
@@ -72,6 +76,7 @@ impl Kind {
             Kind::Controls => locale::text("notice_controls"),
             Kind::Update => locale::text("notice_update"),
             Kind::UpdateReady => locale::text("notice_update_ready"),
+            Kind::NoSaves => locale::text("notice_no_saves"),
         }
     }
 
@@ -85,6 +90,10 @@ impl Kind {
             }
             Kind::Drop | Kind::Library | Kind::Controls | Kind::Update | Kind::UpdateReady => {
                 message.to_string()
+            }
+            Kind::NoSaves => {
+                let _ = message;
+                locale::text("notice_no_saves_body").to_string()
             }
             Kind::Pad => {
                 let _ = message;
@@ -101,6 +110,8 @@ impl Kind {
             Kind::Library | Kind::Pad | Kind::Controls | Kind::Update | Kind::UpdateReady => {
                 tokens::RANKED
             }
+            // Amber, like the Unranked pill: it warns that nothing will be kept.
+            Kind::NoSaves => tokens::AMBER,
         }
     }
 
@@ -110,7 +121,7 @@ impl Kind {
             Kind::Storage => Icon::NoteWarn,
             Kind::Drop | Kind::Library => Icon::NoteFile,
             Kind::Pad => Icon::NotePad,
-            Kind::Controls => Icon::NoteInfo,
+            Kind::Controls | Kind::NoSaves => Icon::NoteInfo,
             Kind::Update | Kind::UpdateReady => Icon::Update,
         }
     }
@@ -118,7 +129,7 @@ impl Kind {
     /// Shows only the first time in a session.
     pub fn once(self) -> bool {
         match self {
-            Kind::Storage | Kind::Pad => true,
+            Kind::Storage | Kind::Pad | Kind::NoSaves => true,
             Kind::Drop | Kind::Library | Kind::Controls | Kind::Update | Kind::UpdateReady => false,
         }
     }
@@ -509,6 +520,17 @@ mod tests {
         assert_eq!(Kind::Controls.heading(), "Controls");
         let body = "Extra actions: Teleport (E), Slow (unbound).";
         assert_eq!(Kind::Controls.body(body), body);
+    }
+
+    /// A run that will not use the save file says so once a session (#1732), so a first-time
+    /// player does not think the game simply has no saves.
+    #[test]
+    fn a_run_without_saves_says_so_once() {
+        let mut shown = Shown::default();
+        assert!(shown.admit(Kind::NoSaves));
+        assert!(!shown.admit(Kind::NoSaves), "once a session");
+        let body = Kind::NoSaves.body("");
+        assert!(body.to_lowercase().contains("save"), "{body}");
     }
 
     #[test]

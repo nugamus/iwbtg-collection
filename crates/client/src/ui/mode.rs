@@ -47,6 +47,15 @@ impl Mode {
             Mode::Classic => Icon::Classic,
         }
     }
+
+    /// What the mode means for the save file, one line beside the picker (#1732): a Time
+    /// Attack run starts fresh every time, a Classic run uses the game's own save.
+    pub fn save_line(self) -> &'static str {
+        match self {
+            Mode::TimeAttack => crate::locale::text("mode_save_time_attack"),
+            Mode::Classic => crate::locale::text("mode_save_classic"),
+        }
+    }
 }
 
 /// The accent of the mode in `mode`, Time Attack's when there is none (a test without the kit).
@@ -63,5 +72,22 @@ mod tests {
         assert_eq!(Mode::TimeAttack.accent(), tokens::ACCENT);
         assert_eq!(Mode::Classic.accent(), tokens::CLASSIC);
         assert_eq!(accent(None), tokens::ACCENT, "Time Attack until one is picked");
+    }
+
+    /// Each mode says what it means for the save file (#1732), so the picker is not only the
+    /// words "Time Attack" and "Classic".
+    #[test]
+    fn each_mode_says_what_it_means_for_saves() {
+        assert_ne!(Mode::TimeAttack.save_line(), Mode::Classic.save_line());
+        assert!(
+            Mode::TimeAttack.save_line().to_lowercase().contains("save"),
+            "{}",
+            Mode::TimeAttack.save_line()
+        );
+        assert!(
+            Mode::Classic.save_line().to_lowercase().contains("save"),
+            "{}",
+            Mode::Classic.save_line()
+        );
     }
 }
