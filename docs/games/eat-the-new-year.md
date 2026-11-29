@@ -120,7 +120,10 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
   Evidence: before the fix the water contract saw `vspeed` grow past 2.4 with `djump` unchanged;
   after it, the contract passes (tick 10 `vspeed` 2.4 and `djump` 1), matching the trace
   `eat-the-new-year/kid-a4-water`. The converter gap that dropped the rectangle is research#337
-  (and research#311). Fixed 2026-11-29.
+  (and research#311); a re-convert must write the same params (converter request CR27). Fixed
+  2026-11-29. Hashes: gameplay `ee89afb1c0ff74b59508bb47cd3eb0c274a978b03f3ca75bfdd68a26ff6cc75c`
+  → `e945ff8c5448c317ef489250615f30c289cf32a04fe987ccacc05a67aa6b4a41`; content
+  `7fcfb046b9ae57b04564cf098822d44b1575a5d02a768d6bcbbe309a052d0dcd`.
 - **The engine sprites and the asset index were missing from the manifest** — Tier F3 (credits).
   Contract: none. Added the eight Kid/engine sprites (`player_idle/running/jump/fall`,
   `mask_player`, `bow`, `blood`, `gameover`) to `[[third_party]]`, rewrote `CREDITS.md` to match,
