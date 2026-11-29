@@ -30,6 +30,8 @@ use iwbtg_sim::num::Real;
 ///   gives no `length_ticks` (0, unknown; CR9), so it plays until stopped (#1173).
 /// - `rng_effects`: the same room with a one-Step blood emitter, so its Step draws the blood's
 ///   frame/gravity and the emitter's direction/speed (four draws on the shared `gm8` stream).
+/// - `autorun`: the same room with `autorun = 3`, so the kid runs right at 3 px/tick without
+///   reading L/R from its second Step (#1792).
 pub fn fixture(name: &str) -> Result<GameDef, String> {
     match name {
         "jump" => Ok(build("feel-jump", false, false, false, false)),
@@ -52,9 +54,10 @@ pub fn fixture(name: &str) -> Result<GameDef, String> {
         "sound_events" => Ok(build("feel-sound", false, false, true, false)),
         "sound_unknown_length" => Ok(sound_unknown_length()),
         "rng_effects" => Ok(build("feel-rng-effects", false, false, false, true)),
+        "autorun" => Ok(autorun()),
         "lifecycle_retry" => Ok(lifecycle_retry()),
         other => Err(format!(
-            "no public fixture named {other:?} (known: jump, retry, retry_reordered, retry_moved_save, collision, sound_events, sound_unknown_length, rng_effects, lifecycle_retry)"
+            "no public fixture named {other:?} (known: jump, retry, retry_reordered, retry_moved_save, collision, sound_events, sound_unknown_length, rng_effects, autorun, lifecycle_retry)"
         )),
     }
 }
@@ -91,6 +94,14 @@ fn sound_unknown_length() -> GameDef {
         .find(|k| k.base == Builtin::Music)
         .expect("the sound fixture has a music kind");
     music.params.0.insert("loop".into(), ParamValue::Bool(false));
+    def
+}
+
+/// The plain room with `autorun = 3`: the kid runs right every Step from its second Step in the
+/// room without reading L/R (#1792, A2-101/A2-139).
+fn autorun() -> GameDef {
+    let mut def = build("feel-autorun", false, false, false, false);
+    def.rooms[0].autorun = Some(Real::new(3.0));
     def
 }
 

@@ -27,6 +27,10 @@ pub struct RoomDef {
     pub physics: Option<u16>,
     /// `room_speed` on entry, before the world's Room Start (Inferred, R14).
     pub file_speed: u32,
+    /// The room's forced run (`autorun = <speed>`): the kid's Step writes `hspeed` to this every
+    /// tick and shows the running sprite without reading L/R, except on its first Step in the
+    /// room (#1792). Positive runs right, negative left; `None` reads input normally.
+    pub autorun: Option<Real>,
     /// GM persistent room.
     pub persistent: bool,
     /// GM "enable the use of views".
@@ -52,6 +56,7 @@ impl RoomDef {
             djump_grants_tjump: false,
             physics: None,
             file_speed: 50,
+            autorun: None,
             persistent: false,
             views_enabled: false,
             views: Default::default(),

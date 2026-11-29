@@ -441,7 +441,13 @@ fn walk(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     if frozen2(ctx, &s) {
         return Ok(());
     }
-    let h8 = walk_dir(ctx, &s);
+    // The room's forced run (#1792, A2-101/A2-139). The original sets `running` in an autorun
+    // action that runs after this one, so the movement reads no L/R only from the kid's second
+    // Step in the room. A kid is created at room entry, so `room_tick == 0` is its first Step;
+    // the autorun action still runs that tick below, after the normal read.
+    let autorun = ctx.def.room(ctx.w.room).and_then(|r| r.autorun);
+    let running = autorun.is_some() && ctx.w.room_tick > 0;
+    let h8 = if running { 0 } else { walk_dir(ctx, &s) };
     // `h` stays an instance variable after the Step (eat-the-new-year's slope event reads it).
     state_mut(ctx, me)?.ext.walk_h = h8;
     let h = i32::from(h8);
@@ -542,6 +548,29 @@ fn walk(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
             }
             i.img.set_speed(p.numbers.image_speed_idle)?;
         }
+    }
+    Ok(())
+}
+
+/// The room's autorun action (#1792, A2-101): when the current room declares a forced run, write
+/// its speed, its direction as the facing and the running sprite. Runs after the whole Step action
+/// list, the position the original's autorun action takes (after movement, nudge and vines), so it
+/// overwrites whatever those set. `walk` skipped the L/R read on every Step but the room's first,
+/// which is what makes the forced run ignore held input.
+pub(crate) fn apply_autorun(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
+    let Some(speed) = ctx.def.room(ctx.w.room).and_then(|r| r.autorun) else {
+        return Ok(());
+    };
+    let def = ctx.def;
+    let p = ctx.physics();
+    // gm-compare: ok (the declared speed's sign picks the facing; bookkeeping, not a GML comparison)
+    let dir = if speed.get() < 0.0 { -1 } else { 1 };
+    state_mut(ctx, me)?.facing = dir;
+    if let Some(i) = ctx.w.get_mut(me) {
+        i.img.set_xscale(real_i(i32::from(dir)))?;
+        i.m.set_hspeed(speed)?;
+        set_sprite(def, &mut i.img, p.sprites.running);
+        i.img.set_speed(p.numbers.image_speed_run)?;
     }
     Ok(())
 }

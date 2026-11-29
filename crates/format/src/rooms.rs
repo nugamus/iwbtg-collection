@@ -48,6 +48,9 @@ pub struct RoomFile {
     pub size: (u32, u32),
     /// `room_speed` on entry (R14); `None` uses the game's tick rate.
     pub file_speed: Option<Spanned<u32>>,
+    /// The room's forced run speed (`autorun`), positive right and negative left; `None` reads
+    /// input (#1792).
+    pub autorun: Option<Spanned<Number>>,
     /// Role (CR6); `None` is play.
     pub role: Option<RoleName>,
     /// R does nothing in this room (`no_restart`).
@@ -313,6 +316,10 @@ pub(crate) struct RawRoom {
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "Option<u32>"))]
     file_speed: Option<Spanned<u32>>,
+    /// The room's forced run speed (#1792): the kid runs at this every Step without reading L/R.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<Number>"))]
+    autorun: Option<Spanned<Number>>,
     #[serde(default)]
     role: Option<RoleName>,
     #[serde(default)]
@@ -373,6 +380,15 @@ pub fn parse_room(id: &str, path: &str, text: &str) -> Result<RoomFile, Diagnost
     {
         return Err(err(s.span(), "file_speed must be at least 1".to_owned()));
     }
+    if let Some(a) = &raw.autorun {
+        let v = a.get_ref().0;
+        if !v.is_finite() || v == 0.0 {
+            return Err(err(
+                a.span(),
+                "autorun must be a finite, non-zero speed (positive runs right, negative left)".to_owned(),
+            ));
+        }
+    }
     if raw.views.len() > 8 {
         return Err(err(raw.views[8].span(), "a room has at most 8 views".to_owned()));
     }
@@ -403,6 +419,7 @@ pub fn parse_room(id: &str, path: &str, text: &str) -> Result<RoomFile, Diagnost
         id: id.to_owned(),
         size: (w, h),
         file_speed: raw.file_speed,
+        autorun: raw.autorun,
         role: raw.role,
         no_restart: raw.no_restart,
         djump_grants_tjump: raw.djump_grants_tjump,

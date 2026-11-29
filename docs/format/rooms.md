@@ -9,6 +9,7 @@ file_speed = 50              # room_speed on entry (R14); default is game.toml t
 role = "play"                # boot | title | menu | select | play; default play
 no_restart = false           # true: R does nothing in this room (animus room52); default false
 djump_grants_tjump = false   # true: the double jump also grants the third jump (showdown room028); default false
+autorun = 3                  # optional; the kid runs at this speed without reading L/R (animus room_15/room_16, #1792)
 physics = "needle"           # optional; the room profile physics/needle.toml (medleys); default the game's
 music = "stage1"             # optional; "keep" keeps the current track
 background_color = "#000000"
@@ -67,6 +68,7 @@ instances = [
 - **Roles** (`role`) mark boot, title, menu, select and play rooms. Restart and reset read them (`excluded_roles`). A room without `role` is a play room. `no_restart = true` turns R off in that one room (a play room where the original disables the key); F2 is not affected.
 - **`physics = "<id>"`** gives the room its own kid physics, `physics/<id>.toml` (see [Room profiles](physics.md#room-profiles)), for medleys whose rooms come from games with different physics.
 - **`djump_grants_tjump = true`** makes the double jump also set `tjump` in that room, so a third jump follows (showdown room028, whose playerJump tests the room by name). It only matters with `[jump] air = "djump_then_tjump"` in `physics.toml`.
+- **`autorun = <speed>`** makes the room a forced-run room (#1792): the kid's Step writes `hspeed` to the speed every tick and shows the running sprite, and does not read Left or Right, so held input cannot change it. Positive runs right, negative left. The kid's **first** Step in the room still reads the keys once (the original sets its `running` flag in an action after the movement action; a fresh kid starts with it 0), then the forced speed applies that same tick too. This is a room fact, not a physics value: any room can declare it and nothing branches on the game. Animus's `room_15`/`room_16` are the confirmed case (ANI-138). A zero or non-finite value is an error.
 
 Decorative tiles go in `rooms/<room_id>.tiles.toml`:
 

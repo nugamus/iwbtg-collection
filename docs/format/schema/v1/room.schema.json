@@ -706,6 +706,17 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "additionalProperties": false,
   "properties": {
+    "autorun": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/Number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The room's forced run speed (#1792): the kid runs at this every Step without reading L/R."
+    },
     "background": {
       "default": null,
       "description": "Short for one background layer with every default: `backgrounds = [{ image = \"<id>\" }]`.",

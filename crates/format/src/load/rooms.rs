@@ -164,6 +164,7 @@ impl<'a> Loader<'a> {
             if let Some(name) = &f.physics {
                 def.physics = self.room_physics_ref(name, path, text);
             }
+            def.autorun = f.autorun.as_ref().map(|a| Real::new(a.get_ref().0));
             def.file_speed = match &f.file_speed {
                 Some(s) => *s.get_ref(),
                 None => match self

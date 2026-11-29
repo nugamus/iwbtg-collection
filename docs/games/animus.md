@@ -242,10 +242,14 @@ player can do; F2 is visible or audible; F3 no player can observe.
 
 ### Open
 
-- **Autorun in `room_15` and `room_16` is not modelled** — Tier F1 (those rooms play at walking
-  speed instead of the forced 3 px/tick; ranked times differ). Contract: none — a green contract
-  cannot exist until the sim has a forced-run action or room flag; the walk always reads L/R.
-  Evidence: ANI-138. Filed client#1792. Open 2026-11-29.
+- **Autorun in `room_15` and `room_16` awaits the room declaration** — Tier F1 (until the rooms
+  declare it they play at walking speed instead of the forced 3 px/tick; ranked times differ).
+  Contract: `physics/autorun` (the engine mechanism, client#1792). The sim now models a room's
+  forced run: `walk` writes the room's `autorun` speed and running sprite every Step and reads no
+  L/R from the kid's second Step in the room, while the entry Step reads once
+  (`crates/sim/src/kid/actions/common.rs`; [rooms](../format/rooms.md)). The package still has to
+  add `autorun = 3` to `room_15.toml` and `room_16.toml` and the `room_15` contract
+  (games#96). Evidence: ANI-138, A2-101, A2-139. Engine in client#1792; Open 2026-11-29.
 - **The 395 path-driven movers are static (`ge8253b15`)** — Tier F1 (they should animate on the
   route). Contract: none — the converter writes no paths, so there is nothing to assert yet.
   Evidence: ANI-076/140, research#312 (paths), research#336. Open 2026-11-29.

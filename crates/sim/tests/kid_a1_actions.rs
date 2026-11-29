@@ -290,6 +290,52 @@ fn walk_right_left_both_none() {
     );
 }
 
+/// #1792, A2-101/A2-139: the room's `autorun` speed is written every Step without reading L/R,
+/// and the kid's first Step in the room still reads a key once (the autorun action runs after the
+/// movement action; the original's `running` is unset on the new kid).
+#[test]
+fn walk_autorun_reads_the_entry_step_only() {
+    let (mut def, k, s) = game(|_| {});
+    def.rooms[0].autorun = Some(r(3.0));
+    // The hand-built profile has no event list; give the Step the `walk` action the real
+    // profiles list, so `on_event` runs the movement action and then the autorun action.
+    def.physics.events.step = vec![KidAction::Common(CommonAction::Walk)];
+    let rules = RunnerRules::for_runner(def.runner, def.engine_rev).expect("rules");
+    let mut w = World::new(def.start_room, 1);
+    let scripts = ScriptRuntime::default();
+    let mut ctx = Ctx {
+        def: &def,
+        rules: &rules,
+        w: &mut w,
+        scripts: &scripts,
+        dll_mode: DllMode::Stub,
+    };
+    let kid = ctx
+        .spawn(k.kid, r(100.0), r(100.0), SpawnInit::default())
+        .expect("kid");
+    run(&mut ctx, kid, CommonAction::CreateDefaults);
+
+    // First Step in the room (`room_tick` 0): the movement reads Left, then the autorun action
+    // overwrites the speed and the facing.
+    input(&mut ctx, &[Action::Left], &[], &[]);
+    assert_eq!(kid::on_event(&mut ctx, kid, &EventKind::Step), Ok(Flow::Continue));
+    assert_eq!(
+        kstate(&mut ctx, kid).ext.walk_h,
+        -1,
+        "the entry Step reads the key once"
+    );
+    assert_eq!(hs(&ctx, kid), 3.0, "the autorun action then forces the speed");
+    assert_eq!(ctx.w.get(kid).unwrap().img.xscale(), r(1.0), "it faces the run");
+
+    // From the second Step (`room_tick` 1) the movement reads no key: `h` stays 0.
+    ctx.w.room_tick = 1;
+    input(&mut ctx, &[Action::Left], &[], &[]);
+    assert_eq!(kid::on_event(&mut ctx, kid, &EventKind::Step), Ok(Flow::Continue));
+    assert_eq!(kstate(&mut ctx, kid).ext.walk_h, 0, "running: L/R are not read");
+    assert_eq!(hs(&ctx, kid), 3.0);
+    assert_eq!(sprite(&ctx, kid), Some(s.running));
+}
+
 #[test]
 fn walk_frozen_forces_zero() {
     with_kid(
