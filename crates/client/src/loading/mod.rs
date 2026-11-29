@@ -343,6 +343,12 @@ fn prepare(
         slow_speed: speed.map_or(100, |s| (s.0 * 100.0).round() as u8),
         practice: practice.is_some_and(|p| p.0),
     };
+    // A Time Attack run never reads or writes the save file (#1620, #1763): say so once a
+    // session when the run opens, so a first-time player does not take it for a game with no
+    // saves and no resume (#1732).
+    if !run.original {
+        crate::ui::notice::post(crate::ui::notice::Kind::NoSaves, "");
+    }
     let empty = Book::default();
     let book = stats.as_ref().map_or(&empty, |s| &s.book);
     let mut info = Info::new(manifest.as_ref(), &def.id, sim.map_id(), run, book, def.tick_rate);

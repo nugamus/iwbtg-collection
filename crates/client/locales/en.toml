@@ -16,6 +16,8 @@ notice_update = "Update"
 notice_library = "Library"
 notice_storage_body = "Saves and settings may not be kept this session."
 notice_pad_body = "This browser may mix up this controller's buttons. Chrome or Edge map most controllers."
+notice_no_saves = "No saves"
+notice_no_saves_body = "Time Attack runs don't use the save file. Classic plays the game with its own saves."
 drop_title = "Drop a game here"
 drop_body = "An .iwbz game file, or a package folder, plays in this window."
 
@@ -137,6 +139,8 @@ save_hint_shot_also = "A shot also saves"
 save_hint_auto = "This game saves at checkpoints automatically"
 mode_classic = "Classic"
 mode_time_attack = "Time Attack"
+mode_save_time_attack = "No saves · every run starts fresh"
+mode_save_classic = "Saves in the game's own file"
 
 set_title = "Settings"
 set_sub = "Changes apply and save at once"
@@ -396,7 +400,7 @@ menu_fan_project = " · A fan project, not affiliated with Kayin · non-commerci
 menu_credits = "Credits · Report a bug"
 menu_caption_top = "Pick Time Attack or Classic next."
 menu_caption_top_keys = "Enter plays · Esc exits"
-menu_caption_time_attack = "The game stripped to the run: no title or menus, the timer starts on your first input, and a clear can reach the leaderboards."
+menu_caption_time_attack = "The game stripped to the run: no title, menus or saves, the timer starts on your first input, and a clear can reach the leaderboards."
 # What Play does today (#1768): a new game at the game's own first room; Classic saves belong to
 # the game. The artboard's title/file-select/difficulty copy is the #100 target (revisit).
 menu_caption_classic = "The game as it was made: a new game at the game's own first room; Classic saves belong to the game. Your stats stay yours; no leaderboard."

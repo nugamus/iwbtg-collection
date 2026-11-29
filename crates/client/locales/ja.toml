@@ -17,6 +17,8 @@ notice_update = "更新"
 notice_library = "ライブラリ"
 notice_storage_body = "このセッションではセーブと設定が保存されない場合があります。"
 notice_pad_body = "このブラウザーではコントローラーのボタンが正しく割り当てられない場合があります。Chrome または Edge ではほとんどのコントローラーが正しく認識されます。"
+notice_no_saves = "セーブなし"
+notice_no_saves_body = "タイムアタックではセーブファイルを使いません。クラシックではゲーム自身のセーブでプレイします。"
 drop_title = "ここにゲームをドロップ"
 drop_body = ".iwbz のゲームファイル、またはパッケージフォルダーをこのウィンドウで開きます。"
 
@@ -135,6 +137,8 @@ save_hint_shot_also = "弾を当ててもセーブします"
 save_hint_auto = "このゲームはチェックポイントで自動的にセーブします"
 mode_classic = "クラシック"
 mode_time_attack = "タイムアタック"
+mode_save_time_attack = "セーブなし · 毎回最初から"
+mode_save_classic = "ゲーム自身のセーブを使用"
 
 set_title = "設定"
 set_sub = "変更はすぐに保存されます"
@@ -394,7 +398,7 @@ menu_fan_project = " · ファンプロジェクト。Kayin とは無関係で�
 menu_credits = "クレジット · バグを報告"
 menu_caption_top = "次にタイムアタックかクラシックを選んでください。"
 menu_caption_top_keys = "Enter でプレイ · Esc で終了"
-menu_caption_time_attack = "ランだけを切り出したゲーム：タイトルやメニューはなく、最初の入力でタイマーが始まり、クリアはリーダーボードに載ります。"
+menu_caption_time_attack = "ランだけを切り出したゲーム：タイトル、メニュー、セーブはなく、最初の入力でタイマーが始まり、クリアはリーダーボードに載ります。"
 # 今日のプレイ内容 (#1768)：ゲーム本来の最初の部屋から新しいゲーム。セーブはゲームに残ります。
 # アートボードのタイトル・ファイル選択・難易度の文言は #100 の目標です (revisit)。
 menu_caption_classic = "作られたままのゲーム：ゲーム本来の最初の部屋から新しいゲームが始まり、セーブはゲームに残ります。統計は記録され、リーダーボードはありません。"

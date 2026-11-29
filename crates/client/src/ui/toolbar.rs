@@ -28,12 +28,14 @@ const CLOCK_FROM: f32 = 1600.0;
 /// The mode labels: 17 px, 700 when picked, 500 when not.
 const MODE_ON: Type = Type::barlow(17.0, 700);
 const MODE_OFF: Type = Type::barlow(17.0, 500);
+/// The save line beside the switch (#1732): 13 px, muted.
+const SAVE_LINE: Type = Type::barlow(13.0, 500);
 /// Under the picked mode: 3 px, 12 px in from each side.
 const LINE: f32 = 3.0;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Mode>()
-        .add_systems(Update, (tabs, clock, wide))
+        .add_systems(Update, (tabs, save_line_follows, clock, wide))
         .add_observer(on_activate);
 }
 
@@ -52,6 +54,11 @@ enum TabPart {
     Label(Mode),
     Line(Mode),
 }
+
+/// The line beside the mode switch that says what the picked mode does with the save file
+/// (#1732), so a first-time player need not know that Time Attack means no saves.
+#[derive(Component)]
+pub struct ModeSaveLine;
 
 /// The buttons at the right end.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -99,6 +106,7 @@ pub fn toolbar(mode: Mode) -> impl Bundle {
                 },
                 Children::spawn(SpawnIter(Mode::ALL.into_iter().map(move |m| tab(m, m == mode)))),
             ),
+            save_line(mode),
             Node {
                 flex_grow: 1.0,
                 ..default()
@@ -157,6 +165,36 @@ fn tab(mode: Mode, on: bool) -> impl Bundle {
             ),
         ],
     )
+}
+
+/// The line beside the mode switch: what the picked mode does with the save file (#1732).
+fn save_line(mode: Mode) -> impl Bundle {
+    (
+        Node {
+            align_items: AlignItems::Center,
+            padding: UiRect::left(Val::Px(12.0)),
+            ..default()
+        },
+        children![(
+            text(mode.save_line(), SAVE_LINE, tokens::MUTED),
+            ModeSaveLine
+        )],
+    )
+}
+
+/// Keeps the save line on the picked mode's words (#1732).
+fn save_line_follows(
+    mode: Res<Mode>,
+    added: Query<(), Added<ModeSaveLine>>,
+    mut lines: Query<&mut Text, With<ModeSaveLine>>,
+) {
+    if !mode.is_changed() && added.is_empty() {
+        return;
+    }
+    let styled = SAVE_LINE.set(mode.save_line());
+    for mut line in &mut lines {
+        line.0 = styled.clone();
+    }
 }
 
 fn clock_block() -> impl Bundle {
@@ -392,5 +430,40 @@ mod tests {
             .collect();
         assert!(lines.contains(&(Mode::Classic, tokens::CLASSIC)));
         assert!(lines.contains(&(Mode::TimeAttack, Color::NONE)));
+    }
+
+    /// The line beside the switch says what the picked mode does with the save file, and follows
+    /// a pick (#1732).
+    #[test]
+    fn the_save_line_says_what_the_picked_mode_does_with_saves() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins).add_plugins(plugin);
+        app.world_mut().spawn(toolbar(Mode::TimeAttack));
+        app.update();
+        let line = |app: &mut App| {
+            let world = app.world_mut();
+            world
+                .query_filtered::<&Text, With<ModeSaveLine>>()
+                .single(world)
+                .unwrap()
+                .0
+                .clone()
+        };
+        assert_eq!(line(&mut app), Mode::TimeAttack.save_line());
+        assert!(
+            line(&mut app).to_lowercase().contains("save"),
+            "the line names saves"
+        );
+
+        let classic = app
+            .world_mut()
+            .query::<(Entity, &ModeTab)>()
+            .iter(app.world())
+            .find(|(_, t)| t.0 == Mode::Classic)
+            .map(|(e, _)| e)
+            .unwrap();
+        app.world_mut().trigger(Activate { entity: classic });
+        app.update();
+        assert_eq!(line(&mut app), Mode::Classic.save_line());
     }
 }
