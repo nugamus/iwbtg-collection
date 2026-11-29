@@ -23,6 +23,7 @@ lifecycle/showdown_boss_whiteout_clear OK
 lifecycle/showdown_midboss_trigger OK
 physics/animus_ad_nudge OK
 physics/animus_jump_envelope OK
+physics/animus_path_mover OK
 physics/eat_the_lemon_double_jump OK
 physics/eat_the_lemon_jump_envelope OK
 physics/eat_the_new_year_double_jump OK
