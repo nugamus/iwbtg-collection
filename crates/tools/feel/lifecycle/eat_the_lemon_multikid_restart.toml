@@ -1,0 +1,55 @@
+# eat_the_lemon's multi-kid restart (family B, the game's gimmick): room_12 places two `player`
+# instances; Q kills both, and R pressed while no kid is alive brings back the two placed kids plus
+# the one loaded from the save, so the player feels the set grow to three. This is the recorded
+# control case; the R-while-alive case (one kid in the original, a known #670/research#8 debt) is
+# deliberately not asserted here. Scenario = research eat-the-lemon/famb-multikid-restart-c
+# (room12 -> room13, Q frame 10, R frame 20; trace frame f is the state at tick f+1). The two kids
+# spawn at (48,278) and (48,566), the loaded Kid sits on top of the upper one at (48,278).
+id = "lifecycle/eat_the_lemon_multikid_restart"
+impact = "F1"
+package = "eat_the_lemon"
+start = { room = "room_12", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:eat-the-lemon/famb-multikid-restart-c", "spec:ELM-059", "spec:ELM-063", "spec:B-136"]
+
+inputs = """
+frame 10: press suicide
+frame 11: release suicide
+frame 20: press restart
+frame 21: release restart
+frame 30: end
+"""
+
+# The room starts with its two placed kids.
+[[assert]]
+tick = 1
+room = "room_12"
+kid_count = 2
+death = 0
+
+# Q kills every player in one death.
+[[assert]]
+tick = 11
+kid_count = 0
+death = 1
+
+[[assert]]
+tick = 20
+kid_count = 0
+death = 1
+
+# R with no kid alive gives the two placed kids plus the loaded one = three kids, from the R tick.
+[[assert]]
+tick = 21
+room = "room_12"
+kid_count = 3
+death = 1
+
+# The three stay and move together.
+[[assert]]
+tick = 30
+room = "room_12"
+kid_count = 3
+death = 1

@@ -27,7 +27,7 @@ and deviation log below as work reaches it, following the [per-game page templat
 
 Questions only the user can answer. Each carries a default taken from the original's data in the
 package; `revisit` marks a default that is cheap to change, so the lane continues on it until
-the user answers. The deviation log follows in games #63.
+the user answers. The deviation log is below (games #63).
 
 - **Q:** What does Time Attack cut, and where does its run start? **Context:** the original's
   frame is `init -> title -> menu -> select_stage -> hub`; `rOptions` exists but nothing enters
@@ -111,5 +111,90 @@ are closed; the cases are not re-blessed), the converter has not written the 10 
 timeline (research#312), and the 2 fonts are not converted (converter OPEN 11). `@docobj1` (31
 placed, decoration) follows a path, only the unplaced `@objmiku` uses the timeline, and the
 fonts are what the menu and select screens draw their labels with — so the font gap belongs to
-Classic (#62) and the deviation log (#63), not to a ranked run. `template` is the original's
-`rTemplate` and ships as a trace room, not a playable map (the Kaenbyou precedent).
+Classic (#62) and the [deviation log](#deviation-log) below, not to a ranked run. `template` is
+the original's `rTemplate` and ships as a trace room, not a playable map (the Kaenbyou
+precedent). Traces stay 2 of 4: `famb-multikid-restart-c` and `famb-timer-fps-gate` are OK, and
+the two OPEN cases are the [deviation log](#deviation-log)'s Open entry.
+
+## Deviation log
+
+Tiers are the fidelity/feel tiers ([fidelity tiers](../plans/fidelity-tiers.md)). Each entry
+names its feel contract when one exists and the evidence behind the decision. The seven feel
+contracts this package ships are
+`physics/eat_the_lemon_jump_envelope`, `physics/eat_the_lemon_double_jump`,
+`lifecycle/eat_the_lemon_death_and_respawn`, `lifecycle/eat_the_lemon_save_restart`,
+`lifecycle/eat_the_lemon_multikid_restart`, `lifecycle/eat_the_lemon_timer` and
+`collision/eat_the_lemon_bullet_hazards`.
+
+### Kept quirks
+
+- **The run ends on entering `roomend`, not at a clear object** — Tier F2 (the ranked end
+  trigger; nothing visible beyond the ending). Contract: none — the end is package data
+  (`[timing].end` and `[[maps]].end`), and no feel contract drives a run to the ending. Evidence:
+  ELM-031..ELM-041, ELM-112; `@objgameclear` is placed 0 times and nothing creates it, so a
+  `game_clear` would be a fabrication. Kept 2026-11-29. The tick the Kid arrives is the final
+  tick and the fireworks play after the timer stops.
+- **The ending fireworks run as scripts after the timer stops** — Tier F3 (only in `roomend`,
+  after the end tick). Contract: none — particles in a room no contract runs. Evidence:
+  ELM-035..ELM-037, ELM-077, ELM-103, research#185. Kept 2026-11-29. The converter's
+  `particle_system` preset refuses the random-life-with-death shape, so `@obj_1`/`@obj_2` stay
+  as `scripts/` files that build their own system, types and a 150-count death burst.
+- **The `@screen_flash` in `roomp1`/`roomp2` draws nothing** — Tier F3 (invisible). Contract:
+  none — a draw-only object. Evidence: research#314, ELM-044, ELM-045, ELM-102. Kept 2026-11-29.
+  The original indexes out-of-range `view_wview[800]`/`view_hview[608]`, so the rectangle has zero
+  area; the client drops `@screen_flash` under CR3 and the visible result matches (no flash).
+- **The lemon's bow skin (`global.xxx`) is cosmetic and is lost on a load or F2** — Tier F2
+  (visible: the bow's art). Contract: none — it cannot affect a run. Evidence: ELM-043,
+  ELM-051, ELM-086. Kept 2026-11-29. The lemon is not a door and sets no progress flag, so the
+  flag survives room changes and R in one session but not a save reload.
+
+### Fixed bugs
+
+- **The Kid start marker drew over the Kid at every spawn** — Tier F2 (visible). Contract: none —
+  a conversion bug fixed against the original, whose `playerStart` is invisible (B-103). The
+  built-in `kid_start` defaults to visible, so `sprplayerstart` (the green "START" and a Kid
+  figure) drew at every start; every `kid_start` instance now sets `visible = false` (19 rooms).
+  Evidence: B-103, and the same fix in the merged `kaenbyou` and `rely_the_needle` ports. Fixed
+  2026-11-29. This is a package-data change, so it moves the `gameplay_hash`; the user's playtest
+  confirms the marker is gone. Filed the converter gap that emits it as a triage issue.
+
+### Known differences
+
+- **Classic's title, menu, select and options screens are placeholders** — Tier F2 (visible in
+  Classic). Contract: none — Classic's menus are games#62. Evidence: ELM-005..ELM-011, ELM-100,
+  research#318, #62. Decided 2026-11-29. The title art and the spinning lemon draw, but the menu
+  labels, slot cursor and door text use substituted fonts; the ranked run cuts all four rooms.
+- **The `font24`/`font12` glyphs and the `objButton`/`warpText` creation-code overrides are not
+  converted** — Tier F3 for a ranked run (it draws none of them), Tier F2 in Classic. Contract:
+  none — Classic (#62). Evidence: ELM-100, ELM-101, research#305, research#318. Decided
+  2026-11-29.
+- **The 10 paths and 1 timeline are not converted; `@docobj1`'s drift is a script** — Tier F3
+  (decoration drawn behind the playfield). Contract: none. Evidence: ELM-098, ELM-099,
+  research#312. Decided 2026-11-29. Only `docpath1` matters on the play path (31 placed
+  `@docobj1` at depth 10000000); the other nine paths and the timeline belong to unplaced
+  objects.
+- **The unset-`roomTo` warps in `room_11`–`room_13` read `init`** — Tier F3 (unreachable).
+  Contract: none. Evidence: ELM-022, ELM-133, `tr-room-16.md`. Decided 2026-11-29. Their sealed
+  quadrants hold no Kid, and `[stripped.cut]` sends `init` to `hub` regardless.
+- **The converter's `image_speed` legacy alias on the nine placed killers** — Tier F3
+  (invisible). Contract: none — the alias is inert for this family. Evidence: #1269; `pkg check
+  --trace-mode` prints 8 warnings (the four `@killer_*` and the four `@spike*02`). Decided
+  2026-11-29. The warning is expected and not a regression until #1269 moves the alias to
+  `animus`.
+
+### Open
+
+- **The multi-kid restart's R-while-alive case** — Impact F1. Contract needed: the R-while-live
+  case; the shipped `lifecycle/eat_the_lemon_multikid_restart` proves only the recorded
+  R-after-death case (`famb-multikid-restart-c`, OK). Evidence needed: the real GM 8 runner
+  (research#153). The fidelity cases `eat_the_lemon/famb-multikid-restart` and `-b` are OPEN in
+  `crates/tools/fidelity-baseline.txt` (#670 / research#8): the recorder gives 1 Kid when R hits
+  live placed Kids, the sim gives 3. Opened 2026-11-29. Settled by #670's sim fix and a re-bless
+  of the two cases; until then the OPEN cases stay as they are and Ranked waits.
+- **`objScreenFlash`'s out-of-range view indices** — Impact F3. Contract needed: none
+  (draw-only). Evidence needed: a real GM 8 read of `view_wview[800]`/`view_hview[608]`
+  (ELM-124). Opened 2026-11-29. The port omits the flash; if the real engine clamps the index
+  instead of reading 0, the original's flash would be a 50-tick white fade.
+- **`kidshadowobj` has no spawner in the package** — Impact F3 (a cosmetic shadow). Contract
+  needed: none. Evidence needed: research#315, which decides whether the family B Kid built-in
+  spawns the shadow or each port scripts it. Opened 2026-11-29.
