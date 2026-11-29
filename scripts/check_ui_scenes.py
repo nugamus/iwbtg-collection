@@ -1,24 +1,34 @@
 #!/usr/bin/env python3
-"""The UI scene manifest's one reader (umbrella #1834, PR 2).
+"""The UI scene manifest's one reader (umbrella #1834).
 
 `cargo xtask ui-test` and `cargo xtask ui-shots` both go through this file so the manifest is the
-only place a scene is declared:
+only place a scene is declared, and CI uses it to ratchet coverage and gate a PR's evidence:
 
     python -I scripts/check_ui_scenes.py --list
+    python -I scripts/check_ui_scenes.py --list-headless
     python -I scripts/check_ui_scenes.py --plan [--scene ID]... [--all-sizes]
     python -I scripts/check_ui_scenes.py --report --out target/ui --stamp target/xtask/ui-stamp.json
+    python -I scripts/check_ui_scenes.py --verify
+    python -I scripts/check_ui_scenes.py --bless-coverage
+    python -I scripts/check_ui_scenes.py --expected --base <rev>
+    python -I scripts/check_ui_scenes.py --pr --base <rev> --body-file <path>
+    python -I scripts/check_ui_scenes.py --fingerprint
+    python -I scripts/check_ui_scenes.py --test
 
-`--plan` prints `id<TAB>args<TAB>size` rows for the visual lane. `--report` reads the shots the
-lane wrote (`shots.tsv` plus each layout JSON), checks interactive/text overlaps, and writes
-`report.md`, `report.html` (with red boxes) and the stamp; it exits 1 on a failed shot or an
-undeclared overlap. Stdlib + tomllib only; no dependencies.
+`--verify` checks unique ids, every `covers` glob matching a tracked file, every headless test
+naming a function in `src/testkit/scenes.rs`, and the coverage ratchet: a new uncovered UI file
+fails, and so does a baseline entry that is now covered (bless it away). `--pr` fails when a
+changed file is covered by a scene the body's `## UI evidence` section does not name, unless the
+body carries a `No visual change: <why>` line. Stdlib + tomllib only; no dependencies.
 """
 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
+import re
 import subprocess
 import sys
 import tomllib
@@ -27,6 +37,32 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 MANIFEST = ROOT / "crates/client/ui-scenes.toml"
+BASELINE = ROOT / "crates/client/ui-scenes-coverage-baseline.txt"
+SCENES_RS = ROOT / "crates/client/src/testkit/scenes.rs"
+
+# The UI source the manifest must cover or the baseline must list (#1834).
+UI_TREES = [
+    "ui",
+    "hud",
+    "shell",
+    "pause",
+    "results",
+    "session",
+    "settings_screen",
+    "loading",
+    "card",
+    "controls",
+    "updater",
+    "viewer",
+    "overlay",
+    "script_error",
+    "view",
+    "particles",
+]
+UI_FILES = ["view.rs", "art.rs", "visual.rs", "screen.rs", "script_draw.rs", "death_blood.rs"]
+UI_ASSETS = ["crates/client/assets/ui"]
+
+NO_VISUAL = re.compile(r"no visual change:", re.IGNORECASE)
 
 
 def load() -> dict:
@@ -62,6 +98,186 @@ def plan(doc: dict, only: list[str] | None, all_sizes: bool) -> list[tuple[str, 
         for size in sizes:
             rows.append((scene["id"], args, size))
     return rows
+
+
+def matches(path: str, scene: dict) -> bool:
+    return any(fnmatch.fnmatchcase(path, glob) for glob in scene.get("covers", []))
+
+
+def ui_sources() -> list[str]:
+    """Every UI source the manifest should cover: the trees, files and assets."""
+    src = ROOT / "crates/client/src"
+    found: set[Path] = set()
+    for name in UI_TREES:
+        folder = src / name
+        if folder.is_dir():
+            found |= {p for p in folder.rglob("*") if p.is_file()}
+        single = src / f"{name}.rs"
+        if single.is_file():
+            found.add(single)
+    for name in UI_FILES:
+        single = src / name
+        if single.is_file():
+            found.add(single)
+    for asset in UI_ASSETS:
+        folder = ROOT / asset
+        if folder.is_dir():
+            found |= {p for p in folder.rglob("*") if p.is_file()}
+    return sorted(p.relative_to(ROOT).as_posix() for p in found)
+
+
+def tracked_files() -> set[str]:
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", str(ROOT), "ls-files"], text=True, stderr=subprocess.DEVNULL
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return set()
+    return {line for line in out.splitlines() if line}
+
+
+def covered_files(doc: dict) -> set[str]:
+    """Every tracked file some scene's `covers` glob matches."""
+    tracked = tracked_files()
+    out = set()
+    for scene in doc.get("scenes", []):
+        for glob in scene.get("covers", []):
+            out |= {path for path in tracked if fnmatch.fnmatchcase(path, glob)}
+    return out
+
+
+def baseline_set() -> set[str]:
+    if not BASELINE.exists():
+        return set()
+    return {
+        line.strip()
+        for line in BASELINE.read_text(encoding="utf-8").splitlines()
+        if line.strip()
+    }
+
+
+def coverage(doc: dict) -> tuple[list[str], list[str], list[str]]:
+    """(new uncovered, stale baseline entries, every uncovered file)."""
+    scenes = doc.get("scenes", [])
+    uncovered = [path for path in ui_sources() if not any(matches(path, s) for s in scenes)]
+    base = baseline_set()
+    new = sorted(set(uncovered) - base)
+    stale = sorted(base - set(uncovered))
+    return new, stale, uncovered
+
+
+def verify(doc: dict) -> int:
+    problems: list[str] = []
+    ids = scene_ids(doc)
+    if len(ids) != len(set(ids)):
+        problems.append("ui-scenes.toml: duplicate scene ids")
+
+    tracked = tracked_files()
+    for scene in doc.get("scenes", []):
+        for glob in scene.get("covers", []):
+            if not any(fnmatch.fnmatchcase(path, glob) for path in tracked):
+                problems.append(f"{scene['id']}: covers glob {glob!r} matches no tracked file")
+
+    tests_source = SCENES_RS.read_text(encoding="utf-8") if SCENES_RS.exists() else ""
+    for scene in doc.get("scenes", []):
+        test = scene.get("test")
+        if not test:
+            continue
+        name = test.rsplit("::", 1)[-1]
+        if f"fn {name}(" not in tests_source:
+            problems.append(f"{scene['id']}: test {test!r} has no `fn {name}` in {SCENES_RS.name}")
+
+    new, stale, uncovered = coverage(doc)
+    for path in new:
+        problems.append(
+            f"new UI source with no scene: {path} (add it to a scene's `covers`, or "
+            "`--bless-coverage` to record it as not yet covered)"
+        )
+    for path in stale:
+        problems.append(
+            f"baseline entry now covered: {path} (run `--bless-coverage` to shrink the baseline)"
+        )
+
+    covered = len(ui_sources()) - len(uncovered)
+    if problems:
+        for problem in problems:
+            print(f"FAIL {problem}", file=sys.stderr)
+        return 1
+    print(
+        f"ok: {len(ids)} scenes, {covered} of {len(ui_sources())} UI sources covered, "
+        f"{len(uncovered)} in the baseline"
+    )
+    return 0
+
+
+def bless_coverage(doc: dict) -> int:
+    _, _, uncovered = coverage(doc)
+    if BASELINE.exists():
+        # Shrink only: keep what was already recorded and is still uncovered.
+        keep = sorted(baseline_set() & set(uncovered))
+        dropped = len(baseline_set()) - len(keep)
+    else:
+        keep = sorted(uncovered)
+        dropped = 0
+    BASELINE.write_text("\n".join(keep) + ("\n" if keep else ""), encoding="utf-8")
+    print(f"baseline: {len(keep)} files ({dropped} newly covered removed)")
+    return 0
+
+
+def changed_files(base: str) -> list[str]:
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", str(ROOT), "diff", "--name-only", f"{base}...HEAD"],
+            text=True,
+            stderr=subprocess.DEVNULL,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        raise SystemExit(f"git diff {base}...HEAD failed; pass a revision that exists")
+    return [line for line in out.splitlines() if line]
+
+
+def expected_from(doc: dict, changed: list[str]) -> list[str]:
+    return [
+        scene["id"]
+        for scene in doc.get("scenes", [])
+        if any(matches(path, scene) for path in changed)
+    ]
+
+
+def body_evidence(body: str) -> str:
+    """The text under `## UI evidence`, up to the next heading."""
+    lines: list[str] = []
+    inside = False
+    for line in body.splitlines():
+        stripped = line.strip()
+        if stripped.startswith("## "):
+            inside = stripped.lower() == "## ui evidence"
+            continue
+        if inside:
+            lines.append(line)
+    return "\n".join(lines)
+
+
+def body_problems(expected: list[str], body: str) -> list[str]:
+    if not expected:
+        return []
+    if NO_VISUAL.search(body):
+        return []
+    evidence = body_evidence(body)
+    return [scene for scene in expected if scene not in evidence]
+
+
+def tree_fingerprint(doc: dict) -> str:
+    """sha256 over the manifest and every covered file: what a stamp must match."""
+    h = hashlib.sha256()
+    h.update(MANIFEST.read_bytes())
+    for path in sorted(covered_files(doc)):
+        h.update(path.encode())
+        h.update(b"\0")
+        full = ROOT / path
+        if full.exists():
+            h.update(full.read_bytes())
+    return h.hexdigest()
 
 
 def area(rect: list[float]) -> float:
@@ -167,15 +383,6 @@ def sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def fingerprint() -> str:
-    try:
-        return subprocess.check_output(
-            ["git", "-C", str(ROOT), "rev-parse", "HEAD"], text=True, stderr=subprocess.DEVNULL
-        ).strip()
-    except (OSError, subprocess.CalledProcessError):
-        return "unknown"
-
-
 def report(doc: dict, out: Path, stamp_path: Path) -> int:
     shots_tsv = out / "shots.tsv"
     if not shots_tsv.exists():
@@ -274,10 +481,12 @@ def report(doc: dict, out: Path, stamp_path: Path) -> int:
     for row in rows:
         for path in (row["png"], row["layout"]):
             if path.exists():
-                files[str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path)] = sha256(path)
+                files[
+                    str(path.relative_to(ROOT) if path.is_relative_to(ROOT) else path)
+                ] = sha256(path)
     files["crates/client/ui-scenes.toml"] = sha256(MANIFEST)
     stamp = {
-        "fingerprint": fingerprint(),
+        "fingerprint": tree_fingerprint(doc),
         "scenes": sorted({s["scene"] for s in shots}),
         "sizes": sorted({s["size"] for s in shots}),
         "files": files,
@@ -295,6 +504,11 @@ def report(doc: dict, out: Path, stamp_path: Path) -> int:
     return 0 if status == "ok" else 1
 
 
+def selftest() -> int:
+    test_file = Path(__file__).resolve().parent / "test_ui_scenes.py"
+    return subprocess.call([sys.executable, "-I", str(test_file)], cwd=ROOT)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--list", action="store_true", help="print the scene ids")
@@ -305,6 +519,16 @@ def main() -> int:
     )
     parser.add_argument("--plan", action="store_true", help="print id<TAB>args<TAB>size rows")
     parser.add_argument("--report", action="store_true", help="write the report and stamp")
+    parser.add_argument("--verify", action="store_true", help="check ids, globs, tests, coverage")
+    parser.add_argument(
+        "--bless-coverage", action="store_true", help="shrink the coverage baseline"
+    )
+    parser.add_argument("--expected", action="store_true", help="print the scenes a diff needs")
+    parser.add_argument("--pr", action="store_true", help="check a PR body's UI evidence")
+    parser.add_argument("--fingerprint", action="store_true", help="print the tree fingerprint")
+    parser.add_argument("--test", action="store_true", help="run scripts/test_ui_scenes.py")
+    parser.add_argument("--base", metavar="REV", default="HEAD", help="the diff base for --expected/--pr")
+    parser.add_argument("--body-file", type=Path, help="the PR body for --pr")
     parser.add_argument("--scene", action="append", metavar="ID", help="plan only this scene")
     parser.add_argument("--all-sizes", action="store_true", help="plan every documented size")
     parser.add_argument("--out", type=Path, default=ROOT / "target/ui", help="the shots folder")
@@ -329,6 +553,38 @@ def main() -> int:
         if args.stamp is None:
             raise SystemExit("--report needs --stamp PATH")
         return report(doc, args.out, args.stamp)
+    if args.verify:
+        return verify(doc)
+    if args.bless_coverage:
+        return bless_coverage(doc)
+    if args.expected:
+        for scene in expected_from(doc, changed_files(args.base)):
+            print(scene)
+        return 0
+    if args.pr:
+        if args.body_file is None:
+            raise SystemExit("--pr needs --body-file PATH")
+        body = args.body_file.read_text(encoding="utf-8")
+        missing = body_problems(expected_from(doc, changed_files(args.base)), body)
+        if missing:
+            print(
+                "FAIL the PR body's ## UI evidence does not name these scenes: "
+                + ", ".join(missing),
+                file=sys.stderr,
+            )
+            print(
+                "Run `cargo xtask ui-test` and `cargo xtask ui-shots --all`, then name the scene "
+                "ids and the assertion in ## UI evidence; a genuinely non-visual change writes "
+                "`No visual change: <why>`.",
+                file=sys.stderr,
+            )
+            return 1
+        return 0
+    if args.fingerprint:
+        print(tree_fingerprint(doc))
+        return 0
+    if args.test:
+        return selftest()
     parser.print_help()
     return 2
 
