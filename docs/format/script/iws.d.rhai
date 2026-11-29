@@ -84,8 +84,6 @@ fn destroy(_: Instance) -> ();
 
 fn div(_: ?, _: ?) -> float;
 
-fn draw(_: map) -> ();
-
 fn dsin(_: ?) -> float;
 
 fn emit(_: string) -> ();
@@ -478,6 +476,8 @@ fn sign(_: int) -> float;
 
 fn sin(_: ?) -> float;
 
+fn sprite(_: Draw, _: string, _: map) -> ();
+
 fn sqr(_: ?) -> float;
 
 fn sqrt(_: ?) -> float;
@@ -521,6 +521,8 @@ fn string_replace_all(_: ?, _: ?, _: ?) -> string;
 fn string_upper(_: ?) -> string;
 
 fn tan(_: ?) -> float;
+
+fn text(_: Draw, _: string, _: map) -> ();
 
 fn tick() -> float;
 

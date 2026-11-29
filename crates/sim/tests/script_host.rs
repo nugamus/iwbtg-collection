@@ -40,6 +40,10 @@ fn fx_rules(source: &str, walker_events: bool, script_rules: ScriptRules) -> Fx 
     let big = b.sprite_rect((24, 24), (0, 0));
     b.name_sprite(spr, "small");
     b.name_sprite(big, "big");
+    // A four-frame sprite, for the draw frame wrap (#1385).
+    let four = b.sprite_rect((8, 8), (0, 0));
+    b.sprite_frames(four, 4);
+    b.name_sprite(four, "four");
     let mut walker = KindDef::new("walker", Builtin::Block);
     walker.script = Some(ScriptId(0));
     walker.sprite = Some(spr);
@@ -216,7 +220,8 @@ fn run_walker() -> (f64, f64, [u8; 32]) {
 
 #[test]
 fn a_draw_is_output_only_and_never_state() {
-    let drawing = "fn step() { draw(#{ text: \"HI\", x: 10.0, y: 20.0, size: 24.0, colour: \"#ff0000\", alpha: 0.5 }); }";
+    let drawing =
+        "fn draw(d) { d.text(\"HI\", #{ x: 10.0, y: 20.0, size: 24.0, colour: \"#ff0000\", alpha: 0.5 }); }";
     let quiet = "fn step() { }";
     let mut a = fx(drawing, true);
     let mut b = fx(quiet, true);
@@ -255,17 +260,107 @@ fn a_draw_is_output_only_and_never_state() {
 }
 
 #[test]
+fn a_scripted_draw_event_runs_in_the_draw_slot() {
+    let source = "fn draw(d) {\n\
+                  d.text(\"D\", #{ x: 1.0, y: 2.0 });\n\
+                  d.sprite(\"four\", #{ frame: 5.0, x: 3.0, y: 4.0 });\n\
+                  }";
+    let mut f = fx(source, true);
+    assert!(f.def.kinds[0].events.draw, "fixture event set has draw");
+    let id = f.spawn(0, 0.0, 0.0);
+    f.run(1);
+    assert_eq!(f.halted(), None, "the draw tick halted");
+    let texts: Vec<&str> = f
+        .w
+        .output
+        .iter()
+        .filter_map(|e| match e {
+            OutputEvent::Script(ScriptOutput::Draw(iwbtg_sim::draw::Draw::Text(t))) => Some(t.text.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(texts, ["D"], "the draw event runs once in the tick's Draw slot");
+    let sprites: Vec<&iwbtg_sim::draw::SpriteDraw> =
+        f.w.output
+            .iter()
+            .filter_map(|e| match e {
+                OutputEvent::Script(ScriptOutput::Draw(iwbtg_sim::draw::Draw::Sprite(s))) => Some(s),
+                _ => None,
+            })
+            .collect();
+    assert_eq!(sprites.len(), 1);
+    assert_eq!((sprites[0].sprite, sprites[0].frame), (SpriteId(2), 1));
+    assert_eq!(f.halted(), None);
+    // Invisible instances are not drawn, as the engine's Draw event is.
+    f.w.output.clear();
+    f.w.get_mut(id).expect("walker").visible = false;
+    f.run(1);
+    assert!(
+        !f.w.output
+            .iter()
+            .any(|e| matches!(e, OutputEvent::Script(ScriptOutput::Draw(_)))),
+        "an invisible instance does not draw"
+    );
+}
+
+#[test]
+fn a_sprite_draw_is_output_only_and_wraps_its_frame() {
+    let drawing = "fn draw(d) { d.sprite(\"four\", #{ frame: 5.0, x: 10.0, y: 20.0, xscale: 2.0, yscale: -1.0, angle: 90.0, colour: \"#00ff00\", alpha: 0.25 }); }";
+    let quiet = "fn step() { }";
+    let mut a = fx(drawing, true);
+    let mut b = fx(quiet, true);
+    a.spawn(0, 0.0, 0.0);
+    b.spawn(0, 0.0, 0.0);
+    a.run(1);
+    b.run(1);
+
+    let calls: Vec<&iwbtg_sim::draw::SpriteDraw> =
+        a.w.output
+            .iter()
+            .filter_map(|e| match e {
+                OutputEvent::Script(ScriptOutput::Draw(iwbtg_sim::draw::Draw::Sprite(s))) => Some(s),
+                _ => None,
+            })
+            .collect();
+    assert_eq!(calls.len(), 1, "one call this tick");
+    let s = calls[0];
+    assert_eq!(s.sprite, SpriteId(2), "the `four` sprite");
+    assert_eq!(s.frame, 1, "frame 5 wraps into the four frames");
+    assert_eq!((s.x.get(), s.y.get()), (10.0, 20.0));
+    assert_eq!((s.xscale.get(), s.yscale.get(), s.angle.get()), (2.0, -1.0, 90.0));
+    assert_eq!((s.colour, s.alpha.get()), (0x00_ff00, 0.25));
+    assert_eq!(
+        state_hash(&a.w),
+        state_hash(&b.w),
+        "a draw is not part of the state"
+    );
+}
+
+#[test]
 fn a_draw_with_a_bad_map_is_an_error() {
     for (source, message) in [
-        ("fn step() { draw(#{ x: 0.0, y: 0.0 }); }", "`text`"),
-        ("fn step() { draw(#{ text: \"a\" }); }", "`x`"),
+        ("fn draw(d) { d.text(\"a\", #{}); }", "`x`"),
+        ("fn draw(d) { d.text(\"a\", #{ x: 0.0 }); }", "`y`"),
         (
-            "fn step() { draw(#{ text: \"a\", x: 0.0, y: 0.0, colour: \"red\" }); }",
+            "fn draw(d) { d.text(\"a\", #{ x: 0.0, y: 0.0, colour: \"red\" }); }",
             "`colour`",
         ),
         (
-            "fn step() { draw(#{ text: \"a\", x: 0.0, y: 0.0, size: 0.0 }); }",
+            "fn draw(d) { d.text(\"a\", #{ x: 0.0, y: 0.0, size: 0.0 }); }",
             "`size`",
+        ),
+        (
+            "fn draw(d) { d.sprite(\"nope\", #{ x: 0.0, y: 0.0 }); }",
+            "unknown sprite",
+        ),
+        ("fn draw(d) { d.sprite(\"small\", #{}); }", "`x`"),
+        (
+            "fn draw(d) { d.sprite(\"small\", #{ x: 0.0, y: 0.0, frame: 1.5 }); }",
+            "`frame`",
+        ),
+        (
+            "fn draw(d) { d.sprite(\"small\", #{ x: 0.0, y: 0.0, alpha: 2.0 }); }",
+            "`alpha`",
         ),
     ] {
         let mut f = fx(source, true);

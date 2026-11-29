@@ -684,6 +684,7 @@ impl<'a> Loader<'a> {
             e.step |= s.step;
             e.end_step |= s.end_step;
             e.late |= s.late;
+            e.draw |= s.draw;
             e.alarms |= s.alarms;
             e.user |= s.user;
             e.outside_room |= s.outside_room;

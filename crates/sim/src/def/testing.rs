@@ -141,6 +141,13 @@ impl GameDefBuilder {
         *slot = name.into();
     }
 
+    /// Sets how many frames a sprite has (the strip is still the caller's concern).
+    pub fn sprite_frames(&mut self, id: SpriteId, frames: u16) {
+        if let Some(sprite) = id.index().and_then(|i| self.def.sprites.get_mut(i)) {
+            sprite.frames = frames;
+        }
+    }
+
     /// A one-frame sprite whose mask is its whole `size` rectangle.
     pub fn sprite_rect(&mut self, size: (u32, u32), origin: (i32, i32)) -> SpriteId {
         let bbox = IRect {
