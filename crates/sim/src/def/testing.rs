@@ -33,7 +33,7 @@
 //! ```
 
 use super::game::{EngineKind, GameDef, ResetModel, RestartModel};
-use super::ids::{KindId, MaskId, RoomId, SpriteId};
+use super::ids::{KindId, MaskId, RoomId, SpriteId, VarId};
 use super::kind::{KindDef, RankEntry, RankTable};
 use super::physics::PhysicsProfile;
 use super::room::{PlacedInstance, RoomDef};
@@ -88,6 +88,7 @@ impl GameDefBuilder {
                 ranks: RankTable::default(),
                 engine_kinds: Default::default(),
                 var_names: Default::default(),
+                saved_globals: Vec::new(),
                 names: Vec::new(),
                 groups: Vec::new(),
                 physics: PhysicsProfile::default(),
@@ -244,6 +245,28 @@ impl GameDefBuilder {
     pub fn start_room(&mut self, room: RoomId) {
         self.def.start_room = room;
         self.def.new_game_room = room;
+    }
+
+    /// Declares the package globals the save persists ([`GameDef::saved_globals`], #1775) and
+    /// interns their names, so a save and a load find the same ids. The names are stored sorted
+    /// and deduped; a name already known keeps its id and a new one gets the next id.
+    pub fn saved_globals(&mut self, names: &[&str]) {
+        let mut sorted: Vec<String> = names.iter().map(|n| (*n).to_owned()).collect();
+        sorted.sort();
+        sorted.dedup();
+        for name in &sorted {
+            if !self.def.var_names.contains_key(name) {
+                let next = self
+                    .def
+                    .var_names
+                    .values()
+                    .map(|v| v.0)
+                    .max()
+                    .map_or(0, |m| m + 1);
+                self.def.var_names.insert(name.clone(), VarId(next));
+            }
+        }
+        self.def.saved_globals = sorted;
     }
 
     /// Sets the physics profile.

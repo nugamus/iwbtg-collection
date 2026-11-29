@@ -132,11 +132,16 @@ No baseline was blessed by this issue; the lead owns the feel and fidelity basel
   — `@play_music` is the `music` built-in's `on_create`; the original plays a track only if it is
   not already playing (ENT-097, research#329). Evidence: `objects/play_music.toml`, ENT-097.
   Decided 2026-11-29.
-- **Package globals `flag1`/`item1`/`boss1` are not persisted by the standard checkpoint** — Tier
-  F1 for Classic and retry (the ticket/boss progression is lost on reload). Contract: none yet —
-  the scripts write `global.*`, but `SaveSlot` carries only `bosses`/`items`/`clear`
-  (`crates/sim/src/save.rs`), and the save must restore all three (ENT-070, ENT-072). Evidence:
-  `crates/sim/src/save.rs`. Decided 2026-11-29; tracked in #1775.
+- **Package globals `flag1`/`item1`/`boss1` are not yet declared for the save** — Tier F1 for
+  Classic and retry (the ticket/boss progression is lost on reload). Contract:
+  `checkpoint/saved_globals`. The engine now persists globals a package declares in `[save]
+  globals` (`crates/sim/src/save.rs`, #1775; [save globals](../../format/game.md#save-globals)),
+  so the scripts keep writing `global.*` and the fix is one `game.toml` declaration:
+  `[save] globals = ["flag1", "item1", "boss1"]`. The package does not declare it yet (games-repo
+  follow-up filed from #1775), so until then the standard checkpoint carries only
+  `bosses`/`items`/`clear` and the save must restore all three (ENT-070, ENT-072). Evidence:
+  `crates/sim/tests/save.rs`, `crates/sim/tests/feel/checkpoint/saved_globals.toml`. Decided
+  2026-11-29; engine tracked in #1775.
 - **The moving platforms carry no motion** — Tier F1 (platform feel). Contract:
   `physics/eat_the_new_year_platform` pins stand-on; the yuuutu carry rule cannot be exercised
   because no placed platform has a speed in the converted data (no movingPlatform creation code;

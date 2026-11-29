@@ -578,3 +578,67 @@ fn a_set_global_difficulty_must_be_a_whole_number_from_0_to_255() {
         );
     }
 }
+
+// ---- #1775: [save] globals --------------------------------------------------------------
+
+const SAVE: &str = r#"
+[save]
+globals = ["flag1", "item1", "boss1"]
+"#;
+
+fn save_errors(text: &str) -> Vec<String> {
+    let files = package(|f| set(f, "game.toml", manifest(ORDER, text)));
+    errors(&load_report(&files, STRICT))
+}
+
+#[test]
+fn save_globals_resolve_into_the_game_def() {
+    let files = package(|f| set(f, "game.toml", manifest(ORDER, SAVE)));
+    let (def, report) = load_ok(&files, STRICT);
+    assert!(report.diagnostics.is_empty(), "{}", render(&report));
+    assert_eq!(def.saved_globals, ["boss1", "flag1", "item1"], "sorted");
+    for name in ["boss1", "flag1", "item1"] {
+        assert!(
+            def.var_names.contains_key(name),
+            "the declared global `{name}` is interned at load"
+        );
+    }
+}
+
+#[test]
+fn a_package_without_save_globals_declares_none() {
+    let (def, _) = load_ok(&package(|_| {}), STRICT);
+    assert!(def.saved_globals.is_empty());
+}
+
+#[test]
+fn save_globals_are_part_of_the_gameplay_hash() {
+    // The declaration changes what a save carries and therefore retry/load state, so it is
+    // gameplay: a package that starts persisting a global must not share a board with one that
+    // does not (#1775).
+    let without = load_ok(&package(|_| {}), STRICT).1.gameplay_hash.expect("hash");
+    let files = package(|f| set(f, "game.toml", manifest(ORDER, SAVE)));
+    let with = load_ok(&files, STRICT).1.gameplay_hash.expect("hash");
+    assert_ne!(with, without);
+}
+
+#[test]
+fn save_globals_refuse_an_engine_name_an_invalid_name_and_a_duplicate() {
+    let errs = save_errors("\n[save]\nglobals = [\"difficulty\"]\n");
+    assert!(
+        errs.iter().any(|e| e.contains("engine state")),
+        "engine global: {errs:?}"
+    );
+
+    let errs = save_errors("\n[save]\nglobals = [\"bad name\"]\n");
+    assert!(
+        errs.iter().any(|e| e.contains("is not a variable name")),
+        "invalid name: {errs:?}"
+    );
+
+    let errs = save_errors("\n[save]\nglobals = [\"flag1\", \"flag1\"]\n");
+    assert!(
+        errs.iter().any(|e| e.contains("declared twice")),
+        "duplicate: {errs:?}"
+    );
+}

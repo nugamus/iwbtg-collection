@@ -931,6 +931,21 @@
         }
       ]
     },
+    "SaveSection": {
+      "additionalProperties": false,
+      "description": "The `[save]` table: the game's save file (docs/format/game.md, \"Save globals\"; #1775). What\nthe save persists beyond the standard checkpoint fields.",
+      "properties": {
+        "globals": {
+          "default": [],
+          "description": "The package globals the save persists, by name (`globals = [\"flag1\", \"item1\", \"boss1\"]`).\nEach is a number or a string; a load sets it again before the room's creation code runs.\nAbsent or empty: no package globals.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        }
+      },
+      "type": "object"
+    },
     "Source": {
       "additionalProperties": false,
       "description": "The `[source]` table.",
@@ -1398,6 +1413,17 @@
     "runner": {
       "$ref": "#/$defs/RunnerSchema",
       "description": "The original runner (GameMaker 8.0, 8.1 or Studio), recorded for provenance. GM 8.0 and\n8.1 share the same simulation rules (research#15); GMS uses the GM8 defaults until\nresearch#179."
+    },
+    "save": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/SaveSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The game's save file: the package globals it persists across a reload (#1775). Absent: a\nsave carries only the standard checkpoint fields (counters, bosses/items and flags)."
     },
     "source": {
       "$ref": "#/$defs/Source",

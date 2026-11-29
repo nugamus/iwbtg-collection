@@ -104,6 +104,7 @@ pub(crate) fn slot(room: RoomId) -> SaveSlot {
         items: 4,
         clear: true,
         flags: Default::default(),
+        saved_globals: Default::default(),
     }
 }
 

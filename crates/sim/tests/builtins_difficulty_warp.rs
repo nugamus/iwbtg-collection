@@ -30,6 +30,7 @@ fn difficulty_warp_starts_a_new_game() {
         items: 0,
         clear: false,
         flags: Default::default(),
+        saved_globals: Default::default(),
     });
     w.engine.run.deaths = 4;
     w.engine.run.time = 5;

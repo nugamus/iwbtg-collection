@@ -93,6 +93,7 @@ fn fixture() -> Fixture {
         items: 0,
         clear: false,
         flags: Default::default(),
+        saved_globals: Default::default(),
     };
     Fixture {
         def,
