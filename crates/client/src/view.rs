@@ -576,7 +576,7 @@ fn leave(world: &mut World) {
 }
 
 /// The first package a client starts with: a path natively, or the browser's fetched files.
-enum First<'a> {
+pub(crate) enum First<'a> {
     Path(&'a std::path::Path),
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
     Package(crate::package::Package, std::path::PathBuf),
@@ -591,7 +591,8 @@ pub fn run(
     trace_mode: bool,
     plugins: impl FnOnce(&mut App),
 ) -> Result<(), String> {
-    run_inner(first.map(First::Path), args, trace_mode, plugins)
+    let mut app = build(first.map(First::Path), args, trace_mode, plugins)?;
+    shot_result(app.run())
 }
 
 /// [`run`] with the first package already in memory: the browser fetched an `.iwbz`
@@ -602,20 +603,23 @@ pub fn run_package(
     args: ViewArgs,
     plugins: impl FnOnce(&mut App),
 ) -> Result<(), String> {
-    run_inner(
+    let mut app = build(
         first.map(|(pkg, source)| First::Package(pkg, source)),
         args,
         false,
         plugins,
-    )
+    )?;
+    shot_result(app.run())
 }
 
-fn run_inner(
+/// The app [`run`] would run, built but not run: the window, the view's own plugin, the other
+/// modules' plugins, and the `--screenshot` capture. `run` is `build(...)?.run()`.
+pub(crate) fn build(
     first: Option<First>,
     args: ViewArgs,
     trace_mode: bool,
     plugins: impl FnOnce(&mut App),
-) -> Result<(), String> {
+) -> Result<App, String> {
     let ViewArgs {
         fps: cap,
         interpolate,
@@ -678,7 +682,7 @@ fn run_inner(
         // `screen` pins the size when `--window` gives one (`ShotSize`).
         add_screenshot(&mut app, path, None);
     }
-    shot_result(app.run())
+    Ok(app)
 }
 
 /// The window title and size of the first package, which is already the loaded one.
@@ -897,6 +901,17 @@ pub(crate) fn restart_run(world: &mut World) -> Result<(), String> {
 #[cfg(test)]
 pub(crate) fn test_world(pkg: &Package) -> World {
     test_world_in(pkg, iwbtg_sim::stripped::PlayMode::Original)
+}
+
+/// The `RunConfig` a run needs, for a headless scene that builds a run without `ViewPlugin`
+/// (testkit, #1834).
+#[cfg(test)]
+pub(crate) fn insert_test_run_config(world: &mut World) {
+    world.insert_resource(RunConfig {
+        ranked: false,
+        fresh_seed: false,
+        interpolate: true,
+    });
 }
 
 /// [`test_world`] in a play mode: `Stripped` is Time Attack.

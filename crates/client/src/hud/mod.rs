@@ -173,11 +173,11 @@ pub struct Suspended(pub bool);
 
 /// The HUD's camera: draws only UI, over the game.
 #[derive(Component)]
-struct HudCamera;
+pub(crate) struct HudCamera;
 
 /// A column of the HUD; `left` is the leaderboard's.
 #[derive(Component)]
-struct Column {
+pub(crate) struct Column {
     left: bool,
 }
 

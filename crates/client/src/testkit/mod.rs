@@ -1,36 +1,49 @@
-//! UI scenes in a windowless, GPU-free App (umbrella #1834, Phase 0 spike).
+//! UI scenes in a windowless, GPU-free App (umbrella #1834, PR 1).
 //!
 //! A scene opens a real production screen through its real plugin/registration, lays it out with
 //! bevy_ui and no renderer, and lets a test assert on the settled layout. The recipe is the one
-//! verified against Bevy 0.20.1: `MinimalPlugins`, the asset/text/input/picking/UI plugins, a fake
-//! `Window + PrimaryWindow`, and a per-frame pass that fills every camera's `target_info` (the
-//! renderer normally does that). No `RenderPlugin`, `WinitPlugin`, `LogPlugin` or `bevy_audio`.
+//! verified against Bevy 0.20.1 (Phase 0): `MinimalPlugins`, the asset/text/input/picking/UI
+//! plugins, a fake `Window + PrimaryWindow`, and a per-frame pass that fills every camera's
+//! `target_info` (the renderer normally does that). No `RenderPlugin`, `WinitPlugin`, `LogPlugin`
+//! or `bevy_audio`.
 //!
 //! Test-only substitution is I/O only: isolated settings, a cleared notice queue, fixed time and
 //! reduced motion. The screen itself is the production one.
 
-#![allow(dead_code, reason = "Phase 0 spike: the API grows in PR 1")]
+#![allow(
+    dead_code,
+    reason = "the Scene API is used by the scene suite as it grows (PR 2+)"
+)]
 
 use std::sync::Once;
 
 use bevy::camera::RenderTargetInfo;
+use bevy::image::TextureAtlasLayout;
+use bevy::input::ButtonState;
 use bevy::input::InputPlugin;
+use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
 use bevy::input_focus::InputFocusPlugin;
-use bevy::picking::DefaultPickingPlugins;
+use bevy::picking::{DefaultPickingPlugins, Pickable};
 use bevy::prelude::*;
-use bevy::shader::ShaderLoader;
+use bevy::shader::{Shader, ShaderLoader};
 use bevy::state::app::StatesPlugin;
 use bevy::text::{TextLayoutInfo, TextPlugin};
 use bevy::time::TimeUpdateStrategy;
 use bevy::ui::{UiPlugin, UiSystems};
-use bevy::ui_widgets::UiWidgetsPlugins;
+use bevy::ui_widgets::{Activate, Button, TextInput, UiWidgetsPlugins};
 use bevy::window::{ExitCondition, PrimaryWindow, WindowResolution};
 
-use crate::registration::{ClientModule, Startup};
-use crate::shell::AppScreen;
-use crate::ui::motion::ReducedMotion;
+use crate::shell::{AppScreen, RunScreen};
 use crate::ui::UiKitPlugin;
+use crate::ui::backdrop::{Backdrop, BackdropMaterial};
+use crate::ui::icons::UiIcon;
+use crate::ui::motion::ReducedMotion;
+use crate::ui::shape::{FadeMask, Shape, ShapeLayer, UiOpacity};
+use crate::ui::tokens::MIN_TARGET;
+use crate::ui::widgets::{ButtonKind, ButtonLook, Chip, ControlValue, Ellipsis, ModCard, ModOption, Switch};
 use crate::view::SHOT_FRAME;
+
+pub mod scenes;
 
 static INIT: Once = Once::new();
 
@@ -40,6 +53,8 @@ static INIT: Once = Once::new();
 pub fn init() {
     INIT.call_once(|| {
         crate::settings::load(true);
+        // No save file is read or written by a scene (`--no-save-file`).
+        crate::savefile::configure(&crate::savefile::SaveArgs { no_save_file: true });
         // Initialises `LANGUAGE` from the isolated settings (en).
         let _ = crate::locale::language();
         crate::ui::notice::clear_queue_for_tests();
@@ -71,12 +86,16 @@ pub fn headless_app(size: UVec2) -> App {
         UiPlugin,
         StatesPlugin,
     ))
-    .init_asset::<bevy::image::TextureAtlasLayout>()
-    .init_asset::<bevy::shader::Shader>()
+    .init_asset::<TextureAtlasLayout>()
+    .init_asset::<Shader>()
     .init_asset_loader::<ShaderLoader>()
     .init_resource::<UiScale>()
     .init_resource::<ButtonInput<KeyCode>>()
     .init_resource::<ButtonInput<MouseButton>>()
+    // The run-screen state other screens publish to (`pause::publish`).
+    .init_resource::<crate::hud::HudLayout>()
+    .init_resource::<crate::hud::Suspended>()
+    .init_resource::<crate::hud::Paused>()
     .init_state::<AppScreen>()
     .insert_resource(TimeUpdateStrategy::ManualDuration(SHOT_FRAME))
     .add_plugins(UiKitPlugin)
@@ -90,18 +109,13 @@ pub fn headless_app(size: UVec2) -> App {
         },
         PrimaryWindow,
     ));
-    app.finish();
-    app.cleanup();
     app
 }
 
 /// The renderer's `camera_system` normally fills `target_info`. Headless there is none, so fill it
 /// from the fake window every frame before the UI lays out. Screens spawn their cameras after
 /// startup, so this catches them too; resizing is a matter of mutating the fake `Window`.
-fn sync_camera_target(
-    window: Query<&Window, With<PrimaryWindow>>,
-    mut cameras: Query<&mut Camera>,
-) {
+fn sync_camera_target(window: Query<&Window, With<PrimaryWindow>>, mut cameras: Query<&mut Camera>) {
     let Ok(window) = window.single() else {
         return;
     };
@@ -114,35 +128,142 @@ fn sync_camera_target(
     }
 }
 
-/// A scene's live App and its window size.
+/// What a node is, for labels and the audits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Node,
+    Text,
+    Button,
+    Image,
+    Shape,
+    Icon,
+    Chip,
+    Switch,
+    ModCard,
+    ModOption,
+    TextInput,
+}
+
+/// A `Shape` with an image: (image size, `ShapeLayer` child's size, `margins`).
+pub type ShapeImage = (Vec2, Option<Vec2>, (f32, f32, f32));
+
+/// One settled UI node.
+#[derive(Clone, Debug)]
+pub struct NodeInfo {
+    pub entity: Entity,
+    pub parent: Option<Entity>,
+    pub path: String,
+    pub label: String,
+    pub kind: Kind,
+    pub text: Option<String>,
+    /// Physical pixels, in window space (origin top-left).
+    pub rect: Rect,
+    /// Physical, from `ComputedNode.content_box()`.
+    pub content: Vec2,
+    /// Logical, from `ComputedNode.size() * inverse_scale_factor`.
+    pub logical: Vec2,
+    pub z: i32,
+    pub global_z: Option<i32>,
+    pub visible: bool,
+    pub opacity: f32,
+    pub interactive: bool,
+    pub ignore: bool,
+    pub button_kind: Option<ButtonKind>,
+    pub ellipsis: bool,
+    pub text_size: Option<Vec2>,
+    pub clip_x: bool,
+    pub clip_y: bool,
+    pub fade_mask: bool,
+    /// Entirely below or above the window: a translated page below the fold.
+    pub below_fold: bool,
+    /// `ImageNode`: the image's size (zero when the handle does not resolve) and its crop.
+    pub image: Option<(Vec2, Option<Rect>)>,
+    /// A `Shape` with an image: the image size, its `ShapeLayer` child's size, and `margins`.
+    pub shape_image: Option<ShapeImage>,
+}
+
+impl NodeInfo {
+    fn area(&self) -> f32 {
+        self.rect.width().max(0.0) * self.rect.height().max(0.0)
+    }
+}
+
+/// The settled layout of a scene.
+pub struct Snapshot {
+    pub window: UVec2,
+    pub nodes: Vec<NodeInfo>,
+    /// Each `MaterialNode<BackdropMaterial>` layer's physical size.
+    pub backdrop_layers: Vec<Vec2>,
+    pub backdrop_dim: Option<f32>,
+}
+
+/// A failed audit.
+pub struct Failure {
+    pub rule: &'static str,
+    pub label: String,
+    pub message: String,
+}
+
+impl Failure {
+    fn render(&self, scene: &str) -> String {
+        format!(
+            "FAIL {scene} :: {} :: {} :: {}",
+            self.rule, self.label, self.message
+        )
+    }
+}
+
+/// The declared exceptions a scene allows.
+#[derive(Default)]
+pub struct Allow {
+    /// (label pattern A, label pattern B, reason); either label may match the pattern.
+    pub overlap: Vec<(String, String, String)>,
+}
+
+/// A scene's live App, its window size and what it expects.
 pub struct Scene {
     pub app: App,
     pub size: UVec2,
+    /// The scene id, in every failure line.
+    pub id: &'static str,
+    /// The fewest laid-out nodes a scene may have (a vacuous pass guard).
+    pub min_nodes: usize,
+    /// The run screen the scene expects, when it is a run screen.
+    pub expect_run_screen: Option<RunScreen>,
+    /// The backdrop dim the scene expects, when it declares one.
+    pub expect_dim: Option<f32>,
+    pub allow: Allow,
+    /// `App::finish`/`cleanup` run once, after every scene plugin is in (Bevy forbids adding a
+    /// plugin afterwards).
+    ready: bool,
 }
 
 impl Scene {
-    /// A scene with the UI stack on an empty screen.
-    pub fn new(size: UVec2) -> Self {
+    fn new(app: App, size: UVec2) -> Self {
         Self {
-            app: headless_app(size),
+            app,
             size,
+            id: "scene",
+            min_nodes: 1,
+            expect_run_screen: None,
+            expect_dim: None,
+            allow: Allow::default(),
+            ready: false,
         }
     }
 
-    /// The real Settings overlay (`settings_screen::Registration`), open with `query`.
-    pub fn settings_overlay(mut self, query: &str) -> Self {
-        // The overlay normally draws over a host screen that owns the default UI camera (the
-        // main menu or the shelf). For this spike the host is a bare default camera; the real
-        // scene opens the select screen.
-        self.app
-            .world_mut()
-            .spawn((Camera2d, IsDefaultUiCamera));
-        let args = crate::settings_screen::SettingsScreenArgs {
-            settings_preview: Some(query.to_owned()),
-            ..default()
-        };
-        crate::settings_screen::Registration::add(&mut self.app, args, &Startup::default());
-        self
+    /// A scene with the UI stack on an empty screen.
+    pub fn empty(size: UVec2) -> Self {
+        Self::new(headless_app(size), size)
+    }
+
+    /// Finalises the app once, after the scene's plugins are added.
+    fn ensure_ready(&mut self) {
+        if !self.ready {
+            self.app.finish();
+            self.app.cleanup();
+            self.ready = true;
+        }
     }
 
     /// Advances `n` frames.
@@ -152,9 +273,16 @@ impl Scene {
         }
     }
 
-    /// Updates until layout has settled: the UI node set and every `ComputedNode` size are
-    /// unchanged for two frames, capped at 120 frames.
+    /// One frame.
+    pub fn update(&mut self) {
+        self.ensure_ready();
+        self.app.update();
+    }
+
+    /// Updates until the UI node set and every `ComputedNode` size are unchanged for two frames,
+    /// capped at 120 frames. A scene that cannot settle fails, never skips silently.
     pub fn settle(&mut self) {
+        self.ensure_ready();
         let mut stable = 0;
         let mut last: Option<(usize, Vec<(u32, u32)>)> = None;
         for _ in 0..120 {
@@ -170,73 +298,657 @@ impl Scene {
                 last = Some(now);
             }
         }
-        panic!("the scene never settled its layout within 120 frames");
+        panic!("the scene {} never settled its layout within 120 frames", self.id);
     }
 
-    /// Every UI node's size in physical pixels, plus the node count (a cheap settle check).
+    /// Updates until the select screen's preview worker is idle, as `shell/tests.rs` does. A
+    /// scene with no library returns after one frame.
+    pub fn settle_assets(&mut self) {
+        self.ensure_ready();
+        self.app.update();
+        for _ in 0..2000 {
+            self.app.update();
+            let Some(lib) = self
+                .app
+                .world()
+                .get_resource::<crate::shell::select::library::Library>()
+            else {
+                return;
+            };
+            if !lib.busy() {
+                self.app.update();
+                return;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        panic!("the scene {} never settled its assets", self.id);
+    }
+
     fn layout_signature(&mut self) -> (usize, Vec<(u32, u32)>) {
+        let set = crate::ui::latency::node_set(self.app.world_mut());
         let world = self.app.world_mut();
         let mut q = world.query::<&ComputedNode>();
         let sizes: Vec<(u32, u32)> = q
             .iter(world)
             .map(|n| (n.size().x as u32, n.size().y as u32))
             .collect();
-        (sizes.len(), sizes)
+        (set.len(), sizes)
     }
 
-    /// `(total nodes, nodes with a non-zero width and height)`.
-    pub fn node_sizes(&mut self) -> (usize, usize) {
-        let world = self.app.world_mut();
-        let mut q = world.query::<&ComputedNode>();
-        let mut total = 0;
-        let mut laid_out = 0;
-        for node in q.iter(world) {
-            total += 1;
-            let s = node.size();
-            if s.x > 0.5 && s.y > 0.5 {
-                laid_out += 1;
-            }
-        }
-        (total, laid_out)
+    /// Writes a key press (and release next frame) through the real input path. Writes a
+    /// `KeyboardInput` message, not just `ButtonInput`, because `InputPlugin` clears
+    /// `just_pressed` in `PreUpdate`.
+    pub fn press(&mut self, key: KeyCode) {
+        self.ensure_ready();
+        self.app.world_mut().write_message(KeyboardInput {
+            key_code: key,
+            logical_key: Key::Unidentified(NativeKey::Unidentified),
+            state: ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        self.app.update();
+        self.app.world_mut().write_message(KeyboardInput {
+            key_code: key,
+            logical_key: Key::Unidentified(NativeKey::Unidentified),
+            state: ButtonState::Released,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        self.app.update();
     }
 
-    /// Text entities that produced a non-empty layout: `(count, widest width, tallest height)`.
-    pub fn text_layouts(&mut self) -> (usize, f32, f32) {
+    /// Sends `Activate` to `entity`, as a click, Enter or Space on a widget does.
+    pub fn activate(&mut self, entity: Entity) {
+        self.ensure_ready();
+        self.app.world_mut().trigger(Activate { entity });
+        self.app.update();
+    }
+
+    /// Resizes the fake window; the next frames lay the UI out at the new size.
+    pub fn resize(&mut self, size: UVec2) {
+        self.size = size;
         let world = self.app.world_mut();
-        let mut q = world.query::<&TextLayoutInfo>();
-        let mut count = 0;
-        let mut widest = 0.0_f32;
-        let mut tallest = 0.0_f32;
-        for info in q.iter(world) {
-            if info.size.x > 0.0 || info.size.y > 0.0 {
-                count += 1;
-                widest = widest.max(info.size.x);
-                tallest = tallest.max(info.size.y);
+        let mut windows = world.query_filtered::<&mut Window, With<PrimaryWindow>>();
+        for mut window in windows.iter_mut(world) {
+            window.resolution.set_physical_resolution(size.x, size.y);
+        }
+    }
+
+    /// The settled layout, one entry per UI node.
+    pub fn snapshot(&mut self) -> Snapshot {
+        self.ensure_ready();
+        let world = self.app.world_mut();
+        let window = world
+            .query_filtered::<&Window, With<PrimaryWindow>>()
+            .iter(world)
+            .next()
+            .map(Window::physical_size)
+            .unwrap_or(self.size);
+        let entities: Vec<Entity> = world.query_filtered::<Entity, With<Node>>().iter(world).collect();
+        let mut nodes = Vec::with_capacity(entities.len());
+        for entity in entities {
+            let Some(computed) = world.get::<ComputedNode>(entity) else {
+                continue;
+            };
+            let (physical, content, inverse) = (
+                computed.size(),
+                computed.content_box().size(),
+                computed.inverse_scale_factor().max(f32::EPSILON),
+            );
+            let centre = world
+                .get::<UiGlobalTransform>(entity)
+                .map(|t| t.to_scale_angle_translation().2)
+                .unwrap_or(Vec2::ZERO);
+            let rect = Rect::from_center_size(centre, physical);
+            let below_fold = rect.max.y <= 0.0 || rect.min.y >= window.y as f32;
+            // The chain: inherited opacity, fade mask, clipping, and visibility.
+            let mut opacity = 1.0_f32;
+            let mut fade_mask = false;
+            let mut clip_x = false;
+            let mut clip_y = false;
+            let mut display_none = false;
+            let mut cursor = Some(entity);
+            while let Some(e) = cursor {
+                if let Some(o) = world.get::<UiOpacity>(e) {
+                    opacity *= o.0;
+                }
+                if world.get::<FadeMask>(e).is_some() {
+                    fade_mask = true;
+                }
+                if let Some(n) = world.get::<Node>(e) {
+                    clip_x |= n.overflow.x == OverflowAxis::Clip;
+                    clip_y |= n.overflow.y == OverflowAxis::Clip;
+                    display_none |= n.display == Display::None;
+                }
+                cursor = world.get::<ChildOf>(e).map(|c| c.0);
+            }
+            // UI hides with `Display::None` and opacity; `InheritedVisibility` is only computed
+            // with the renderer's visibility systems, which a headless app does not add.
+            let visible = !display_none
+                && world
+                    .get::<Visibility>(entity)
+                    .is_none_or(|v| *v != Visibility::Hidden);
+            let text = world
+                .get::<Text>(entity)
+                .map(|t| t.0.clone())
+                .or_else(|| world.get::<TextSpan>(entity).map(|s| s.0.clone()));
+            let text_size = world.get::<TextLayoutInfo>(entity).map(|t| t.size);
+            let image = world.get::<ImageNode>(entity).map(|node| {
+                let dims = image_size(world, &node.image);
+                (dims, node.rect)
+            });
+            let shape_image = world.get::<Shape>(entity).and_then(|shape| {
+                let handle = shape.image.clone()?;
+                let dims = image_size(world, &handle);
+                let layer = world.get::<Children>(entity).and_then(|children| {
+                    children
+                        .iter()
+                        .find(|c| world.get::<ShapeLayer>(*c).is_some())
+                        .and_then(|c| world.get::<ComputedNode>(c))
+                        .map(|n| n.size())
+                });
+                let margins = shape.margins((physical.y * inverse).max(0.0));
+                Some((dims, layer, margins))
+            });
+            let button_kind = world.get::<ButtonLook>(entity).map(|b| b.kind);
+            let is_button = world.get::<Button>(entity).is_some() || button_kind.is_some();
+            let is_text_input = world.get::<TextInput>(entity).is_some();
+            let kind = if is_button {
+                Kind::Button
+            } else if is_text_input {
+                Kind::TextInput
+            } else if text.is_some() {
+                Kind::Text
+            } else if image.is_some() {
+                Kind::Image
+            } else if world.get::<Shape>(entity).is_some() {
+                Kind::Shape
+            } else if world.get::<UiIcon>(entity).is_some() {
+                Kind::Icon
+            } else if world.get::<Chip>(entity).is_some() {
+                Kind::Chip
+            } else if world.get::<Switch>(entity).is_some() {
+                Kind::Switch
+            } else if world.get::<ModCard>(entity).is_some() {
+                Kind::ModCard
+            } else if world.get::<ModOption>(entity).is_some() {
+                Kind::ModOption
+            } else {
+                Kind::Node
+            };
+            let interactive = is_button || is_text_input || world.get::<ModOption>(entity).is_some();
+            let path = child_path(world, entity);
+            let label = label_of(kind, button_kind, text.as_deref(), &path, rect, world, entity);
+            nodes.push(NodeInfo {
+                entity,
+                parent: world.get::<ChildOf>(entity).map(|c| c.0),
+                path,
+                label,
+                kind,
+                text,
+                rect,
+                content,
+                logical: physical * inverse,
+                z: world
+                    .get::<GlobalZIndex>(entity)
+                    .map(|z| z.0)
+                    .or_else(|| world.get::<ZIndex>(entity).map(|z| z.0))
+                    .unwrap_or(0),
+                global_z: world.get::<GlobalZIndex>(entity).map(|z| z.0),
+                visible,
+                opacity,
+                interactive,
+                ignore: world
+                    .get::<Pickable>(entity)
+                    .is_some_and(|p| *p == Pickable::IGNORE),
+                button_kind,
+                ellipsis: world.get::<Ellipsis>(entity).is_some(),
+                text_size,
+                clip_x,
+                clip_y,
+                fade_mask,
+                below_fold,
+                image,
+                shape_image,
+            });
+        }
+        let mut backdrop_q = world.query::<(&MaterialNode<BackdropMaterial>, &ComputedNode)>();
+        let backdrop_layers: Vec<Vec2> = backdrop_q.iter(world).map(|(_, n)| n.size()).collect();
+        let backdrop_dim = world.get_resource::<Backdrop>().map(|b| b.dim);
+        Snapshot {
+            window,
+            nodes,
+            backdrop_layers,
+            backdrop_dim,
+        }
+    }
+
+    /// Runs every audit and returns the failures.
+    pub fn audit(&self, snapshot: &Snapshot) -> Vec<Failure> {
+        let mut failures = Vec::new();
+        self.audit_reached(snapshot, &mut failures);
+        self.audit_text_fits(snapshot, &mut failures);
+        self.audit_target_sizes(snapshot, &mut failures);
+        self.audit_window_bounds(snapshot, &mut failures);
+        self.audit_overlap(snapshot, &mut failures);
+        self.audit_art(snapshot, &mut failures);
+        self.audit_backdrop(snapshot, &mut failures);
+        failures
+    }
+
+    /// Settles, snapshots and audits; panics on any failure or a vacuous pass.
+    pub fn finish(mut self) {
+        self.settle();
+        let snapshot = self.snapshot();
+        let failures = self.audit(&snapshot);
+        if !failures.is_empty() {
+            let lines: Vec<String> = failures.iter().map(|f| f.render(self.id)).collect();
+            panic!("\n{}", lines.join("\n"));
+        }
+    }
+
+    fn audit_reached(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
+        let laid_out = snapshot
+            .nodes
+            .iter()
+            .filter(|n| n.rect.width() > 0.5 && n.rect.height() > 0.5 && n.visible)
+            .count();
+        if laid_out < self.min_nodes {
+            failures.push(Failure {
+                rule: "scene reached",
+                label: "-".to_owned(),
+                message: format!(
+                    "only {laid_out} laid-out nodes, need {} (a screen that cannot open must fail)",
+                    self.min_nodes
+                ),
+            });
+        }
+        if let Some(expected) = self.expect_run_screen {
+            let actual = self
+                .app
+                .world()
+                .get_resource::<State<RunScreen>>()
+                .map(|s| *s.get());
+            if actual != Some(expected) {
+                failures.push(Failure {
+                    rule: "scene reached",
+                    label: "-".to_owned(),
+                    message: format!("run screen is {actual:?}, expected {expected:?}"),
+                });
             }
         }
-        (count, widest, tallest)
+    }
+
+    fn audit_text_fits(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
+        for node in &snapshot.nodes {
+            let (Some(text), Some(size)) = (node.text.as_deref(), node.text_size) else {
+                continue;
+            };
+            if size == Vec2::ZERO || !node.visible || node.opacity < 0.01 || node.fade_mask || node.below_fold
+            {
+                continue;
+            }
+            let fits_width = size.x <= node.content.x + 1.0;
+            let fits_height = size.y <= node.content.y + 1.0;
+            if !fits_width {
+                let ellipsized = node.ellipsis && text.trim_end().ends_with('…');
+                if !ellipsized {
+                    failures.push(Failure {
+                        rule: "text fits",
+                        label: node.label.clone(),
+                        message: format!(
+                            "text is {} wide in a {}-wide box and does not end in … (silently cut): {:?}",
+                            size.x,
+                            node.content.x,
+                            short(text)
+                        ),
+                    });
+                }
+            }
+            if !fits_height && !node.clip_y {
+                failures.push(Failure {
+                    rule: "text fits",
+                    label: node.label.clone(),
+                    message: format!(
+                        "text is {} tall in a {}-tall box with no clipping ancestor: {:?}",
+                        size.y,
+                        node.content.y,
+                        short(text)
+                    ),
+                });
+            }
+        }
+    }
+
+    fn audit_target_sizes(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
+        for node in &snapshot.nodes {
+            if !node.interactive || node.ignore || !node.visible || node.opacity < 0.01 {
+                continue;
+            }
+            let wanted = node
+                .button_kind
+                .map_or(MIN_TARGET, |k| k.height().max(MIN_TARGET));
+            if node.logical.x + 1.0 < MIN_TARGET {
+                failures.push(Failure {
+                    rule: "target sizes",
+                    label: node.label.clone(),
+                    message: format!(
+                        "target is {:.0} wide, needs {:.0} (WCAG 2.2 2.5.8)",
+                        node.logical.x, MIN_TARGET
+                    ),
+                });
+            }
+            if node.logical.y + 1.0 < wanted {
+                failures.push(Failure {
+                    rule: "target sizes",
+                    label: node.label.clone(),
+                    message: format!(
+                        "target is {:.0} tall, needs {:.0} ({} px target or the kind's height)",
+                        node.logical.y, wanted, MIN_TARGET
+                    ),
+                });
+            }
+        }
+    }
+
+    fn audit_window_bounds(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
+        let window = Rect::new(0.0, 0.0, snapshot.window.x as f32, snapshot.window.y as f32);
+        for node in &snapshot.nodes {
+            if !node.interactive
+                || node.ignore
+                || !node.visible
+                || node.opacity < 0.01
+                || node.below_fold
+                || node.fade_mask
+            {
+                continue;
+            }
+            if node.rect.min.x < -1.0
+                || node.rect.min.y < -1.0
+                || node.rect.max.x > window.max.x + 1.0
+                || node.rect.max.y > window.max.y + 1.0
+            {
+                failures.push(Failure {
+                    rule: "window bounds",
+                    label: node.label.clone(),
+                    message: format!(
+                        "interactive rect {} is outside the {}x{} window",
+                        rect_str(node.rect),
+                        snapshot.window.x,
+                        snapshot.window.y
+                    ),
+                });
+            }
+        }
+    }
+
+    fn audit_overlap(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
+        let window_area = (snapshot.window.x * snapshot.window.y) as f32;
+        let interesting: Vec<&NodeInfo> = snapshot
+            .nodes
+            .iter()
+            .filter(|n| {
+                (n.interactive || n.text.is_some())
+                    && !n.ignore
+                    && n.visible
+                    && n.opacity >= 0.01
+                    && !n.below_fold
+                    && !n.fade_mask
+                    && n.area() > 1.0
+            })
+            .collect();
+        for (i, a) in interesting.iter().enumerate() {
+            for b in &interesting[i + 1..] {
+                if a.entity == b.entity
+                    || is_ancestor(snapshot, a.entity, b.entity)
+                    || is_ancestor(snapshot, b.entity, a.entity)
+                {
+                    continue;
+                }
+                // Overlays drawn on a higher layer sit over the screen; not a defect.
+                if (a.global_z.unwrap_or(0) >= 20) != (b.global_z.unwrap_or(0) >= 20) {
+                    continue;
+                }
+                // A full-window interactive node behind other content is a backdrop/catcher.
+                let a_catcher = window_area > 0.0 && a.area() / window_area >= 0.7;
+                let b_catcher = window_area > 0.0 && b.area() / window_area >= 0.7;
+                if a_catcher != b_catcher {
+                    continue;
+                }
+                let overlap = a.rect.intersect(b.rect);
+                let area = overlap.width().max(0.0) * overlap.height().max(0.0);
+                if area <= 1.0 {
+                    continue;
+                }
+                if self.declared_overlap(a, b) {
+                    println!("accepted overlap {} x {} (declared)", a.label, b.label);
+                    continue;
+                }
+                failures.push(Failure {
+                    rule: "overlap",
+                    label: format!("{} / {}", a.label, b.label),
+                    message: format!(
+                        "interactive/text rects overlap by {:.0} px2 ({} over {})",
+                        area,
+                        rect_str(overlap),
+                        rect_str(b.rect)
+                    ),
+                });
+            }
+        }
+    }
+
+    fn declared_overlap(&self, a: &NodeInfo, b: &NodeInfo) -> bool {
+        self.allow.overlap.iter().any(|(first, second, _)| {
+            let hits = |pattern: &str, node: &NodeInfo| node.label.contains(pattern);
+            (hits(first, a) && hits(second, b)) || (hits(first, b) && hits(second, a))
+        })
+    }
+
+    fn audit_art(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
+        for node in &snapshot.nodes {
+            if let Some((dims, crop)) = &node.image {
+                if dims.x <= 0.0 || dims.y <= 0.0 {
+                    failures.push(Failure {
+                        rule: "art",
+                        label: node.label.clone(),
+                        message: "ImageNode's image handle does not resolve to a sized image".to_owned(),
+                    });
+                } else if let Some(crop) = crop
+                    && (crop.min.x < 0.0
+                        || crop.min.y < 0.0
+                        || crop.max.x > dims.x + 0.5
+                        || crop.max.y > dims.y + 0.5)
+                {
+                    failures.push(Failure {
+                        rule: "art",
+                        label: node.label.clone(),
+                        message: format!(
+                            "ImageNode crop {} lies outside the {}x{} image",
+                            rect_str(*crop),
+                            dims.x,
+                            dims.y
+                        ),
+                    });
+                }
+            }
+            if let Some((dims, layer, margins)) = &node.shape_image {
+                if dims.x <= 0.0 || dims.y <= 0.0 {
+                    failures.push(Failure {
+                        rule: "art",
+                        label: node.label.clone(),
+                        message: "Shape image handle does not resolve to a sized image".to_owned(),
+                    });
+                }
+                let Some(layer) = layer else {
+                    failures.push(Failure {
+                        rule: "art",
+                        label: node.label.clone(),
+                        message: "Shape with an image has no ShapeLayer child".to_owned(),
+                    });
+                    continue;
+                };
+                if layer.x <= 0.5 || layer.y <= 0.5 {
+                    failures.push(Failure {
+                        rule: "art",
+                        label: node.label.clone(),
+                        message: format!("ShapeLayer is {} (zero size)", vec_str(*layer)),
+                    });
+                }
+                // The layer is the shape's box grown by its margins (logical px).
+                let (mx, mt, mb) = *margins;
+                let want = Vec2::new(node.logical.x + 2.0 * mx, node.logical.y + mt + mb);
+                let scale = node.logical.x.max(0.1) / node.rect.width().max(0.1);
+                let got = *layer * scale;
+                if (got.x - want.x).abs() > 2.0 || (got.y - want.y).abs() > 2.0 {
+                    failures.push(Failure {
+                        rule: "art",
+                        label: node.label.clone(),
+                        message: format!(
+                            "ShapeLayer is {}, the shape plus margins is {}",
+                            vec_str(got),
+                            vec_str(want)
+                        ),
+                    });
+                }
+            }
+        }
+    }
+
+    fn audit_backdrop(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
+        if snapshot.backdrop_layers.is_empty() {
+            failures.push(Failure {
+                rule: "backdrop",
+                label: "-".to_owned(),
+                message: "no MaterialNode<BackdropMaterial> layers in the scene".to_owned(),
+            });
+            return;
+        }
+        let want = Vec2::new(snapshot.window.x as f32, snapshot.window.y as f32);
+        for (i, layer) in snapshot.backdrop_layers.iter().enumerate() {
+            if (layer.x - want.x).abs() > 1.5 || (layer.y - want.y).abs() > 1.5 {
+                failures.push(Failure {
+                    rule: "backdrop",
+                    label: format!("backdrop layer {i}"),
+                    message: format!("layer is {}, the window is {}", vec_str(*layer), vec_str(want)),
+                });
+            }
+        }
+        if let Some(expected) = self.expect_dim {
+            match snapshot.backdrop_dim {
+                Some(dim) if (dim - expected).abs() <= 0.001 => {}
+                other => failures.push(Failure {
+                    rule: "backdrop",
+                    label: "-".to_owned(),
+                    message: format!("backdrop dim is {other:?}, the scene expects {expected}"),
+                }),
+            }
+        }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+fn image_size(world: &World, handle: &Handle<Image>) -> Vec2 {
+    world
+        .get_resource::<Assets<Image>>()
+        .and_then(|images| images.get(handle))
+        .map_or(Vec2::ZERO, |image| {
+            let size = image.size();
+            Vec2::new(size.x as f32, size.y as f32)
+        })
+}
 
-    /// Phase 0: the real settings overlay lays out headlessly and text is laid out.
-    #[test]
-    fn the_settings_overlay_lays_out_headlessly() {
-        init();
-        let mut scene = Scene::new(WINDOW).settings_overlay("");
-        scene.settle();
-        let (total, laid_out) = scene.node_sizes();
-        let (texts, widest, tallest) = scene.text_layouts();
-        println!(
-            "settings overlay: {total} nodes, {laid_out} laid out; {texts} text layouts, widest {widest}x{tallest}"
-        );
-        assert!(total > 50, "the overlay built a tree ({total} nodes)");
-        assert!(laid_out > 30, "{laid_out} nodes have a non-zero size");
-        assert!(texts > 10, "{texts} text entities laid out");
-        assert!(widest > 10.0, "text has width ({widest})");
-        assert!(tallest > 5.0, "text has height ({tallest})");
+fn child_path(world: &World, entity: Entity) -> String {
+    let mut parts = Vec::new();
+    let mut current = entity;
+    while let Some(parent) = world.get::<ChildOf>(current).map(|c| c.0) {
+        if let Some(children) = world.get::<Children>(parent)
+            && let Some(index) = children.iter().position(|c| c == current)
+        {
+            parts.push(index.to_string());
+        }
+        current = parent;
     }
+    parts.reverse();
+    parts.join("/")
+}
+
+fn label_of(
+    kind: Kind,
+    button_kind: Option<ButtonKind>,
+    text: Option<&str>,
+    path: &str,
+    rect: Rect,
+    world: &World,
+    entity: Entity,
+) -> String {
+    let mut out = match (kind, button_kind) {
+        (Kind::Button, Some(k)) => format!("Button {}", format!("{k:?}").to_lowercase()),
+        _ => format!("{kind:?}"),
+    };
+    if let Some(text) = text {
+        out.push_str(&format!(" {:?}", short(text)));
+    }
+    for (marker, name) in [
+        (world.get::<ControlValue>(entity).is_some(), "ControlValue"),
+        (world.get::<Chip>(entity).is_some(), "Chip"),
+        (world.get::<Switch>(entity).is_some(), "Switch"),
+        (world.get::<ModCard>(entity).is_some(), "ModCard"),
+        (world.get::<ModOption>(entity).is_some(), "ModOption"),
+        (world.get::<UiIcon>(entity).is_some(), "UiIcon"),
+        (world.get::<Shape>(entity).is_some(), "Shape"),
+        (world.get::<FadeMask>(entity).is_some(), "FadeMask"),
+    ] {
+        if marker {
+            out.push(' ');
+            out.push_str(name);
+        }
+    }
+    out.push_str(&format!(" path {path} rect {}", rect_str(rect)));
+    out
+}
+
+fn is_ancestor(snapshot: &Snapshot, ancestor: Entity, of: Entity) -> bool {
+    let mut cursor = snapshot
+        .nodes
+        .iter()
+        .find(|n| n.entity == of)
+        .and_then(|n| n.parent);
+    while let Some(parent) = cursor {
+        if parent == ancestor {
+            return true;
+        }
+        cursor = snapshot
+            .nodes
+            .iter()
+            .find(|n| n.entity == parent)
+            .and_then(|n| n.parent);
+    }
+    false
+}
+
+fn short(text: &str) -> String {
+    let text = text.trim();
+    if text.chars().count() > 40 {
+        let prefix: String = text.chars().take(40).collect();
+        format!("{prefix}…")
+    } else {
+        text.to_owned()
+    }
+}
+
+fn rect_str(rect: Rect) -> String {
+    format!(
+        "{:.0},{:.0} {:.0}x{:.0}",
+        rect.min.x,
+        rect.min.y,
+        rect.width(),
+        rect.height()
+    )
+}
+
+fn vec_str(v: Vec2) -> String {
+    format!("{:.0}x{:.0}", v.x, v.y)
 }

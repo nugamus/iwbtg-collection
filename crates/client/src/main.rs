@@ -26,11 +26,11 @@ mod save_hint;
 mod settings;
 mod startup_profile;
 mod storage;
+#[cfg(test)]
+mod testkit;
 mod time;
 #[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
 mod web;
-#[cfg(test)]
-mod testkit;
 
 use std::process::ExitCode;
 

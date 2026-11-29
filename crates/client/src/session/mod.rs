@@ -13,6 +13,7 @@ mod page;
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
+use bevy::ui::UiTargetCamera;
 use bevy::ui_widgets::Activate;
 use bevy::window::PrimaryWindow;
 use iwbtg_sim::stripped::PlayMode;
@@ -285,24 +286,28 @@ fn show(world: &mut World) {
     if current {
         return;
     }
-    if world
-        .query_filtered::<(), With<SessionCamera>>()
+    // The page's own camera (#1835): the HUD's camera is the default UI camera in a run, but the
+    // page must lay out without a HUD too. The page carries a `UiTargetCamera` to it.
+    let camera = match world
+        .query_filtered::<Entity, With<SessionCamera>>()
         .iter(world)
         .next()
-        .is_none()
     {
-        world.spawn((
-            Camera2d,
-            Camera {
-                order: 20,
-                clear_color: ClearColorConfig::None,
-                ..default()
-            },
-            RenderLayers::none(),
-            SessionCamera,
-            RUN_ONLY,
-        ));
-    }
+        Some(camera) => camera,
+        None => world
+            .spawn((
+                Camera2d,
+                Camera {
+                    order: 20,
+                    clear_color: ClearColorConfig::None,
+                    ..default()
+                },
+                RenderLayers::none(),
+                SessionCamera,
+                RUN_ONLY,
+            ))
+            .id(),
+    };
     let summary = page::Summary::read(world, finished);
     let fruit = world
         .get_resource::<crate::pause::Fruit>()
@@ -318,6 +323,7 @@ fn show(world: &mut World) {
             align_items: AlignItems::Center,
             ..default()
         },
+        UiTargetCamera(camera),
         Root { finished },
         RUN_ONLY,
         children![page::page(&summary, fruit)],

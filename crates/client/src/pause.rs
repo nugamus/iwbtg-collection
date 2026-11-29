@@ -33,8 +33,10 @@ mod blur;
 mod page;
 
 use bevy::audio::AudioSink;
+use bevy::camera::visibility::RenderLayers;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
+use bevy::ui::UiTargetCamera;
 use bevy::ui_widgets::Activate;
 use bevy::window::PrimaryWindow;
 use iwbtg_format::files::PackageFiles;
@@ -798,6 +800,11 @@ struct Root {
     selected_list: bool,
 }
 
+/// The camera the page draws on: UI only, over the HUD's (#1835). The page carries a
+/// `UiTargetCamera` to it, so it lays out at the window's size even when no HUD is present.
+#[derive(Component)]
+struct PauseCamera;
+
 /// What the card shows, from the run (read once when the menu opens).
 /// The pause card's route line in Time Attack (#1656): the map's segments against the PB,
 /// and, once a split has fired with a PB to compare, the last split's delta in ticks and the
@@ -1135,6 +1142,13 @@ fn draw(world: &mut World) {
         for (e, ..) in roots {
             world.entity_mut(e).despawn();
         }
+        let cameras: Vec<Entity> = world
+            .query_filtered::<Entity, With<PauseCamera>>()
+            .iter(world)
+            .collect();
+        for camera in cameras {
+            world.entity_mut(camera).despawn();
+        }
         return;
     }
     let board = page::Board::for_window(win);
@@ -1163,6 +1177,28 @@ fn draw(world: &mut World) {
     let values = options::Values::read(world);
     let menu = world.resource::<Menu>();
     let page = page::page(board, menu, &card, status, fruit, pad, values);
+    // The page's own camera (#1835): the HUD's camera is the default UI camera in a run, but the
+    // page must lay out without a HUD too. Above the HUD's (order 10), below the notices (30).
+    let camera = match world
+        .query_filtered::<Entity, With<PauseCamera>>()
+        .iter(world)
+        .next()
+    {
+        Some(camera) => camera,
+        None => world
+            .spawn((
+                Camera2d,
+                Camera {
+                    order: 15,
+                    clear_color: ClearColorConfig::None,
+                    ..default()
+                },
+                RenderLayers::none(),
+                PauseCamera,
+                crate::shell::RUN_ONLY,
+            ))
+            .id(),
+    };
     // Centred in the window at the board's scale.
     let (w, h) = (win.x / scale, win.y / scale);
     world.spawn((
@@ -1179,6 +1215,7 @@ fn draw(world: &mut World) {
         // The game at half brightness behind the page's gradient (blurred under it: `blur`).
         BackgroundColor(crate::ui::tokens::black(0.5)),
         GlobalZIndex(20),
+        UiTargetCamera(camera),
         Root {
             board,
             pad,

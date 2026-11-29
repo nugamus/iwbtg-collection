@@ -366,7 +366,7 @@ pub enum ButtonKind {
 }
 
 impl ButtonKind {
-    fn height(self) -> f32 {
+    pub(crate) fn height(self) -> f32 {
         match self {
             ButtonKind::Primary | ButtonKind::Secondary | ButtonKind::Switch => 52.0,
             ButtonKind::Control | ButtonKind::ControlOn => 34.0,
@@ -459,7 +459,7 @@ pub const FOCUS_RING: (f32, Color) = (2.0, Color::srgba(1.0, 1.0, 1.0, 0.7159));
 /// A button's state, eased.
 #[derive(Component, Debug)]
 pub struct ButtonLook {
-    kind: ButtonKind,
+    pub(crate) kind: ButtonKind,
     hover: f32,
     press: f32,
 }

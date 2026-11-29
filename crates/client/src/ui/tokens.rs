@@ -7,6 +7,10 @@ use bevy::prelude::*;
 pub const SHEAR: f32 = 0.2;
 /// Corner radius of every sheared shape, before the shear.
 pub const RADIUS: f32 = 10.0;
+/// WCAG 2.2 2.5.8's minimum pointer target, logical px. A control smaller than its kind's height
+/// (`ButtonKind::height`) still clears this; the headless target-size audit checks both (#1834).
+#[allow(dead_code, reason = "used by the headless scene audit (#1834)")]
+pub const MIN_TARGET: f32 = 24.0;
 
 /// Near-black ground behind everything.
 pub const GROUND: Color = Color::srgb_u8(0x0b, 0x0d, 0x14);
