@@ -574,7 +574,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
     // ---- The package's custom variables: `this.hp` ----
     {
         let s = Rc::clone(shared);
-        docs.add("index$get$", "Reads a package variable of an instance (`i.hp`; an unknown name is an error), a global (`global.difficulty`) or an element of a stored array (`this.pattern[3]`). An unset variable, global or element follows the run's script init policy (0 under `gm8` with uninitialized reads as 0, else a script error). An array index is a whole number from 0 below 10,000; a fractional or negative one is a script error (OPEN in the GM8 spec). Reading a variable that holds an array copies it.");
+        docs.add("index$get$", "Reads a package variable of an instance (`i.hp`; an unknown name is an error), a global (`global.difficulty`) or an element of a stored array (`this.pattern[3]`). An unset variable, global or element follows the run's script init policy (0 under `gm8` with uninitialized reads as 0, else a script error); `global.difficulty` is the engine's difficulty and always reads it. An array index is a whole number from 0 below 10,000; a fractional or negative one is a script error (OPEN in the GM8 spec). Reading a variable that holds an array copies it.");
         engine.register_indexer_get(move |i: &mut Inst, name: ImmutableString| -> Res<Dynamic> {
             let i = *i;
             s.with_world(|w, host| {
@@ -593,7 +593,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             })?
         });
         let s = Rc::clone(shared);
-        docs.add("index$set$", "Writes a package variable of an instance (`i.hp = 5`; the name must be declared in the package), a global (`global.flags = [0.0, 0.0]`, created on first write) or an element of a stored array (`this.pattern[3] = 9.0`; past the end grows the array, the skipped elements unset; at most 10,000). `gm8` stores a bool as 1.0/0.0 and a bare write to a variable holding an array writes element 0 (contract `script/global-array-bare-write`); `standard` refuses a bool until the typed value model stores one and replaces the value.");
+        docs.add("index$set$", "Writes a package variable of an instance (`i.hp = 5`; the name must be declared in the package), a global (`global.flags = [0.0, 0.0]`, created on first write; `global.difficulty` sets the engine's difficulty and must be a whole number from 0 to 255) or an element of a stored array (`this.pattern[3] = 9.0`; past the end grows the array, the skipped elements unset; at most 10,000). `gm8` stores a bool as 1.0/0.0 and a bare write to a variable holding an array writes element 0 (contract `script/global-array-bare-write`); `standard` refuses a bool until the typed value model stores one and replaces the value.");
         engine.register_indexer_set(
             move |i: &mut Inst, name: ImmutableString, v: Dynamic| -> Res<()> {
                 let i = *i;

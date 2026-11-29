@@ -4,13 +4,29 @@
 use serde::{Deserialize, Serialize};
 
 use crate::error::SimError;
+use crate::world::Value;
+
+/// The value `global.difficulty` may take, the one rule a ranked start's `difficulty`, room
+/// creation code's `set_global` and a script's `global.difficulty = v` share (#568, #1742): a
+/// whole number from 0 to 255. `None` for anything else.
+pub fn difficulty_of(value: &Value) -> Option<u8> {
+    match value {
+        Value::Real(r) => {
+            let n = r.get();
+            (0u8..=255).find(|d| f64::from(*d).total_cmp(&n).is_eq())
+        }
+        _ => None,
+    }
+}
 
 /// Run-wide engine globals.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub struct RunGlobals {
     /// The engines' `global.difficulty`, as the game numbers it. Set by `room::start_game` from
-    /// `StartPoint::NewGame` or `StartPoint::Room`, by the `difficulty_warp` built-in, and by a
-    /// save load.
+    /// `StartPoint::NewGame`, `StartPoint::Room` or `StartPoint::RoomWithSave`, by a ranked
+    /// start's `difficulty` global, by room creation code's `set_global`, by a script's
+    /// `global.difficulty = v` (#1742), by the `difficulty_warp` built-in, and by a save load.
+    /// It is the one value a script reads as `global.difficulty`.
     pub difficulty: u8,
     /// The death counter (`global.death`). Checked: an overflow halts the sim
     /// (docs/architecture/sim/determinism.md).

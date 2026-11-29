@@ -474,7 +474,7 @@ pub(crate) fn register_state_api(engine: &mut Engine, shared: &Rc<Shared>, docs:
         let s = Rc::clone(shared);
         docs.add(
             "global_get",
-            "The value of global `name`; the same read as `global.name`. An unset global follows the run's init policy.",
+            "The value of global `name`; the same read as `global.name`. An unset global follows the run's init policy; `global.difficulty` is the engine's difficulty and always reads it.",
         );
         engine.register_fn("global_get", move |name: ImmutableString| -> Res<Dynamic> {
             s.with_world(|w, host| super::array::global_read(&s, w, host, &name))?
@@ -482,7 +482,7 @@ pub(crate) fn register_state_api(engine: &mut Engine, shared: &Rc<Shared>, docs:
         let s = Rc::clone(shared);
         docs.add(
             "global_set",
-            "Writes global `name` to `v`; the same write as `global.name = v`. A name the package does not know is created on first write.",
+            "Writes global `name` to `v`; the same write as `global.name = v`. A name the package does not know is created on first write. `global.difficulty` sets the engine's difficulty, so `v` must be a whole number from 0 to 255.",
         );
         engine.register_fn(
             "global_set",

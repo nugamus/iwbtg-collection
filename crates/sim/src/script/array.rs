@@ -34,6 +34,11 @@ pub const GLOBAL: &str = "global";
 /// `trigger` built-in's `global_last` model, kept in `MechGlobals` (kaenbyou).
 const MECH_TRIGGERED: &str = "triggered";
 
+/// The engine's difficulty (`RunGlobals::difficulty`): `global.difficulty` reads and writes it,
+/// not a separate copy in `World::globals` (#1742), so a Classic menu's choice reaches the
+/// built-ins that read the difficulty, and a save load or warp shows the value it set.
+const ENGINE_DIFFICULTY: &str = "difficulty";
+
 /// A stored array as a script sees it: a copy of the elements, indexed by the GM rules.
 ///
 /// It carries the run's [`Shared`] and script rules so a `for v in a` loop converts each element
@@ -248,6 +253,11 @@ pub(super) fn global_read(s: &Rc<Shared>, w: &World, host: &Host, name: &str) ->
         // pathFree/multiplePath).
         return Ok(Dynamic::from_float(w.engine.mech.global_triggered.get()));
     }
+    if name == ENGINE_DIFFICULTY {
+        // The engine's own value (#1742): whatever a start point, the ranked start's globals,
+        // room creation code, a warp or a save load set.
+        return Ok(Dynamic::from_float(f64::from(w.engine.run.difficulty)));
+    }
     let v = crate::room::known_var(&host.def, w, name).and_then(|id| w.globals.get(&id));
     value_to_dynamic(s, v, host.script_rules, &format!("global `{name}`"))
 }
@@ -264,6 +274,18 @@ pub(super) fn global_write(s: &Rc<Shared>, w: &mut World, host: &Host, name: &st
         return Ok(());
     }
     let value = dynamic_to_value(s, v, host.script_rules, name)?;
+    if name == ENGINE_DIFFICULTY {
+        // The same rule a ranked start's `difficulty` and room creation code's `set_global` use
+        // (#568, #1742). Validate before interning a var id, so a refused write changes nothing.
+        match crate::run_globals::difficulty_of(&value) {
+            Some(d) => w.engine.run.difficulty = d,
+            None => {
+                return Err(runtime_error(
+                    "global.difficulty sets the engine difficulty: a whole number from 0 to 255",
+                ));
+            }
+        }
+    }
     let id = crate::room::run_time_var(&host.def, w, name).map_err(sim_err)?;
     match host.script_rules.values {
         ValueModel::Gm8 => assign_bare(&mut w.globals, id, value),

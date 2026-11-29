@@ -838,11 +838,6 @@ fn saved_globals(m: &Manifest) -> Vec<String> {
 }
 
 fn whole_difficulty(v: &iwbtg_sim::world::Value) -> Option<u8> {
-    match v {
-        iwbtg_sim::world::Value::Real(r) => {
-            let n = r.get();
-            (0u8..=255).find(|d| f64::from(*d).total_cmp(&n).is_eq())
-        }
-        _ => None,
-    }
+    // The one rule scripts use too (#1742).
+    iwbtg_sim::run_globals::difficulty_of(v)
 }
