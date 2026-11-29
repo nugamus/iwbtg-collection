@@ -59,14 +59,22 @@ pub fn run(
                 ..default()
             }),
     )
-    .add_plugins((crate::render_fix::plugin, UiKitPlugin))
-    .insert_resource(ClearColor(tokens::GROUND))
-    .insert_resource(ReducedMotion(reduced_motion))
-    .add_systems(
-        Update,
-fit_to_window,
-    )
-    .add_observer(on_activate);
+    .add_plugins((crate::render_fix::plugin, UiKitPlugin));
+    add(&mut app, reduced_motion, route);
+    if let Some(path) = screenshot {
+        let size = size.map(|(w, h)| UVec2::new(w, h));
+        crate::view::add_screenshot(&mut app, path, size);
+    }
+    crate::view::shot_result(app.run())
+}
+
+/// Adds the gallery's resources, systems and startup to an app that already has `UiKitPlugin`
+/// and a window: the windowed [`run`], or a headless testkit scene (#1834).
+pub(crate) fn add(app: &mut App, reduced: bool, route: bool) {
+    app.insert_resource(ClearColor(tokens::GROUND))
+        .insert_resource(ReducedMotion(reduced))
+        .add_systems(Update, fit_to_window)
+        .add_observer(on_activate);
     if route {
         app.add_systems(Startup, route_sheet);
     } else {
@@ -75,11 +83,6 @@ fit_to_window,
             (slide_on_hover, drift_list, motion_switch, backdrop_keys),
         );
     }
-    if let Some(path) = screenshot {
-        let size = size.map(|(w, h)| UVec2::new(w, h));
-        crate::view::add_screenshot(&mut app, path, size);
-    }
-    crate::view::shot_result(app.run())
 }
 
 /// Scales the 1920x1080 layout to fit the window.

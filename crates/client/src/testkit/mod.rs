@@ -89,6 +89,8 @@ pub fn headless_app(size: UVec2) -> App {
     .init_asset::<TextureAtlasLayout>()
     .init_asset::<Shader>()
     .init_asset_loader::<ShaderLoader>()
+    // The results' heatmap draws the room through it.
+    .init_asset::<crate::ui::filter::FilterMaterial>()
     .init_resource::<UiScale>()
     .init_resource::<ButtonInput<KeyCode>>()
     .init_resource::<ButtonInput<MouseButton>>()
@@ -162,8 +164,13 @@ pub struct NodeInfo {
     pub content: Vec2,
     /// Logical, from `ComputedNode.size() * inverse_scale_factor`.
     pub logical: Vec2,
+    /// The fixed height a control declares (`Val::Px`), if any: a deliberate variant such as the
+    /// results footer's 48 px buttons.
+    pub declared_height: Option<f32>,
     pub z: i32,
     pub global_z: Option<i32>,
+    /// The nearest `GlobalZIndex` in the chain: the stacking layer the node draws in.
+    pub effective_z: i32,
     pub visible: bool,
     pub opacity: f32,
     pub interactive: bool,
@@ -173,6 +180,9 @@ pub struct NodeInfo {
     pub text_size: Option<Vec2>,
     pub clip_x: bool,
     pub clip_y: bool,
+    /// The intersection of the clipping ancestors' boxes, in window space: content outside it is
+    /// not drawn (a scrolled list).
+    pub clip_rect: Option<Rect>,
     pub fade_mask: bool,
     /// Entirely below or above the window: a translated page below the fold.
     pub below_fold: bool,
@@ -180,6 +190,8 @@ pub struct NodeInfo {
     pub image: Option<(Vec2, Option<Rect>)>,
     /// A `Shape` with an image: the image size, its `ShapeLayer` child's size, and `margins`.
     pub shape_image: Option<ShapeImage>,
+    /// A slider's rail: a thin continuous control whose thumb is the target.
+    pub is_slider: bool,
 }
 
 impl NodeInfo {
@@ -410,6 +422,11 @@ impl Scene {
             let mut clip_x = false;
             let mut clip_y = false;
             let mut display_none = false;
+            let mut hidden = world
+                .get::<Visibility>(entity)
+                .is_some_and(|v| *v == Visibility::Hidden);
+            let mut effective_z: Option<i32> = None;
+            let mut clip_rect: Option<Rect> = None;
             let mut cursor = Some(entity);
             while let Some(e) = cursor {
                 if let Some(o) = world.get::<UiOpacity>(e) {
@@ -418,19 +435,43 @@ impl Scene {
                 if world.get::<FadeMask>(e).is_some() {
                     fade_mask = true;
                 }
+                if effective_z.is_none()
+                    && let Some(z) = world.get::<GlobalZIndex>(e)
+                {
+                    effective_z = Some(z.0);
+                }
                 if let Some(n) = world.get::<Node>(e) {
+                    let clips = n.overflow.x == OverflowAxis::Clip || n.overflow.y == OverflowAxis::Clip;
                     clip_x |= n.overflow.x == OverflowAxis::Clip;
                     clip_y |= n.overflow.y == OverflowAxis::Clip;
                     display_none |= n.display == Display::None;
+                    if e != entity
+                        && clips
+                        && let (Some(computed), Some(transform)) =
+                            (world.get::<ComputedNode>(e), world.get::<UiGlobalTransform>(e))
+                    {
+                        let box_rect =
+                            Rect::from_center_size(transform.to_scale_angle_translation().2, computed.size());
+                        clip_rect = Some(clip_rect.map_or(box_rect, |r| r.intersect(box_rect)));
+                    }
+                }
+                if e != entity
+                    && world
+                        .get::<Visibility>(e)
+                        .is_some_and(|v| *v == Visibility::Hidden)
+                {
+                    hidden = true;
                 }
                 cursor = world.get::<ChildOf>(e).map(|c| c.0);
             }
-            // UI hides with `Display::None` and opacity; `InheritedVisibility` is only computed
-            // with the renderer's visibility systems, which a headless app does not add.
-            let visible = !display_none
-                && world
-                    .get::<Visibility>(entity)
-                    .is_none_or(|v| *v != Visibility::Hidden);
+            // UI hides with `Display::None`, `Visibility::Hidden` and opacity;
+            // `InheritedVisibility` is only computed with the renderer's visibility systems,
+            // which a headless app does not add.
+            let visible = !display_none && !hidden;
+            let declared_height = world.get::<Node>(entity).and_then(|n| match n.height {
+                Val::Px(h) => Some(h),
+                _ => None,
+            });
             let text = world
                 .get::<Text>(entity)
                 .map(|t| t.0.clone())
@@ -492,12 +533,14 @@ impl Scene {
                 rect,
                 content,
                 logical: physical * inverse,
+                declared_height,
                 z: world
                     .get::<GlobalZIndex>(entity)
                     .map(|z| z.0)
                     .or_else(|| world.get::<ZIndex>(entity).map(|z| z.0))
                     .unwrap_or(0),
                 global_z: world.get::<GlobalZIndex>(entity).map(|z| z.0),
+                effective_z: effective_z.unwrap_or(0),
                 visible,
                 opacity,
                 interactive,
@@ -509,10 +552,12 @@ impl Scene {
                 text_size,
                 clip_x,
                 clip_y,
+                clip_rect,
                 fade_mask,
                 below_fold,
                 image,
                 shape_image,
+                is_slider: world.get::<crate::settings_screen::SliderTrack>(entity).is_some(),
             });
         }
         let mut backdrop_q = world.query::<(&MaterialNode<BackdropMaterial>, &ComputedNode)>();
@@ -548,6 +593,7 @@ impl Scene {
             let lines: Vec<String> = failures.iter().map(|f| f.render(self.id)).collect();
             panic!("\n{}", lines.join("\n"));
         }
+        println!("PASS {} :: every audit", self.id);
     }
 
     fn audit_reached(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
@@ -628,9 +674,15 @@ impl Scene {
             if !node.interactive || node.ignore || !node.visible || node.opacity < 0.01 {
                 continue;
             }
-            let wanted = node
-                .button_kind
-                .map_or(MIN_TARGET, |k| k.height().max(MIN_TARGET));
+            let wanted = match node.button_kind {
+                Some(kind) => match node.declared_height {
+                    // A deliberate variant (the results footer's 48 px buttons) may sit below the
+                    // kind's norm, but never below the WCAG floor.
+                    Some(declared) => kind.height().min(declared).max(MIN_TARGET),
+                    None => kind.height().max(MIN_TARGET),
+                },
+                None => MIN_TARGET,
+            };
             if node.logical.x + 1.0 < MIN_TARGET {
                 failures.push(Failure {
                     rule: "target sizes",
@@ -641,17 +693,67 @@ impl Scene {
                     ),
                 });
             }
-            if node.logical.y + 1.0 < wanted {
+            // A slider's rail is thin by design; its thumb is the target and the row spaces it.
+            if node.is_slider {
+                continue;
+            }
+            // Part of a larger control (a track in its row): the ancestor is the target.
+            if self.larger_control_covers(snapshot, node, wanted) {
+                continue;
+            }
+            let height = self.target_height(snapshot, node);
+            if height + 1.0 < wanted {
                 failures.push(Failure {
                     rule: "target sizes",
                     label: node.label.clone(),
                     message: format!(
                         "target is {:.0} tall, needs {:.0} ({} px target or the kind's height)",
-                        node.logical.y, wanted, MIN_TARGET
+                        height, wanted, MIN_TARGET
                     ),
                 });
             }
         }
+    }
+
+    /// The node sits inside a larger, interactive control that clears `wanted`: that control is
+    /// the target.
+    fn larger_control_covers(&self, snapshot: &Snapshot, node: &NodeInfo, wanted: f32) -> bool {
+        let mut cursor = node.parent;
+        while let Some(parent) = cursor {
+            let Some(anc) = snapshot.nodes.iter().find(|n| n.entity == parent) else {
+                return false;
+            };
+            if anc.interactive
+                && !anc.ignore
+                && anc.visible
+                && anc.opacity >= 0.01
+                && anc.logical.y + 1.0 >= wanted
+                && anc.logical.x + 1.0 >= MIN_TARGET
+            {
+                return true;
+            }
+            cursor = anc.parent;
+        }
+        false
+    }
+
+    /// The height the pointer actually hits: the node's own, or the nearest `Shape` ancestor's
+    /// box for a `TextInput` (the editable line sits inside the field's 48 px glass).
+    fn target_height(&self, snapshot: &Snapshot, node: &NodeInfo) -> f32 {
+        if node.kind != Kind::TextInput {
+            return node.logical.y;
+        }
+        let mut cursor = node.parent;
+        while let Some(parent) = cursor {
+            let Some(anc) = snapshot.nodes.iter().find(|n| n.entity == parent) else {
+                break;
+            };
+            if anc.kind == Kind::Shape {
+                return anc.logical.y;
+            }
+            cursor = anc.parent;
+        }
+        node.logical.y
     }
 
     fn audit_window_bounds(&self, snapshot: &Snapshot, failures: &mut Vec<Failure>) {
@@ -709,7 +811,7 @@ impl Scene {
                     continue;
                 }
                 // Overlays drawn on a higher layer sit over the screen; not a defect.
-                if (a.global_z.unwrap_or(0) >= 20) != (b.global_z.unwrap_or(0) >= 20) {
+                if (a.effective_z >= 20) != (b.effective_z >= 20) {
                     continue;
                 }
                 // A full-window interactive node behind other content is a backdrop/catcher.
@@ -721,6 +823,17 @@ impl Scene {
                 let overlap = a.rect.intersect(b.rect);
                 let area = overlap.width().max(0.0) * overlap.height().max(0.0);
                 if area <= 1.0 {
+                    continue;
+                }
+                // Content scrolled outside its clipping ancestor is not drawn there.
+                let drawn = |node: &NodeInfo| match node.clip_rect {
+                    Some(clip) => {
+                        let inside = overlap.intersect(clip);
+                        inside.width().max(0.0) * inside.height().max(0.0)
+                    }
+                    None => area,
+                };
+                if drawn(a).min(drawn(b)) <= 1.0 {
                     continue;
                 }
                 if self.declared_overlap(a, b) {

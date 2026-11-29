@@ -1012,7 +1012,7 @@ struct List;
 struct RowNode(usize);
 /// A slider's track: where a pointer press and drag set the value.
 #[derive(Component, Clone, Copy, Debug)]
-struct SliderTrack(Id);
+pub(crate) struct SliderTrack(Id);
 /// The slider the pointer is dragging, by setting: the row is rebuilt as the value changes, so
 /// the track entity is not stable.
 #[derive(Resource, Default)]
