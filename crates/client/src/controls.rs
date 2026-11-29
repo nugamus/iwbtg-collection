@@ -619,28 +619,40 @@ fn move_selection(
     keep_visible(&mut panel, &list);
 }
 
-/// The mouse wheel scrolls the list.
+/// The mouse wheel scrolls the list (a notch 40 px, a touchpad its own pixels). The picked row
+/// may scroll out of view: only Up and Down bring it back (#1728).
 fn scroll_list(
     mut wheel: MessageReader<MouseWheel>,
     list: Query<&ComputedNode, With<GameList>>,
     mut panel: ResMut<Panel>,
 ) {
-    let dy: f32 = wheel.read().map(|w| w.y).sum();
+    let dy: f32 = wheel
+        .read()
+        .map(|w| match w.unit {
+            bevy::input::mouse::MouseScrollUnit::Line => w.y * 40.0,
+            bevy::input::mouse::MouseScrollUnit::Pixel => w.y,
+        })
+        .sum();
     if dy == 0.0 || panel.listening.is_some() {
         return;
     }
-    panel.scroll -= dy * 40.0;
-    keep_visible(&mut panel, &list);
+    panel.scroll -= dy;
+    clamp_scroll(&mut panel, &list, false);
 }
 
 /// Clamps the scroll to the list's content and keeps the picked row inside the viewport.
 fn keep_visible(panel: &mut Panel, list: &Query<&ComputedNode, With<GameList>>) {
+    clamp_scroll(panel, list, true);
+}
+
+/// Clamps the scroll to the list's content; with `reveal`, first scrolls the picked row into view.
+fn clamp_scroll(panel: &mut Panel, list: &Query<&ComputedNode, With<GameList>>, reveal: bool) {
     let visible = list
         .single()
         .map(|n| n.content_box().height())
         .unwrap_or(0.0);
     let content = panel.shown.len() as f32 * (ROW + ROW_GAP) - ROW_GAP;
-    if visible > 0.0 {
+    if reveal && visible > 0.0 {
         let top = panel.selected as f32 * (ROW + ROW_GAP);
         if top < panel.scroll {
             panel.scroll = top;
