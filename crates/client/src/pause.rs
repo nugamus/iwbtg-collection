@@ -712,7 +712,6 @@ pub(crate) fn practice_start(
 ) -> iwbtg_sim::room::StartPoint {
     use iwbtg_sim::room::StartPoint;
     use iwbtg_sim::save::{Checkpoint, RoomKey};
-    use iwbtg_sim::timing::TimingTrigger;
     let difficulty = w.engine.run.difficulty;
     if let Some(slot) = &w.save
         && let Some(room) = def.room(slot.room)
@@ -720,8 +719,21 @@ pub(crate) fn practice_start(
     {
         return StartPoint::FromSave(checkpoint);
     }
-    let stages = &def.map_timing(w.map).stages;
-    match usize::from(w.timing.stages_done).checked_sub(1).and_then(|i| stages.get(i)) {
+    stage_start(def, w.map, usize::from(w.timing.stages_done), difficulty)
+}
+
+/// Where segment `stage` (from 0) of `map` starts: the room whose entry ends the segment before
+/// it, else a new game (the first segment, or one that a room entry does not start).
+pub(crate) fn stage_start(
+    def: &iwbtg_sim::def::GameDef,
+    map: u16,
+    stage: usize,
+    difficulty: u8,
+) -> iwbtg_sim::room::StartPoint {
+    use iwbtg_sim::room::StartPoint;
+    use iwbtg_sim::timing::TimingTrigger;
+    let stages = &def.map_timing(map).stages;
+    match stage.checked_sub(1).and_then(|i| stages.get(i)) {
         Some(TimingTrigger::EnterRoom(room)) => StartPoint::Room {
             room: *room,
             difficulty,

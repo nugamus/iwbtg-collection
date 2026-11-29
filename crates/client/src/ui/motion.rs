@@ -2,7 +2,7 @@
 //! that makes every tween land at once. How long each takes is a role in `tokens::motion` (#1682).
 //!
 //! A `Tween<P>` drives one property `P` of its entity: `OffsetX`/`OffsetY` (a `UiTransform`
-//! translation, so layout does not move), `Scale`, `Width` and `Height` (`Node::width`, `Node::height`) or `Opacity`
+//! translation, so layout does not move), `Scale`, `Width` and `Height` (`Node::width`, `Node::height`), `TopPercent` (`Node::top` in percent) or `Opacity`
 //! (`UiOpacity`). It stays on the entity when finished, so `retarget` can send it somewhere else
 //! from wherever it is now.
 
@@ -22,6 +22,7 @@ pub(super) fn plugin(app: &mut App) {
             run::<Scale>,
             run::<Width>,
             run::<Height>,
+            run::<TopPercent>,
             run::<Opacity>,
         ),
     );
@@ -83,6 +84,8 @@ pub struct Scale;
 pub struct Width;
 /// `Node::height`, logical px.
 pub struct Height;
+/// `Node::top` in percent of the parent's height (a page that slides by whole screens).
+pub struct TopPercent;
 /// `UiOpacity`, 0 to 1.
 pub struct Opacity;
 
@@ -118,6 +121,13 @@ impl Prop for Height {
     type Target = Node;
     fn set(target: &mut Node, value: f32) {
         target.height = Val::Px(value);
+    }
+}
+
+impl Prop for TopPercent {
+    type Target = Node;
+    fn set(target: &mut Node, value: f32) {
+        target.top = Val::Percent(value);
     }
 }
 
