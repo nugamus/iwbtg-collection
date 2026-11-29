@@ -1,0 +1,58 @@
+# showdown's path movers (A3 family): the seven rotating spikes in room_41 follow the closed
+# harikaiten paths at their creation-code `path_speed`. The player judges them by when they start,
+# how fast they travel and that they loop instead of stopping. The first instance (gm 133883, path 0)
+# starts at (416,256), waits one tick while Alarm 0 arms, then runs the 448 px lap at 1 px a tick:
+# right to x 608, down to y 288, left to x 416, up, and restarts. Evidence: SHO-101 (the 32
+# path_start calls), SHO-104 (the creation-code gap), SHO-129 (the path/path_speed param) and the
+# fixed converter data; research#336.
+id = "physics/showdown_path_mover"
+impact = "F1"
+package = "showdown"
+start = { room = "room_41", difficulty = 3 }
+play_mode = "original"
+seed = 0
+evidence = ["spec:showdown/SHO-101", "spec:showdown/SHO-104", "spec:showdown/SHO-129", "research#336", "games#74"]
+
+inputs = """
+frame 500: end
+"""
+
+# The mover waits on its first point while Alarm 0 arms (the trap's path launch).
+[[assert]]
+tick = 1
+"@object668_path.x" = { exact = 416.0 }
+"@object668_path.y" = { exact = 256.0 }
+
+# The path starts: 1 px on the first travelling tick (path_speed 1).
+[[assert]]
+tick = 2
+"@object668_path.x" = { exact = 417.0 }
+"@object668_path.y" = { exact = 256.0 }
+
+# Midway along the first 192 px leg, still at 1 px a tick.
+[[assert]]
+tick = 100
+"@object668_path.x" = { within = 0.01, of = 515.0, why = "the leg is 1 px a tick; a hundredth is below the visible pixel" }
+"@object668_path.y" = { exact = 256.0 }
+
+# The first corner: x is at the right edge and the mover starts down.
+[[assert]]
+tick = 194
+"@object668_path.x" = { exact = 608.0 }
+"@object668_path.y" = { within = 0.01, of = 257.0, why = "the corner turns after 192 ticks at 1 px" }
+
+# The second corner: the mover is at the bottom edge and heads left.
+[[assert]]
+tick = 226
+"@object668_path.x" = { within = 0.01, of = 607.0, why = "the leftward leg starts at the bottom-right corner" }
+"@object668_path.y" = { exact = 288.0 }
+
+# A full lap later the closed path restarts at its first point: the mover loops, it does not stop.
+[[assert]]
+tick = 450
+"@object668_path.x" = { within = 0.01, of = 417.0, why = "the 448 px closed lap at 1 px a tick comes round" }
+"@object668_path.y" = { exact = 256.0 }
+
+[[assert]]
+tick = 500
+status = "running"
