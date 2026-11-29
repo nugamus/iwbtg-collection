@@ -7,7 +7,7 @@
 //! - **Single target** (`room_to`, `warp_x`, `warp_y`): kept in a [`WarpState`] (variant
 //!   `BuiltinState::Warp`), the same state a `warp` has, so the kid reads `room_to`, `warp_x`,
 //!   `warp_y` from it (#250).
-//! - **Per-edge table** (NY roomout, kid/A4.md): `left_room`, `right_room`, `up_room`,
+//! - **Per-edge table** (NY roomout, kid/yuutu-machinary.md): `left_room`, `right_room`, `up_room`,
 //!   `down_room` (each optional) in an [`EdgeTable`] (variant `BuiltinState::EdgeTable`).
 //!   [`EdgeTable::target`] answers for the edge the kid crossed: left when `x < 0`, right when
 //!   `x > room_width`, up when `y < 0`, down when `y > room_height`, checked in that order; an

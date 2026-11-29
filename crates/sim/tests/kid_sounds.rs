@@ -1,5 +1,5 @@
 //! #231: the kid's `[sounds]` play through `sound::play` from jump, double jump, shoot, vine kick
-//! and the death `sound` step (kid/A1.md playerJump, playerShoot, Step action 4, killPlayer).
+//! and the death `sound` step (kid/yuutu.md playerJump, playerShoot, Step action 4, killPlayer).
 
 use iwbtg_sim::def::physics::DeathStep;
 use iwbtg_sim::def::testing::GameDefBuilder;

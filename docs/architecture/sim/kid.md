@@ -4,7 +4,7 @@ Part of [the simulation](../sim.md).
 
 ## The kid
 
-The kid built-in: its profile model, the events it runs, and the spec rules behind each field or action. This is the live text of the [sim core plan](../../plans/sim-core.md) sections 5.1-5.4, which stay only as history. Spec: `research/specs/engines/gm8/kid/A1.md` .. `kid/C.md` (claims `A1-NNN`..`C-NNN`; index `research/specs/INDEX.md`), `mechanics.md` "Physics profile fields needed by the kid families" (claims `MECH-NNN`), `tricks.md`.
+The kid built-in: its profile model, the events it runs, and the spec rules behind each field or action. This is the live text of the [sim core plan](../../plans/sim-core.md) sections 5.1-5.4, which stay only as history. Spec: `research/specs/engines/gm8/kid/yuutu.md` .. `kid/xia.md` (claims `A1-NNN`..`C-NNN`; index `research/specs/INDEX.md`), `mechanics.md` "Physics profile fields needed by the kid families" (claims `MECH-NNN`), `tricks.md`.
 
 ### Approach
 
@@ -74,7 +74,7 @@ boundary = "intersect_origin"  # intersect_origin | outside_room_kill | end_step
 [jump]
 ground_classes = ["block", "solidblock", "water1"]   # 1 px in gravity direction
 ground_also = ["platform_flag", "ladder_jump"]
-ground_sets_djump = true        # false in A4
+ground_sets_djump = true        # false in Machinary
 air = "djump"                   # djump | cur_jumps (B) | djump_then_tjump (showdown)
 water_air = "water2_without_flag"  # none | water2_without_flag | water_unlimited (B) | water3_keeps (C)
 slope_force_within = 0          # rainbow, rori, fairy-tale: 2
@@ -82,7 +82,7 @@ release_twice_while_tjump = false
 blocked_by_pause_press = false  # kaenbyou: true (Action::Pause)
 
 [fall_cap]
-rule = "clamp_abs"              # clamp_abs | clamp_against_gravity (B) | clamp_down_only (spook) | shift_then_clamp (A4)
+rule = "clamp_abs"              # clamp_abs | clamp_against_gravity (Kaenbyou) | clamp_down_only (spook) | shift_then_clamp (Machinary)
 
 [gravity]
 reapply = "step"                # step | step_copy_grav (wanna) | end_step_slope (B) | end_step (little-runner) | create_only (showdown, xia)
@@ -112,39 +112,41 @@ Event lists name actions; a family's lists come from its spec's event sections i
 
 ### Spec rule to field or code path
 
-Each row is one spec rule; the last column is the field or action that implements it. "A1 Step 3.5" means kid/A1.md "Step", action 3, step 5.
+Each row is one spec rule; the last column is the field or action that implements it. "Rely Step 3.5" means kid/yuutu.md "Step", action 3, step 5.
+
+The Families column is shorthand: A1 Rely, A2 Aslant, A3 Showdown, A4 Machinary and A5 Little Runner are variants of the Yuuutu engine; B is the Kaenbyou engine, C the Xia engine; A means A1-A5. The letters are claim prefixes and preset ids, not names (research#307).
 
 | Spec rule | Families | Field / action |
 |---|---|---|
 | Kid mask 11x21, origin (17,23); player2 mask origin (17,11); xia flip mask origin (17,8) | all | sprite `mask` of the kid kind; `[flip] mask_flipped` |
 | Create defaults (jump 8.5, jump2 7, maxSpeed 3, gravity 0.4, maxVspeed 9, image_speed 0.2, djump true / curJumps 1) | all | `numbers.*`, `jump.air`, action `create_defaults` |
-| Create: world if missing, bow, first-play save when no save exists, alarm[0] = room_speed | A1, A5, B | actions `ensure_world`, `create_bow`, `first_play_save`, `arm_play_timer` |
-| B Create does not set gravity (0 until End Step) | B | `gravity.reapply = "end_step_slope"` and create gravity 0 |
-| B Room Start: create bow, set view angle | B | `events.room_start` actions `create_bow`, `set_view_angle` |
+| Create: world if missing, bow, first-play save when no save exists, alarm[0] = room_speed | Rely, Little Runner, Kaenbyou | actions `ensure_world`, `create_bow`, `first_play_save`, `arm_play_timer` |
+| Kaenbyou Create does not set gravity (0 until End Step) | B | `gravity.reapply = "end_step_slope"` and create gravity 0 |
+| Kaenbyou Room Start: create bow, set view angle | B | `events.room_start` actions `create_bow`, `set_view_angle` |
 | Create alpha 0 and +0.1 per Step (rely) | A1 rely | action `fade_in`, `misc.fade_in = true` |
-| Gravity back to its constant every Step unless on a ladder (A1 Step action 2 step 4; the rely profile has no ladder) | A1 (rely) | action `gravity` (`gravity.reapply = "step"`) |
-| Ladder: up/down while overlapping ladder grabs, moves 3 px, gravity/vspeed 0, jump leaves, else gravity 0.4 | A1 (little-trap, rainbow) | action `ladder` (two `direct` reads where the original reads twice), `[ladder] entry = "up_or_down" | "up_only"`. A profile that has ladders lists `ladder` instead of `gravity`: `ladder` includes the gravity reset (step 4), so the two are never listed together |
+| Gravity back to its constant every Step unless on a ladder (A1 Step action 2 step 4; the rely profile has no ladder) | Rely (rely) | action `gravity` (`gravity.reapply = "step"`) |
+| Ladder: up/down while overlapping ladder grabs, moves 3 px, gravity/vspeed 0, jump leaves, else gravity 0.4 | Rely (little-trap, rainbow) | action `ladder` (two `direct` reads where the original reads twice), `[ladder] entry = "up_or_down" | "up_only"`. A profile that has ladders lists `ladder` instead of `gravity`: `ladder` includes the gravity reset (step 4), so the two are never listed together |
 | Walk: right wins, frozen forces 0, facing unless near vine, vine-blocked direction keeps old hspeed | A, B, C | action `walk` (`InputState::direct` under `input.walk = "direct_latch"`) |
-| Slip blocks: probe 4 px, read slip 10 px below, add/subtract `slip*sign(hspeed)`, no clamp | A1, A2, B | `[ice] model = "slip"`; uses `num::sign(.., &NumRules)` (N11) |
+| Slip blocks: probe 4 px, read slip 10 px below, add/subtract `slip*sign(hspeed)`, no clamp | Rely, Aslant, Kaenbyou | `[ice] model = "slip"`; uses `num::sign(.., &NumRules)` (N11) |
 | Showdown ice: tempHspeed, decay 0.95, zero below 0.2 | A3 showdown | action `ice_temp_hspeed` |
-| C slide block adds its h; slip clamped to 3 | C | action `slide_block`, `[ice] clamp = true` |
+| Xia slide block adds its h; slip clamped to 3 | C | action `slide_block`, `[ice] clamp = true` |
 | Air sprite thresholds ±0.05 unless onPlatform; onPlatform cleared when no platform 4 px below | all | action `air_sprite`, `numbers.sprite_threshold`, `platform.hold_probe` |
 | Fall cap variants (a)-(d) | per game | `fall_cap.rule` |
 | Shoot, jump, release in that order in one Step | all | list order |
 | Ground jump classes and extras | per game | `jump.ground_classes`, `jump.ground_also` |
-| A4 ground jump does not set djump | A4 | `jump.ground_sets_djump = false` |
-| B jump counter (first jump sets 2, walking off spends first, air jump uses jump[curJumps], water unlimited) | B | `jump.air = "cur_jumps"`, `jump.water_air = "water_unlimited"` |
-| B jump ignores press when P pressed this tick (kaenbyou) | B kaenbyou | `jump.blocked_by_pause_press = true` (reads `pressed(Pause)`) |
-| B disable-cancel switch with polling Alarm 0 | B | `jump.cancel = "edge" | "poll_alarm"` |
+| Machinary ground jump does not set djump | A4 | `jump.ground_sets_djump = false` |
+| Kaenbyou jump counter (first jump sets 2, walking off spends first, air jump uses jump[curJumps], water unlimited) | B | `jump.air = "cur_jumps"`, `jump.water_air = "water_unlimited"` |
+| Kaenbyou jump ignores press when P pressed this tick (kaenbyou) | B kaenbyou | `jump.blocked_by_pause_press = true` (reads `pressed(Pause)`) |
+| Kaenbyou disable-cancel switch with polling Alarm 0 | B | `jump.cancel = "edge" | "poll_alarm"` |
 | Showdown triple jump | A3 showdown | `jump.air = "djump_then_tjump"`, `jump.release_twice_while_tjump`, `numbers.jumps[2]` |
 | Release: `vspeed < 0` (against gravity in B, C) times release_mult | all | action `release` |
 | A/D nudge ±1 while block 1 px below | animus, easy-miku-2 | action `ad_nudge`, `misc.ad_nudge` |
-| Vines A/B (asym distances, slide, kick, drop) | A1, A2, B | action `vines`, `vine.model = "distance_asym"`; uses C13 |
-| Vines C (both sides <= 1, flags before jump code) | C | actions `vine_probe` + `vines` |
+| Vines A/B (asym distances, slide, kick, drop) | Rely, Aslant, Kaenbyou | action `vines`, `vine.model = "distance_asym"`; uses C13 |
+| Xia vines (both sides <= 1, flags before jump code) | C | actions `vine_probe` + `vines` |
 | Vine keys as game-side latched flags | wanna, rori, fairy-tale, showdown | `input.vine_keys = "latched_flags"`, `KidGlobals` flags |
 | Flip by object swap at y-4 | A (11 games) | action `flip_swap`, `[flip] model = "swap_object"`, rank via selector `{kind="kid", flipped=true}` |
-| Flip by yflag (B) | B | `[flip] model = "yflag"` |
-| Flip by grav sign (C) | C | `[flip] model = "grav_sign"` |
+| Flip by yflag (Kaenbyou) | B | `[flip] model = "yflag"` |
+| Flip by grav sign (Xia) | C | `[flip] model = "grav_sign"` |
 | Gravity re-set variants | per game | `gravity.reapply` |
 | Rely Step action 6: gravity 0 while onPlatform | A1 rely | action `platform_gravity_zero` |
 | Block collision 3 steps (h contact, v contact + landing refresh, diagonal) | all | collision run `block_standard` |
@@ -180,7 +182,7 @@ Only SWITCHABLE tricks get switches; EMERGENT ones must fall out of the physics 
 | `input.dual_shift` | `sim::input` per-key edges (built) | on |
 | `input.cactus_phantom_release` | `.inputs` and replay allow a release without press | off until UNKNOWN resolves |
 | `input.numpad_cancel` | none: no OS key layer in the client (INP-063, Inferred) | off |
-| `trick.disable_cancels` | `jump.cancel` | edge (both B games) |
+| `trick.disable_cancels` | `jump.cancel` | edge (both Kaenbyou-engine games) |
 | `trick.coyote_time`, `trick.jump_buffer` | none (no game in the set has them) | off |
 | `bug.right_vine_miss` | `vine.model` | asym in A and B, sym in C |
 | `bug.vine_on_ground` | none until specified | — |

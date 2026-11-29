@@ -1,4 +1,4 @@
-//! WP5b.1 (#259): family B's core numbers and jump model on hand-built worlds (kid/B.md Create,
+//! WP5b.1 (#259): Kaenbyou engine's core numbers and jump model on hand-built worlds (kid/kaenbyou.md Create,
 //! playerMove step 8, playerJump, Alarm 0, Step).
 //!
 //! The profile is built by hand; kaenbyou's and eat-the-lemon's profiles are WP5b.6 (#264).
@@ -507,6 +507,7 @@ fn slot(flipped: bool) -> SaveSlot {
         bosses: 0,
         items: 0,
         clear: false,
+        flags: Default::default(),
     }
 }
 

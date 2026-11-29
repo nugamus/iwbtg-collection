@@ -1,7 +1,7 @@
 //! The `block_standard` collision run: horizontal contact, vertical contact with the landing
 //! refresh, diagonal case (docs/architecture/sim/kid.md).
 //!
-//! Spec: kid/A1.md "Collision with block (block is solid)". The pipeline has already put the kid
+//! Spec: kid/yuutu.md "Collision with block (block is solid)". The pipeline has already put the kid
 //! back at its previous position (the solid put-back, `events::collision_phase`) and moves it by
 //! the remaining speeds afterwards. The three steps run in order and each reads the position and
 //! speeds the one before left:
@@ -13,8 +13,8 @@
 //!    and, with `gravity.block_landing_zeroes`, `gravity = 0`.
 //! 3. `place_free(x + hspeed, y + vspeed)` false: `hspeed = 0`.
 //!
-//! The reversed kid of family B (`flip.model = "yflag"`) refreshes the jump on the ceiling side
-//! instead (`vspeed <= 0`); xia's flipped kid is the family C case.
+//! The reversed kid of Kaenbyou engine (`flip.model = "yflag"`) refreshes the jump on the ceiling side
+//! instead (`vspeed <= 0`); xia's flipped kid is the Xia engine case.
 
 use serde::Deserialize;
 
@@ -86,7 +86,7 @@ pub(crate) enum SlopeRow {
 }
 
 fn check_flip(ctx: &Ctx, me: InstId) -> Result<(), SimError> {
-    // The `yflag` kid (family B) is the same object, mirrored; other flipped kids are family C's.
+    // The `yflag` kid (Kaenbyou engine) is the same object, mirrored; other flipped kids are Xia engine's.
     let rev = yflag(ctx, &state(ctx, me)?) < 0;
     if state(ctx, me)?.flipped && !rev {
         return Err(SimError::unsupported(
@@ -109,7 +109,7 @@ fn missing() -> SimError {
 /// Step 1, horizontal contact. With `slope_step` the `[slope] block_step` rule applies: `free_spot`
 /// (rainbow) adds the step-up after the contact when the matching slope is `step` px ahead and the
 /// spot `step` up is free; `replace` (rori, fairy-tale) steps up instead of the contact when the
-/// shifted kid overlaps the matching slope. Both follow the per-event rule (kid/A1-2.md A1-160,
+/// shifted kid overlaps the matching slope. Both follow the per-event rule (kid/yuutu-2.md A1-160,
 /// A1-172): the block event steps up on both sides, a `slope`'s event only on a right hit and a
 /// `slope_mirror`'s only on a left hit.
 pub(crate) fn horizontal(ctx: &mut Ctx, me: InstId, row: SlopeRow) -> Result<(), SimError> {
@@ -146,7 +146,7 @@ pub(crate) fn horizontal(ctx: &mut Ctx, me: InstId, row: SlopeRow) -> Result<(),
             return Ok(());
         }
     }
-    // Family C's flipped kid reads `hspeed` 0 as right (`hspeed >= 0`), everyone else as left.
+    // Xia engine's flipped kid reads `hspeed` 0 as right (`hspeed >= 0`), everyone else as left.
     let mut right = if matches!(phys.flip.model, FlipKind::GravSign | FlipKind::SwapObject) && rev {
         gm_ge(hs, Real::ZERO, n)
     } else {
@@ -169,7 +169,7 @@ pub(crate) fn horizontal(ctx: &mut Ctx, me: InstId, row: SlopeRow) -> Result<(),
     )?;
     ctx.w.get_mut(me).ok_or_else(missing)?.m.set_hspeed(Real::ZERO)?;
     // Rainbow: the block event steps up on both sides; the slope events repeat it only on their
-    // uphill side, a right hit on a `slope` and a left hit on a `slope_mirror` (kid/A1-2.md
+    // uphill side, a right hit on a `slope` and a left hit on a `slope_mirror` (kid/yuutu-2.md
     // A1-160). So a right hit on the mirror's corner at a peak only contacts (a1-slope-b f52-94).
     let uphill = match row {
         SlopeRow::Rise => right,

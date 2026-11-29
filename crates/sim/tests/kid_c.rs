@@ -1,4 +1,4 @@
-//! WP5c.3 (#130): family C (keep-celebrating-for-xia) on hand-built worlds (kid/C.md): the `grav`
+//! WP5c.3 (#130): Xia engine (keep-celebrating-for-xia) on hand-built worlds (kid/xia.md): the `grav`
 //! sign flip, symmetric early vines, water 3, the flipped platform rule, the End Step edge and
 //! killer tests, the suicide press.
 
@@ -235,7 +235,7 @@ fn flipped_walking_does_not_swap_the_keys() {
         |ctx, kid, _, _| {
             input(ctx, &[Action::Right], &[Action::Right], &[]);
             common(ctx, kid, CommonAction::Walk);
-            assert_eq!(hv(ctx, kid).0, 3.0, "unlike family B");
+            assert_eq!(hv(ctx, kid).0, 3.0, "unlike Kaenbyou engine");
         },
     );
 }

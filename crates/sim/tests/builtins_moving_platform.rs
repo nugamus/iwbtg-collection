@@ -1,5 +1,5 @@
 //! moving_platform: its speeds, the solid bounce and carry rules, the touch wait,
-//! the marker and the family B two-line form.
+//! the marker and the Kaenbyou engine two-line form.
 
 use iwbtg_sim::builtins;
 use iwbtg_sim::def::{ClassMask, Params};

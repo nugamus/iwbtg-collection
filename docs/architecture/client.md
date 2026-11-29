@@ -15,7 +15,7 @@ One page per module or area, so two PRs on different modules never edit the same
 - [Locale](client/locale.md): UI translations, English and Japanese (`locale.rs`, `crates/client/locales/`)
 - [Mods](client/mods.md): `mods.rs`
 - [Overlay](client/overlay.md): the F3 debug overlay (`overlay.rs`)
-- [Particles](client/particles.md): drawing `particle_system` systems and the family B death blood (`particles/`, `death_blood.rs`)
+- [Particles](client/particles.md): drawing `particle_system` systems and the Kaenbyou engine death blood (`particles/`, `death_blood.rs`)
 - [Pause menu](client/pause.md): `pause.rs`
 - [Session summary](client/session.md): `session/`
 - [Performance](client/perf.md): the `--perf` frame measurement (`perf.rs`, #1024)

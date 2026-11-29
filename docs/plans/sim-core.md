@@ -45,15 +45,15 @@ eros and `min`/`max`, and `num/trig.rs` and `num/tests.rs` claim the recorder us
 | WP7a | Loader: sprites, masks, rooms, objects, order | 1 | WP0 |
 | WP8a | Trace runner, probe, setup, CLI | 1 | WP0 |
 | WP4b | Restart models, saves, views | 2 | WP4a |
-| WP5a | Kid core and family A1 | 2 | WP2, WP3 (WP4b for first-play save) |
+| WP5a | Kid core and the Yuuutu engine (Rely variant) | 2 | WP2, WP3 (WP4b for first-play save) |
 | WP6a | Built-ins tier 1 | 2 | WP2, WP3, WP4b |
 | WP9 | Script host (minimal, IWS profile) | 2 | WP1 |
 | WP10 | Sound model and DLL adapters | 2 | WP1 |
 | WP7b | Loader: physics, params, timelines, paths, schemas | 3 | WP5a, WP6a, WP10 |
 | WP8b | Replay runner and timing triggers | 3 | WP8a, WP4b |
 | WP11 | Integration and milestones | 3, then ongoing | all merged WPs |
-| WP5b | Kid family B | 3 | WP5a |
-| WP5c | Kid families A2-A5, C; slopes, flips, ladders, ice | 4 | WP5a |
+| WP5b | Kid core: the Kaenbyou engine | 3 | WP5a |
+| WP5c | Kid variants Aslant to Little Runner and Xia; slopes, flips, ladders, ice | 4 | WP5a |
 | WP6b | Built-ins tier 2 | 4 | WP6a |
 | WP6c | Built-ins tier 3 | 5 | WP6b, WP9 |
 
@@ -383,7 +383,7 @@ pub fn gm_string_real(v: Real, r: &NumRules) -> String;
 
 - `rng.rs`: `Rng { seed: u32 }`, `next_unit() -> Real` (seed = seed × 134775813 + 1 mod 2^32 with `wrapping_mul`/`wrapping_add`; value `seed / 2^32`; Inferred, N9), `random(x)`, `random_range(a, b)`, `irandom(x)`, `irandom_range(a, b)`, `choose(n)`. One draw per call (Inferred). Seed source: replay header. Signed/unsigned scaling and start seed are UNKNOWN (trace num-rng, not recorded yet).
 - **Hidden RNG consumers draw from the gameplay RNG** (Confirmed: blood picks frames and gravity with `choose` and `random`; playerface uses `irandom(3)`). The blood emitter and playerface (WP6) make the same draws in the sim and send the drawn values to the client as output events; only drawing stays in the client. **Draw interleaving**, from the spec's description of `blood.events/Create` and `bloodEmitter.events/Step`: for each blood in one emitter Step, the blood's Create draws (subimage `choose(0,1,2)`, then gravity `random`) inside `spawn`, then the emitter draws its direction (`irandom(35)*10`) and speed (`random(6)` or `random(8)`). WP6a writes this order as a test.
-- **Particles** (N10). Particle functions appear in 6 games, and kaenbyou's death blood is a particle stream (`kid/B.md` Death). Particle systems draw from the gameplay RNG (Confirmed (recorder), CLONE_SPEC numbers "Particle draw rules", research#158); `sim::particles` models the draws (#556); `World::particles` holds the state (hashed) and the tick updates it after End Step (#764). Switch `NumRules::particles_draw_rng`: `true` in engine_rev 0 (#766). B-family particle blood (`blood_emitter` mode `particles`) builds its system in the sim; the other games' systems arrive as `particles/<id>.toml` files and `particle_system` instances (#765) once the converter writes them (research#183).
+- **Particles** (N10). Particle functions appear in 6 games, and kaenbyou's death blood is a particle stream (`kid/kaenbyou.md` Death). Particle systems draw from the gameplay RNG (Confirmed (recorder), CLONE_SPEC numbers "Particle draw rules", research#158); `sim::particles` models the draws (#556); `World::particles` holds the state (hashed) and the tick updates it after End Step (#764). Switch `NumRules::particles_draw_rng`: `true` in engine_rev 0 (#766). Kaenbyou-engine particle blood (`blood_emitter` mode `particles`) builds its system in the sim; the other games' systems arrive as `particles/<id>.toml` files and `particle_system` instances (#765) once the converter writes them (research#183).
 
 ### 3.4 Collision (WP3)
 
@@ -436,7 +436,7 @@ pub fn solid_resolve(ctx: &mut Ctx, a: InstId, b: InstId, run: impl FnOnce(&mut 
 ```
 
 - `move_contact_solid` (Inferred): unit step `(dcos d, -dsin d)`; repeat up to `maxdist` times (no limit when negative): if one step further hits a solid, stop, else step. Fractional `maxdist` and `maxdist == 0` are C11 (`collide::contact::mcs_step_limit`). Start already overlapping: the manual says do not move, OpenGMK docs say the start is not checked (C10, `CollideRules::mcs_start = ManualNoMove` default; `little-runner/t-col-07-*` recorded). Non-axis directions (kaenbyou playerSlope) use the same loop; their sub-pixel result is UNKNOWN. A negative `maxdist` loop is bounded by the room size plus the mask size (Design), then `SimError::Unsupported`.
-- `distance_to_object`: Confirmed (recorder): `distance_to_object` = sqrt(dx*dx + dy*dy) where dx and dy are the edge gaps of the rounded reported bboxes (dx = other.left - self.right if > 0, else self.left - other.right if > 0, else 0); touching boxes give 1 because the edges are inclusive (`traces/deride-kotaro-from-aslant/trick-vine-kick-and-djump-d.csv` rows 108-110 give sqrt(5), sqrt(26), sqrt(65); `traces/showdown/a3-t16-c.csv` row 13; `bug-right-vine-miss-f.csv`). The switches below stay, with these defaults. `kid/B.md` and `kid/A3.md` note that diagonal or sub-pixel positions give fractional distances, which integer boxes cannot. So C13 has two switches: `DistBoxes::RoundedInclusive | Unrounded` (boxes from C1 rounding, or from unrounded `x + offset`) and `DistOffset::None | PlusOne`. The x and y gaps are combined as `sqrt(dx*dx + dy*dy)` (Confirmed; alternative `Max`). Defaults: the reported boxes (`DistBoxes::Reported`, each edge rounded; a left-facing kid's mirrored box x-7 is the box used), `PlusOne` and `Euclid`. Evidence also in T-COL-10 and the recorded `deride-kotaro-from-aslant/bug-right-vine-miss-*`, `animus/a-vine-right-*`, `kaenbyou/famb-vines-*`. `None` when no instance exists (A3 U4: what GM returns is UNKNOWN; callers treat `None` as a large value).
+- `distance_to_object`: Confirmed (recorder): `distance_to_object` = sqrt(dx*dx + dy*dy) where dx and dy are the edge gaps of the rounded reported bboxes (dx = other.left - self.right if > 0, else self.left - other.right if > 0, else 0); touching boxes give 1 because the edges are inclusive (`traces/deride-kotaro-from-aslant/trick-vine-kick-and-djump-d.csv` rows 108-110 give sqrt(5), sqrt(26), sqrt(65); `traces/showdown/a3-t16-c.csv` row 13; `bug-right-vine-miss-f.csv`). The switches below stay, with these defaults. `kid/kaenbyou.md` and `kid/yuutu-showdown.md` note that diagonal or sub-pixel positions give fractional distances, which integer boxes cannot. So C13 has two switches: `DistBoxes::RoundedInclusive | Unrounded` (boxes from C1 rounding, or from unrounded `x + offset`) and `DistOffset::None | PlusOne`. The x and y gaps are combined as `sqrt(dx*dx + dy*dy)` (Confirmed; alternative `Max`). Defaults: the reported boxes (`DistBoxes::Reported`, each edge rounded; a left-facing kid's mirrored box x-7 is the box used), `PlusOne` and `Euclid`. Evidence also in T-COL-10 and the recorded `deride-kotaro-from-aslant/bug-right-vine-miss-*`, `animus/a-vine-right-*`, `kaenbyou/famb-vines-*`. `None` when no instance exists (A3 U4: what GM returns is UNKNOWN; callers treat `None` as a large value).
 - `collision_rectangle/line` corner inclusivity and fractional corners: C12, one function each.
 - **Broadphase** (`collide/grid.rs`, Design): uniform 64 px grid per room. All cell math in `i64` with `i64::try_from` and checked arithmetic; a value that does not fit is `SimError`, never an `as usize` cast (wasm32 has a 32-bit `usize`). Static instances are bucketed at room start, moving ones re-bucketed when their box changes, out-of-room instances go in an overflow list. Results are re-sorted by `first_of` order before use, so the grid never changes outcomes. A grid-equals-brute-force test runs on every CI target including wasm32 (section 10.6). Rooms up to 16800 x 8512 and 12,805 instances per game fit.
 
@@ -507,8 +507,8 @@ pub fn perform_change(ctx: &mut Ctx, req: RoomRequest) -> Result<(), SimError>;
   | Kind | Trigger | Games | Steps (spec source) |
   |---|---|---|---|
   | `GameRestartViaBoot` | `KeyPressEvent` (keyboard phase); wanna `StepHeld` (world Step, every tick while held, A3 I7) | Groups A (minus showdown, see below), B, C: 15 games | Optional death-only save (little-runner, wanna saveDeathTime); create kid at (0,0) in the old room if none; set the requested room and position (saveExe); game_restart (last request wins, R13); `boot_ticks` ticks in a boot room with no gameplay instances; then the saved room at the saved position, plus `flipped_load_dy` when flipped (10 Group A games: rely and 9 others; not rori, fairy-tale, showdown). Rooms "game_restart" Confirmed list; timeline N, N+1, N+2 Inferred (TR-ROOM-01; `rely-the-needle-4-2/tr-room-01-a` recorded). |
-  | `RoomGotoSaved` | kaenbyou, eat-the-lemon `KeyPressEvent`; go-the-spook-house `StepPressed` (world Step, rooms Confirmed) | 3 | Destroy kid and bow, create kid, `Goto(saved room)`, set position (rooms Confirmed). B adds: +2 to the play timer, saveDeathTime, clear frozen; the new kid's Create sees the stale `reverse` (kid/B.md R and Death). Spook's saveExe skips the goto in Title/Menu roles. |
-  | `ShowdownLoad` | `KeyPressEvent` | showdown | kid/A3.md showdown "Restart": clear frozen on both kid kinds, add a death and saveDeathTime and destroy each, loadGame (create kid at (0,0), reset jump values and the listed globals), write temp, saveExe, loadDeathTime; **no game_restart**. |
+  | `RoomGotoSaved` | kaenbyou, eat-the-lemon `KeyPressEvent`; go-the-spook-house `StepPressed` (world Step, rooms Confirmed) | 3 | Destroy kid and bow, create kid, `Goto(saved room)`, set position (rooms Confirmed). B adds: +2 to the play timer, saveDeathTime, clear frozen; the new kid's Create sees the stale `reverse` (kid/kaenbyou.md R and Death). Spook's saveExe skips the goto in Title/Menu roles. |
+  | `ShowdownLoad` | `KeyPressEvent` | showdown | kid/yuutu-showdown.md showdown "Restart": clear frozen on both kid kinds, add a death and saveDeathTime and destroy each, loadGame (create kid at (0,0), reset jump values and the listed globals), write temp, saveExe, loadDeathTime; **no game_restart**. |
   | `RecreateInPlace` | `StepPressed { skip_while_paused: true }` | keep-celebrating-for-xia | Destroy kid, create kid at the saved spot in the current room, then `Goto(saved room)` (rooms Confirmed). |
 
 - **R26 (settled).** Showdown's R has no game_restart (research PR #98; recorder `traces/showdown/a3-t18-a.csv` f41-43). The rooms section now counts 15 of the 20 games with a full game restart, matching this plan.
@@ -521,7 +521,7 @@ pub fn perform_change(ctx: &mut Ctx, req: RoomRequest) -> Result<(), SimError>;
 The sim never touches files. The save is sim state; the client stores its bytes.
 
 ```rust
-// `flipped` is `global.reverse` for a `yflag` game (family B), the kid's flip state otherwise (#267).
+// `flipped` is `global.reverse` for a `yflag` game (Kaenbyou engine), the kid's flip state otherwise (#267).
 pub struct SaveSlot { pub room: RoomId, pub x: Real, pub y: Real, pub flipped: bool, pub facing: i8,
     pub difficulty: u8, pub deaths: u32, pub time: u32, pub bosses: u16, pub items: u16, pub clear: bool }
 pub enum SavedPosition { XyBase100Bytes, XyBase256Bytes, XyText2Dec, XyPrevious, FixedPoint, FloorNudge }
@@ -544,7 +544,7 @@ pub fn load_into(ctx: &mut Ctx, slot: &SaveSlot) -> Result<InstId, SimError>;
 
 ## 5. The kid
 
-Spec: `kid/A1.md` .. `kid/C.md`, mechanics.md "Physics profile fields needed by the kid families", tricks.md. Built-in `kid` (WP5a core, WP5b B, WP5c the rest).
+Spec: `kid/yuutu.md` .. `kid/xia.md`, mechanics.md "Physics profile fields needed by the kid families", tricks.md. Built-in `kid` (WP5a core, WP5b B, WP5c the rest).
 
 ### 5.1 Approach
 
@@ -614,7 +614,7 @@ boundary = "intersect_origin"  # intersect_origin | outside_room_kill | end_step
 [jump]
 ground_classes = ["block", "solidblock", "water1"]   # 1 px in gravity direction
 ground_also = ["platform_flag", "ladder_jump"]
-ground_sets_djump = true        # false in A4
+ground_sets_djump = true        # false in Machinary
 air = "djump"                   # djump | cur_jumps (B) | djump_then_tjump (showdown)
 water_air = "water2_without_flag"  # none | water2_without_flag | water_unlimited (B) | water3_keeps (C)
 slope_force_within = 0          # rainbow, rori, fairy-tale: 2
@@ -622,7 +622,7 @@ release_twice_while_tjump = false
 blocked_by_pause_press = false  # kaenbyou: true (Action::Pause)
 
 [fall_cap]
-rule = "clamp_abs"              # clamp_abs | clamp_against_gravity (B) | clamp_down_only (spook) | shift_then_clamp (A4)
+rule = "clamp_abs"              # clamp_abs | clamp_against_gravity (Kaenbyou) | clamp_down_only (spook) | shift_then_clamp (Machinary)
 
 [gravity]
 reapply = "step"                # step | step_copy_grav (wanna) | end_step_slope (B) | end_step (little-runner) | create_only (showdown, xia)
@@ -650,39 +650,41 @@ Event lists name actions; a family's lists come from its spec's event sections i
 
 ### 5.3 Spec rule to field or code path
 
-Each row is one spec rule; the last column is the field or action that implements it. "A1 Step 3.5" means kid/A1.md "Step", action 3, step 5. The WP column says who implements it.
+Each row is one spec rule; the last column is the field or action that implements it. "Rely Step 3.5" means kid/yuutu.md "Step", action 3, step 5. The WP column says who implements it.
+
+The Families column is shorthand: A1 Rely, A2 Aslant, A3 Showdown, A4 Machinary and A5 Little Runner are variants of the Yuuutu engine; B is the Kaenbyou engine, C the Xia engine; A means A1-A5. The letters are claim prefixes and preset ids, not names (research#307).
 
 | Spec rule | Families | Field / action | WP |
 |---|---|---|---|
 | Kid mask 11x21, origin (17,23); player2 mask origin (17,11); xia flip mask origin (17,8) | all | sprite `mask` of the kid kind; `[flip] mask_flipped` | 5a |
 | Create defaults (jump 8.5, jump2 7, maxSpeed 3, gravity 0.4, maxVspeed 9, image_speed 0.2, djump true / curJumps 1) | all | `numbers.*`, `jump.air`, action `create_defaults` | 5a |
-| Create: world if missing, bow, first-play save when no save exists, alarm[0] = room_speed | A1, A5, B | actions `ensure_world`, `create_bow`, `first_play_save`, `arm_play_timer` | 5a |
-| B Create does not set gravity (0 until End Step) | B | `gravity.reapply = "end_step_slope"` and create gravity 0 | 5b |
-| B Room Start: create bow, set view angle | B | `events.room_start` actions `create_bow`, `set_view_angle` | 5b |
+| Create: world if missing, bow, first-play save when no save exists, alarm[0] = room_speed | Rely, Little Runner, Kaenbyou | actions `ensure_world`, `create_bow`, `first_play_save`, `arm_play_timer` | 5a |
+| Kaenbyou Create does not set gravity (0 until End Step) | B | `gravity.reapply = "end_step_slope"` and create gravity 0 | 5b |
+| Kaenbyou Room Start: create bow, set view angle | B | `events.room_start` actions `create_bow`, `set_view_angle` | 5b |
 | Create alpha 0 and +0.1 per Step (rely) | A1 rely | action `fade_in`, `misc.fade_in = true` | 5a |
-| Gravity back to its constant every Step unless on a ladder (A1 Step action 2 step 4; the rely profile has no ladder) | A1 (rely) | action `gravity` (`gravity.reapply = "step"`); WP5a | 5a |
-| Ladder: up/down while overlapping ladder grabs, moves 3 px, gravity/vspeed 0, jump leaves, else gravity 0.4 | A1 (little-trap, rainbow) | action `ladder` (two `direct` reads where the original reads twice), `[ladder] entry = "up_or_down" | "up_only"`. A profile that has ladders lists `ladder` instead of `gravity`: `ladder` includes the gravity reset (step 4), so the two are never listed together | 5c |
+| Gravity back to its constant every Step unless on a ladder (A1 Step action 2 step 4; the rely profile has no ladder) | Rely (rely) | action `gravity` (`gravity.reapply = "step"`); WP5a | 5a |
+| Ladder: up/down while overlapping ladder grabs, moves 3 px, gravity/vspeed 0, jump leaves, else gravity 0.4 | Rely (little-trap, rainbow) | action `ladder` (two `direct` reads where the original reads twice), `[ladder] entry = "up_or_down" | "up_only"`. A profile that has ladders lists `ladder` instead of `gravity`: `ladder` includes the gravity reset (step 4), so the two are never listed together | 5c |
 | Walk: right wins, frozen forces 0, facing unless near vine, vine-blocked direction keeps old hspeed | A, B, C | action `walk` (`InputState::direct` under `input.walk = "direct_latch"`) | 5a |
-| Slip blocks: probe 4 px, read slip 10 px below, add/subtract `slip*sign(hspeed)`, no clamp | A1, A2, B | `[ice] model = "slip"`; uses `num::sign(.., &NumRules)` (N11) | 5c |
+| Slip blocks: probe 4 px, read slip 10 px below, add/subtract `slip*sign(hspeed)`, no clamp | Rely, Aslant, Kaenbyou | `[ice] model = "slip"`; uses `num::sign(.., &NumRules)` (N11) | 5c |
 | Showdown ice: tempHspeed, decay 0.95, zero below 0.2 | A3 showdown | action `ice_temp_hspeed` | 5c |
-| C slide block adds its h; slip clamped to 3 | C | action `slide_block`, `[ice] clamp = true` | 5c |
+| Xia slide block adds its h; slip clamped to 3 | C | action `slide_block`, `[ice] clamp = true` | 5c |
 | Air sprite thresholds ±0.05 unless onPlatform; onPlatform cleared when no platform 4 px below | all | action `air_sprite`, `numbers.sprite_threshold`, `platform.hold_probe` | 5a |
 | Fall cap variants (a)-(d) | per game | `fall_cap.rule` | 5a (a), 5b (b), 5c (c, d) |
 | Shoot, jump, release in that order in one Step | all | list order | 5a |
 | Ground jump classes and extras | per game | `jump.ground_classes`, `jump.ground_also` | 5a |
-| A4 ground jump does not set djump | A4 | `jump.ground_sets_djump = false` | 5c |
-| B jump counter (first jump sets 2, walking off spends first, air jump uses jump[curJumps], water unlimited) | B | `jump.air = "cur_jumps"`, `jump.water_air = "water_unlimited"` | 5b |
-| B jump ignores press when P pressed this tick (kaenbyou) | B kaenbyou | `jump.blocked_by_pause_press = true` (reads `pressed(Pause)`) | 5b |
-| B disable-cancel switch with polling Alarm 0 | B | `jump.cancel = "edge" | "poll_alarm"` | 5b |
+| Machinary ground jump does not set djump | A4 | `jump.ground_sets_djump = false` | 5c |
+| Kaenbyou jump counter (first jump sets 2, walking off spends first, air jump uses jump[curJumps], water unlimited) | B | `jump.air = "cur_jumps"`, `jump.water_air = "water_unlimited"` | 5b |
+| Kaenbyou jump ignores press when P pressed this tick (kaenbyou) | B kaenbyou | `jump.blocked_by_pause_press = true` (reads `pressed(Pause)`) | 5b |
+| Kaenbyou disable-cancel switch with polling Alarm 0 | B | `jump.cancel = "edge" | "poll_alarm"` | 5b |
 | Showdown triple jump | A3 showdown | `jump.air = "djump_then_tjump"`, `jump.release_twice_while_tjump`, `numbers.jumps[2]` | 5c |
 | Release: `vspeed < 0` (against gravity in B, C) times release_mult | all | action `release` | 5a |
 | A/D nudge ±1 while block 1 px below | animus, easy-miku-2 | action `ad_nudge`, `misc.ad_nudge` | 5c |
-| Vines A/B (asym distances, slide, kick, drop) | A1, A2, B | action `vines`, `vine.model = "distance_asym"`; uses C13 | 5a |
-| Vines C (both sides <= 1, flags before jump code) | C | actions `vine_probe` + `vines` | 5c |
+| Vines A/B (asym distances, slide, kick, drop) | Rely, Aslant, Kaenbyou | action `vines`, `vine.model = "distance_asym"`; uses C13 | 5a |
+| Xia vines (both sides <= 1, flags before jump code) | C | actions `vine_probe` + `vines` | 5c |
 | Vine keys as game-side latched flags | wanna, rori, fairy-tale, showdown | `input.vine_keys = "latched_flags"`, `KidGlobals` flags | 5c |
 | Flip by object swap at y-4 | A (11 games) | action `flip_swap`, `[flip] model = "swap_object"`, rank via selector `{kind="kid", flipped=true}` | 5c |
-| Flip by yflag (B) | B | `[flip] model = "yflag"` | 5b |
-| Flip by grav sign (C) | C | `[flip] model = "grav_sign"` | 5c |
+| Flip by yflag (Kaenbyou) | B | `[flip] model = "yflag"` | 5b |
+| Flip by grav sign (Xia) | C | `[flip] model = "grav_sign"` | 5c |
 | Gravity re-set variants | per game | `gravity.reapply` | 5a/5b/5c |
 | Rely Step action 6: gravity 0 while onPlatform | A1 rely | action `platform_gravity_zero` | 5a |
 | Block collision 3 steps (h contact, v contact + landing refresh, diagonal) | all | collision run `block_standard` | 5a |
@@ -718,7 +720,7 @@ Only SWITCHABLE tricks get switches; EMERGENT ones must fall out of the physics 
 | `input.dual_shift` | `sim::input` per-key edges (built) | on |
 | `input.cactus_phantom_release` | `.inputs` and replay allow a release without press | off until UNKNOWN resolves |
 | `input.numpad_cancel` | none: no OS key layer in the client (CLONE_SPEC input Inferred) | off |
-| `trick.disable_cancels` | `jump.cancel` | edge (both B games) |
+| `trick.disable_cancels` | `jump.cancel` | edge (both Kaenbyou-engine games) |
 | `trick.coyote_time`, `trick.jump_buffer` | none (no game in the set has them) | off |
 | `bug.right_vine_miss` | `vine.model` | asym in A and B, sym in C |
 | `bug.vine_on_ground` | none until specified | — |
@@ -756,7 +758,7 @@ Tiers: tier 1 is needed by phase 3 and game 1 (WP6a); tier 2 by games 2-11 (WP6b
 | `block` | 1 | all, 63,678 | mechanics `block` | Solid flag, mask variants, `visual_spawns_collider` (rely objBLOCK, CR1), slip value, debug visibility. |
 | `spike` | 1 | 18, 14,962 | mechanics `spike`; collision spikes Confirmed | Precise mask from its sprite; `dir` picks the sprite; B auto rotation (90/180/270 + offsets 16/15). Trap hooks in tier 2. |
 | `kid_bullet` | 1 | all | kid specs "Shooting" | Create arms alarm 0 = life; hspeed set after Create by the shooter; block check before moving (rely) or collision destroy; stop-and-die (poronkusema). |
-| `blood_emitter` | 1 | all | kid specs "Death"; sprites Inferred (BLOOD-COUNT); numbers hidden consumers | **Alarm plus Step**, not a hard-coded count: Create sets alarm 0 = `life` (20) and Step spawns `per_step` blood (40; showdown 5 per hit for 5 ticks; A4 probability form), alarm 0 destroys. The number of Steps (19 or 20) then follows from R9 and the creation phase (sprites Inferred). B (kaenbyou) uses `mode = "particles"` (kid/B.md Death), RNG use per N10. |
+| `blood_emitter` | 1 | all | kid specs "Death"; sprites Inferred (BLOOD-COUNT); numbers hidden consumers | **Alarm plus Step**, not a hard-coded count: Create sets alarm 0 = `life` (20) and Step spawns `per_step` blood (40; showdown 5 per hit for 5 ticks; Machinary probability form), alarm 0 destroys. The number of Steps (19 or 20) then follows from R9 and the creation phase (sprites Inferred). Kaenbyou uses `mode = "particles"` (kid/kaenbyou.md Death), RNG use per N10. |
 | `blood` | 1 | all | numbers hidden consumers | Create draws `choose(0,1,2)` then gravity `random` (3.3 order); output `KidOutput::Blood`. Sticks to solids per mechanics. |
 | `game_over` | 1 | all | kid specs "Death" | Delay, view-relative position; `Late` handler for fades. |
 | `bow` | 1 | most | sprites "Bow" | Step copies the kid's snapshot (`kid::api::bow_snapshot`, 1-tick lag Inferred); destroyed unless difficulty 0; Begin Step copy in wanna. `go-the-jun-g-world/draw-bow-lag-*` recorded. |
@@ -783,7 +785,7 @@ Tiers: tier 1 is needed by phase 3 and game 1 (WP6a); tier 2 by games 2-11 (WP6b
 
 ### 6.2 Rely slice (first playable path)
 
-The smallest set that makes rely-the-needle-4-2's play rooms run: `world`, `kid_start`, `block` (with `visual_spawns_collider`), `spike`, `kid_bullet`, `save` (touch + press S/Z), `warp`, `blood_emitter`, `blood`, `game_over`, `bow`, `difficulty_warp`. `camera`, `platform` and `killer` are not placed in rely's play rooms (A1 "Placed in reference rooms"), so WP6a does them after the slice. WP6a also covers kaenbyou's tier-1 needs for phase 3 (held-S save, B spike rotation, B particle blood mode).
+The smallest set that makes rely-the-needle-4-2's play rooms run: `world`, `kid_start`, `block` (with `visual_spawns_collider`), `spike`, `kid_bullet`, `save` (touch + press S/Z), `warp`, `blood_emitter`, `blood`, `game_over`, `bow`, `difficulty_warp`. `camera`, `platform` and `killer` are not placed in rely's play rooms (the Rely spec's "Placed in reference rooms"), so WP6a does them after the slice. WP6a also covers kaenbyou's tier-1 needs for phase 3 (held-S save, B spike rotation, B particle blood mode).
 
 ## 7. Sound model (WP10)
 
@@ -909,7 +911,7 @@ pub fn sample(sim: &mut Sim, probe: &Probe, frame: i64) -> Vec<Vec<trace::Value>
 pub fn resolve(name: &str, def: &GameDef) -> Option<FieldRef>;   // "djump", "curJumps", "jump[1]", "alarm[0]", "image_index", ...
 ```
 
-- `Engine(EngineVar)` reads engine state the package does not declare as a variable: `global.difficulty`, `death`, `time`, `savenum`, `clear`, `frozen`, `frozen2`, `reverse`, `grav`, `paused`, the latched vine-key flags `key_left`, `key_right`, `key_jump` (`KidGlobalsExt`; showdown's `global.button01` to `03`) and `room_speed`. These names win over a package variable of the same name (a save point's `difficulty` parameter interns one). Audio settings (`global.audio_*`, `stream_music`) are not sim state; cases list them in `[unprobed]`. `grav` on a family B kid reads the profile gravity (kid/B.md: declared, never read); `saveTimer` on a `save` instance reads its cooldown timer. `save.<name>` is a save slot field when it is one, else a field of the first `save` instance.
+- `Engine(EngineVar)` reads engine state the package does not declare as a variable: `global.difficulty`, `death`, `time`, `savenum`, `clear`, `frozen`, `frozen2`, `reverse`, `grav`, `paused`, the latched vine-key flags `key_left`, `key_right`, `key_jump` (`KidGlobalsExt`; showdown's `global.button01` to `03`) and `room_speed`. These names win over a package variable of the same name (a save point's `difficulty` parameter interns one). Audio settings (`global.audio_*`, `stream_music`) are not sim state; cases list them in `[unprobed]`. `grav` on a Kaenbyou engine kid reads the profile gravity (kid/kaenbyou.md: declared, never read); `saveTimer` on a `save` instance reads its cooldown timer. `save.<name>` is a save slot field when it is one, else a field of the first `save` instance.
 - `bbox_left`, `bbox_right`, `bbox_top`, `bbox_bottom` (`FieldRef::Bbox`) read what GML reads (`collide::bbox::bbox_read`) at the instance's position: the reported box (`reported_box`, CLONE_SPEC collision "General bbox rule": rounded after the offset, ties to even); -100000 for all four with no sprite and no mask (traces/animus/bbox-nomask.csv, #905); for a sprite with no frames, as `sprite_index` or `mask_index`, the general rule on a 1x1 mask at origin 0, so round(x), round(y) at unit scale; for maskNothing (2x2, bounds 1,0,1,0) its inverted box normalized by the corner min and max (traces/help-the-fairy-tale/bbox-empty-mask.csv and -b.csv, #913). Any other empty mask (the 32x32 and 7x8 inverted rectangles that read raw inverted offsets for no known reason, a fully transparent precise mask, which was never recorded) gives an empty cell: UNKNOWN. Collisions keep using `reported_box`, which has no box for these masks (collisions with them are not traced). `place_free(<x>,<y>)` (`Column::PlaceFree`, #888) runs the row instance's place test (solids only, `collide::query`) at its two arguments: numbers and fields of the row's instance joined by `+` and `-`, evaluated left to right in binary64 as GML evaluates them before the call; the query rounds the tested coordinate (CLONE_SPEC collision, t-col-08). It never moves the instance or draws random numbers. Other calls and operators stay `[unprobed]`.
 - `mask_index`, `image_number`, `sprite_width`, `sprite_height` (`FieldRef::Sprite`, `probe::sprite_field`, #919): `mask_index` is the sprite that owns the instance's mask (`collide::bbox::mask_sprite`), -1 with no mask; like `sprite_index` it is our sprite id, so a case compares it against GM ids only once #925 settles that. `image_number` is the sprite's frame count, 0 for a no-frame sprite and for no sprite. The sizes are the frame width (height) times the signed `image_xscale` (`image_yscale`), exact under any scale and independent of `image_angle` (research#231: bbox-empty-mask.csv k12 reads 6x6 for a 2x2 sprite at scale 3 and angle 30; mask-mirror.csv frame 25 reads -48 for a 48-wide player at xscale -1), and 0 for a no-frame sprite at any scale (CLONE_SPEC collision). With no sprite (`sprite_index = -1`) the spec has no rule (OPEN, trace request `NUM-SPRITE-SIZE`), so the cell is empty; the mask does not decide. Setup cannot write any of the four.
 - Kid fields resolve through `kid::api::read_field` (1.6), so WP8a never depends on `KidState` layout; save fields through `SaveField`.
@@ -1059,24 +1061,24 @@ Every WP ends with the user check the client `CLAUDE.md` requires. Commands assu
 - **Owns:** `restart.rs`, `save.rs`, `view.rs`, `run_globals.rs` (`RunGlobals`, declared empty by WP0), `tests/wp4b_*.rs`.
 - **Public API:** `RestartModel` behavior per 4.3, `ResetModel`, `SaveSlot`, `SavedPosition`, `save_now`, `save_counters`, `quantize`, `load_into`, `View`, `view::follow_update`.
 - **Depends on:** WP4a; WP2 (`NumRules` conversions); WP3 (`place_free` for the xia nudge).
-- **Spec:** rooms (game_restart, save files, views), kid/A3.md showdown Restart, kid/B.md R handler, mechanics `camera`.
+- **Spec:** rooms (game_restart, save files, views), kid/yuutu-showdown.md showdown Restart, kid/kaenbyou.md R handler, mechanics `camera`.
 - **Done when:** four restart kinds with their step lists and three triggers; six quantize models; view follow; the showdown conflict noted in code (R26).
 - **User check:** `cargo test -p iwbtg-sim wp4b`.
 
-### WP5a: Kid core and family A1
+### WP5a: Kid core and Rely variant
 
 - **Owns:** `kid/{mod,state,api,presets,death}.rs`, `kid/actions/{common,a1}.rs`, `kid/collisions/{block,platform}.rs`, `def/physics.rs`, `docs/format/physics.md`, `docs/format/schema/v0/physics.schema.json`, `docs/format/builtins/kid.md`, `tests/wp5a_*.rs`.
 - **Public API:** `kid::{on_event, event_set, presets::apply}`, `kid::api` (1.6), `PhysicsProfile` serde, `KidState`, `KidGlobals`, `KidAction`/`KidCollisionRun` enums (every name in 5.2 and 5.3, unimplemented ones return `Unsupported` naming the row).
 - **Depends on:** WP2, WP3; WP4b `save_now` for `first_play_save` (stub until merged).
-- **Spec:** kid/A1.md (all), mechanics "Physics profile fields", tricks.
+- **Spec:** kid/yuutu.md (all), mechanics "Physics profile fields", tricks.
 - **Done when:** every 5.3 row marked 5a works on hand-built worlds; rely's profile in the 5.2 form loads; CR8 note written for the converter.
 - **User check:** `cargo test -p iwbtg-sim wp5a`.
 
-### WP5b: Kid family B
+### WP5b: The Kaenbyou engine
 
 - **Owns:** `kid/actions/b.rs`, `kid/collisions/b.rs`, `kid/state_b.rs`, `tests/wp5b_*.rs`.
 - **Depends on:** WP5a.
-- **Spec:** kid/B.md (all).
+- **Spec:** kid/kaenbyou.md (all).
 - **Done when:** every 5.3 row marked 5b works; kaenbyou and eat-the-lemon profiles load; multi-kid rules.
 - **User check:** `cargo test -p iwbtg-sim wp5b`.
 

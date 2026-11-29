@@ -18,12 +18,12 @@
 //!   (0.2), `per_angle` blood in that direction with speed `random(speed_max)`. OPEN: the order of
 //!   the chance draw, the blood's Create and the speed draw are not in the spec; this draws the
 //!   chance first, then per blood the spawn and then the speed.
-//! - `particles` (family B, kaenbyou, eat-the-lemon): a particle stream. The client draws it
+//! - `particles` (Kaenbyou engine, kaenbyou, eat-the-lemon): a particle stream. The client draws it
 //!   (`BuiltinOutput::DeathParticles` each Step). With `NumRules::particles_draw_rng` (N10, on in
 //!   engine_rev 0, #766) Create also builds its system in `World::particles`, as the original's
 //!   Create does: one type (size, speed 1 to 5 and direction 0 to 360 ranges, life 50: 4 draws),
 //!   one emitter on a linear rectangle (2 draws) streaming `per_step` (15), so each tick's particle update draws
-//!   `per_step` x 6 (90), from the creation tick on (kid/B.md Death; CLONE_SPEC numbers
+//!   `per_step` x 6 (90), from the creation tick on (kid/kaenbyou.md Death; CLONE_SPEC numbers
 //!   "Particle draw rules"; Confirmed (recorder) kaenbyou `num-part-rng-3-k1.csv`, frames 45-50
 //!   replayed bit for bit). The original removes the emitter when alarm 0 fires and destroys the
 //!   system on Restart and Room End (item 8); here the instance goes at alarm 0 and its Destroy
@@ -32,9 +32,9 @@
 //!
 //! `destroyed_by_restart` (kaenbyou, eat-the-lemon): a Restart key press destroys the emitter.
 //!
-//! `outlives_stream` (family B, `particles` mode only): Alarm 0 only ends the stream, as the
+//! `outlives_stream` (Kaenbyou engine, `particles` mode only): Alarm 0 only ends the stream, as the
 //! original's Alarm 0 (`part_emitter_destroy`) does; the instance stays until Restart, Room End
-//! or a room change (kid/B.md Death step 2; trace famb-death-timing-b: `instance_number
+//! or a room change (kid/kaenbyou.md Death step 2; trace famb-death-timing-b: `instance_number
 //! (bloodEmitter)` 1 from frame 12 to 80; #877). The emitter in `World::particles` is destroyed,
 //! so the 90 draws a tick stop; the system and its live particles stay until Destroy or Room End.
 //! The ended stream is kept as `per_step` 0 (refused at load in this mode).
@@ -200,7 +200,7 @@ pub fn init_state(params: &Params) -> Result<BuiltinState, ParamError> {
     }
     let outlives_stream = param_bool(params, "outlives_stream")?.unwrap_or(false);
     if outlives_stream && mode != Mode::Particles {
-        // Only family B's particle stream outlives its alarm (kid/B.md Death); no traced game
+        // Only Kaenbyou engine's particle stream outlives its alarm (kid/kaenbyou.md Death); no traced game
         // keeps a `random_dir` or `angle_sweep` emitter alive.
         return Err(param_error(
             "outlives_stream",
@@ -318,7 +318,7 @@ fn step(ctx: &mut Ctx, me: InstId, s: &BloodEmitterState) -> Result<Flow, SimErr
 
 /// The blood particle type. The spec gives its draws, not every bound: size is a non-empty range
 /// (one draw; the sim draws no particles, so the bounds are not needed), speed 1 to 5, direction
-/// 0 to 360, life 50 (kid/B.md Death; NUM-PART-RNG-3: "size, speed and direction ranges: 6 draws
+/// 0 to 360, life 50 (kid/kaenbyou.md Death; NUM-PART-RNG-3: "size, speed and direction ranges: 6 draws
 /// a particle", 2 of them the region's).
 fn blood_type() -> PartType {
     PartType {

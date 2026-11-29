@@ -143,7 +143,7 @@ pub(crate) fn flag_index(p: &Params, name: &str) -> Result<u8, ParamError> {
 /// Built-in effects for the client. Visual only: the sim never reads them back.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub enum BuiltinOutput {
-    /// A `blood_emitter` in `particles` mode made one Step's particle stream (family B death).
+    /// A `blood_emitter` in `particles` mode made one Step's particle stream (Kaenbyou engine death).
     DeathParticles {
         /// Emitter x.
         x: Real,

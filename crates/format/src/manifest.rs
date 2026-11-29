@@ -678,7 +678,7 @@ pub struct RestartSection {
     /// What a retry counts.
     #[serde(default)]
     pub death_on_restart: Option<DeathName>,
-    /// The kid-side steps of the retry (family B, showdown).
+    /// The kid-side steps of the retry (Kaenbyou engine, showdown).
     #[serde(default)]
     pub kid_steps: Option<KidStepsSection>,
 }

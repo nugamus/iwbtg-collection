@@ -8,7 +8,7 @@
 
 use std::rc::Rc;
 
-use rhai::{Array, Dynamic, Engine, EvalAltResult, Position};
+use rhai::{Array, Dynamic, Engine, EvalAltResult, ImmutableString, Position};
 
 use super::docs::Docs;
 use super::host::Shared;
@@ -441,5 +441,75 @@ pub(crate) fn register_numeric(engine: &mut Engine, shared: &Rc<Shared>, docs: &
         let s = Rc::clone(shared);
         docs.add("room_tick", "Ticks since the current room started.");
         engine.register_fn("room_tick", move || -> f64 { s.current_room_tick() as f64 });
+    }
+}
+
+/// A flag argument: `true`/`false`, or a number read by the run's GML truth rule (`gm_bool`),
+/// so `set_flag("x", 1)` and `set_flag("x", true)` agree with `if`.
+fn flag_value(shared: &Shared, d: &Dynamic) -> Res<bool> {
+    if let Ok(b) = d.as_bool() {
+        return Ok(b);
+    }
+    Ok(num::gm_bool(r(arg(d)?), &shared.num))
+}
+
+/// A state helper's error as a script error (a flag cap or an empty name).
+fn state_error(e: crate::error::SimError) -> Box<EvalAltResult> {
+    match e {
+        crate::error::SimError::Script { message } => runtime_error(message),
+        other => runtime_error(other.to_string()),
+    }
+}
+
+/// The global store's function forms and the save-slot progress flags (#1384), registered next
+/// to the `global.<name>` handle (docs/architecture/sim/scripts.md, "State").
+///
+/// `global_get`/`global_set` are the same read and write as `global.<name>`: one store
+/// (`World::globals`, #997), one set of rules. `flag`/`set_flag` read and write the progress
+/// flags, which are globals under the reserved `flag:` namespace ([`crate::flags`]) and are
+/// saved in the save slot.
+pub(crate) fn register_state_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
+    // ---- Globals as functions: global_get / global_set ----
+    {
+        let s = Rc::clone(shared);
+        docs.add(
+            "global_get",
+            "The value of global `name`; the same read as `global.name`. An unset global follows the run's init policy.",
+        );
+        engine.register_fn("global_get", move |name: ImmutableString| -> Res<Dynamic> {
+            s.with_world(|w, host| super::array::global_read(&s, w, host, &name))?
+        });
+        let s = Rc::clone(shared);
+        docs.add(
+            "global_set",
+            "Writes global `name` to `v`; the same write as `global.name = v`. A name the package does not know is created on first write.",
+        );
+        engine.register_fn(
+            "global_set",
+            move |name: ImmutableString, v: Dynamic| -> Res<()> {
+                s.with_world(|w, host| super::array::global_write(&s, w, host, &name, &v))?
+            },
+        );
+    }
+
+    // ---- Progress flags: flag / set_flag ----
+    {
+        let s = Rc::clone(shared);
+        docs.add(
+            "flag",
+            "Whether the named progress flag is set. A flag lives in the save slot and survives save/load; a name never set is false.",
+        );
+        engine.register_fn("flag", move |name: ImmutableString| -> Res<bool> {
+            s.with_world(|w, host| Ok(crate::flags::get(&host.def, w, &name)))?
+        });
+        let s = Rc::clone(shared);
+        docs.add(
+            "set_flag",
+            "Sets the named progress flag to `v` (a bool, or a number by the run's GML truth rule); false clears it. Flags live in the save slot and survive save/load.",
+        );
+        engine.register_fn("set_flag", move |name: ImmutableString, v: Dynamic| -> Res<()> {
+            let on = flag_value(&s, &v)?;
+            s.with_world(|w, host| crate::flags::set(&host.def, w, &name, on).map_err(state_error))?
+        });
     }
 }

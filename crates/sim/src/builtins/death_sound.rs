@@ -1,4 +1,4 @@
-//! Built-in `death_sound` (family B `objDeathSound`; kid/B.md "Death (killPlayer)", traces
+//! Built-in `death_sound` (Kaenbyou engine `objDeathSound`; kid/kaenbyou.md "Death (killPlayer)", traces
 //! kaenbyou famb-death-timing-*, audio-supersound-deathfade-*; docs/format/builtins/
 //! death_sound.md). Tier 2.
 //!
@@ -182,7 +182,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
     Ok(Flow::Continue)
 }
 
-/// The retry's step (kid/B.md Restart 2): every death sound stops its sound, restores the music
+/// The retry's step (kid/kaenbyou.md Restart 2): every death sound stops its sound, restores the music
 /// volume and is destroyed.
 pub fn release(ctx: &mut Ctx) -> Result<(), SimError> {
     let ids: Vec<InstId> = ctx

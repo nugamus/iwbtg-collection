@@ -1,5 +1,5 @@
-//! WP5b.4 (#262): family B's End Step `slope_b` (playerSlope) and the air sprite's wall probe on
-//! hand-built worlds (kid/B.md "End Step (player): slopes and gravity", playerMove 6).
+//! WP5b.4 (#262): Kaenbyou engine's End Step `slope_b` (playerSlope) and the air sprite's wall probe on
+//! hand-built worlds (kid/kaenbyou.md "End Step (player): slopes and gravity", playerMove 6).
 //!
 //! Kid mask 11x21 with origin (5, 12): the box is x-5..x+5 and y-12..y+8 (mirrored when reversed:
 //! y-8..y+12). Walls are 32x32 `slope_wall` solids.

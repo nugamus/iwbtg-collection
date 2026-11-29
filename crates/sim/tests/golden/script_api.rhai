@@ -54,6 +54,16 @@ fn step() {
         let n = string_length(a + b + c + d + e) + string_pos("a", "abc") + string_count("a", "aa") + ord("A");
         this.phase = this.phase + n;
     }
+    // Globals and flags (#1384): the function forms share the one global store. The flag is set
+    // and cleared through `flag`/`set_flag` and the global is written and read through
+    // `global_get`/`global_set`, so the corpus covers each host function.
+    if t == 5.0 {
+        global_set("api_counter", 7.0);
+        this.phase = this.phase + global_get("api_counter") * 0.0;
+        set_flag("api_flag", true);
+        if flag("api_flag") { this.phase = this.phase + 1.0; }
+        set_flag("api_flag", false);
+    }
     // Views (#1531): read and write every view function on view 0.
     if t == 3.0 {
         set_view_xview(0, view_xview(0));

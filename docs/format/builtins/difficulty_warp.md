@@ -1,6 +1,6 @@
 # `difficulty_warp`
 
-The new-game warp (warpStart, objWarpStart, kid/A1.md "New game"). Collision with either kid kind: set `global.difficulty` to `dif`, delete the save, zero the death and time counters, destroy the kid and the bow, and request the new-game room (`StartPoint::NewGame` does the same from the client, CR2). Source: `crates/sim/src/builtins/difficulty_warp.rs`.
+The new-game warp (warpStart, objWarpStart, kid/yuutu.md "New game"). Collision with either kid kind: set `global.difficulty` to `dif`, delete the save, zero the death and time counters, destroy the kid and the bow, and request the new-game room (`StartPoint::NewGame` does the same from the client, CR2). Source: `crates/sim/src/builtins/difficulty_warp.rs`.
 
 | Param | Type | Default | Meaning |
 |---|---|---|---|

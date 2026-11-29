@@ -1,4 +1,4 @@
-//! Gravity flip: the `[flip]` models (docs/architecture/sim/kid.md). Family B's
+//! Gravity flip: the `[flip]` models (docs/architecture/sim/kid.md). Kaenbyou engine's
 //! `player_reverse` is in `b.rs`; the group A object swap (`flip_swap`) came with #131.
 
 use serde::Deserialize;
@@ -15,7 +15,7 @@ use crate::world::{Ctx, Flow, InstId, SpawnInit};
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum FlipAction {
-    /// `scrFlipGrav` (family C, `flip.model = "grav_sign"`): `grav` negates, `djump` 1, `vspeed` 0,
+    /// `scrFlipGrav` (Xia engine, `flip.model = "grav_sign"`): `grav` negates, `djump` 1, `vspeed` 0,
     /// gravity takes the new sign, `image_yscale` follows (the mask mirrors with it) and `y` moves
     /// 4 times the new `grav`. Also `kid::api::flip_grav`, for the gravity arrows.
     FlipGrav,

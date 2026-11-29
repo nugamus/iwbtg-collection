@@ -217,7 +217,7 @@ fn start_from_save_still_works_with_the_real_load() {
     assert_eq!(alive(&w, g.kid).len(), 1);
 }
 
-/// F2 in Groups A, B and C stops every sound before game_restart (CLONE_SPEC rooms; kid/A4.md).
+/// F2 in Groups A, B and C stops every sound before game_restart (CLONE_SPEC rooms; kid/yuutu-machinary.md).
 #[test]
 fn f2_stops_all_sounds_before_game_restart() {
     let g = game(|d| {

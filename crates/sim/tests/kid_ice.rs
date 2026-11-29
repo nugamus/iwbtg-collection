@@ -1,5 +1,5 @@
 //! Slip blocks: walking speed on ice, the three slip models and the run-speed clamp
-//! (kid/A1.md Step action 2).
+//! (kid/yuutu.md Step action 2).
 
 use iwbtg_sim::def::ParamValue;
 use iwbtg_sim::def::physics::IceModel;

@@ -1,4 +1,4 @@
-//! #330: family B's `objDeathSound` (kid/B.md "Death (killPlayer)", traces kaenbyou
+//! #330: Kaenbyou engine's `objDeathSound` (kid/kaenbyou.md "Death (killPlayer)", traces kaenbyou
 //! famb-death-timing-* and audio-supersound-deathfade-*): the death step creates it, it fades the
 //! music each Step and plays the death sound one tick after its Create; the retry releases it.
 

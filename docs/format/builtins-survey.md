@@ -61,11 +61,11 @@ Target: the package's per-edge table; keep only the common edge warp.
 
 | Param | Game | Meaning |
 |---|---|---|
-| `down_room` | eat-the-new-year | The per-edge table (NY roomout h, m, u, s, kid/A4.md). `EdgeTable::target(edge)` answers for the crossed edge: left when `x < 0`, right when `x > room_width`, up when `y < 0`, down when `y > room_height`, in that order. An unset edge has... |
-| `left_room` | eat-the-new-year | The per-edge table (NY roomout h, m, u, s, kid/A4.md). `EdgeTable::target(edge)` answers for the crossed edge: left when `x < 0`, right when `x > room_width`, up when `y < 0`, down when `y > room_height`, in that order. An unset edge has... |
+| `down_room` | eat-the-new-year | The per-edge table (NY roomout h, m, u, s, kid/yuutu-machinary.md). `EdgeTable::target(edge)` answers for the crossed edge: left when `x < 0`, right when `x > room_width`, up when `y < 0`, down when `y > room_height`, in that order. An unset edge has... |
+| `left_room` | eat-the-new-year | The per-edge table (NY roomout h, m, u, s, kid/yuutu-machinary.md). `EdgeTable::target(edge)` answers for the crossed edge: left when `x < 0`, right when `x > room_width`, up when `y < 0`, down when `y > room_height`, in that order. An unset edge has... |
 | `mode` | go-the-spook-house | `room_assign` (SPK oRoomSwitch, K10): a kid touch queues the room change like `room_goto` and puts the kid at `warp_x`, and at `warp_y` when it is not 0, keeping his speeds (Confirmed (recorder), trace SH-roomswitch). With no `room_to` i... |
-| `right_room` | eat-the-new-year | The per-edge table (NY roomout h, m, u, s, kid/A4.md). `EdgeTable::target(edge)` answers for the crossed edge: left when `x < 0`, right when `x > room_width`, up when `y < 0`, down when `y > room_height`, in that order. An unset edge has... |
-| `up_room` | eat-the-new-year | The per-edge table (NY roomout h, m, u, s, kid/A4.md). `EdgeTable::target(edge)` answers for the crossed edge: left when `x < 0`, right when `x > room_width`, up when `y < 0`, down when `y > room_height`, in that order. An unset edge has... |
+| `right_room` | eat-the-new-year | The per-edge table (NY roomout h, m, u, s, kid/yuutu-machinary.md). `EdgeTable::target(edge)` answers for the crossed edge: left when `x < 0`, right when `x > room_width`, up when `y < 0`, down when `y > room_height`, in that order. An unset edge has... |
+| `up_room` | eat-the-new-year | The per-edge table (NY roomout h, m, u, s, kid/yuutu-machinary.md). `EdgeTable::target(edge)` answers for the crossed edge: left when `x < 0`, right when `x > room_width`, up when `y < 0`, down when `y > room_height`, in that order. An unset edge has... |
 
 ### `fake_block` (1)
 
@@ -203,7 +203,7 @@ Target: presets or scripts on `base = "water"`.
 | `area_left` | eat-the-new-year | NY water: all four, or none. The water has no collision event; each Step, every kid whose origin is strictly inside (`left < x < right`, `top < y < bottom`) gets the same effects. |
 | `area_right` | eat-the-new-year | NY water: all four, or none. The water has no collision event; each Step, every kid whose origin is strictly inside (`left < x < right`, `top < y < bottom`) gets the same effects. |
 | `area_top` | eat-the-new-year | NY water: all four, or none. The water has no collision event; each Step, every kid whose origin is strictly inside (`left < x < right`, `top < y < bottom`) gets the same effects. |
-| `cur_jumps` | kaenbyou | Sets the kid's family B jump counter on touch (kaenbyou objWater2: 2). |
+| `cur_jumps` | kaenbyou | Sets the kid's Kaenbyou engine jump counter on touch (kaenbyou objWater2: 2). |
 
 ### `world` (3)
 

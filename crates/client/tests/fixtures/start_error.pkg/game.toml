@@ -51,4 +51,3 @@ end = { trigger = "run_end" }
 stages = [
   { id = "goal", name = "Goal room", trigger = "enter_room", room = "goal" },
 ]
-

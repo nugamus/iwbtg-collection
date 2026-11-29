@@ -23,6 +23,8 @@ mod execute;
 mod param;
 #[path = "paths.rs"]
 mod paths;
+#[path = "state.rs"]
+mod state;
 #[path = "strings.rs"]
 mod strings;
 #[path = "timelines.rs"]

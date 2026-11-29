@@ -15,6 +15,6 @@ A solid block that is invisible until a kid comes near (KOT blockNotVis, WAN blo
 
 Create makes it invisible. While invisible, each Step: `distance_to_object` to either kid below `reveal_distance` makes it visible; no kid at all destroys it (when `destroy_when_no_kid`). Solidity and the mask are kind data (the loader).
 
-XIA objBlockInvis (kid/C.md): set `destroyed_by_bullet` and `destroyed_by_blood`.
+XIA objBlockInvis (kid/xia.md): set `destroyed_by_bullet` and `destroyed_by_blood`.
 
 OPEN (nugamus/iwbtg-collection-research#48): TR-MECH-09 (the reveal tick, and whether the kid stops in the same tick).

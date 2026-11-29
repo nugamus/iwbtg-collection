@@ -196,7 +196,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         }
         EventKind::OutsideRoom => Ok(ctx.destroy(me)),
         // `kill_outside_view` (kaenbyou borderKiller): the kid dies when its origin is outside
-        // view 0, each side strict (kid/B.md).
+        // view 0, each side strict (kid/kaenbyou.md).
         EventKind::Collision { with, other } if with.intersects(KIDS) => {
             let nr = &ctx.rules.num;
             let v = &ctx.w.views[0];

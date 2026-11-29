@@ -18,12 +18,12 @@ use rhai::{Array, Dynamic, Engine, FuncRegistration, ImmutableString};
 use super::api::runtime_error;
 use super::budget::cost;
 use super::docs::Docs;
-use super::host::Shared;
+use super::host::{Host, Shared};
 use super::inst::Inst;
 use crate::def::script::{InitPolicy, ScriptRules, ValueModel};
 use crate::error::SimError;
 use crate::num::Real;
-use crate::world::{MAX_ARRAY_SIZE, Value, assign_bare, set_element};
+use crate::world::{MAX_ARRAY_SIZE, Value, World, assign_bare, set_element};
 
 type Res<T> = Result<T, Box<rhai::EvalAltResult>>;
 
@@ -239,6 +239,41 @@ pub(crate) fn array_index(d: &Dynamic) -> Res<usize> {
     Ok(i)
 }
 
+/// The value of the global `name` for a script: the one read the `global.<name>` indexer and
+/// `global_get(name)` share (#1384). An unset global follows the run's init policy.
+pub(super) fn global_read(s: &Rc<Shared>, w: &World, host: &Host, name: &str) -> Res<Dynamic> {
+    if name == MECH_TRIGGERED {
+        // The `trigger` built-in's `global_last` model keeps the shared id in `MechGlobals`,
+        // not in `w.globals`; scripts see the same value the trap built-ins read (kaenbyou
+        // pathFree/multiplePath).
+        return Ok(Dynamic::from_float(w.engine.mech.global_triggered.get()));
+    }
+    let v = crate::room::known_var(&host.def, w, name).and_then(|id| w.globals.get(&id));
+    value_to_dynamic(s, v, host.script_rules, &format!("global `{name}`"))
+}
+
+/// Writes the global `name`, the one write the `global.<name>` indexer and `global_set(name, v)`
+/// share (#1384). A new name gets a run-time id, as GML creates a global on assignment.
+pub(super) fn global_write(s: &Rc<Shared>, w: &mut World, host: &Host, name: &str, v: &Dynamic) -> Res<()> {
+    if name == MECH_TRIGGERED {
+        let r = Real::new(super::inst::num(v, name)?);
+        if !r.is_finite() {
+            return Err(sim_err(SimError::non_finite(name.to_owned())));
+        }
+        w.engine.mech.global_triggered = r;
+        return Ok(());
+    }
+    let value = dynamic_to_value(s, v, host.script_rules, name)?;
+    let id = crate::room::run_time_var(&host.def, w, name).map_err(sim_err)?;
+    match host.script_rules.values {
+        ValueModel::Gm8 => assign_bare(&mut w.globals, id, value),
+        ValueModel::Typed => {
+            w.globals.insert(id, value);
+        }
+    }
+    Ok(())
+}
+
 /// Registers stored arrays (`VarArray`) and `global` (`Globals`).
 /// The `index$get$`/`index$set$` descriptions are shared with the instance indexers (`inst.rs`).
 pub fn register_array_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
@@ -297,16 +332,7 @@ pub fn register_array_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut D
     {
         let s = Rc::clone(shared);
         engine.register_indexer_get(move |_: &mut Globals, name: ImmutableString| -> Res<Dynamic> {
-            s.with_world(|w, host| {
-                if name.as_str() == MECH_TRIGGERED {
-                    // The `trigger` built-in's `global_last` model keeps the shared id in
-                    // `MechGlobals`, not in `w.globals`; scripts see the same value the trap
-                    // built-ins read (kaenbyou pathFree/multiplePath).
-                    return Ok(Dynamic::from_float(w.engine.mech.global_triggered.get()));
-                }
-                let v = crate::room::known_var(&host.def, w, &name).and_then(|id| w.globals.get(&id));
-                value_to_dynamic(&s, v, host.script_rules, &format!("global `{name}`"))
-            })?
+            s.with_world(|w, host| global_read(&s, w, host, &name))?
         });
         let s = Rc::clone(shared);
         // Pure: `global` is a constant handle, and the write goes to the world, not to it.
@@ -315,26 +341,7 @@ pub fn register_array_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut D
             .register_into_engine(
                 engine,
                 move |_: &mut Globals, name: ImmutableString, v: Dynamic| -> Res<()> {
-                    s.with_world(|w, host| {
-                        if name.as_str() == MECH_TRIGGERED {
-                            let f = super::inst::num(&v, &name)?;
-                            let r = Real::new(f);
-                            if !r.is_finite() {
-                                return Err(sim_err(SimError::non_finite(name.to_string())));
-                            }
-                            w.engine.mech.global_triggered = r;
-                            return Ok(());
-                        }
-                        let value = dynamic_to_value(&s, &v, host.script_rules, &name)?;
-                        let id = crate::room::run_time_var(&host.def, w, &name).map_err(sim_err)?;
-                        match host.script_rules.values {
-                            ValueModel::Gm8 => assign_bare(&mut w.globals, id, value),
-                            ValueModel::Typed => {
-                                w.globals.insert(id, value);
-                            }
-                        }
-                        Ok(())
-                    })?
+                    s.with_world(|w, host| global_write(&s, w, host, &name, &v))?
                 },
             );
     }

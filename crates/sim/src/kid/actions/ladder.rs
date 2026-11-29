@@ -1,5 +1,5 @@
 //! The `ladder`, `ladder_sprites` and `ladder_jump_reset` actions (docs/architecture/sim/kid.md,
-//! kid/A1.md Step action 2 and End Step). The ladder object itself is the
+//! kid/yuutu.md Step action 2 and End Step). The ladder object itself is the
 //! `ladder` built-in; the kid only needs its class.
 
 use serde::Deserialize;

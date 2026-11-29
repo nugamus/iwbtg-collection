@@ -1,5 +1,5 @@
-//! Kid family A3: the held suicide key, the End Step killer test, showdown's triple jump and
-//! the A3 preset (kid/A3.md).
+//! Kid Showdown variant: the held suicide key, the End Step killer test, showdown's triple jump and
+//! the A3 preset (kid/yuutu-showdown.md).
 
 use iwbtg_sim::def::physics::AirJump;
 use iwbtg_sim::def::{KidFamily, PhysicsProfile, RoomId};

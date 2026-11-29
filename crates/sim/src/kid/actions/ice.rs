@@ -17,7 +17,7 @@ use crate::world::{Ctx, Flow, InstId};
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum IceAction {
-    /// Showdown Step action 3 (kid/A3.md): with a slip block within `ice.temp_probe` px below,
+    /// Showdown Step action 3 (kid/yuutu-showdown.md): with a slip block within `ice.temp_probe` px below,
     /// `tempHspeed` stores `hspeed` when it is 0 or when the two have the same sign and `hspeed`
     /// is not 0; otherwise (opposite sign, or `hspeed` 0) `hspeed` gains `tempHspeed`, which is
     /// multiplied by `ice.temp_decay` and becomes 0 below `ice.temp_zero_below`. Off ice it is 0.

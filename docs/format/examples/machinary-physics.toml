@@ -1,5 +1,5 @@
 #:schema ../schema/v0/physics.schema.json
-# machinary (family A4, kid/A4.md): the A4 preset as it is. Its depth-layer scale system
+# machinary (Machinary variant, kid/yuutu-machinary.md): the Machinary preset as it is. Its depth-layer scale system
 # (`scale`, changePlayerScale) is game code, not part of the profile.
 preset = "A4"
 

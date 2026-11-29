@@ -1,4 +1,4 @@
-//! Built-in `kid_bullet` (the kid's bullet; kid/A1.md "Shooting" and the per-game bullet notes;
+//! Built-in `kid_bullet` (the kid's bullet; kid/yuutu.md "Shooting" and the per-game bullet notes;
 //! docs/architecture/sim/builtins.md; docs/format/builtins/kid_bullet.md). Tier 1.
 //!
 //! - Create arms alarm 0 with `life` (40); Alarm 0 destroys the bullet.
@@ -106,7 +106,7 @@ pub fn init_state(params: &Params) -> Result<BuiltinState, ParamError> {
 }
 
 /// A block (or visible platform) the bullet would hit at `(x, y)`: plain blocks always, a
-/// platform only when visible (kid/A1.md Inferred, parent semantics).
+/// platform only when visible (kid/yuutu.md Inferred, parent semantics).
 fn blocked_at(ctx: &Ctx, me: InstId, x: Real, y: Real) -> Result<bool, SimError> {
     for id in place_hits_ids(ctx, me, x, y, Target::Class(ClassMask::BLOCK))? {
         if let Some(i) = ctx.w.get(id)

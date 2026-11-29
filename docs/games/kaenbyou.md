@@ -43,9 +43,9 @@ Decisions the lead made from the original's data, to revisit only if the user di
 
 - **Save points save `xprevious`/`yprevious`, not the drawn position** — Tier F3. Contract: none
   — pinned by the `saved_position = "xy_previous"` model the converter wrote from
-  `sprSave`/`kid/B.md` Saving; trace `kaenbyou/famb-save-restart-a` (converter base). Kept
+  `sprSave`/`kid/kaenbyou.md` Saving; trace `kaenbyou/famb-save-restart-a` (converter base). Kept
   2026-11-29. Players rely on the retry point being the pre-touch position.
-- **Family B restart (`R`) keeps the timer +2 and the death count** — Tier F3. Contract: none —
+- **Kaenbyou engine restart (`R`) keeps the timer +2 and the death count** — Tier F3. Contract: none —
   `[engine.restart] kid_steps` mirrors `world` Key R; trace `kaenbyou/famb-save-restart-b`. Kept
   2026-11-29.
 
@@ -94,7 +94,7 @@ Decisions the lead made from the original's data, to revisit only if the user di
   key event; the intro plays in full (~4 s). Evidence: `objBossSample` Key S pressed. Decided
   2026-11-29.
 - **The death blood's drop size is chosen, not the original's** — Tier F3. Contract: none —
-  kid/B.md B-064 gives the stream's count (15 a tick), speed (1–5), direction (0–360), gravity
+  kid/kaenbyou.md B-064 gives the stream's count (15 a tick), speed (1–5), direction (0–360), gravity
   (0.2 along the kid's yflag), life (50) and alpha (1→0), but not the sphere's size range (OPEN).
   The client draws a drop at 0.05–0.10 of the 64 px sphere, a few pixels at the game's
   resolution. Evidence: screenshot `death.png` (2026-11-29); `death_blood.rs`.

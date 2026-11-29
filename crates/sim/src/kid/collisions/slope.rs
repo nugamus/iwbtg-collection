@@ -1,6 +1,6 @@
 //! Slope collision runs: `block_slope_step`, `slope_por_rise`, `slope_yane`
-//! (docs/architecture/sim/kid.md). Spec: kid/A1.md (poronkusema,
-//! get-the-rainbow-feather, rori, fairy-tale), kid/A4.md (eat-the-new-year).
+//! (docs/architecture/sim/kid.md). Spec: kid/yuutu.md (poronkusema,
+//! get-the-rainbow-feather, rori, fairy-tale), kid/yuutu-machinary.md (eat-the-new-year).
 
 use serde::Deserialize;
 
@@ -20,14 +20,14 @@ use crate::world::{Ctx, Flow, InstId};
 #[serde(rename_all = "snake_case")]
 pub enum SlopeRun {
     /// The block contact with the climb of `[slope] block_step` in its horizontal part. Used by the
-    /// `block`, `slope` and `slope_mirror` rows of rainbow, rori and fairy-tale (kid/A1.md).
+    /// `block`, `slope` and `slope_mirror` rows of rainbow, rori and fairy-tale (kid/yuutu.md).
     BlockSlopeStep,
     /// Poronkusema, Collision with nanameblock: the vertical block part; a rise found by testing
     /// 0 to 9 px up with the kid shifted by `hspeed` (0 when still inside a slope at 9, or when the
     /// found spot overlaps a block); then `x` moves `step` in the direction of `hspeed` (even with
     /// rise 0), `y` goes up by the rise, `hspeed` 0 and the diagonal check.
     SlopePorRise,
-    /// Eat-the-new-year, Collision with yaneH (`slope`) or yaneM (`slope_mirror`), kid/A4.md:
+    /// Eat-the-new-year, Collision with yaneH (`slope`) or yaneM (`slope_mirror`), kid/yuutu-machinary.md:
     /// 1. when `place_free(x + hspeed, y)` is false: uphill (H `hspeed >= 0`, M `<= 0`) with
     ///    `place_free(x, y + vspeed)` false, the kid moves `step` up and sideways; H downhill
     ///    (`hspeed < 0`) does nothing (the original's contact is commented out); M downhill
@@ -113,7 +113,7 @@ fn yane(ctx: &mut Ctx, me: InstId, other: InstId) -> Result<(), SimError> {
                 i.m.set_y(y - step)?;
             }
         } else if mirror {
-            // yaneM's downhill hit contacts toward 180 although the kid moves right (kid/A4.md;
+            // yaneM's downhill hit contacts toward 180 although the kid moves right (kid/yuutu-machinary.md;
             // yaneH's matching contact is commented out, so H does nothing here).
             move_contact_solid(ctx, me, Real::new(180.0), Real::new(hs.get().abs()))?;
         }

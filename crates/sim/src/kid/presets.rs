@@ -1,11 +1,11 @@
 //! Family presets: fill a draft profile's defaults from its `preset` (docs/architecture/sim/kid.md).
 //!
-//! The A1 preset is the reference game, rely-the-needle-4-2 (kid/A1.md): rely's numbers, event
+//! The A1 preset is the reference game, rely-the-needle-4-2 (kid/yuutu.md): rely's numbers, event
 //! lists and classes. Games of the same family override what differs (little-trap has no
 //! `platform_gravity_zero`, and so on). The `ladder` action is not in A1's Step list yet, so the
 //! list starts with `gravity` (#232); `ad_nudge` and `flip_swap`, dormant in rely, are left out
 //! for the same reason. The other families return the A1 profile with their `preset` recorded.
-//! Family B is kaenbyou (kid/B.md).
+//! Kaenbyou engine is kaenbyou (kid/kaenbyou.md).
 
 use crate::def::physics::{
     AirJump, BoundaryModel, DeathStep, FallCapRule, FlipKind, GravityReapply, GroundAlso, IceModel, IceRules,
@@ -50,11 +50,11 @@ pub fn defaults(family: KidFamily) -> PhysicsProfile {
     p
 }
 
-/// Family A2, reference game deride-kotaro-from-aslant (kid/A2.md): rely's engine without the
+/// Aslant variant, reference game deride-kotaro-from-aslant (kid/yuutu-aslant.md): rely's engine without the
 /// fade-in and the platform gravity rule. Animus and easy-miku-2 add `ad_nudge` to the Step list.
 fn a2() -> PhysicsProfile {
     let mut p = a1();
-    // Kotaro's player2 (kid/A2.md): vine probes look down, solidblock does not restore `djump`.
+    // Kotaro's player2 (kid/yuutu-aslant.md): vine probes look down, solidblock does not restore `djump`.
     p.vine.probe_down_fixed = true;
     p.flip.solidblock_no_refresh = true;
     p.events.step = vec![
@@ -72,7 +72,7 @@ fn a2() -> PhysicsProfile {
     p
 }
 
-/// Family A3, reference game wanna (kid/A3.md): the game's own vine-key flags, walking that
+/// Showdown variant, reference game wanna (kid/yuutu-showdown.md): the game's own vine-key flags, walking that
 /// ignores vines, gravity reapplied after the jump code, the killer test in the End Step and the
 /// held Suicide key in the Step. Showdown overrides the jumps and more (docs/format/examples).
 fn a3() -> PhysicsProfile {
@@ -130,7 +130,7 @@ fn a3() -> PhysicsProfile {
     p
 }
 
-/// Family A4, reference game machinary (kid/A4.md): no vines, release multiplier 0.5, the shifting
+/// Machinary variant, reference game machinary (kid/yuutu-machinary.md): no vines, release multiplier 0.5, the shifting
 /// fall cap, a ground jump that leaves `djump` alone, gravity set at Create only, machinary's fixed
 /// room edges. The world counts the play time. eat-the-new-year differs (docs/format/examples).
 fn a4() -> PhysicsProfile {
@@ -190,7 +190,7 @@ fn a4() -> PhysicsProfile {
     p
 }
 
-/// Family A5, reference game little-runner (kid/A5.md): rely's engine without vines and the
+/// Little Runner variant, reference game little-runner (kid/yuutu-little-runner.md): rely's engine without vines and the
 /// fade-in, gravity and the unstick in the End Step, base-256 saves. go-the-spook-house overrides
 /// the Step list, the fall cap and the killer test (docs/format/examples).
 fn a5() -> PhysicsProfile {
@@ -248,7 +248,7 @@ fn a5() -> PhysicsProfile {
     p
 }
 
-/// Family C, reference game keep-celebrating-for-xia (kid/C.md): the `grav` sign flip, the
+/// Xia engine, reference game keep-celebrating-for-xia (kid/xia.md): the `grav` sign flip, the
 /// vine flags computed before the jump code, a suicide press in the Step, edge and killer tests in
 /// the End Step, water 3, the flipped platform rule. Slide blocks, slip and slopes are not in the
 /// reference game's rooms (tier 3).
@@ -274,7 +274,7 @@ fn c() -> PhysicsProfile {
     p.events.end_step = vec![KidAction::B(BAction::KillerCheck)];
     p.events.boundary = BoundaryModel::EndStepOrigin;
     p.events.alarms = vec![];
-    // Key C (client action `extra1`): teleport to the start marker (kid/C.md).
+    // Key C (client action `extra1`): teleport to the start marker (kid/xia.md).
     p.events.keys = vec![KidKey {
         action: Action::Extra1,
         on: KeyOn::Press,
@@ -314,7 +314,7 @@ fn c() -> PhysicsProfile {
     p
 }
 
-/// Family B, reference game kaenbyou (kid/B.md): the `yflag` flip, `cur_jumps` jumps, the End
+/// Kaenbyou engine, reference game kaenbyou (kid/kaenbyou.md): the `yflag` flip, `cur_jumps` jumps, the End
 /// Step slope code that also turns gravity on, polling killers and Outside Room kills. eat-the-lemon
 /// overrides `jump.blocked_by_pause_press` and has no Alarm 0.
 fn b() -> PhysicsProfile {
@@ -342,7 +342,7 @@ fn b() -> PhysicsProfile {
     ];
     p.events.end_step = vec![KidAction::B(BAction::SlopeB)];
     p.events.boundary = BoundaryModel::OutsideRoomKill;
-    // Alarm 0 never runs with jump cancelling on (kid/B.md Alarm 0): listed for the polling
+    // Alarm 0 never runs with jump cancelling on (kid/kaenbyou.md Alarm 0): listed for the polling
     // variant, which no shipped game uses.
     p.events.alarms = vec![KidAlarm {
         n: 0,
@@ -395,7 +395,7 @@ fn b() -> PhysicsProfile {
     p
 }
 
-/// Family A1, reference game rely-the-needle-4-2 (kid/A1.md; docs/architecture/sim/kid.md example).
+/// Rely variant, reference game rely-the-needle-4-2 (kid/yuutu.md; docs/architecture/sim/kid.md example).
 fn a1() -> PhysicsProfile {
     let mut p = PhysicsProfile {
         preset: KidFamily::A1,

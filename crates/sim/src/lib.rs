@@ -27,6 +27,7 @@ pub mod def;
 pub mod draw;
 pub mod error;
 pub mod events;
+pub mod flags;
 pub mod hash;
 pub mod input_state;
 pub mod kid;
