@@ -1,0 +1,57 @@
+# animus's room60b boss and item gate (A2 Aslant family, ANI-046/047/048/142): `ochimus` starts at
+# hp 30 with flash 0; a kid bullet that reaches it while flash is 0 takes 1 HP, plays the hit and
+# is destroyed, and the flash keeps it immune for about 60 ticks. The HP bar draws hp/30. The
+# `bossitem1` stays hidden until the boss is gone; touching it then sets boss[1] and opens the
+# warp to `ed`. The player feels the 30-hit kill and the item appearing, so the HP, the flash
+# window and the HP bar are the assertions. The hit is recorded by the original room's geometry
+# (the Kid falls past the boss's row while firing); it is not a traced run (ANI-128).
+id = "collision/animus_boss_gate"
+impact = "F1"
+package = "animus"
+start = { room = "room60b", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:ANI-046", "spec:ANI-047", "spec:ANI-048", "spec:ANI-142", "spec:A2-088"]
+
+inputs = """
+frame 27: press shoot
+frame 28: release shoot
+frame 29: press shoot
+frame 30: release shoot
+frame 31: press shoot
+frame 32: release shoot
+frame 33: press shoot
+frame 34: release shoot
+frame 120: end
+"""
+
+# The boss arena starts with the full-HP boss, the hidden item and the full HP bar.
+[[assert]]
+tick = 1
+room = "room60b"
+kid_count = 1
+"instance_number(@ochimus)" = { exact = 1.0 }
+"@ochimus.hp" = { exact = 30.0 }
+"@ochimus.flash" = { exact = 0.0 }
+"@bossitem1.visible" = { exact = 0.0 }
+"@ochimushp.image_xscale" = { within = 0.000001, of = 1.0, why = "the full bar is hp/30 = 1.0" }
+
+# A bullet reaches the boss: one hit, one HP gone, and the flash window opens.
+[[assert]]
+tick = 100
+"@ochimus.hp" = { exact = 29.0 }
+"@ochimus.flash" = { exact = 1.0 }
+"@ochimushp.image_xscale" = { within = 0.000001, of = 0.9666666666666667, why = "the bar follows hp/30 = 29/30" }
+"@bossitem1.visible" = { exact = 0.0 }
+
+# About 60 ticks after the hit the flash clears; the boss is still one hit down.
+[[assert]]
+tick = 120
+"@ochimus.hp" = { exact = 29.0 }
+"@ochimus.flash" = { exact = 0.0 }
+
+# The item stays hidden while the boss lives, so the gate is not open.
+[[assert]]
+tick = 120
+"@bossitem1.visible" = { exact = 0.0 }

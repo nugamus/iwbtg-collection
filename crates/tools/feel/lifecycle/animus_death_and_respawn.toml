@@ -1,0 +1,83 @@
+# animus's death and respawn (A2 Aslant family, ANI-098/ANI-092/ANI-095): suicide on Q kills the
+# Kid at once, the death counts, the blood and (30 ticks later) GAMEOVER appear, and R reloads the
+# save. No auto-respawn: the Kid stays gone until R. The R tick restarts into the boot room with no
+# Kid; the next tick loads the spawn save and the tick after is the first controllable one.
+id = "lifecycle/animus_death_and_respawn"
+impact = "F1"
+package = "animus"
+start = { room = "room_1", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:ANI-098", "spec:ANI-092", "spec:ANI-095", "spec:A2-061", "spec:A2-090", "spec:A2-091"]
+
+inputs = """
+frame 10: press suicide
+frame 11: release suicide
+frames 20-40: hold right
+frame 50: press restart
+frame 51: release restart
+frame 80: end
+"""
+
+# Alive and uncounted before the suicide.
+[[assert]]
+tick = 10
+kid_count = 1
+death = 0
+room = "room_1"
+
+# The Q press kills on the pressed step: the Kid is gone, the death counts once, the blood appears.
+[[assert]]
+tick = 11
+kid_count = 0
+death = 1
+room = "room_1"
+"instance_number(blood_emitter)" = { exact = 1.0 }
+
+# GAMEOVER exists at once but stays hidden for 30 ticks (A2-091).
+[[assert]]
+tick = 11
+"instance_number(@gameover)" = { exact = 1.0 }
+"@gameover.visible" = { exact = 0.0 }
+
+# It appears after the delay.
+[[assert]]
+tick = 41
+kid_count = 0
+"@gameover.visible" = { exact = 1.0 }
+
+# Nothing brings the Kid back on its own, whatever is held.
+[[assert]]
+tick = 49
+kid_count = 0
+death = 1
+
+# The R tick restarts into the engine boot room with no Kid; the save keeps the death.
+[[assert]]
+tick = 51
+room = "init"
+kid_count = 0
+save.deaths = { exact = 1.0 }
+
+# The next tick loads the spawn save: the Kid stands at the saved integer spot with no motion.
+[[assert]]
+tick = 52
+room = "room_1"
+kid_count = 1
+kid.x = { exact = 49.0 }
+kid.y = { exact = 567.0 }
+kid.vspeed = { exact = 0.0 }
+death = 1
+
+# The first controllable tick: the Right held through the restart moves the new Kid at once.
+[[assert]]
+tick = 53
+kid.hspeed = { exact = 3.0 }
+kid.x = { exact = 52.0 }
+
+[[assert]]
+tick = 81
+status = "running"
+kid_count = 1
+death = 1

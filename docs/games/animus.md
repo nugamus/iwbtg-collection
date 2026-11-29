@@ -6,12 +6,12 @@ name: "I wanna be the Animus"
 slug: animus
 source: https://delicious-fruit.com/game/10550
 engine: gm8
-status: converted
+status: ported
 objects_total: 359
 objects_specced: 75
 objects_scripted: 284
 traces_passing: 1
-traces_total: 1
+traces_total: 2
 ---
 
 # I wanna be the Animus (`animus`)
@@ -21,6 +21,13 @@ Port target: games repo issues #64–#70 (parent
 `games/animus/`; the clean-room behaviour spec lands in
 `research/specs/games/animus/CLONE_SPEC.md` (#66). Progress front-matter is read by
 `progress/generate.py`; `null` and `unknown` mean **not measured yet** (#1367).
+
+Every placed instance resolves to a built-in, a preset or one of **15 hand-written scripts**
+(plus the A2 built-ins and presets). Strict `pkg check` is clean (99 F3 load warnings, all
+format-0 legacy param aliases) and `pkg pack` writes 1141 files. Trace: `tr-mech-04` OK and
+`a-ad-nudge` OPEN (the trace input map cannot carry A/D yet, client#1791), so 1 of 2. The six
+feel contracts in `crates/tools/feel/` are green. Status is `ported`, not Beta: the package PR
+stays open until the user's playtest.
 
 ## Open
 
@@ -172,3 +179,96 @@ are confirmed by the clean-room spec in #66 and its follow-up (research#341).
   room table but not on the ranked path and not as maps — they are the engine's demos, not the
   author's level. If the user wants them playable, add a `samples` map once #66 checks the
   avoidance and boss scripts.
+
+## Deviation log
+
+Every entry names its feel-impact tier, the feel contract it is pinned by (or why none applies),
+its evidence (spec claim, trace, or package file) and the date. Tiers: F1 changes what a skilled
+player can do; F2 is visible or audible; F3 no player can observe.
+
+### Kept quirks
+
+- **The ranked clear is the `ed` `@objgameclear`, mapped to `game_clear` with
+  `save_with_position`** — Tier F1. Contract `lifecycle/animus_clear` (the entry tick sets
+  `clear`, saves `ed` at 1761,503 and freezes the Kid for 30 ticks). Evidence: ANI-036, ANI-114,
+  ANI-038/145. Kept 2026-11-29. `ed`'s kid_start is on the clear cell, so a run entering `ed`
+  clears on its first tick; `roomend`'s copy is dropped as sample-only (ANI-037).
+- **The A/D nudge is active at the end of the movement step** — Tier F1. Contract
+  `physics/animus_ad_nudge` (D +1, Right+D +4, the jump tick still +1, A airborne nothing).
+  Evidence: ANI-137, `a-ad-nudge`, A2-101/110/177. Kept 2026-11-29. The A2 preset leaves it out
+  because the other Aslant games lack it; `physics.toml`'s `[events] step` adds `ad_nudge`, as
+  `docs/format/examples/kotaro-physics.toml` prescribes, and `[controls]` labels A/D as extra1/2.
+- **The route boss is 30 hits with a ~60-tick immune window after each** — Tier F1. Contract
+  `collision/animus_boss_gate` (hp 30 → 29, flash 1 for the window, the bar follows hp/30, the
+  item stays hidden). Evidence: ANI-047/142. Kept 2026-11-29. `flashobject(10, 6)` is six 10-tick
+  toggles, i.e. ~60 ticks; the script uses a single 60-tick timer.
+- **A save writes the Kid's spot; R reloads it; a death counts once** — Tier F1. Contracts
+  `lifecycle/animus_save_restart` (x 97 saved from 97.0, reload falls from 567) and
+  `lifecycle/animus_death_and_respawn` (death 1, GAMEOVER hidden 30 ticks then visible, R
+  reloads). Evidence: ANI-092/095/098, A2-083/084/091. Kept 2026-11-29.
+- **Four maps, one per difficulty door, with identical geometry** — Tier F1 (ranked config).
+  Contract: none — it is `[[maps]]` data, not a sim rule. Evidence: ANI-012/111, the `select_stage`
+  doors. Kept 2026-11-29. Only the save bands (`min_difficulty_removed`) and Medium's bow differ.
+- **The six sample rooms stay in the package but unreachable** — Tier F3 (not on a map).
+  Contract: none — no route enters them. Evidence: ANI-090/119. Kept 2026-11-29. `roommiku` and
+  `roomend` are entered only from rooms that nothing enters (ANI-026).
+
+### Fixed bugs
+
+- **`ochimus` could not run: `this.hp` and `this.flash` were undeclared script variables** —
+  Tier F1 (room60b crashed on Create, so the route's last room could not be played). Contract
+  `collision/animus_boss_gate`. The object now declares `params = { hp = 30, flash = 0 }`
+  (`docs/format/script-api.md`: a script variable must be declared in the package). Evidence:
+  before, `feel run` reported `scripts/ochimus.rhai: unknown variable hp ... Create, tick 0`;
+  after, the room runs and the HP bar follows. Found in the #67 package and fixed 2026-11-29.
+- **The boss flash was 10 ticks; `flashobject(10, 6)` is six toggles, so ~60** — Tier F1 (the
+  damage rate). Contract `collision/animus_boss_gate` (hp stays 29 through tick 100 and flash
+  clears by tick 120). Evidence: ANI-142. Fixed 2026-11-29.
+
+### Known differences
+
+- **99 format-0 legacy param-alias warnings at load** — Tier F3 (load message, no behaviour).
+  Contract: none — `pkg check` output. Evidence: `pkg check` (99 warnings, e.g. `trg`/`v`/`h` on
+  the 172 trap movers renamed to `trigger_id`/`vspeed`/`hspeed`). Decided 2026-11-29. The aliases
+  move in #1267 at a format major.
+- **Classic's menu text falls back to a system font** — Tier F2 (visible in Classic). Contract:
+  none — the extraction has no glyph data (research#318). Evidence: ANI-103. Decided 2026-11-29.
+  Ranked cuts the title/slot/difficulty screens.
+- **The four `object_order` interleave conflicts are unresolved** — Tier F3 (only where two merged
+  kinds' events interact in one tick; no trace shows one on the route). Contract: none.
+  Evidence: ANI-099/107, `game.toml` OPEN 13. Decided 2026-11-29.
+- **Room files say speed 30/60 but the world controller forces 50** — Tier F3 (the tick rate is
+  the engine's 50). Contract: none. Evidence: ANI-014/106, `world` built-in. Decided 2026-11-29.
+
+### Open
+
+- **Autorun in `room_15` and `room_16` is not modelled** — Tier F1 (those rooms play at walking
+  speed instead of the forced 3 px/tick; ranked times differ). Contract: none — a green contract
+  cannot exist until the sim has a forced-run action or room flag; the walk always reads L/R.
+  Evidence: ANI-138. Filed client#1792. Open 2026-11-29.
+- **The 395 path-driven movers are static (`ge8253b15`)** — Tier F1 (they should animate on the
+  route). Contract: none — the converter writes no paths, so there is nothing to assert yet.
+  Evidence: ANI-076/140, research#312 (paths), research#336. Open 2026-11-29.
+- **W is unwired and `mugenjump`'s key read is approximated** — Tier F1 (the game's own shortcut
+  and the infinite-double-jump zone). Contracts: none — the script API lacks a key read, so W
+  cannot be bound; `mugenjump` uses the nearest behaviour. Evidence: ANI-050/065, client#776.
+  Open 2026-11-29. The W condition (`boss[1]` set **and** `death = 0`) is recorded in
+  `[controls]` and the page.
+- **The music twin is inert** — Tier F2 (audio: the nine `playMusic` instances that pass
+  `sound_stop_all` or a conditional track). Contract: none — the guard is a converter gap.
+  Evidence: ANI-100, research#329, client#939. Open 2026-11-29.
+- **The route's untraced families keep their static approximation** — Tier F1/F2 (fall/rise
+  trigger timings, `block02`'s 60-tick block, the `chin` sets, the `cyusin` orbit, the
+  `haikeikotei` parallax). Contracts: none — no recorder run covers them. Evidence: ANI-128,
+  games#92. Open 2026-11-29. The scripts follow the event files; a trace would settle feel.
+- **The boss's attack alarms and `bossreda` path parts are not spawned; the flash does not blink**
+  — Tier F1/F2 (the boss is passive and does not visibly flash). Contract: none beyond
+  `collision/animus_boss_gate`'s HP window. Evidence: ANI-140/142/128. Filed client#1793. Open
+  2026-11-29.
+- **Classic's LoadGame door (`dif = 4`) is not wired** — Tier F1/F2 (Classic Continue). Contract:
+  none — Classic's menus are games#48 and the door needs the save read path. Evidence: ANI-143,
+  games#69. Open 2026-11-29.
+- **The `a-ad-nudge` trace case is OPEN** — Tier F3 (proof, not gameplay). Contract
+  `physics/animus_ad_nudge` covers the mechanic with action inputs; the case cannot map the raw A/D
+  keys through the fixed trace key map. Evidence: `crates/tools/cases/animus/a-ad-nudge.toml`,
+  client#1791. Open 2026-11-29.
