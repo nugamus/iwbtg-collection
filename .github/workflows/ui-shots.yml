@@ -24,7 +24,9 @@ on:
       - ".github/workflows/ui-shots.yml"
 concurrency:
   group: ui-shots-${{ github.ref }}
-  cancel-in-progress: true
+  # A push to main lets its run finish (the same policy as CI): it is one long software-rendered
+  # job, and cancelling it only loses a cache save. PR runs still cancel superseded work.
+  cancel-in-progress: ${{ github.event_name != 'push' }}
 env:
   CARGO_TERM_COLOR: always
   RUSTFLAGS: -D warnings
@@ -35,8 +37,10 @@ env:
 jobs:
   shots:
     runs-on: ubuntu-latest
-    # The first cold debug build of the client plus 40 windowed runs; warm runs are a few minutes.
-    timeout-minutes: 40
+    # A cold debug build plus 40 windowed runs on a CPU adapter; main's first run hit 40 minutes
+    # while other main jobs shared the runner's CPUs, so leave room rather than fail it (the cap
+    # still reports a wedged job instead of holding the 6 hour default).
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
       - run: rustup show   # installs the toolchain from rust-toolchain.toml
