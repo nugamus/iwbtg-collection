@@ -1,0 +1,54 @@
+name: UI shots
+# The visual lane (#1855): render every scene in `crates/client/ui-scenes.toml` on a software
+# Vulkan adapter (Mesa's lavapipe) under Xvfb, so a screen that draws wrong in the renderer is
+# checked on the PR, not only on a machine with a display. The report and the PNGs are uploaded
+# as an artifact. A report FAIL fails this job, but the workflow is deliberately not part of
+# `ci-ok`: screenshots stay review evidence, never a pixel gate.
+on:
+  pull_request:
+    paths:
+      - "crates/client/ui-scenes.toml"
+      - "crates/client/src/**"
+      - "crates/client/assets/ui/**"
+  push:
+    branches: [main]
+    paths:
+      - "crates/client/ui-scenes.toml"
+      - "crates/client/src/**"
+      - "crates/client/assets/ui/**"
+concurrency:
+  group: ui-shots-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+  CARGO_INCREMENTAL: 0
+  CARGO_PROFILE_DEV_DEBUG: 0
+  # Only the software adapter is installed, so the loader finds lavapipe.
+  WGPU_BACKEND: vulkan
+jobs:
+  shots:
+    runs-on: ubuntu-latest
+    # The first cold debug build of the client plus 40 windowed runs; warm runs are a few minutes.
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show   # installs the toolchain from rust-toolchain.toml
+      # Bevy's windowing and audio (as the native job) plus Xvfb and the software Vulkan driver.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libudev-dev libasound2-dev xvfb mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # Only main writes the cache: PR runs restore it and skip the slow save.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+      # `ui-shots` builds the debug client and runs it once per scene x size with `--screenshot`;
+      # it prints the adapter, so the job log names lavapipe. `--mute` keeps audio silent.
+      - run: xvfb-run -a cargo xtask ui-shots --all
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-shots
+          path: |
+            target/ui/report.html
+            target/ui/report.md
+            target/ui/*.png
+          retention-days: 7
