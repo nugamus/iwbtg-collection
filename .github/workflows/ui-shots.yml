@@ -1,18 +1,15 @@
 name: UI shots
 # The visual lane (#1855): render every scene in `crates/client/ui-scenes.toml` on a software
-# Vulkan adapter (Mesa's lavapipe) under Xvfb, so a screen that draws wrong in the renderer is
-# checked on the PR, not only on a machine with a display. The report and the PNGs are uploaded
-# as an artifact. A report FAIL fails this job, but the workflow is deliberately not part of
-# `ci-ok`: screenshots stay review evidence, never a pixel gate.
+# Vulkan adapter (Mesa's lavapipe) under Xvfb and upload the report and PNGs as an artifact. A
+# report FAIL fails this job, but the workflow is deliberately not part of `ci-ok`: screenshots
+# stay review evidence, never a pixel gate.
+#
+# It does NOT run on PRs: a cold render of 20 scenes x 2 sizes takes 15-60 minutes on a shared
+# runner, which is not worth adding to every client PR. The PR-time checks stay the owner's local
+# `cargo xtask ui-shots` (enforced by the stamp hook), the `## UI evidence` body gate and the code
+# review. This workflow renders main after a UI change, weekly, and on demand (#1865 tracks its
+# runtime).
 on:
-  pull_request:
-    paths:
-      - "crates/client/ui-scenes.toml"
-      - "crates/client/src/**"
-      - "crates/client/assets/ui/**"
-      - "scripts/check_ui_scenes.py"
-      - "crates/xtask/src/main.rs"
-      - ".github/workflows/ui-shots.yml"
   push:
     branches: [main]
     paths:
@@ -22,10 +19,14 @@ on:
       - "scripts/check_ui_scenes.py"
       - "crates/xtask/src/main.rs"
       - ".github/workflows/ui-shots.yml"
+  schedule:
+    # Weekly, so renderer or asset drift that no PR touched still shows up (Sunday 04:00 UTC).
+    - cron: "0 4 * * 0"
+  workflow_dispatch:
 concurrency:
   group: ui-shots-${{ github.ref }}
-  # A push to main lets its run finish (the same policy as CI): it is one long software-rendered
-  # job, and cancelling it only loses a cache save. PR runs still cancel superseded work.
+  # A push to main lets its run finish (the same policy as CI); a manual or scheduled run may
+  # cancel one that is already going.
   cancel-in-progress: ${{ github.event_name != 'push' }}
 env:
   CARGO_TERM_COLOR: always
@@ -49,7 +50,8 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libx11-dev libxcursor-dev libxi-dev libxrandr-dev libudev-dev libasound2-dev xvfb mesa-vulkan-drivers
       - uses: Swatinem/rust-cache@v2
         with:
-          # Only main writes the cache: PR runs restore it and skip the slow save.
+          # Every trigger here is main or a manual main run; the save is cheap and the next run
+          # restores it.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       # `ui-shots` builds the debug client and runs it once per scene x size with `--screenshot`;
       # it prints the adapter, so the job log names lavapipe. `--mute` keeps audio silent.
