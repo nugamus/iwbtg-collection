@@ -86,7 +86,7 @@ fn main() -> ExitCode {
         Some("fidelity") => fidelity(&root, args.iter().any(|a| a == "--bless")),
         Some("feel") => feel(&root, args.iter().any(|a| a == "--bless")),
         _ => Err(
-            "usage: cargo xtask <check [--all] | plan [--all] | repin | regen | pr-body [--issue N] | doctor [--scope native|browser|wasi|all] [--warm] | ui-test | ui-shots [--scene ID]... [--all] [--all-sizes] [--check --baseline DIR] [--out DIR] | fidelity [--bless] | feel [--bless]>"
+            "usage: cargo xtask <check [--all] | plan [--all] | repin | regen | pr-body [--issue N] | doctor [--scope native|browser|wasi|all] [--warm] | ui-test | ui-shots [--scene ID]... [--all] [--all-sizes] [--check --baseline DIR] [--out DIR] [--publish ISSUE] | fidelity [--bless] | feel [--bless]>"
                 .to_string(),
         ),
     };
@@ -219,6 +219,7 @@ fn ui_shots(root: &Path, args: &[String]) -> Result<(), String> {
     let mut out = root.join("target/ui");
     let mut check = false;
     let mut baseline: Option<PathBuf> = None;
+    let mut publish: Option<String> = None;
     let mut i = 1;
     while i < args.len() {
         match args[i].as_str() {
@@ -242,6 +243,10 @@ fn ui_shots(root: &Path, args: &[String]) -> Result<(), String> {
             }
             "--baseline" => {
                 baseline = Some(root.join(args.get(i + 1).ok_or("--baseline needs a folder")?));
+                i += 2;
+            }
+            "--publish" => {
+                publish = Some(args.get(i + 1).ok_or("--publish needs an issue number")?.clone());
                 i += 2;
             }
             "--all" => i += 1,
@@ -359,7 +364,98 @@ fn ui_shots(root: &Path, args: &[String]) -> Result<(), String> {
             rows.len()
         ));
     }
+    if let Some(issue) = &publish {
+        publish_shots(root, &rows, &out, issue)?;
+    }
     Ok(())
+}
+
+/// Copies the rendered shots into `<issue>/` on the `pr-assets` branch, commits and pushes them,
+/// and prints the raw links for a PR body (#1856). A failed shot never reaches here.
+fn publish_shots(
+    root: &Path,
+    rows: &[(String, String, String)],
+    out: &Path,
+    issue: &str,
+) -> Result<(), String> {
+    if !is_issue_number(issue) {
+        return Err(format!("--publish needs a plain issue number, got {issue:?}"));
+    }
+    let slug = repo_slug(&output(root, "git", &["remote", "get-url", "origin"], &[])?.1)?;
+    let dir = std::env::temp_dir().join(format!("iwbtg-pr-assets-{}", std::process::id()));
+    if dir.exists() {
+        std::fs::remove_dir_all(&dir).map_err(|e| format!("{}: {e}", dir.display()))?;
+    }
+    // A leftover registration from a killed run would make `worktree add` refuse.
+    let _ = output(root, "git", &["worktree", "prune"], &[]);
+    run(root, "git", &["fetch", "--quiet", "origin", "pr-assets"], &[])?;
+    let dir_text = dir.to_string_lossy().into_owned();
+    run(
+        root,
+        "git",
+        &["worktree", "add", "--detach", &dir_text, "origin/pr-assets"],
+        &[],
+    )?;
+    let result = publish_into(&dir, rows, out, issue);
+    let removed = run(root, "git", &["worktree", "remove", "--force", &dir_text], &[]);
+    result?;
+    removed?;
+    for (id, _, size) in rows {
+        println!("https://raw.githubusercontent.com/{slug}/pr-assets/{issue}/{id}-{size}.png");
+    }
+    Ok(())
+}
+
+/// The work inside the `pr-assets` worktree: copy, commit when anything changed, push.
+fn publish_into(
+    dir: &Path,
+    rows: &[(String, String, String)],
+    out: &Path,
+    issue: &str,
+) -> Result<(), String> {
+    let folder = dir.join(issue);
+    std::fs::create_dir_all(&folder).map_err(|e| format!("{}: {e}", folder.display()))?;
+    for (id, _, size) in rows {
+        let name = format!("{id}-{size}.png");
+        let source = out.join(&name);
+        std::fs::copy(&source, folder.join(&name)).map_err(|e| format!("{}: {e}", source.display()))?;
+    }
+    run(dir, "git", &["add", "--", issue], &[])?;
+    let (_, changes) = output(dir, "git", &["status", "--porcelain", "--", issue], &[])?;
+    if changes.trim().is_empty() {
+        println!("pr-assets: {issue}/ already has these shots");
+        return Ok(());
+    }
+    let shots = if rows.len() == 1 { "shot" } else { "shots" };
+    let message = format!(
+        "Evidence for #{issue}: {} UI scene {shots}\n\nCo-Authored-By: Claude Code <noreply@anthropic.com>",
+        rows.len()
+    );
+    run(dir, "git", &["commit", "-m", &message], &[])?;
+    run(dir, "git", &["push", "origin", "HEAD:pr-assets"], &[])
+}
+
+/// Whether `issue` is a plain issue number, never a path.
+fn is_issue_number(issue: &str) -> bool {
+    !issue.is_empty() && issue.len() <= 10 && issue.bytes().all(|b| b.is_ascii_digit())
+}
+
+/// `owner/repo` from a GitHub remote URL, as the raw links need it.
+fn repo_slug(remote: &str) -> Result<String, String> {
+    let remote = remote.trim();
+    let rest = remote
+        .split("github.com")
+        .nth(1)
+        .ok_or_else(|| format!("the origin remote is not on GitHub: {remote}"))?;
+    let rest = rest
+        .trim_start_matches([':', '/'])
+        .trim_end_matches('/')
+        .trim_end_matches(".git");
+    let parts: Vec<&str> = rest.split('/').collect();
+    if parts.len() != 2 || parts.iter().any(|p| p.is_empty()) {
+        return Err(format!("cannot read owner/repo from the origin remote: {remote}"));
+    }
+    Ok(rest.to_owned())
 }
 
 fn python_command(root: &Path) -> Result<&'static str, String> {
@@ -1940,6 +2036,33 @@ fn doctor(root: &Path, scope: Scope, warm: bool) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The raw links `ui-shots --publish` prints (#1856).
+    #[test]
+    fn the_publish_links_need_owner_repo_and_a_plain_issue() {
+        for (remote, slug) in [
+            (
+                "https://github.com/nugamus/iwbtg-collection.git",
+                "nugamus/iwbtg-collection",
+            ),
+            (
+                "https://github.com/nugamus/iwbtg-collection",
+                "nugamus/iwbtg-collection",
+            ),
+            (
+                "git@github.com:nugamus/iwbtg-collection.git",
+                "nugamus/iwbtg-collection",
+            ),
+        ] {
+            assert_eq!(repo_slug(remote).unwrap(), slug, "{remote}");
+        }
+        assert!(repo_slug("https://gitlab.com/a/b.git").is_err());
+        assert!(repo_slug("https://github.com/onlyowner.git").is_err());
+        assert!(is_issue_number("1856"));
+        assert!(!is_issue_number(""));
+        assert!(!is_issue_number("../1856"));
+        assert!(!is_issue_number("1856/x"));
+    }
 
     const LOCK: &str = "[[package]]
 name = \"wasm-bindgen-macro\"
