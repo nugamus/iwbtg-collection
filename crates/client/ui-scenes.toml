@@ -150,3 +150,24 @@ id = "updater.settings"
 args = ["--select", "crates/client", "--settings-preview=", "--updates-preview"]
 covers = ["crates/client/src/updater/ui.rs"]
 test = "testkit::scenes::updater_settings"
+
+[[scenes]]
+id = "session.finished"
+args = ["crates/client/tests/fixtures/clear.pkg", "--session-preview", "finished"]
+covers = ["crates/client/src/session/*.rs"]
+test = "testkit::scenes::session_finished"
+
+[[scenes]]
+id = "notice.storage"
+args = ["--select", "crates/client", "--notice-preview", "storage"]
+covers = [
+    "crates/client/src/ui/notice.rs",
+    "crates/client/src/ui/notifications.rs",
+]
+test = "testkit::scenes::notice_storage"
+
+[[scenes]]
+id = "overlay.debug"
+args = ["crates/client/tests/fixtures/clear.pkg", "--overlay"]
+covers = ["crates/client/src/overlay.rs"]
+test = "testkit::scenes::overlay_debug"

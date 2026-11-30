@@ -3,7 +3,6 @@ crates/client/assets/ui/cherry.png
 crates/client/src/art.rs
 crates/client/src/controls.rs
 crates/client/src/death_blood.rs
-crates/client/src/overlay.rs
 crates/client/src/particles/draw.rs
 crates/client/src/particles/mod.rs
 crates/client/src/particles/model.rs
@@ -11,8 +10,6 @@ crates/client/src/particles/shapes.rs
 crates/client/src/particles/tests.rs
 crates/client/src/screen.rs
 crates/client/src/script_draw.rs
-crates/client/src/session/mod.rs
-crates/client/src/session/page.rs
 crates/client/src/shell/shelf.rs
 crates/client/src/shell/tests.rs
 crates/client/src/ui/backdrop.rs
@@ -28,8 +25,6 @@ crates/client/src/ui/latency.rs
 crates/client/src/ui/live.rs
 crates/client/src/ui/mode.rs
 crates/client/src/ui/motion.rs
-crates/client/src/ui/notice.rs
-crates/client/src/ui/notifications.rs
 crates/client/src/ui/shape.rs
 crates/client/src/ui/shape.wgsl
 crates/client/src/ui/tokens.rs

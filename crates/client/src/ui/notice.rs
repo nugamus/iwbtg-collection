@@ -373,6 +373,27 @@ fn notice(kind: Kind, message: &str, from_above: bool) -> impl Bundle + use<> {
     )
 }
 
+/// Spawns a notice as it first appears, with its timer bar full and no fade, for the headless
+/// scene (#1851): the layout is stable, so the audits can measure it.
+#[cfg(test)]
+pub(crate) fn preview(app: &mut App, kind: Kind, message: &str) {
+    let message = message.to_string();
+    app.init_resource::<Shown>()
+        .add_systems(Startup, move |mut commands: Commands| {
+            let stack = spawn_stack(&mut commands);
+            let id = commands.spawn(notice(kind, &message, true)).id();
+            // As first shown: opaque, in place, and with no timer, so nothing changes size.
+            commands
+                .entity(id)
+                .remove::<Tween<Opacity>>()
+                .remove::<Tween<OffsetX>>()
+                .remove::<Tween<OffsetY>>()
+                .remove::<Notice>()
+                .insert(UiOpacity(1.0));
+            commands.entity(stack).add_child(id);
+        });
+}
+
 /// Fades a notice after [`HOLD`] and removes it when it has faded. Real time: a paused game
 /// still lets it go.
 fn age(
