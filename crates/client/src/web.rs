@@ -13,6 +13,8 @@ pub enum Page {
     Gallery,
     /// `?scene=<id>`: one scene from `ui-scenes.toml`, with its flags (#1858).
     Scene(String),
+    /// `?scenes`: the scene browser's list, as links to `?scene=<id>` (#1867).
+    Scenes,
     /// `?package=<url>` or no query: play the package at this URL.
     Package(String),
 }
@@ -99,10 +101,13 @@ pub fn wants_measure(search: &str) -> bool {
 pub fn page_from_search(search: &str) -> Page {
     let mut package = None;
     let mut gallery = false;
+    let mut scenes = false;
     let mut scene = None;
     for pair in search.trim_start_matches('?').split('&') {
         if pair == "ui-gallery" {
             gallery = true;
+        } else if pair == "scenes" {
+            scenes = true;
         } else if let Some(id) = pair.strip_prefix("scene=")
             && !id.is_empty()
         {
@@ -114,11 +119,12 @@ pub fn page_from_search(search: &str) -> Page {
         }
     }
     // A scene reads `?package=` itself; the gallery wins over a package, as `--ui-gallery` does.
-    match (scene, gallery, package) {
-        (Some(id), _, _) => Page::Scene(id),
-        (None, true, _) => Page::Gallery,
-        (None, false, Some(url)) => Page::Package(url),
-        (None, false, None) => Page::Package(DEFAULT_PACKAGE.to_owned()),
+    match (scene, gallery, scenes, package) {
+        (Some(id), _, _, _) => Page::Scene(id),
+        (None, true, _, _) => Page::Gallery,
+        (None, false, true, _) => Page::Scenes,
+        (None, false, false, Some(url)) => Page::Package(url),
+        (None, false, false, None) => Page::Package(DEFAULT_PACKAGE.to_owned()),
     }
 }
 
@@ -147,6 +153,7 @@ mod browser {
                 let _ = crate::ui::gallery::run(None, false, None, None, false);
             }
             Page::Scene(id) => run_scene(&search, &id),
+            Page::Scenes => scene_list(),
             Page::Package(url) => {
                 wasm_bindgen_futures::spawn_local(async move {
                     if let Err(e) = play(&url).await {
@@ -156,6 +163,29 @@ mod browser {
                 });
             }
         }
+    }
+
+    /// `?scenes`: replaces the page with the scene browser's list, each row a link to
+    /// `?scene=<id>` (#1867). The page has no file system, so the rows carry no shot status.
+    fn scene_list() {
+        let Some(document) = web_sys::window().and_then(|window| window.document()) else {
+            return;
+        };
+        let entries = super::scene_entries();
+        let items: String = entries
+            .iter()
+            .map(|scene| format!("<li><a href=\"?scene={0}\">{0}</a></li>", scene.id))
+            .collect();
+        let Some(body) = document.body() else {
+            return;
+        };
+        body.set_inner_html(&format!(
+            "<main style=\"font:16px/1.5 system-ui;background:#05060a;color:#e8e8ef;min-height:100vh;margin:0;padding:40px\">\
+             <h1 style=\"font-size:22px\">UI scenes ({})</h1><ul>{items}</ul>\
+             <p style=\"color:#9a9aab\">Open one with <code>?scene=&lt;id&gt;</code>; a run scene also reads <code>?package=</code>.</p></main>",
+            entries.len()
+        ));
+        web_sys::console::log_1(&JsValue::from_str("scene list opened"));
     }
 
     /// Opens one manifest scene with its flags (`?scene=<id>`, #1858), over `?package=` when the
@@ -351,6 +381,12 @@ mod tests {
             Page::Scene("shell.menu".into())
         );
         assert_eq!(page_from_search("?scene="), Page::Package(DEFAULT_PACKAGE.into()));
+        assert_eq!(page_from_search("?scenes"), Page::Scenes);
+        assert_eq!(
+            page_from_search("?scenes&scene=ui.gallery"),
+            Page::Scene("ui.gallery".into()),
+            "a named scene wins over the list"
+        );
         let entries = scene_entries();
         assert!(entries.len() >= 20, "every manifest scene: {}", entries.len());
         assert!(entries.iter().any(|s| s.id == "settings.overlay"));

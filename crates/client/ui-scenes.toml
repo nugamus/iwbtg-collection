@@ -177,3 +177,9 @@ id = "viewer.preview"
 args = ["crates/client/tests/fixtures/clear.pkg", "--viewer-preview", "50"]
 covers = ["crates/client/src/viewer.rs"]
 test = "testkit::scenes::viewer_preview"
+
+[[scenes]]
+id = "scenes.menu"
+args = ["--scenes"]
+covers = ["crates/client/src/scene_browser.rs"]
+test = "testkit::scenes::scenes_menu"

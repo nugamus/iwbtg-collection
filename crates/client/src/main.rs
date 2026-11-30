@@ -48,6 +48,7 @@ client_modules! {
     screen,
     hud,
     ui,
+    scene_browser,
     card,
     package,
     savefile,
