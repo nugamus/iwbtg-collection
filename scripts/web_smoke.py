@@ -485,9 +485,18 @@ def main():
 
     server, port = serve(web_dir)
     url = f'http://127.0.0.1:{port}/?package={urllib.parse.quote(archive.name)}'
+    scene_logs = {}
     try:
         print(f'loading {url} in {chrome}')
         out, err = headless(chrome, url, args.timeout)
+        # `?scene=<id>` opens a manifest scene (#1858): the gallery needs no package, the pause
+        # preview plays the fixture with its flags.
+        for query in ('?scene=ui.gallery',
+                      f'?scene=pause.continue&package={urllib.parse.quote(archive.name)}'):
+            scene_url = f'http://127.0.0.1:{port}/{query}'
+            print(f'loading {scene_url}')
+            scene_out, scene_err = headless(chrome, scene_url, args.timeout)
+            scene_logs[query] = scene_out + '\n' + scene_err
     finally:
         server.shutdown()
         server.server_close()
@@ -505,6 +514,16 @@ def main():
     if found != expected:
         raise SystemExit(f'gameplay hash mismatch: browser {found}, native {expected}')
     print(f'web smoke ok: package loaded, gameplay hash {found}')
+    for query, log in scene_logs.items():
+        if 'panicked at' in log:
+            raise SystemExit(f'{query} panicked:\n{tail(log)}')
+        if 'no scene' in log:
+            raise SystemExit(f'{query} was not found in the manifest:\n{tail(log)}')
+        scene = urllib.parse.parse_qs(query.lstrip('?')).get('scene', [''])[0]
+        if f'scene {scene} opened' not in log:
+            raise SystemExit(f'{query}: the page never logged "scene {scene} opened"; '
+                             f'last lines:\n{tail(log)}')
+        print(f'web scene ok: {scene}')
 
     if not args.no_sustained:
         try:

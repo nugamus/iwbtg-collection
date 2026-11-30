@@ -11,8 +11,79 @@ pub const DEFAULT_PACKAGE: &str = "showcase.iwbz";
 pub enum Page {
     /// `?ui-gallery`: the UI kit's gallery, as the wasm build opened before #29.
     Gallery,
+    /// `?scene=<id>`: one scene from `ui-scenes.toml`, with its flags (#1858).
+    Scene(String),
     /// `?package=<url>` or no query: play the package at this URL.
     Package(String),
+}
+
+/// The manifest, embedded so the page can open any scene `cargo xtask ui-shots` renders.
+const SCENES: &str = include_str!("../ui-scenes.toml");
+
+/// One scene the page can open: its id and the flags the shots pass.
+pub struct SceneEntry {
+    pub id: String,
+    pub args: Vec<String>,
+}
+
+/// Every scene in the manifest, in its order.
+pub fn scene_entries() -> Vec<SceneEntry> {
+    let Ok(doc) = SCENES.parse::<toml::Table>() else {
+        return Vec::new();
+    };
+    doc.get("scenes")
+        .and_then(|v| v.as_array())
+        .into_iter()
+        .flatten()
+        .filter_map(|scene| {
+            let id = scene.get("id")?.as_str()?.to_owned();
+            let args = scene
+                .get("args")?
+                .as_array()?
+                .iter()
+                .filter_map(|a| a.as_str().map(str::to_owned))
+                .collect();
+            Some(SceneEntry { id, args })
+        })
+        .collect()
+}
+
+/// A scene's flags, split into the positional package (a native fixture path, absent on the
+/// page) and the flags themselves. `--select`'s native folder becomes `.`: the page lists no
+/// folder, and clap still gets the value the screen flags require (#1858).
+pub fn split_scene_args(args: &[String]) -> (Option<String>, Vec<String>) {
+    let mut package = None;
+    let mut flags = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        let arg = &args[i];
+        if arg == "--select" {
+            flags.push(arg.clone());
+            flags.push(".".to_owned());
+            i += 2;
+        } else if arg.starts_with('-') {
+            flags.push(arg.clone());
+            if !arg.contains('=') && args.get(i + 1).is_some_and(|v| !v.starts_with('-')) {
+                flags.push(args[i + 1].clone());
+                i += 2;
+            } else {
+                i += 1;
+            }
+        } else {
+            package = Some(arg.clone());
+            i += 1;
+        }
+    }
+    (package, flags)
+}
+
+/// The `?package=` URL, when the query names one.
+pub fn package_from_search(search: &str) -> Option<String> {
+    search
+        .trim_start_matches('?')
+        .split('&')
+        .find_map(|pair| pair.strip_prefix("package=").filter(|url| !url.is_empty()))
+        .map(str::to_owned)
 }
 
 /// Whether the page asked for the startup measurement (`?measure`, #1489).
@@ -28,19 +99,26 @@ pub fn wants_measure(search: &str) -> bool {
 pub fn page_from_search(search: &str) -> Page {
     let mut package = None;
     let mut gallery = false;
+    let mut scene = None;
     for pair in search.trim_start_matches('?').split('&') {
         if pair == "ui-gallery" {
             gallery = true;
+        } else if let Some(id) = pair.strip_prefix("scene=")
+            && !id.is_empty()
+        {
+            scene = Some(id.to_owned());
         } else if let Some(url) = pair.strip_prefix("package=")
             && !url.is_empty()
         {
             package = Some(url.to_owned());
         }
     }
-    match package {
-        Some(url) if !gallery => Page::Package(url),
-        _ if gallery => Page::Gallery,
-        _ => Page::Package(DEFAULT_PACKAGE.to_owned()),
+    // A scene reads `?package=` itself; the gallery wins over a package, as `--ui-gallery` does.
+    match (scene, gallery, package) {
+        (Some(id), _, _) => Page::Scene(id),
+        (None, true, _) => Page::Gallery,
+        (None, false, Some(url)) => Page::Package(url),
+        (None, false, None) => Page::Package(DEFAULT_PACKAGE.to_owned()),
     }
 }
 
@@ -48,6 +126,7 @@ pub fn page_from_search(search: &str) -> Page {
 mod browser {
     use std::path::PathBuf;
 
+    use clap::Parser;
     use wasm_bindgen_futures::JsFuture;
     use web_sys::wasm_bindgen::{JsCast, JsValue};
 
@@ -67,6 +146,7 @@ mod browser {
                 // Without --screenshot the gallery has no size check, so it cannot fail here.
                 let _ = crate::ui::gallery::run(None, false, None, None, false);
             }
+            Page::Scene(id) => run_scene(&search, &id),
             Page::Package(url) => {
                 wasm_bindgen_futures::spawn_local(async move {
                     if let Err(e) = play(&url).await {
@@ -78,8 +158,62 @@ mod browser {
         }
     }
 
+    /// Opens one manifest scene with its flags (`?scene=<id>`, #1858), over `?package=` when the
+    /// scene needs a package. An unknown id lists the ids instead of failing silently.
+    fn run_scene(search: &str, id: &str) {
+        let entries = super::scene_entries();
+        let Some(entry) = entries.iter().find(|s| s.id == id) else {
+            let ids: Vec<&str> = entries.iter().map(|s| s.id.as_str()).collect();
+            let message = format!("no scene {id}; scenes: {}", ids.join(", "));
+            set_status(&message);
+            web_sys::console::error_1(&JsValue::from_str(&message));
+            return;
+        };
+        // The smoke check reads this line: the scene was found and its flags parsed (#1858).
+        web_sys::console::log_1(&JsValue::from_str(&format!("scene {id} opened")));
+        let (package, flags) = super::split_scene_args(&entry.args);
+        let mut argv = vec!["iwbtg-client".to_owned()];
+        argv.extend(flags);
+        let mut args = match crate::Args::try_parse_from(argv) {
+            Ok(args) => args,
+            Err(e) => {
+                let message = format!("{id}: {e}");
+                set_status(&message);
+                web_sys::console::error_1(&JsValue::from_str(&message));
+                return;
+            }
+        };
+        if package.is_some() {
+            let url = super::package_from_search(search).unwrap_or_else(|| super::DEFAULT_PACKAGE.to_owned());
+            wasm_bindgen_futures::spawn_local(async move {
+                if let Err(e) = load_and_play(&url, args).await {
+                    set_status(&e);
+                    web_sys::console::error_1(&JsValue::from_str(&e));
+                }
+            });
+        } else {
+            crate::settings::load(false);
+            let startup = crate::registration::Startup::default();
+            if let Some(result) = args.prepare(&startup) {
+                if let Err(e) = result {
+                    set_status(&e);
+                    web_sys::console::error_1(&JsValue::from_str(&e));
+                }
+                return;
+            }
+            let _ = crate::view::run(None, crate::view::ViewArgs::default(), false, move |app| {
+                args.add_plugins(app, &startup)
+            });
+        }
+    }
+
     /// Fetches the `.iwbz`, loads it into `PackageFiles`, and runs the client with its defaults.
     async fn play(url: &str) -> Result<(), String> {
+        load_and_play(url, crate::Args::default()).await
+    }
+
+    /// [`play`] with the package already fetched and the scene's flags applied.
+    async fn load_and_play(url: &str, mut args: crate::Args) -> Result<(), String> {
         set_status(&format!("Loading {url}…"));
         let clock = crate::startup_profile::start();
         let bytes = fetch(url).await?;
@@ -115,7 +249,6 @@ mod browser {
         };
         // No command line: every group takes its default, then the same module list runs the
         // same startup checks and adds the same plugins as native (registration.rs).
-        let mut args = crate::Args::default();
         if let Some(result) = args.prepare(&startup) {
             return result;
         }
@@ -204,6 +337,46 @@ mod tests {
             page_from_search("?package="),
             Page::Package(DEFAULT_PACKAGE.into())
         );
+    }
+
+    /// `?scene=<id>` opens a scene from the manifest with its flags (#1858).
+    #[test]
+    fn the_page_opens_a_scene_from_the_manifest() {
+        assert_eq!(
+            page_from_search("?scene=ui.gallery"),
+            Page::Scene("ui.gallery".into())
+        );
+        assert_eq!(
+            page_from_search("?scene=shell.menu&package=a.iwbz"),
+            Page::Scene("shell.menu".into())
+        );
+        assert_eq!(page_from_search("?scene="), Page::Package(DEFAULT_PACKAGE.into()));
+        let entries = scene_entries();
+        assert!(entries.len() >= 20, "every manifest scene: {}", entries.len());
+        assert!(entries.iter().any(|s| s.id == "settings.overlay"));
+        assert!(entries.iter().all(|s| !s.args.is_empty()));
+    }
+
+    /// A scene's flags are clap flags; the positional package is split off and `--select`'s
+    /// native folder becomes `.`.
+    #[test]
+    fn scene_args_keep_option_values_and_find_the_package() {
+        let args = |v: &[&str]| v.iter().map(|s| s.to_string()).collect::<Vec<_>>();
+        let (package, flags) = split_scene_args(&args(&["--select", "crates/client", "--settings-preview="]));
+        assert!(package.is_none());
+        assert_eq!(flags, args(&["--select", ".", "--settings-preview="]));
+        let (package, flags) = split_scene_args(&args(&[
+            "crates/client/tests/fixtures/clear.pkg",
+            "--pause-preview",
+            "continue",
+        ]));
+        assert_eq!(package.as_deref(), Some("crates/client/tests/fixtures/clear.pkg"));
+        assert_eq!(flags, args(&["--pause-preview", "continue"]));
+        assert_eq!(
+            package_from_search("?scene=x&package=a.iwbz").as_deref(),
+            Some("a.iwbz")
+        );
+        assert!(package_from_search("").is_none());
     }
 
     /// `?measure` turns on the startup phases without changing which page plays (#1489).
