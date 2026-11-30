@@ -371,17 +371,16 @@ pub(crate) fn build_updater_dialog() -> Scene {
     let mut scene = build_shell_menu();
     scene.id = "updater.dialog";
     scene.min_nodes = 40;
-    crate::updater::Registration::add(
+    // `false`: the "update ready" notice is process-wide and its timer bar would keep another
+    // scene from settling (the dialog is the surface here).
+    crate::updater::add(
         &mut scene.app,
         crate::updater::UpdaterArgs {
             update_preview: Some(crate::updater::Preview::Dialog),
             ..default()
         },
-        &Startup::default(),
+        false,
     );
-    // The plugin queues the "update ready" notice; the dialog is the surface here, and the queue
-    // is process-wide, so leave it empty for the other scenes.
-    crate::ui::notice::clear_queue_for_tests();
     scene
 }
 
@@ -390,13 +389,13 @@ pub(crate) fn build_updater_settings() -> Scene {
     let mut scene = build_settings_overlay();
     scene.id = "updater.settings";
     scene.min_nodes = 200;
-    crate::updater::Registration::add(
+    crate::updater::add(
         &mut scene.app,
         crate::updater::UpdaterArgs {
             updates_preview: true,
             ..default()
         },
-        &Startup::default(),
+        false,
     );
     scene
 }

@@ -298,6 +298,8 @@ impl Scene {
         let mut stable = 0;
         let mut last: Option<(usize, Vec<(u32, u32)>)> = None;
         for _ in 0..120 {
+            // Another test's notice must not animate this scene's layout.
+            crate::ui::notice::despawn_notices(self.app.world_mut());
             self.app.update();
             let now = self.layout_signature();
             if last.as_ref() == Some(&now) {

@@ -159,6 +159,18 @@ pub(crate) fn clear_queue_for_tests() {
     }
 }
 
+/// Removes every live notice. The queue is process-wide, so a test that posts one while another
+/// test's scene is settling would otherwise shrink the notice's timer bar every frame and keep
+/// that scene from ever settling (#1850 CI). A scene shows a notice only when its builder adds
+/// one ([`preview`]), which carries no timer.
+#[cfg(test)]
+pub(crate) fn despawn_notices(world: &mut World) {
+    let mut q = world.query_filtered::<Entity, With<Notice>>();
+    for entity in q.iter(world).collect::<Vec<_>>() {
+        world.despawn(entity);
+    }
+}
+
 /// How long a notice stays before it fades, seconds.
 pub const HOLD: f32 = 6.0;
 /// Its widest, with the shear room, UI px.
