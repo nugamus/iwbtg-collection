@@ -101,6 +101,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "testkit::scenes::overlay_debug",
             build_overlay_debug,
         ),
+        (
+            "viewer.preview",
+            "testkit::scenes::viewer_preview",
+            build_viewer_preview,
+        ),
     ]
 }
 
@@ -437,6 +442,24 @@ pub(crate) fn build_session_finished() -> Scene {
     scene
 }
 
+/// The replay viewer at 50% (`viewer.preview`, #1853): a preview replay recorded into a
+/// temporary store, so no player data is read or written.
+pub(crate) fn build_viewer_preview() -> Scene {
+    let mut scene = run_scene("viewer.preview", 10);
+    {
+        let world = scene.app.world_mut();
+        world.insert_resource(crate::audio::Queue::new(0));
+        world.insert_resource(crate::audio::Shake::default());
+    }
+    scene
+        .app
+        .add_plugins(crate::viewer::ViewerPlugin { preview: None });
+    enter_run(&mut scene, RunScreen::Playing);
+    crate::viewer::preview_for_tests(scene.app.world_mut());
+    scene.frames(5);
+    scene
+}
+
 /// A storage notice under the toolbar's bell (`notice.storage`, m5 D2).
 pub(crate) fn build_notice_storage() -> Scene {
     let mut scene = build_shell_menu();
@@ -623,6 +646,17 @@ mod tests {
                 .iter()
                 .any(|n| n.text.as_deref().is_some_and(|t| t.contains("tick "))),
             "the overlay's tick line"
+        );
+        scene.finish();
+    }
+
+    #[test]
+    fn viewer_preview() {
+        let mut scene = checked(build_viewer_preview());
+        scene.settle();
+        assert!(
+            scene.app.world().resource::<crate::viewer::Viewer>().is_open(),
+            "the viewer opens on the preview replay"
         );
         scene.finish();
     }

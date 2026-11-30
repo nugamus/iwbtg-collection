@@ -35,5 +35,4 @@ crates/client/src/view/order.rs
 crates/client/src/view/output.rs
 crates/client/src/view/shot_layout.rs
 crates/client/src/view/transition.rs
-crates/client/src/viewer.rs
 crates/client/src/visual.rs
