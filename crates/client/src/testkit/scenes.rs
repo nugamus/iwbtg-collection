@@ -86,6 +86,21 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "testkit::scenes::updater_settings",
             build_updater_settings,
         ),
+        (
+            "session.finished",
+            "testkit::scenes::session_finished",
+            build_session_finished,
+        ),
+        (
+            "notice.storage",
+            "testkit::scenes::notice_storage",
+            build_notice_storage,
+        ),
+        (
+            "overlay.debug",
+            "testkit::scenes::overlay_debug",
+            build_overlay_debug,
+        ),
     ]
 }
 
@@ -400,6 +415,66 @@ pub(crate) fn build_updater_settings() -> Scene {
     scene
 }
 
+/// The Classic session summary after the ending (`session.finished`, #1624). The sim runs on
+/// the fixed clock in a real run; here it is stepped to the preview's tick directly.
+pub(crate) fn build_session_finished() -> Scene {
+    let mut scene = run_scene("session.finished", 30);
+    scene.expect_run_screen = Some(RunScreen::Session);
+    scene.expect_dim = Some(dim::RESULTS);
+    scene.app.add_plugins(crate::session::SessionPlugin {
+        args: crate::session::SessionArgs {
+            session_preview: Some(crate::session::Preview::Finished),
+        },
+    });
+    enter_run(&mut scene, RunScreen::Playing);
+    {
+        let mut game = scene.app.world_mut().non_send_mut::<crate::view::Game>();
+        for _ in 0..25 {
+            game.sim.step(iwbtg_sim::input::InputFrame::EMPTY);
+        }
+    }
+    scene.frames(5);
+    scene
+}
+
+/// A storage notice under the toolbar's bell (`notice.storage`, m5 D2).
+pub(crate) fn build_notice_storage() -> Scene {
+    let mut scene = build_shell_menu();
+    scene.id = "notice.storage";
+    scene.min_nodes = 30;
+    crate::ui::notice::preview(
+        &mut scene.app,
+        crate::ui::notice::Kind::Storage,
+        "could not update the save file: Access is denied. (os error 5)",
+    );
+    scene
+}
+
+/// The F3 debug overlay over a run (`overlay.debug`).
+pub(crate) fn build_overlay_debug() -> Scene {
+    let mut scene = run_scene("overlay.debug", 4);
+    scene.expect_run_screen = Some(RunScreen::Playing);
+    {
+        let world = scene.app.world_mut();
+        world.insert_resource(crate::hud::HudOptions::default());
+        world.insert_resource(crate::view::Stats {
+            window_start: std::time::Instant::now(),
+            ticks: 0,
+            frames: 0,
+            ticks_per_second: 0.0,
+            frames_per_second: 0.0,
+        });
+        world.insert_resource(crate::input::Collector::new(crate::bindings::Bindings::default()));
+    }
+    scene
+        .app
+        .add_plugins(crate::overlay::OverlayPlugin(crate::overlay::OverlayArgs {
+            overlay: true,
+        }));
+    enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
+
 /// Applies the manifest's declared overlaps for this scene (the one source of truth).
 fn checked(mut scene: Scene) -> Scene {
     let text = include_str!("../../ui-scenes.toml");
@@ -525,6 +600,31 @@ mod tests {
     #[test]
     fn updater_settings() {
         checked(build_updater_settings()).finish();
+    }
+
+    #[test]
+    fn session_finished() {
+        checked(build_session_finished()).finish();
+    }
+
+    #[test]
+    fn notice_storage() {
+        checked(build_notice_storage()).finish();
+    }
+
+    #[test]
+    fn overlay_debug() {
+        let mut scene = checked(build_overlay_debug());
+        scene.settle();
+        let snapshot = scene.snapshot();
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|n| n.text.as_deref().is_some_and(|t| t.contains("tick "))),
+            "the overlay's tick line"
+        );
+        scene.finish();
     }
 
     /// The HUD scene lays the game out beside the columns: the game rectangle is inside the
