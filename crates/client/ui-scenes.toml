@@ -171,3 +171,9 @@ id = "overlay.debug"
 args = ["crates/client/tests/fixtures/clear.pkg", "--overlay"]
 covers = ["crates/client/src/overlay.rs"]
 test = "testkit::scenes::overlay_debug"
+
+[[scenes]]
+id = "viewer.preview"
+args = ["crates/client/tests/fixtures/clear.pkg", "--viewer-preview", "50"]
+covers = ["crates/client/src/viewer.rs"]
+test = "testkit::scenes::viewer_preview"

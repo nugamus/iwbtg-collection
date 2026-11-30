@@ -884,11 +884,15 @@ fn preview(world: &mut World) {
 /// real stored replay. This is the screenshot check's own run, never a player's: the hidden flag
 /// is only passed by checks.
 fn preview_replay(world: &mut World) -> Option<String> {
+    preview_replay_in(world, &Store::data()?)
+}
+
+/// [`preview_replay`] into a caller's store: the headless scene uses a temporary folder (#1853).
+fn preview_replay_in(world: &mut World, store: &Store) -> Option<String> {
     let (def, hash) = {
         let loaded = world.resource::<LoadedPackage>();
         (Arc::clone(&loaded.pkg.def), loaded.pkg.gameplay_hash)
     };
-    let store = Store::data()?;
     let options = SimOptions {
         start: StartPoint::NewGame { difficulty: 0 },
         seed: 0,
@@ -964,6 +968,24 @@ fn preview_replay(world: &mut World) -> Option<String> {
         store.write_text(crate::replays::INDEX, &index).ok()?;
     }
     Some(name)
+}
+
+/// Opens the viewer at 50% of a preview replay recorded into a temporary store, for the headless
+/// scene (#1853): no player data is read or written.
+#[cfg(test)]
+pub(crate) fn preview_for_tests(world: &mut World) {
+    let dir = std::env::temp_dir().join(format!("iwbtg-viewer-preview-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    if std::fs::create_dir_all(&dir).is_err() {
+        return;
+    }
+    let store = Store::at(dir);
+    let Some(name) = preview_replay_in(world, &store) else {
+        return;
+    };
+    open_from(world, &store, &name);
+    let total = world.resource::<Viewer>().total;
+    world.resource_mut::<Viewer>().seek = Some(total / 2);
 }
 
 #[cfg(test)]
