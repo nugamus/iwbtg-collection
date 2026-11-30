@@ -10,12 +10,18 @@ on:
       - "crates/client/ui-scenes.toml"
       - "crates/client/src/**"
       - "crates/client/assets/ui/**"
+      - "scripts/check_ui_scenes.py"
+      - "crates/xtask/src/main.rs"
+      - ".github/workflows/ui-shots.yml"
   push:
     branches: [main]
     paths:
       - "crates/client/ui-scenes.toml"
       - "crates/client/src/**"
       - "crates/client/assets/ui/**"
+      - "scripts/check_ui_scenes.py"
+      - "crates/xtask/src/main.rs"
+      - ".github/workflows/ui-shots.yml"
 concurrency:
   group: ui-shots-${{ github.ref }}
   cancel-in-progress: true
