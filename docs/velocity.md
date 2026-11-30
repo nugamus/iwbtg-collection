@@ -8,6 +8,7 @@ Source: `python -I iwbtg-collection/.claude/stats.py --summary --days 7` from th
 - **hours** = wall time minus time spent waiting for a message, per merged PR.
 - A merged PR is a merged client PR with an `issue-<n>-` branch. Research and games PRs are in other repos, so the research lane's spend shows up in the total but its own per-PR column is not meaningful.
 - Counting rule (#1033): a message's fragments (same message id) are one logical call. Tokens are taken incrementally, so totals stay exact; context is the largest usage seen for that call. Build time is an elapsed union (overlaps once) with the per-command sum shown separately. `--days` clips events and tool intervals to the window instead of counting whole sessions. Events with no timestamp are counted separately, never guessed.
+- **UI harness** (#1857): each session's extra line counts `cargo xtask ui-test` and `ui-shots` runs (with `--all` and `--scene`), failed runs, and edits to paths `crates/client/ui-scenes.toml` covers. `--summary` prints the runs per merged PR's issue and names the issues that changed a covered path with no run; chart that count beside hours, not instead of them.
 
 | Week ending | Merged PRs | Fresh k/PR | Out k/PR | Cache reads M/PR | Hours/PR | Note |
 |---|---|---|---|---|---|---|
