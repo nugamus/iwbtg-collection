@@ -22,7 +22,9 @@ usage is taken incrementally so the totals stay exact. A line without an id cann
 is counted on its own. `--days N` applies to events and clipped tool intervals, not whole sessions:
 work before the window is excluded, and a call crossing the boundary counts only its in-window part.
 
---summary prints tokens and hours per merged PR, per lane (see summary()).
+--summary prints tokens and hours per merged PR, per lane (see summary()), then UI harness adoption:
+the ui-test/ui-shots runs and the issues that changed a path `crates/client/ui-scenes.toml` covers with
+no run. A session's extra `ui:` line counts the same runs, their failures and those edits (#1857).
 
 --issues lists the issues that took longest instead. Time is attributed to the issue a session last
 named in a shell command (an `issue-<n>-...` branch, `gh issue edit <n> --add-label in-progress`), so
@@ -31,6 +33,7 @@ it is an estimate: work before the first such command counts for no issue.
 
 import argparse
 from collections import defaultdict
+import fnmatch
 import json
 import re
 import subprocess
@@ -114,14 +117,46 @@ def uncovered_seconds(a, b, intervals):
     return max(0.0, (b - a) - union_seconds(pieces))
 
 
+UI_COVERS = None   # the scene manifest's globs, loaded once; [] when there is no manifest
+
+
+def ui_covers():
+    """The globs `crates/client/ui-scenes.toml` covers, from the checkout this script lives in."""
+    try:
+        import tomllib
+    except ImportError:
+        return []
+    path = Path(__file__).resolve().parents[1] / "crates/client/ui-scenes.toml"
+    try:
+        doc = tomllib.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return []
+    return [g for scene in doc.get("scenes", []) for g in scene.get("covers", [])]
+
+
+def covers_ui(file_path):
+    """Whether an edited path is one the UI scene manifest covers."""
+    global UI_COVERS
+    if UI_COVERS is None:
+        UI_COVERS = ui_covers()
+    p = (file_path or "").replace("\\", "/")
+    at = p.find("crates/client/")
+    if at < 0:
+        return False
+    rel = p[at:]
+    return any(fnmatch.fnmatchcase(rel, glob) for glob in UI_COVERS)
+
+
 def scan(path, since=None, until=None):
     """One transcript. `since`/`until` clip events and intervals to the reporting window."""
     r = dict(first=None, last=None, win_first=None, win_last=None, wall=0.0, turns=0, ctx=0,
              cargo=0.0, cargo_union=0.0, idle=0.0, slow=0, open=0, merges=0, confl=0, prs=0,
              fresh=0, cached=0, out=0, unknown=0, intervals=[],
+             ui_test=0, ui_shots=0, ui_all=0, ui_scene=0, ui_fail=0, ui_edits=0,
              issues=defaultdict(lambda: dict(wall=0.0, cargo=0.0, cargo_union=0.0, idle=0.0,
-                                             turns=0, tokens=0, intervals=[])))
-    pending = {}       # tool_use id -> (command, start, issue, is_window_start)
+                                             turns=0, tokens=0, intervals=[],
+                                             ui_test=0, ui_shots=0, ui_edits=0)))
+    pending = {}       # tool_use id -> (command, start, issue, is_window_start, ui kind)
     seen_usage = {}    # message id -> last (fresh, cached, out) usage
     call_ctx = {}      # message id -> largest context total seen
     current = None
@@ -198,6 +233,11 @@ def scan(path, since=None, until=None):
                 continue
             if b.get("type") == "tool_use" and b.get("name") in ("Bash", "PowerShell"):
                 cmd = (b.get("input") or {}).get("command", "")
+                kind = None
+                if re.search(r"cargo xtask ui-test\b|check_ui_scenes\.py --test\b", cmd):
+                    kind = "ui-test"
+                elif re.search(r"cargo xtask ui-shots\b|check_ui_scenes\.py --report\b", cmd):
+                    kind = "ui-shots"
                 if inside:
                     if re.search(r"merge (origin/)?main|update-branch", cmd):
                         r["merges"] += 1
@@ -206,10 +246,29 @@ def scan(path, since=None, until=None):
                     m2 = re.search(r"issue-(\d+)-", cmd) or re.search(r"gh issue edit (\d+)[^\n]*--add-label in-progress", cmd)
                     if m2:
                         current = int(m2.group(1))
+                    if kind == "ui-test":
+                        r["ui_test"] += 1
+                        if current:
+                            r["issues"][current]["ui_test"] += 1
+                    elif kind == "ui-shots":
+                        r["ui_shots"] += 1
+                        if re.search(r"(^|\s)--all(\s|$)", cmd):
+                            r["ui_all"] += 1
+                        if "--scene" in cmd:
+                            r["ui_scene"] += 1
+                        if current:
+                            r["issues"][current]["ui_shots"] += 1
                 if b.get("id"):
-                    pending[b["id"]] = (cmd, t, current)
+                    pending[b["id"]] = (cmd, t, current, kind)
+            elif b.get("type") == "tool_use" and b.get("name") in ("Edit", "Write", "MultiEdit") and inside:
+                if covers_ui((b.get("input") or {}).get("file_path", "")):
+                    r["ui_edits"] += 1
+                    if current:
+                        r["issues"][current]["ui_edits"] += 1
             elif b.get("type") == "tool_result" and b.get("tool_use_id") in pending:
-                cmd, t0, issue = pending.pop(b["tool_use_id"])
+                cmd, t0, issue, kind = pending.pop(b["tool_use_id"])
+                if kind and b.get("is_error") and inside:
+                    r["ui_fail"] += 1
                 text = json.dumps(b.get("content"))[:4000]
                 if "CONFLICT" in text and inside:
                     r["confl"] += 1
@@ -265,6 +324,15 @@ def row(name, r):
             f"{r['slow']:5d} {r['open']:5d} {r['merges']:6d} {r['confl']:5d} {r['prs']:3d} {r['unknown']:4d}")
 
 
+def ui_row(r):
+    """The UI harness line under a session that touched the UI, or None (#1857)."""
+    if not (r["ui_edits"] or r["ui_test"] or r["ui_shots"]):
+        return None
+    return (f"{'':28s} ui: {r['ui_test']} ui-test, {r['ui_shots']} ui-shots "
+            f"({r['ui_all']} --all, {r['ui_scene']} --scene), {r['ui_fail']} failed, "
+            f"{r['ui_edits']} covered-path edits")
+
+
 def lane_of(stem):
     """Teammate transcripts are agent-a<name>-<id>; the name is a lane plus a counter (data2, res191)."""
     m = re.match(r"agent-a([a-z]{2,})", stem)
@@ -297,6 +365,7 @@ def summary(since):
     lanes = defaultdict(lambda: dict(fresh=0, cached=0, out=0, hours=0.0, sessions=0))
     issue_lane = {}
     best = defaultdict(float)
+    ui_issue = defaultdict(lambda: dict(test=0, shots=0, edits=0))
     for lead in PROJECTS.glob("*.jsonl"):
         for f, lane in [(lead, "lead")] + [(s, lane_of(s.stem))
                                            for s in (PROJECTS / lead.stem / "subagents").glob("**/*.jsonl")]:
@@ -311,6 +380,8 @@ def summary(since):
             for n, v in r["issues"].items():
                 if v["wall"] > best[n]:
                     best[n], issue_lane[n] = v["wall"], lane
+                for k, key in (("ui_test", "test"), ("ui_shots", "shots"), ("ui_edits", "edits")):
+                    ui_issue[n][key] += v[k]
     prs = merged_prs(since)
     if prs is None:
         print("gh failed: no merged PR counts")
@@ -333,6 +404,11 @@ def summary(since):
     if n:
         print(f"Per merged PR: {tot['fresh'] / n / 1e3:.0f}k fresh input, {tot['out'] / n / 1e3:.0f}k output, "
               f"{tot['cached'] / n / 1e6:.1f}M cache reads, {tot['hours'] / n:.2f} active hours.")
+    issues = {issue for _, issue in prs if issue is not None}
+    runs = sum(ui_issue[i]["test"] + ui_issue[i]["shots"] for i in issues)
+    quiet = sorted(i for i in issues if ui_issue[i]["edits"] and not (ui_issue[i]["test"] or ui_issue[i]["shots"]))
+    print(f"UI harness: {runs} ui-test/ui-shots runs on {n} merged PRs; {len(quiet)} touched a covered path with no run"
+          + (f" ({', '.join('#' + str(i) for i in quiet)})" if quiet else "") + ".")
 
 
 def main():
@@ -354,23 +430,35 @@ def main():
     print(f"{'session / teammate':28s} {'start':11s} {'wall':>6s} {'calls':>5s} {'ctx':>6s} {'build':>6s} {'sum':>6s} {'%':>4s} "
           f"{'idle':>6s} {'slow':>5s} {'open':>5s} {'merges':>6s} {'confl':>5s} {'PRs':>3s} {'unk':>4s}")
     total = dict(wall=0.0, cargo=0.0, cargo_union=0.0, idle=0.0)
+    quiet = []
     for lead in sorted(PROJECTS.glob("*.jsonl"), key=lambda p: p.stat().st_mtime):
         r = scan(lead, since)
         if r["win_first"] is None or r["turns"] < 5:
             continue
-        print(row(lead.stem[:8] + " (lead)", r))
+        name = lead.stem[:8] + " (lead)"
+        print(row(name, r))
+        if (line := ui_row(r)):
+            print(line)
+        if r["ui_edits"] and not (r["ui_test"] or r["ui_shots"]):
+            quiet.append(name)
         for sub in sorted((PROJECTS / lead.stem / "subagents").glob("**/*.jsonl")):
             s = scan(sub, since)
             if s["win_first"] is None or s["turns"] < 5:
                 continue
             name = re.sub(r"^agent-a?|-[0-9a-f]{6,}$", "", sub.stem)
             print(row("  " + name[:26], s))
+            if (line := ui_row(s)):
+                print(line)
+            if s["ui_edits"] and not (s["ui_test"] or s["ui_shots"]):
+                quiet.append(name)
             for k in total:
                 total[k] += s[k]
     if total["wall"]:
         print(f"\nTeammates: {total['cargo_union'] / 3600:.1f}h build elapsed of {total['wall'] / 3600:.1f}h wall "
               f"({total['cargo_union'] / total['wall'] * 100:.0f}%), {total['cargo'] / 3600:.1f}h summed across commands, "
               f"{total['idle'] / 3600:.1f}h idle ({total['idle'] / total['wall'] * 100:.0f}%).")
+    if quiet:
+        print(f"WARN: {', '.join(quiet)} edited a covered UI path but ran no ui-test or ui-shots.")
 
 
 def by_issue(since, top=15):
@@ -398,14 +486,16 @@ def test():
             msg["id"] = mid
         return {"type": "assistant", "timestamp": t, "message": msg}
 
-    def tool_use(t, tid, cmd):
+    def tool_use(t, tid, cmd, name="Bash"):
+        field = "command" if name in ("Bash", "PowerShell") else "file_path"
         return {"type": "assistant", "timestamp": t,
-                "message": {"content": [{"type": "tool_use", "id": tid, "name": "Bash",
-                                          "input": {"command": cmd}}]}}
+                "message": {"content": [{"type": "tool_use", "id": tid, "name": name,
+                                          "input": {field: cmd}}]}}
 
-    def tool_result(t, tid, text="ok"):
+    def tool_result(t, tid, text="ok", is_error=False):
         return {"type": "user", "timestamp": t,
-                "message": {"content": [{"type": "tool_result", "tool_use_id": tid, "content": text}]}}
+                "message": {"content": [{"type": "tool_result", "tool_use_id": tid,
+                                          "content": text, "is_error": is_error}]}}
 
     def scanned(events, since=None):
         with tempfile.TemporaryDirectory() as folder:
@@ -464,6 +554,20 @@ def test():
                  tool_result("2026-01-01T00:20:00Z", "t1"),
                  usage("2026-01-01T00:20:00Z", "m2")])
     assert r["idle"] == 0 and r["cargo_union"] == 1200, r
+
+    # The UI harness count (#1857): runs, --all vs --scene, and a failed one.
+    r = scanned([tool_use("2026-01-01T00:00:00Z", "t1", "cargo xtask ui-test"),
+                 tool_result("2026-01-01T00:00:01Z", "t1"),
+                 tool_use("2026-01-01T00:00:02Z", "t2", "cargo xtask ui-shots --all"),
+                 tool_result("2026-01-01T00:00:03Z", "t2"),
+                 tool_use("2026-01-01T00:00:04Z", "t3", "cargo xtask ui-shots --scene ui.gallery"),
+                 tool_result("2026-01-01T00:00:05Z", "t3", is_error=True)])
+    assert (r["ui_test"], r["ui_shots"], r["ui_all"], r["ui_scene"], r["ui_fail"]) == (1, 2, 1, 1, 1), r
+    assert ui_row(r) and "2 ui-shots" in ui_row(r), ui_row(r)
+    # An edit only counts when the manifest covers the path.
+    r = scanned([tool_use("2026-01-01T00:00:00Z", "e1", "/w/crates/client/src/ui/mod.rs", name="Edit"),
+                 tool_use("2026-01-01T00:00:01Z", "e2", "/w/crates/client/src/main.rs", name="Edit")])
+    assert r["ui_edits"] == 1, r
 
     # Union maths: touching and nested intervals count once.
     assert union_seconds([(0, 10), (10, 20), (5, 15)]) == 20
