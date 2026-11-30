@@ -486,6 +486,7 @@ def main():
     server, port = serve(web_dir)
     url = f'http://127.0.0.1:{port}/?package={urllib.parse.quote(archive.name)}'
     scene_logs = {}
+    scenes_log = ''
     try:
         print(f'loading {url} in {chrome}')
         out, err = headless(chrome, url, args.timeout)
@@ -497,6 +498,10 @@ def main():
             print(f'loading {scene_url}')
             scene_out, scene_err = headless(chrome, scene_url, args.timeout)
             scene_logs[query] = scene_out + '\n' + scene_err
+        scenes_url = f'http://127.0.0.1:{port}/?scenes'
+        print(f'loading {scenes_url}')
+        scenes_out, scenes_err = headless(chrome, scenes_url, args.timeout)
+        scenes_log = scenes_out + '\n' + scenes_err
     finally:
         server.shutdown()
         server.server_close()
@@ -524,6 +529,12 @@ def main():
             raise SystemExit(f'{query}: the page never logged "scene {scene} opened"; '
                              f'last lines:\n{tail(log)}')
         print(f'web scene ok: {scene}')
+    if 'panicked at' in scenes_log:
+        raise SystemExit(f'?scenes panicked:\n{tail(scenes_log)}')
+    if 'href="?scene=ui.gallery"' not in scenes_log:
+        raise SystemExit('?scenes listed no link to ?scene=ui.gallery:\n'
+                         f'{tail(scenes_log)}')
+    print('web scene list ok')
 
     if not args.no_sustained:
         try:

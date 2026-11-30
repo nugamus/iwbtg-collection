@@ -106,6 +106,7 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "testkit::scenes::viewer_preview",
             build_viewer_preview,
         ),
+        ("scenes.menu", "testkit::scenes::scenes_menu", build_scenes_menu),
     ]
 }
 
@@ -442,6 +443,16 @@ pub(crate) fn build_session_finished() -> Scene {
     scene
 }
 
+/// The scene browser (`scenes.menu`, #1867): every manifest scene with its last shot status.
+pub(crate) fn build_scenes_menu() -> Scene {
+    init();
+    let mut scene = Scene::empty(WINDOW);
+    scene.id = "scenes.menu";
+    scene.min_nodes = 25;
+    crate::scene_browser::add(&mut scene.app);
+    scene
+}
+
 /// The replay viewer at 50% (`viewer.preview`, #1853): a preview replay recorded into a
 /// temporary store, so no player data is read or written.
 pub(crate) fn build_viewer_preview() -> Scene {
@@ -648,6 +659,30 @@ mod tests {
             "the overlay's tick line"
         );
         scene.finish();
+    }
+
+    #[test]
+    fn scenes_menu() {
+        checked(build_scenes_menu()).finish();
+    }
+
+    /// Down then Enter opens the second manifest scene with exactly its flags.
+    #[test]
+    fn the_scene_browser_opens_the_selected_scene() {
+        let doc: toml::Table = include_str!("../../ui-scenes.toml")
+            .parse()
+            .expect("ui-scenes.toml parses");
+        let expected: Vec<String> = doc["scenes"][1]["args"]
+            .as_array()
+            .expect("a scene has args")
+            .iter()
+            .filter_map(|a| a.as_str().map(str::to_owned))
+            .collect();
+        let mut scene = build_scenes_menu();
+        scene.settle();
+        scene.press(KeyCode::ArrowDown);
+        scene.press(KeyCode::Enter);
+        assert_eq!(crate::scene_browser::chosen_for_tests(), Some(expected));
     }
 
     #[test]
