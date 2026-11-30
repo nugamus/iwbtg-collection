@@ -263,8 +263,17 @@ impl crate::registration::ClientModule for Registration {
     }
 
     fn add(app: &mut App, args: UpdaterArgs, _startup: &crate::registration::Startup) {
-        app.add_plugins(UpdaterPlugin { args });
+        add(app, args, true);
     }
+}
+
+/// Adds the updater. `announce` posts the "update ready" notice for the dialog preview; the
+/// headless scenes pass `false`, because the notice queue is process-wide and a notice's timer
+/// bar changes size every frame, so a queued notice would make another scene's layout never
+/// settle (#1850 CI).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn add(app: &mut App, args: UpdaterArgs, announce: bool) {
+    app.add_plugins(UpdaterPlugin { args, announce });
 }
 
 /// The browser has no updater (it cannot replace its own page); its module line still resolves.
@@ -279,6 +288,7 @@ impl crate::registration::ClientModule for Registration {
 #[cfg(not(target_arch = "wasm32"))]
 pub struct UpdaterPlugin {
     args: UpdaterArgs,
+    announce: bool,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -298,13 +308,15 @@ impl Plugin for UpdaterPlugin {
         }
         if self.args.update_preview.is_some() {
             let sample = sample_update();
-            notice::post(
-                notice::Kind::UpdateReady,
-                &locale::format(
-                    "update_ready_notice",
-                    &[("version", &sample.build.version), ("commit", &sample.build.short_commit())],
-                ),
-            );
+            if self.announce {
+                notice::post(
+                    notice::Kind::UpdateReady,
+                    &locale::format(
+                        "update_ready_notice",
+                        &[("version", &sample.build.version), ("commit", &sample.build.short_commit())],
+                    ),
+                );
+            }
             app.insert_resource(Updater {
                 phase: Phase::Ready(sample_update()),
                 preview: true,

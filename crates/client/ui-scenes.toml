@@ -52,16 +52,14 @@ test = "testkit::scenes::settings_overlay"
 id = "hud.run"
 args = [
     "crates/client/tests/fixtures/clear.pkg",
-    "--hud-preview-leaderboard",
-    "local",
+    "--hud-show",
+    "session",
 ]
 covers = [
     "crates/client/src/hud/*.rs",
     "crates/client/src/view/hud.rs",
 ]
-# The HUD lays out against the renderer's game camera (its viewport and room size); the
-# HUD-vs-game geometry scene is PR 5's in-run work. The visual lane still renders it.
-visual_only = "HUD geometry needs the renderer's game camera; in-run geometry is PR 5 (#1834)"
+test = "testkit::scenes::hud_run"
 
 [[scenes]]
 id = "results.pb"
@@ -96,3 +94,59 @@ covers = [
     "crates/client/src/ui/gallery.rs",
 ]
 test = "testkit::scenes::ui_gallery"
+
+[[scenes]]
+id = "ui.route"
+args = ["--route-preview"]
+covers = ["crates/client/src/ui/route.rs"]
+test = "testkit::scenes::ui_route"
+
+[[scenes]]
+id = "card.preview"
+args = ["--card-preview", "footer"]
+covers = [
+    "crates/client/src/card/*.rs",
+]
+test = "testkit::scenes::card_preview"
+
+[[scenes]]
+id = "script-error.page"
+args = ["crates/client/tests/fixtures/clear.pkg", "--script-error-preview"]
+covers = ["crates/client/src/script_error/*.rs"]
+test = "testkit::scenes::script_error_page"
+
+[[scenes]]
+id = "settings.calibrate"
+args = ["--select", "crates/client", "--settings-preview=", "--calibrate-preview"]
+covers = ["crates/client/src/settings_screen/calibrate.rs"]
+test = "testkit::scenes::settings_calibrate"
+
+[[scenes]]
+id = "select.practice"
+args = ["--select", "crates/client", "--practice-preview"]
+covers = ["crates/client/src/shell/select/practice.rs"]
+test = "testkit::scenes::select_practice"
+allow.overlap = [
+    ["TextInput", "Search 1 games", "the placeholder sits under the empty editable line"],
+]
+
+[[scenes]]
+id = "select.mod-select"
+args = ["--select", "crates/client", "--mod-select-preview"]
+covers = ["crates/client/src/shell/select/mod_sheet.rs"]
+test = "testkit::scenes::select_mod_select"
+allow.overlap = [
+    ["TextInput", "Search 1 games", "the placeholder sits under the empty editable line"],
+]
+
+[[scenes]]
+id = "updater.dialog"
+args = ["--select", "crates/client", "--update-preview", "dialog"]
+covers = ["crates/client/src/updater/*.rs"]
+test = "testkit::scenes::updater_dialog"
+
+[[scenes]]
+id = "updater.settings"
+args = ["--select", "crates/client", "--settings-preview=", "--updates-preview"]
+covers = ["crates/client/src/updater/ui.rs"]
+test = "testkit::scenes::updater_settings"

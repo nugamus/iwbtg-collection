@@ -844,8 +844,10 @@ fn route_sheet(mut commands: Commands) {
         })
         .with_children(|page| {
             page.spawn(Node {
-                column_gap: Val::Px(70.0),
-                padding: UiRect::left(Val::Px(270.0)),
+                // 200 px caption + this gap aligns the headings with the route lines; the gap keeps
+                // the 200 + 3 × 480 row inside the page's 60 px side padding at 1920.
+                column_gap: Val::Px(40.0),
+                padding: UiRect::left(Val::Px(240.0)),
                 ..default()
             })
             .with_children(|head| {
@@ -866,7 +868,7 @@ fn route_sheet(mut commands: Commands) {
             });
             for (name, note, rows, classic_at, at) in &lengths {
                 page.spawn(Node {
-                    column_gap: Val::Px(70.0),
+                    column_gap: Val::Px(40.0),
                     min_height: Val::Px(140.0),
                     ..default()
                 })
@@ -874,13 +876,24 @@ fn route_sheet(mut commands: Commands) {
                     r.spawn((
                         Node {
                             width: Val::Px(200.0),
+                            // The row's route lines absorb the page's overflow; the caption keeps
+                            // the width its copy is set for.
+                            flex_shrink: 0.0,
                             flex_direction: FlexDirection::Column,
                             row_gap: Val::Px(6.0),
                             ..default()
                         },
                         children![
                             text(name, Type::barlow(20.0, 700), tokens::INK),
-                            text(note, Type::barlow(13.0, 400), tokens::MUTED),
+                            // The caption wraps inside the column: without a declared width the
+                            // text node keeps the first frame's (narrower) measurement.
+                            (
+                                Node {
+                                    width: Val::Percent(100.0),
+                                    ..default()
+                                },
+                                text(note, Type::barlow(13.0, 400), tokens::MUTED),
+                            ),
                         ],
                     ));
                     for (reading, _, _) in readings {

@@ -49,6 +49,43 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_loading_card,
         ),
         ("ui.gallery", "testkit::scenes::ui_gallery", build_ui_gallery),
+        ("ui.route", "testkit::scenes::ui_route", build_ui_route),
+        ("hud.run", "testkit::scenes::hud_run", build_hud_run),
+        (
+            "card.preview",
+            "testkit::scenes::card_preview",
+            build_card_preview,
+        ),
+        (
+            "script-error.page",
+            "testkit::scenes::script_error_page",
+            build_script_error,
+        ),
+        (
+            "settings.calibrate",
+            "testkit::scenes::settings_calibrate",
+            build_settings_calibrate,
+        ),
+        (
+            "select.practice",
+            "testkit::scenes::select_practice",
+            build_select_practice,
+        ),
+        (
+            "select.mod-select",
+            "testkit::scenes::select_mod_select",
+            build_select_mod_select,
+        ),
+        (
+            "updater.dialog",
+            "testkit::scenes::updater_dialog",
+            build_updater_dialog,
+        ),
+        (
+            "updater.settings",
+            "testkit::scenes::updater_settings",
+            build_updater_settings,
+        ),
     ]
 }
 
@@ -114,6 +151,16 @@ pub(crate) fn build_ui_gallery() -> Scene {
     scene.id = "ui.gallery";
     scene.min_nodes = 200;
     crate::ui::gallery::add(&mut scene.app, false, false);
+    scene
+}
+
+/// The route line at every length and reading (`ui.route`, m5 E7 #1656), on a headless window.
+pub(crate) fn build_ui_route() -> Scene {
+    init();
+    let mut scene = Scene::empty(WINDOW);
+    scene.id = "ui.route";
+    scene.min_nodes = 20;
+    crate::ui::gallery::add(&mut scene.app, false, true);
     scene
 }
 
@@ -205,6 +252,154 @@ pub(crate) fn build_results_pb() -> Scene {
     scene
 }
 
+/// The HUD over a live run (`hud.run`): the screen plugin's layout, the game camera, the HUD
+/// columns and the backdrop key art, all headless (#1850).
+pub(crate) fn build_hud_run() -> Scene {
+    let mut scene = run_scene("hud.run", 15);
+    scene.expect_run_screen = Some(RunScreen::Playing);
+    scene.expect_dim = Some(dim::GAMEPLAY);
+    // `screen::apply` sizes the game from the view the view plugin normally publishes, and puts
+    // the game camera on that rectangle. `ArtPlugin` and the view plugin normally publish the
+    // key art's files and the room size on entering a run; here they are set directly.
+    let files = scene
+        .app
+        .world()
+        .resource::<crate::shell::LoadedPackage>()
+        .pkg
+        .files
+        .clone();
+    let world = scene.app.world_mut();
+    world.insert_resource(crate::art::ArtFiles(files));
+    world.insert_resource(crate::view::RoomSize(Vec2::new(640.0, 480.0)));
+    world.insert_resource(crate::view::ViewRect {
+        x: 0.0,
+        y: 0.0,
+        w: 640.0,
+        h: 480.0,
+        angle: 0.0,
+    });
+    scene.app.world_mut().spawn((Camera2d, crate::view::GameCamera));
+    scene
+        .app
+        .add_plugins((crate::screen::ScreenPlugin, crate::hud::HudPlugin));
+    // The `clear.pkg` run is Classic, which draws only the game and the session panel; the
+    // manifest's `--hud-show session` turns that panel on (the default is off).
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<crate::hud::Shown>()
+        .0
+        .session = true;
+    enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
+
+/// The player card alone on the backdrop (`card.preview`), the artboard's sample (#148).
+pub(crate) fn build_card_preview() -> Scene {
+    init();
+    let mut scene = Scene::empty(WINDOW);
+    scene.id = "card.preview";
+    scene.min_nodes = 15;
+    scene.expect_dim = Some(dim::SELECT);
+    crate::card::preview::add(
+        &mut scene.app,
+        crate::card::Variant::Footer,
+        crate::card::preview::sample(),
+    );
+    scene
+}
+
+/// The script error page (`script-error.page`) with the fixture's sample error (#101).
+pub(crate) fn build_script_error() -> Scene {
+    let mut scene = run_scene("script-error.page", 20);
+    scene.expect_run_screen = Some(RunScreen::Error);
+    scene.expect_dim = Some(dim::LOADING);
+    scene.app.add_plugins(crate::script_error::ScriptErrorPlugin(
+        crate::script_error::ScriptErrorArgs {
+            script_error_preview: true,
+        },
+    ));
+    enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
+
+/// The settings overlay's gamepad calibration sheet (`settings.calibrate`).
+pub(crate) fn build_settings_calibrate() -> Scene {
+    let mut scene = build_shell_menu();
+    scene.id = "settings.calibrate";
+    scene.min_nodes = 80;
+    let args = crate::settings_screen::SettingsScreenArgs {
+        calibrate_preview: true,
+        ..default()
+    };
+    crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
+    scene
+}
+
+/// Game select with the practice sheet open (`select.practice`, #1850).
+pub(crate) fn build_select_practice() -> Scene {
+    select_scene("select.practice", false, true)
+}
+
+/// Game select with the mod select sheet open (`select.mod-select`).
+pub(crate) fn build_select_mod_select() -> Scene {
+    select_scene("select.mod-select", true, false)
+}
+
+fn select_scene(id: &'static str, mod_select: bool, practice: bool) -> Scene {
+    init();
+    let mut scene = Scene::empty(WINDOW);
+    scene.id = id;
+    scene.min_nodes = 200;
+    scene
+        .app
+        .world_mut()
+        .insert_resource(crate::shell::select::collections::Collections::default());
+    scene.app.add_plugins((
+        crate::shell::ShellPlugin {
+            library: Some(library()),
+            trace_mode: false,
+            start: AppScreen::Select,
+        },
+        crate::shell::select::SelectPlugin(Some(library()), mod_select, practice, false),
+    ));
+    scene
+}
+
+/// The updater's "update ready" dialog over the main menu (`updater.dialog`, #1606).
+pub(crate) fn build_updater_dialog() -> Scene {
+    let mut scene = build_shell_menu();
+    scene.id = "updater.dialog";
+    scene.min_nodes = 40;
+    // `false`: the "update ready" notice is process-wide and its timer bar would keep another
+    // scene from settling (the dialog is the surface here).
+    crate::updater::add(
+        &mut scene.app,
+        crate::updater::UpdaterArgs {
+            update_preview: Some(crate::updater::Preview::Dialog),
+            ..default()
+        },
+        false,
+    );
+    scene
+}
+
+/// The Settings → Updates rows (`updater.settings`, #1675) in the settings overlay.
+pub(crate) fn build_updater_settings() -> Scene {
+    let mut scene = build_settings_overlay();
+    scene.id = "updater.settings";
+    scene.min_nodes = 200;
+    crate::updater::add(
+        &mut scene.app,
+        crate::updater::UpdaterArgs {
+            updates_preview: true,
+            ..default()
+        },
+        false,
+    );
+    scene
+}
+
 /// Applies the manifest's declared overlaps for this scene (the one source of truth).
 fn checked(mut scene: Scene) -> Scene {
     let text = include_str!("../../ui-scenes.toml");
@@ -263,6 +458,11 @@ mod tests {
     }
 
     #[test]
+    fn ui_route() {
+        checked(build_ui_route()).finish();
+    }
+
+    #[test]
     fn pause_continue() {
         checked(build_pause_continue()).finish();
     }
@@ -275,6 +475,86 @@ mod tests {
     #[test]
     fn results_pb() {
         checked(build_results_pb()).finish();
+    }
+
+    #[test]
+    fn hud_run() {
+        checked(build_hud_run()).finish();
+    }
+
+    #[test]
+    fn card_preview() {
+        checked(build_card_preview()).finish();
+    }
+
+    #[test]
+    fn script_error_page() {
+        checked(build_script_error()).finish();
+    }
+
+    #[test]
+    fn settings_calibrate() {
+        checked(build_settings_calibrate()).finish();
+    }
+
+    #[test]
+    fn select_practice() {
+        checked(build_select_practice()).finish();
+    }
+
+    #[test]
+    fn select_mod_select() {
+        checked(build_select_mod_select()).finish();
+    }
+
+    #[test]
+    fn updater_dialog() {
+        let mut scene = checked(build_updater_dialog());
+        scene.settle();
+        let snapshot = scene.snapshot();
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|n| n.text.as_deref().is_some_and(|t| t.contains("is ready"))),
+            "the dialog's `update_ready` line"
+        );
+        scene.finish();
+    }
+
+    #[test]
+    fn updater_settings() {
+        checked(build_updater_settings()).finish();
+    }
+
+    /// The HUD scene lays the game out beside the columns: the game rectangle is inside the
+    /// window and each column sits outside it (#1850).
+    #[test]
+    fn the_hud_columns_stay_beside_the_game_rect() {
+        let mut scene = build_hud_run();
+        scene.settle();
+        let window = scene.size.as_vec2();
+        let layout = scene.app.world().resource::<crate::hud::HudLayout>().0;
+        for (name, rect) in [
+            ("game", layout.game),
+            ("left", layout.left),
+            ("right", layout.right),
+        ] {
+            assert!(
+                rect.min.cmpge(Vec2::ZERO).all()
+                    && rect.max.cmple(window).all()
+                    && rect.width() > 1.0
+                    && rect.height() > 1.0,
+                "{name} column {rect:?} is outside the {window:?} window"
+            );
+        }
+        assert!(
+            layout.left.max.x <= layout.game.min.x + 1.0 && layout.game.max.x <= layout.right.min.x + 1.0,
+            "the columns overlap the game: left {:?}, game {:?}, right {:?}",
+            layout.left,
+            layout.game,
+            layout.right
+        );
     }
 
     /// The manifest and the registry cannot drift: every headless scene has a builder and a test,
