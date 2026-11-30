@@ -41,7 +41,8 @@ jobs:
       - uses: actions/checkout@v5
       - run: rustup show   # installs the toolchain from rust-toolchain.toml
       # Bevy's windowing and audio (as the native job) plus Xvfb and the software Vulkan driver.
-      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libudev-dev libasound2-dev xvfb mesa-vulkan-drivers
+      # `libxkbcommon-x11-0`, not only `-dev`: winit loads the x11 binding library at run time.
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libxkbcommon-x11-0 libx11-dev libxcursor-dev libxi-dev libxrandr-dev libudev-dev libasound2-dev xvfb mesa-vulkan-drivers
       - uses: Swatinem/rust-cache@v2
         with:
           # Only main writes the cache: PR runs restore it and skip the slow save.
