@@ -43,7 +43,10 @@ use crate::ui::tokens::MIN_TARGET;
 use crate::ui::widgets::{ButtonKind, ButtonLook, Chip, ControlValue, Ellipsis, ModCard, ModOption, Switch};
 use crate::view::SHOT_FRAME;
 
+pub mod compare;
+pub mod render;
 pub mod scenes;
+mod shots;
 
 static INIT: Once = Once::new();
 
@@ -266,12 +269,14 @@ impl Scene {
 
     /// A scene with the UI stack on an empty screen.
     pub fn empty(size: UVec2) -> Self {
-        Self::new(headless_app(size), size)
+        let app = if render::rendering() { render::render_app(size) } else { headless_app(size) };
+        Self::new(app, size)
     }
 
     /// Finalises the app once, after the scene's plugins are added.
     fn ensure_ready(&mut self) {
         if !self.ready {
+            render::wait_for_plugins(&mut self.app);
             self.app.finish();
             self.app.cleanup();
             self.ready = true;

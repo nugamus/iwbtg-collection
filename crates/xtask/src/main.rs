@@ -6,7 +6,14 @@
 //!   packages, the feel contracts (public set, then the port set from `IWBTG_GAMES` and the
 //!   converter output) and the sim/tools tests that read research traces.
 //! - `test ui`: the client crate's tests, headless (no window, no renderer).
+//! - `test shots [--bless]`: every UI scene rendered offscreen in one process and compared with
+//!   its golden (`crates/client/src/testkit/shots.rs`); writes `target/uitest/index.html`.
+//!   `UITEST_ONLY=<id part>` limits the scenes, `UITEST_LANE` picks the golden lane.
+//! - `test wasm`: the browser build (release wasm + wasm-bindgen) loaded in headless Chrome; the
+//!   page must log the same gameplay hash as the native pack.
 //! - `test all`: sim, ui, then replay when `IWBTG_RESEARCH` is set (it says so when it is not).
+//! - `live [client args]`: builds the client with the `dev` feature and runs it muted with the Bevy
+//!   Remote Protocol on 127.0.0.1:15702, for agents to drive through `bevy_brp_mcp`.
 //! - `repin`: after a deliberate change to hashed sim state, re-pins the hash vectors, the
 //!   determinism `FINAL_HASH` and the golden corpus, then runs them again.
 //! - `regen`: rewrites the generated files (feel contract list, format schemas, script API docs).
@@ -27,7 +34,8 @@ const FEEL_BASELINE: &str = "crates/tools/feel-baseline.txt";
 const DETERMINISM: &str = "crates/sim/tests/determinism.rs";
 const HASH_VECTORS: &str = "crates/sim/tests/hash_vectors.rs";
 
-const USAGE: &str = "usage: cargo xtask <test <sim|replay [--bless]|ui|all> | repin | regen>";
+const USAGE: &str =
+    "usage: cargo xtask <test <sim|replay [--bless]|ui|shots [--bless]|wasm|all> | live [client args] | repin | regen>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -37,7 +45,10 @@ fn main() -> ExitCode {
         (Some("test"), Some("sim")) => test_sim(&root),
         (Some("test"), Some("replay")) => test_replay(&root, bless),
         (Some("test"), Some("ui")) => test_ui(&root),
+        (Some("test"), Some("shots")) => test_shots(&root, bless),
+        (Some("test"), Some("wasm")) => test_wasm(&root),
         (Some("test"), Some("all")) => test_all(&root),
+        (Some("live"), _) => live(&root, &args[1..]),
         (Some("repin"), _) => repin(&root),
         (Some("regen"), _) => regen(&root),
         _ => Err(USAGE.to_string()),
@@ -116,6 +127,84 @@ fn test_all(root: &Path) -> Result<(), String> {
         println!("test all: replay layer NOT run (IWBTG_RESEARCH is unset); fidelity is unchecked");
         Ok(())
     }
+}
+
+fn test_shots(root: &Path, bless: bool) -> Result<(), String> {
+    let env: &[(&str, &str)] = if bless { &[("UITEST_BLESS", "1")] } else { &[] };
+    run(
+        root,
+        "cargo",
+        &["test", "-p", "iwbtg-client", "--lib", "--locked", "testkit::shots", "--", "--ignored", "--nocapture"],
+        env,
+    )
+}
+
+/// The wasm-bindgen CLI must equal the `wasm-bindgen` crate version in Cargo.lock.
+fn wasm_bindgen_matches_lock(root: &Path) -> Result<(), String> {
+    let lock = std::fs::read_to_string(root.join("Cargo.lock")).map_err(|e| format!("Cargo.lock: {e}"))?;
+    let want = lock
+        .split("[[package]]")
+        .find(|p| p.contains("
+name = \"wasm-bindgen\"
+"))
+        .and_then(|p| p.lines().find_map(|l| l.strip_prefix("version = \"")))
+        .map(|v| v.trim_end_matches('"').to_owned())
+        .ok_or("wasm-bindgen is not in Cargo.lock")?;
+    let (_, have) = output(root, "wasm-bindgen", &["--version"], &[])?;
+    if have.split_whitespace().nth(1) == Some(want.as_str()) {
+        Ok(())
+    } else {
+        Err(format!(
+            "wasm-bindgen CLI is `{}`, Cargo.lock wants {want}: cargo install wasm-bindgen-cli --version {want} --locked",
+            have.trim()
+        ))
+    }
+}
+
+fn test_wasm(root: &Path) -> Result<(), String> {
+    wasm_bindgen_matches_lock(root)?;
+    run(
+        root,
+        "cargo",
+        &["build", "-p", "iwbtg-client", "--release", "--target", "wasm32-unknown-unknown", "--locked"],
+        &[],
+    )?;
+    run(
+        root,
+        "wasm-bindgen",
+        &[
+            "--target",
+            "web",
+            "--no-typescript",
+            "--out-dir",
+            "crates/client/web/pkg",
+            "target/wasm32-unknown-unknown/release/iwbtg-client.wasm",
+        ],
+        &[],
+    )?;
+    let python = if cfg!(windows) { "python" } else { "python3" };
+    run(
+        root,
+        python,
+        &[
+            "-I",
+            "crates/client/web/smoke.py",
+            "--web-dir",
+            "crates/client/web",
+            "--package-dir",
+            "crates/client/tests/fixtures/clear.pkg",
+        ],
+        &[],
+    )
+}
+
+/// Runs the developer client in the foreground, always muted; stop it with Ctrl+C.
+fn live(root: &Path, client_args: &[String]) -> Result<(), String> {
+    run(root, "cargo", &["build", "-p", "iwbtg-client", "--features", "dev"], &[])?;
+    let mut args: Vec<&str> = vec!["--mute"];
+    args.extend(client_args.iter().map(String::as_str).filter(|a| *a != "--mute"));
+    println!("live: BRP on http://127.0.0.1:15702 (bevy_brp_mcp connects there)");
+    run(root, "target/debug/iwbtg-client", &args, &[])
 }
 
 /// A folder named by an environment variable (plus `sub`), as a plain absolute path; `None`

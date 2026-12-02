@@ -128,6 +128,9 @@ pub fn run() -> ExitCode {
     let first = args.package.package.clone();
     let trace_mode = args.package.trace_mode;
     let result = view::run(first.as_deref(), args.view.clone(), trace_mode, move |app| {
+        // Developer builds answer the Bevy Remote Protocol on 127.0.0.1:15702 (`cargo xtask live`).
+        #[cfg(feature = "dev")]
+        app.add_plugins(bevy_brp_extras::BrpExtrasPlugin::default());
         args.add_plugins(app, &startup)
     });
     exit_code(result)

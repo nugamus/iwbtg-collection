@@ -15,6 +15,11 @@ on:
     # 04:23 UTC daily, off the top of the hour to avoid the runner queue peak.
     - cron: '23 4 * * *'
   workflow_dispatch:
+    inputs:
+      bless:
+        description: Rewrite the linux UI goldens and upload them as an artifact to commit
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -23,6 +28,38 @@ concurrency:
   group: nightly
   cancel-in-progress: false
 jobs:
+  # Test layer 4: every UI scene rendered offscreen on Mesa lavapipe (the canonical `linux` lane)
+  # and compared with crates/client/uitest/goldens/linux. With `bless`, the new goldens are
+  # uploaded as the `ui-goldens` artifact; commit them in a PR.
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      WGPU_BACKEND: vulkan
+      UITEST_LANE: linux
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libudev-dev libasound2-dev mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: shots
+      - name: Render and compare
+        env:
+          UITEST_BLESS: ${{ inputs.bless && '1' || '' }}
+        run: cargo xtask test shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-shots
+          path: target/uitest
+          retention-days: 14
+      - if: inputs.bless
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-goldens
+          path: crates/client/uitest/goldens/linux
+
   build:
     name: ${{ matrix.os }}
     strategy:
