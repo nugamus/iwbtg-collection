@@ -363,9 +363,9 @@ pub fn run_def(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use iwbtg_format::verify::{StartSave, sim_version_mismatch};
     use iwbtg_sim::save::Checkpoint;
     use iwbtg_sim::timing::Split;
-    use iwbtg_format::verify::{StartSave, sim_version_mismatch};
 
     #[test]
     fn lines_have_the_three_prefixes() {

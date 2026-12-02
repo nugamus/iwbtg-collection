@@ -62,10 +62,7 @@ fn trace(game: &str, case: &str) -> Option<Csv> {
         eprintln!("IWBTG_RESEARCH is unset; skipping {game}/{case}");
         return None;
     };
-    let path = PathBuf::from(root)
-        .join("traces")
-        .join(game)
-        .join(case);
+    let path = PathBuf::from(root).join("traces").join(game).join(case);
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("IWBTG_RESEARCH is set but {} is unreadable: {e}", path.display()));
     let mut lines = text.lines();

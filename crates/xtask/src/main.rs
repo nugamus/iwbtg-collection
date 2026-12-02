@@ -144,11 +144,22 @@ fn test_replay(root: &Path, bless: bool) -> Result<(), String> {
     if write_feel_contracts(root)? {
         println!("regenerated {FEEL_CONTRACTS_FILE}");
     }
-    run(root, "cargo", &["build", "-q", "-p", "iwbtg-tools", "--bin", "iwbtg"], &[])?;
+    run(
+        root,
+        "cargo",
+        &["build", "-q", "-p", "iwbtg-tools", "--bin", "iwbtg"],
+        &[],
+    )?;
     let mut failures = Vec::new();
 
     let mut sweep = vec![
-        "trace", "sweep", "--cases", "crates/tools/cases", "--baseline", FIDELITY_BASELINE, "--research",
+        "trace",
+        "sweep",
+        "--cases",
+        "crates/tools/cases",
+        "--baseline",
+        FIDELITY_BASELINE,
+        "--research",
     ];
     sweep.push(&research);
     if bless {
@@ -161,7 +172,14 @@ fn test_replay(root: &Path, bless: bool) -> Result<(), String> {
     if iwbtg(root, &["feel", "sweep", "--contracts", FEEL_PUBLIC])? != 0 {
         failures.push("feel: a public contract failed".into());
     }
-    let mut port = vec!["feel", "sweep", "--contracts", FEEL_PORT, "--baseline", FEEL_BASELINE];
+    let mut port = vec![
+        "feel",
+        "sweep",
+        "--contracts",
+        FEEL_PORT,
+        "--baseline",
+        FEEL_BASELINE,
+    ];
     if let Some(games) = &games {
         port.extend(["--packages", games.as_str()]);
     }
@@ -172,11 +190,18 @@ fn test_replay(root: &Path, bless: bool) -> Result<(), String> {
         port.push("--bless");
     }
     if iwbtg(root, &port)? != 0 {
-        failures.push(format!("feel: a port contract failed or regressed against {FEEL_BASELINE}"));
+        failures.push(format!(
+            "feel: a port contract failed or regressed against {FEEL_BASELINE}"
+        ));
     }
 
     // The sim and tools tests that read `$IWBTG_RESEARCH/traces` (they skip when it is unset).
-    if nextest(root, &["-p", "iwbtg-sim", "-p", "iwbtg-tools", "-E", "test(/trace/)"]).is_err() {
+    if nextest(
+        root,
+        &["-p", "iwbtg-sim", "-p", "iwbtg-tools", "-E", "test(/trace/)"],
+    )
+    .is_err()
+    {
         failures.push("trace tests failed".into());
     }
     if failures.is_empty() {
@@ -199,7 +224,10 @@ fn iwbtg(root: &Path, args: &[&str]) -> Result<i32, String> {
         .code();
     match code {
         Some(c @ (0 | 1)) => Ok(c),
-        other => Err(format!("`iwbtg {}` could not run (exit {other:?})", args.join(" "))),
+        other => Err(format!(
+            "`iwbtg {}` could not run (exit {other:?})",
+            args.join(" ")
+        )),
     }
 }
 
@@ -223,7 +251,12 @@ fn left_value(text: &str) -> Option<&str> {
 }
 
 fn repin(root: &Path) -> Result<(), String> {
-    let (ok, text) = output(root, "cargo", &["test", "-p", "iwbtg-sim", "--test", "determinism"], &[])?;
+    let (ok, text) = output(
+        root,
+        "cargo",
+        &["test", "-p", "iwbtg-sim", "--test", "determinism"],
+        &[],
+    )?;
     if !ok {
         let got = left_value(&text)
             .and_then(first_hash)
@@ -238,7 +271,8 @@ fn repin(root: &Path) -> Result<(), String> {
         &[],
     )?;
     if !ok {
-        let left = left_value(&text).ok_or_else(|| format!("hash_vectors failed without a new value:\n{text}"))?;
+        let left =
+            left_value(&text).ok_or_else(|| format!("hash_vectors failed without a new value:\n{text}"))?;
         let path = root.join(HASH_VECTORS);
         let mut src = std::fs::read_to_string(&path).map_err(|e| e.to_string())?;
         for entry in left.split("\", \"") {
@@ -255,7 +289,9 @@ fn repin(root: &Path) -> Result<(), String> {
             println!("hash vector {name} -> {hash}");
         }
         std::fs::write(&path, src).map_err(|e| e.to_string())?;
-        println!("The state hash encoding changed: bump HASH_LAYOUT only if the encoding (not just the data) changed.");
+        println!(
+            "The state hash encoding changed: bump HASH_LAYOUT only if the encoding (not just the data) changed."
+        );
     }
     // The golden corpus rewrites its own expected file.
     run(
@@ -267,10 +303,23 @@ fn repin(root: &Path) -> Result<(), String> {
     run(
         root,
         "cargo",
-        &["test", "-p", "iwbtg-sim", "--test", "determinism", "--test", "golden_corpus"],
+        &[
+            "test",
+            "-p",
+            "iwbtg-sim",
+            "--test",
+            "determinism",
+            "--test",
+            "golden_corpus",
+        ],
         &[],
     )?;
-    run(root, "cargo", &["test", "-p", "iwbtg-sim", "--test", "it", "hash_vectors::"], &[])?;
+    run(
+        root,
+        "cargo",
+        &["test", "-p", "iwbtg-sim", "--test", "it", "hash_vectors::"],
+        &[],
+    )?;
     // After the freeze point, record the pins under SIM_VERSION; fails when a pin changed without
     // a SIM_VERSION bump. Inert before the freeze.
     run(
@@ -303,15 +352,43 @@ fn regen(root: &Path) -> Result<(), String> {
     run(
         root,
         "cargo",
-        &["test", "-p", "iwbtg-format", "--test", "schemas", "--", "--exact", "schema_files_are_not_stale"],
+        &[
+            "test",
+            "-p",
+            "iwbtg-format",
+            "--test",
+            "schemas",
+            "--",
+            "--exact",
+            "schema_files_are_not_stale",
+        ],
         &[("UPDATE_SCHEMAS", "1")],
     )?;
-    run(root, "cargo", &["test", "-p", "iwbtg-format", "--test", "schemas"], &[])?;
-    run(root, "cargo", &["run", "-q", "-p", "iwbtg-tools", "--", "script", "api-docs"], &[])?;
-    let (_, status) = output(root, "git", &["status", "--short", "docs/format", FEEL_CONTRACTS_FILE], &[])?;
+    run(
+        root,
+        "cargo",
+        &["test", "-p", "iwbtg-format", "--test", "schemas"],
+        &[],
+    )?;
+    run(
+        root,
+        "cargo",
+        &["run", "-q", "-p", "iwbtg-tools", "--", "script", "api-docs"],
+        &[],
+    )?;
+    let (_, status) = output(
+        root,
+        "git",
+        &["status", "--short", "docs/format", FEEL_CONTRACTS_FILE],
+        &[],
+    )?;
     println!(
         "{}",
-        if status.trim().is_empty() { "generated files were already up to date" } else { status.trim_end() }
+        if status.trim().is_empty() {
+            "generated files were already up to date"
+        } else {
+            status.trim_end()
+        }
     );
     Ok(())
 }
@@ -381,7 +458,11 @@ mod tests {
     fn first_hash_finds_a_whole_hex_word() {
         let h = "a".repeat(64);
         assert_eq!(first_hash(&format!("left: \"{h}\"")), Some(h.as_str()));
-        assert_eq!(first_hash(&"a".repeat(65)), None, "a longer hex run is not a hash");
+        assert_eq!(
+            first_hash(&"a".repeat(65)),
+            None,
+            "a longer hex run is not a hash"
+        );
         assert_eq!(first_hash(&"A".repeat(64)), None, "uppercase is not a pin");
     }
 
