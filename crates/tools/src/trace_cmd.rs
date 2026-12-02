@@ -698,15 +698,9 @@ pub fn run_main(
     pkg: &Path,
     case: &str,
     out: Option<&Path>,
-    stages: bool,
     research: &Path,
     cases: &Path,
 ) -> Result<(), ToolError> {
-    if stages {
-        return Err(ToolError::Message(
-            "--stages needs a per-phase sample hook in the tick pipeline (WP1), which does not exist yet (OPEN)".into(),
-        ));
-    }
     let files = load_package(pkg)?;
     let id = package_id(&files)?;
     let case = read_case(&find_case(cases, &id, case))?;

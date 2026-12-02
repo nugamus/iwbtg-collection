@@ -2,11 +2,9 @@
 //!
 //! Commands are described in docs/architecture/cli.md.
 
-mod assets_cmd;
 mod baseline;
 mod case;
 mod determinism_cmd;
-mod engine_cmd;
 mod feel_cmd;
 mod import;
 mod pack_cmd;
@@ -14,7 +12,6 @@ mod profile_cmd;
 mod publish_cmd;
 mod removals_cmd;
 mod replay_cmd;
-mod room_cmd;
 mod script_cmd;
 mod sweep_cmd;
 mod trace_cmd;
@@ -57,39 +54,15 @@ enum Command {
     Feel(FeelCommand),
     /// Profiles a replay: script budget, instances and ms per tick.
     Profile(profile_cmd::ProfileArgs),
-    /// Rooms of a package.
-    #[command(subcommand)]
-    Room(RoomCommand),
     /// Cross-platform equality checks.
     #[command(subcommand)]
     Determinism(DeterminismCommand),
-    /// Engine revisions.
-    #[command(subcommand)]
-    Engine(EngineCommand),
     /// The script language.
     #[command(subcommand)]
     Script(ScriptCommand),
-    /// Assets across the games repo.
-    #[command(subcommand)]
-    Assets(AssetsCommand),
     /// Signed removal lists for the catalog (docs/server.md, Removal list).
     #[command(subcommand)]
     Removals(removals_cmd::RemovalsCommand),
-}
-
-#[derive(Subcommand)]
-enum AssetsCommand {
-    /// Writes the global asset index keyed by content hash (docs/content.md, Assets).
-    Index {
-        /// Games repo folder: one package folder per game, each with game.toml.
-        dir: PathBuf,
-        /// Write the index here instead of `<dir>/assets-index.toml`.
-        #[arg(long)]
-        out: Option<PathBuf>,
-        /// Change nothing: exit 1 when the index is missing or would change.
-        #[arg(long)]
-        check: bool,
-    },
 }
 
 #[derive(Subcommand)]
@@ -106,27 +79,6 @@ enum ScriptCommand {
 }
 
 #[derive(Subcommand)]
-enum EngineCommand {
-    /// Re-runs a package's stored replays and trace cases on a new engine_rev; prints SAFE or the differences.
-    Check {
-        /// Package folder.
-        pkg: PathBuf,
-        /// The revision to test (default: the newest this build knows).
-        #[arg(long)]
-        to: Option<u16>,
-        /// Load converter output: unmapped script kinds become inert.
-        #[arg(long)]
-        trace_mode: bool,
-        /// Research repo for the original traces (default: IWBTG_RESEARCH); without one, trace cases are not run.
-        #[arg(long)]
-        research: Option<PathBuf>,
-        /// Cases folder (default: IWBTG_CASES, else `crates/tools/cases` of the checkout around the current folder).
-        #[arg(long)]
-        cases: Option<PathBuf>,
-    },
-}
-
-#[derive(Subcommand)]
 enum TraceCommand {
     /// Runs one case and prints our trace CSV.
     Run {
@@ -137,9 +89,6 @@ enum TraceCommand {
         /// Write the CSV here instead of printing it.
         #[arg(short = 'o', long = "out")]
         out: Option<PathBuf>,
-        /// Sample after every tick phase (not available yet).
-        #[arg(long)]
-        stages: bool,
         /// Research repo (default: IWBTG_RESEARCH).
         #[arg(long)]
         research: Option<PathBuf>,
@@ -287,13 +236,6 @@ enum PkgCommand {
         #[arg(long)]
         trace_mode: bool,
     },
-    /// Unpacks an `.iwbz` file into a new or empty folder.
-    Unpack {
-        /// The `.iwbz` file.
-        file: PathBuf,
-        /// The folder to write.
-        dir: PathBuf,
-    },
     /// Packs a package, writes `<content_hash>.iwbz` and updates `catalog.json` (#806).
     Publish {
         /// Package folder or `.iwbz` file.
@@ -301,31 +243,6 @@ enum PkgCommand {
         /// Folder holding `catalog.json` and `files/`, as the server's `--catalog-dir` reads it.
         #[arg(long)]
         catalog_dir: PathBuf,
-        /// Load converter output: unmapped script kinds become inert.
-        #[arg(long)]
-        trace_mode: bool,
-    },
-    /// Prints the gameplay hash (leaderboards key on it) and the content hash (downloads).
-    Hash {
-        /// Package folder.
-        pkg: PathBuf,
-        /// Load converter output: unmapped script kinds become inert.
-        #[arg(long)]
-        trace_mode: bool,
-    },
-}
-
-#[derive(Subcommand)]
-enum RoomCommand {
-    /// Prints an ASCII map of a room with a legend line.
-    Show {
-        /// Package folder.
-        pkg: PathBuf,
-        /// Room id (`rooms/<id>.toml`).
-        room: String,
-        /// Pixels per character.
-        #[arg(long, default_value_t = 32)]
-        cell: u32,
         /// Load converter output: unmapped script kinds become inert.
         #[arg(long)]
         trace_mode: bool,
@@ -410,13 +327,12 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             pkg,
             case,
             out,
-            stages,
             research,
             cases,
         }) => {
             let research = research_dir(research)?;
             let cases = cases_dir(cases)?;
-            trace_cmd::run_main(&pkg, &case, out.as_deref(), stages, &research, &cases)?;
+            trace_cmd::run_main(&pkg, &case, out.as_deref(), &research, &cases)?;
             Ok(true)
         }
         Command::Trace(TraceCommand::Diff {
@@ -476,13 +392,9 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
                 iwbtg_format::pkg_cmd::upgrade(&pkg, files, check, trace_mode, out)
             })
         }
-        Command::Pkg(PkgCommand::Hash { pkg, trace_mode }) => pkg_cmd(&pkg, |files, out| {
-            iwbtg_format::pkg_cmd::hash(files, trace_mode, out)
-        }),
         Command::Pkg(PkgCommand::Pack { pkg, out, trace_mode }) => {
             pack_cmd::pack_main(&pkg, out.as_deref(), trace_mode)
         }
-        Command::Pkg(PkgCommand::Unpack { file, dir }) => pack_cmd::unpack_main(&file, &dir),
         Command::Pkg(PkgCommand::Publish {
             pkg,
             catalog_dir,
@@ -493,37 +405,8 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             let docs = docs.unwrap_or_else(script_cmd::default_docs_dir);
             script_cmd::main(&docs, check)
         }
-        Command::Assets(AssetsCommand::Index { dir, out, check }) => {
-            assets_cmd::index_main(&dir, out.as_deref(), check)
-        }
         Command::Determinism(DeterminismCommand::Report { corpus, check }) => {
             determinism_cmd::main(&corpus, check)
-        }
-        Command::Room(RoomCommand::Show {
-            pkg,
-            room,
-            cell,
-            trace_mode,
-        }) => room_cmd::show_main(&pkg, &room, cell, trace_mode),
-        Command::Engine(EngineCommand::Check {
-            pkg,
-            to,
-            trace_mode,
-            research,
-            cases,
-        }) => {
-            let research = research.or_else(|| std::env::var_os("IWBTG_RESEARCH").map(PathBuf::from));
-            // Cases only matter when there is a research repo to run them against.
-            let cases = match cases_dir(cases) {
-                Ok(dir) => dir,
-                Err(e) if research.is_some() => return Err(e),
-                Err(_) => PathBuf::from(CASES_IN_CHECKOUT),
-            };
-            let traces = engine_cmd::TraceSource {
-                research: research.as_deref(),
-                cases: &cases,
-            };
-            engine_cmd::main(&pkg, to, trace_mode, Some(traces))
         }
         Command::Profile(args) => {
             profile_cmd::main(&args)?;
