@@ -1,0 +1,5 @@
+# The pause menu lays out over a run.
+scene = "pause.continue"
+steps = [
+  { audit = true },
+]

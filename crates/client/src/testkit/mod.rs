@@ -46,6 +46,7 @@ use crate::view::SHOT_FRAME;
 pub mod compare;
 pub mod render;
 pub mod scenes;
+mod scenario;
 mod shots;
 
 static INIT: Once = Once::new();
