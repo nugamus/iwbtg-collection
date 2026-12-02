@@ -1,5 +1,5 @@
 //! Kid actions specific to Rely variant (kid/yuutu.md): `platform_gravity_zero`, `fade_in`
-//! (docs/architecture/sim/kid.md).
+//! (docs/ARCHITECTURE.md).
 
 use serde::Deserialize;
 

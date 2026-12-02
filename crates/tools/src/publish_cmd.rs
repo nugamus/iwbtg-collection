@@ -1,5 +1,5 @@
 //! `iwbtg pkg publish`: pack a package, write `<content_hash>.iwbz` and update `catalog.json` in
-//! a folder a static server serves (docs/server.md, Game downloads; #806).
+//! a folder a static server serves (docs/ARCHITECTURE.md, Game downloads; #806).
 //!
 //! The catalog is one JSON object with a `files` array. Each entry carries the package-owned
 //! fields that exist today (`game.toml` plus the two hashes); the rest of the game metadata model

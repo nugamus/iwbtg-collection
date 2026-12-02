@@ -4,7 +4,7 @@ Part of [the simulation](../sim.md).
 
 ## Scripts
 
-Scripts are Rhai under the IWS profile ([0001](../../decisions/0001-script-language.md)). The sim talks to them only through the `ScriptHost` trait, so the sim core never names Rhai types. This is the live text of section 11 of [the sim core plan](../../plans/sim-core.md), which stays only as history; this page is the authority.
+Scripts are Rhai under the IWS profile ([0001](../../decisions/0001-script-language.md)). The sim talks to them only through the `ScriptHost` trait, so the sim core never names Rhai types. This is the live text of section 11 of [the sim core plan](../ARCHITECTURE.md), which stays only as history; this page is the authority.
 
 - **Rhai profile and pin.** Features `std`, `only_i64`, `no_time`, `no_module`, `no_custom_syntax`, `no_closure`, `compact_str` and `internals` on `=1.27.0` (pinned by #90; 1.27.0 was 14 days old on 2026-11-04). The root `Cargo.toml` carries the pin. `Engine::new_raw()` starts with only our packages; `eval`, `**` and `**=` are disabled.
 - **Both operands always evaluated** (Confirmed for `&&`, `||`, `^^`). Rhai short-circuits `&&`/`||`, so the validator rejects any call that can draw from the RNG or change state inside a right operand and suggests Rhai's non-short-circuit `&`/`|` on bools, or evaluating first into a variable.

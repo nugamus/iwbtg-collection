@@ -1,4 +1,4 @@
-//! Rooms as loaded from a package (docs/architecture/sim/rooms.md).
+//! Rooms as loaded from a package (docs/ARCHITECTURE.md).
 //!
 
 use super::ids::{GroupId, KindId, NameId, SoundId, VarId};
@@ -181,7 +181,7 @@ impl PlacedInstance {
     }
 }
 
-/// One room creation code action, as data (docs/architecture/sim/rooms.md step 6).
+/// One room creation code action, as data (docs/ARCHITECTURE.md step 6).
 #[derive(Clone, PartialEq, Debug)]
 pub enum RoomAction {
     /// `global.<var> = value`.

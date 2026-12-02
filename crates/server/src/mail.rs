@@ -1,4 +1,4 @@
-//! Password-reset email delivery (#160; docs/server.md, Accounts and sign-in).
+//! Password-reset email delivery (#160; docs/ARCHITECTURE.md, Accounts and sign-in).
 //!
 //! Delivery is configured from `SMTP_URL` (`smtp://user:pass@host:port` or `smtps://...`) and
 //! `MAIL_FROM`. With either unset, [`Mailer::disabled`] sends nothing and reports an error the

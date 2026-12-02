@@ -1,4 +1,4 @@
-//! The IWS validator (docs/architecture/sim/scripts.md, decision 0001 "Validation before running").
+//! The IWS validator (docs/format/script-host.md, decision 0001 "Validation before running").
 //!
 //! [`validate`] checks every script of a [`GameDef`] without running it and returns issues with
 //! file, line and column. The format loader turns them into diagnostics, so the client, the

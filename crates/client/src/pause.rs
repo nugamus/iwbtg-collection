@@ -1,4 +1,4 @@
-//! The pause menu (#479, #624; docs/product.md, Pause; m5 `D13`, `D14`, `D16`, `Pause.dc.html`):
+//! The pause menu (#479, #624; docs/decisions/0006-product.md, Pause; m5 `D13`, `D14`, `D16`, `Pause.dc.html`):
 //! a page over the darkened game, in the client's own language.
 //!
 //! Escape (or Start on a controller) opens it and closes it again: it is the run screen
@@ -26,7 +26,7 @@
 //! player's bindings. The selector is the delicious fruit: the package's sprite `cherry` (its
 //! first two frames) when it has one, else the delicious fruit the client carries
 //! (`assets/ui/cherry.png`). The game's own P-key pause is sim input and stays the game's
-//! (docs/architecture/client.md, Pause menu).
+//! (docs/ARCHITECTURE.md, Pause menu).
 
 mod options;
 mod blur;

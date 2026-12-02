@@ -5,7 +5,7 @@
 gzip-compressed, so that is the number the budget guards. CI runs `wasm-opt -Oz` on the
 wasm-bindgen output before this check (#1131); the cargo profile stays the workspace release one,
 so the native build is unchanged. The budget records today's optimized bundle with about 15%
-headroom, so growth is a deliberate change with a measured reason (docs/dev-setup.md, CI).
+headroom, so growth is a deliberate change with a measured reason (CLAUDE.md, CI).
 """
 import argparse
 import gzip
@@ -40,7 +40,7 @@ def main() -> int:
     if over_budget(size, args.budget):
         print(f'error: the compressed wasm is {size - args.budget:,} bytes over the budget; '
               'shrink the bundle or raise the budget in crates/client/web/check_size.py with a '
-              'measured reason (docs/dev-setup.md, CI)', file=sys.stderr)
+              'measured reason (CLAUDE.md, CI)', file=sys.stderr)
         return 1
     return 0
 

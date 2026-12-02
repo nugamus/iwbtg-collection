@@ -1,4 +1,4 @@
-//! Built-in `boss_item` (mechanics `boss_item`; docs/architecture/sim/builtins.md;
+//! Built-in `boss_item` (mechanics `boss_item`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/boss_item.md). Tier 2.
 //!
 //! The reward of a boss (KOT bossitem1, MIKU, XIA objBossItem). Create makes it invisible. Each

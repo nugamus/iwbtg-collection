@@ -347,7 +347,7 @@ fn open_from(world: &mut World, store: &Store, name: &str) {
     let rate = def.tick_rate.max(1);
     let checkpoints = replay.trailer.checkpoints.iter().copied().collect();
     // The keyframe count follows the room's world size, so a large room does not cost
-    // MAX_KEYFRAMES clones (docs/architecture/client/replays.md, "Replay viewer").
+    // MAX_KEYFRAMES clones (docs/ARCHITECTURE.md, "Replay viewer").
     let max_keyframes = keyframe_cap(postcard::to_allocvec(sim.world()).map_or(0, |b| b.len()));
     let initial = sim.clone();
     let live = {

@@ -1,4 +1,4 @@
-//! The admin review queue on its own listener (#58; docs/server.md, Admin access).
+//! The admin review queue on its own listener (#58; docs/ARCHITECTURE.md, Admin access).
 //!
 //! The admin router is driven in-process like the public one. Cookies are passed explicitly:
 //! a `__Host-` cookie is host-scoped in a browser, which is why the admin listener serves its

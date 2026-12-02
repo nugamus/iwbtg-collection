@@ -1,5 +1,5 @@
 //! `/catalog.json` and `/files/<sha256>` through the real router, in-process (#807;
-//! docs/server.md, Game downloads).
+//! docs/ARCHITECTURE.md, Game downloads).
 
 use std::path::{Path, PathBuf};
 

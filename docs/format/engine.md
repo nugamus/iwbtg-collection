@@ -53,7 +53,7 @@ A pack sprite loads like a package sprite, with its files under `engine/<pack>/s
 
 ## Custom physics
 
-[docs/content.md](../content.md#engines) marks a game **custom physics** when its physics differ from its pack's original, and a medley that mixes profiles is custom physics too. `iwbtg pkg check` computes it (#802, #970) by comparing two sets of profiles, field by field. Numbers compare with the sim's bitwise `Real` equality, so this is exactly what the sim runs.
+[docs/porting.md](../content.md#engines) marks a game **custom physics** when its physics differ from its pack's original, and a medley that mixes profiles is custom physics too. `iwbtg pkg check` computes it (#802, #970) by comparing two sets of profiles, field by field. Numbers compare with the sim's bitwise `Real` equality, so this is exactly what the sim runs.
 
 - The game's resolved profile (the `family` preset with `physics.toml`'s overrides applied, `kid::presets::defaults`) against the `family` its bundled pack declares; without an `engine_pack`, against the preset its `physics.toml` names.
 - Every room profile `physics/<id>.toml` that a built room names against the game's resolved profile; a file no room names is loaded and validated but does not make the package custom (#1063). A room naming the game's own file (when that file lies in `physics/`) uses the game's profile, so it is not compared twice.

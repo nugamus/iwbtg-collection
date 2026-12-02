@@ -1,7 +1,7 @@
-//! `iwbtg-client <package>`: opens a game package in a window (docs/architecture/client/view.md).
+//! `iwbtg-client <package>`: opens a game package in a window (docs/ARCHITECTURE.md).
 //! `iwbtg-client --select <folder>`: a placeholder list of the packages in a folder; quitting a
-//! game goes back to it (docs/architecture/client/shell.md).
-//! `iwbtg-client --ui-gallery`: the UI kit's component gallery (docs/architecture/client/ui.md).
+//! game goes back to it (docs/ARCHITECTURE.md).
+//! `iwbtg-client --ui-gallery`: the UI kit's component gallery (docs/ARCHITECTURE.md).
 //!
 //! The sim ticks at the game's rate on a fixed clock, whatever the frame rate; every visible
 //! instance with a sprite is drawn where the sim last put it.
@@ -11,7 +11,7 @@
 //! place a module is named: the `client_modules!` macro declares it, flattens its group into the
 //! command line, and runs its startup checks and plugin in list order. A new module adds one
 //! line here and a `Registration` in its own file, so parallel client work doesn't collide in
-//! this file (#530, docs/architecture/client/main.md).
+//! this file (#530, docs/ARCHITECTURE.md).
 
 // The browser build has no command line: `web.rs` fetches a package and runs the same module list
 // with every group's default, so the CLI path is compiled there but not called.
@@ -147,7 +147,7 @@ fn exit_code(result: Result<(), String>) -> ExitCode {
 }
 
 /// In a browser there is no command line: `web.rs` opens the UI gallery or fetches a package over
-/// HTTP and runs the client (docs/architecture/client/web.md).
+/// HTTP and runs the client (docs/ARCHITECTURE.md).
 #[cfg(target_arch = "wasm32")]
 pub fn run_web() {
     #[cfg(target_os = "unknown")]

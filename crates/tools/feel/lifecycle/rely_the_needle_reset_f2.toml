@@ -1,7 +1,7 @@
 # rely_the_needle's F2 reset (A1 family): a full restart clears the run's counters and the Kid,
 # while the save file and the difficulty survive. The reset action itself is the engine's
 # (DeleteTempAndRestart); the game's F2 goes to the title in the original, which the collection's
-# client owns (docs/games/rely-the-needle-4-2.md, the keys question), so this pins the scope a
+# client owns (the games repo PORT.md (rely-the-needle-4-2), the keys question), so this pins the scope a
 # reset must have rather than the room it lands in.
 # Evidence: spec A1-071 (F2 deletes the temp marker, stops all sounds, restarts) and the reset
 # contract's fixture (`lifecycle/reset_scope`, #1167); no recorder run presses F2 in this game.

@@ -1,4 +1,4 @@
-//! Trace case files `crates/tools/cases/<package-id>/<case>.toml` (docs/architecture/traces.md).
+//! Trace case files `crates/tools/cases/<package-id>/<case>.toml` (docs/ARCHITECTURE.md).
 //!
 //! A case says how to run one research trace on our sim and how to compare the result. It holds
 //! package ids and research trace names only, never creator content. `iwbtg trace import`
@@ -68,7 +68,7 @@ pub const DEFAULT_IGNORE: [&str; 4] = ["id", "sprite_index", "sprite_name", "mas
 pub struct TraceCase {
     /// `<game>/<trace>` under the research traces folder.
     pub source: String,
-    /// How the case is compared (docs/architecture/traces.md kinds 1 and 3).
+    /// How the case is compared (docs/ARCHITECTURE.md kinds 1 and 3).
     pub kind: CaseKind,
     /// Why the case cannot run yet; `trace check` reports it as OPEN instead of running it.
     pub open: Option<String>,

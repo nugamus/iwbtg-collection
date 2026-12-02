@@ -1,4 +1,4 @@
-//! The client-drawn mods (#550, #554; docs/product.md, Mods): Hitboxes (`HB`), No background
+//! The client-drawn mods (#550, #554; docs/decisions/0006-product.md, Mods): Hitboxes (`HB`), No background
 //! (`NB`) and Flashlight (`FL`),
 //! picked in the mod select sheet or with `--mods` (mods.rs) and read when a run opens. Both only change the picture: they read the sim's state and
 //! never write it, so the replay and every hash stay the same.

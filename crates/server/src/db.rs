@@ -1,4 +1,4 @@
-//! The SQLite database (docs/server.md, Database): one pooled file, WAL mode, migrations run at
+//! The SQLite database (docs/ARCHITECTURE.md, Database): one pooled file, WAL mode, migrations run at
 //! startup.
 //!
 //! [`connect`] is the only place that opens a database, so the binary and the tests get the same

@@ -1,6 +1,6 @@
 //! Client actions and per-tick input frames, plus the `.inputs` text format for tests and traces.
 //!
-//! See `docs/architecture/replay.md`, "Actions and input frames" and "Text inputs for tests". Games read
+//! See `docs/ARCHITECTURE.md`, "Actions and input frames" and "Text inputs for tests". Games read
 //! actions, never raw keys. Keys only appear here so the research recorder's `.inputs` files
 //! (which name original keys like `Shift`) compile to the same frames as our action-named files.
 //!
@@ -29,9 +29,9 @@
 //!   edge behavior is a named rule/profile value only where a trace proves a player feels it:
 //!   `TickRules::direct_latch` is the one such value today, and the recorder's traces cannot settle
 //!   it (register I1). No port gets a new edge model without that evidence; xia's `tap_fix` remains
-//!   a documented research gap (docs/architecture/sim/kid.md).
+//!   a documented research gap (docs/ARCHITECTURE.md).
 //! - A control press must reach the sim within [`CONTROL_LATENCY_MAX_TICKS`] ticks (F1 feel
-//!   contract, docs/architecture/replay.md).
+//!   contract, docs/ARCHITECTURE.md).
 //!
 //! The `.inputs` compiler below keeps its own two OPEN choices ([`PRESS_WHILE_HELD_SETS_PRESSED`]
 //! and [`RELEASE_WHILE_UP_SETS_RELEASED`]); they describe how a *trace file* is turned into
@@ -47,7 +47,7 @@ use crate::kid::actions::a2::A2Action;
 
 /// One client action. Each is one bit of a `u32`; bits above `Extra4` are reserved.
 ///
-/// `Pause`, `Mute` and `Reset` are the engines' P, M and F2 (docs/architecture/sim/tick.md):
+/// `Pause`, `Mute` and `Reset` are the engines' P, M and F2 (docs/ARCHITECTURE.md):
 /// they change sim state in the originals, so they are sim input. Quitting (Escape, Alt+F4) is
 /// client-only and never an action.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -72,7 +72,7 @@ pub enum Action {
     Mute = 1 << 13,
     /// F2: game reset (delete the temp save marker and restart, or the engine's gameReset).
     Reset = 1 << 14,
-    /// Generic extra actions for games that need keys beyond the standard set (docs/content.md,
+    /// Generic extra actions for games that need keys beyond the standard set (docs/porting.md,
     /// Controls). A game maps them to its own meaning; the player binds them.
     Extra1 = 1 << 15,
     /// See [`Action::Extra1`].

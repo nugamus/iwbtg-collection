@@ -1,4 +1,4 @@
-//! The retry and reset lifecycle events (docs/architecture/sim/rooms.md, R16, R17, R26, R27;
+//! The retry and reset lifecycle events (docs/ARCHITECTURE.md, R16, R17, R26, R27;
 //! decision 0005, #1149).
 //!
 //! The policies are [`crate::def::game::Lifecycle`] values. The engines' init rooms and world

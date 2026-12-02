@@ -1,6 +1,6 @@
-//! `iwbtg`: the command-line tool for agents and CI (docs/architecture/cli.md, The iwbtg CLI).
+//! `iwbtg`: the command-line tool for agents and CI (docs/ARCHITECTURE.md, The iwbtg CLI).
 //!
-//! Commands are described in docs/architecture/cli.md.
+//! Commands are described in docs/ARCHITECTURE.md.
 
 mod baseline;
 mod case;
@@ -60,7 +60,7 @@ enum Command {
     /// The script language.
     #[command(subcommand)]
     Script(ScriptCommand),
-    /// Signed removal lists for the catalog (docs/server.md, Removal list).
+    /// Signed removal lists for the catalog (docs/ARCHITECTURE.md, Removal list).
     #[command(subcommand)]
     Removals(removals_cmd::RemovalsCommand),
 }

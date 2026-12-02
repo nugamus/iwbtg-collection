@@ -1,5 +1,5 @@
 //! `iwbtg trace import`: case skeletons, sorting traces into the three kinds of
-//! docs/architecture/traces.md.
+//! docs/ARCHITECTURE.md.
 //!
 //! The importer reads the recorder command line from the `.inputs` header
 //! (`iwbtg_sim::input::trace_command`; the tracer's version string is not used) and sorts the
@@ -31,7 +31,7 @@ use crate::case::{
 };
 use crate::trace_cmd::ToolError;
 
-/// The three kinds of trace (docs/architecture/traces.md).
+/// The three kinds of trace (docs/ARCHITECTURE.md).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum TraceKind {
     /// Kind 1: a case that must diff clean.
@@ -681,7 +681,7 @@ pub fn import_text(
 
     let mut header = vec![
         format!(
-            "Imported from research trace {source} by `iwbtg trace import`; finish by hand (docs/architecture/traces.md)."
+            "Imported from research trace {source} by `iwbtg trace import`; finish by hand (docs/ARCHITECTURE.md)."
         ),
         format!(
             "Recorder: --object {} --room {} --at {} --from {}{}{}{}",
@@ -797,7 +797,7 @@ pub fn import_text(
     let room_orig = args.room.clone().unwrap_or_default();
     if args.room.is_none() {
         open.push(
-            "no --room: the trace starts from the game's boot rooms, which are client UI (docs/architecture/sim/rooms.md)".into(),
+            "no --room: the trace starts from the game's boot rooms, which are client UI (docs/ARCHITECTURE.md)".into(),
         );
     }
     let start_room = room_of(&room_orig);

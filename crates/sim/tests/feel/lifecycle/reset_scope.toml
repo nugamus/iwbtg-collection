@@ -1,4 +1,4 @@
-# What an F2 reset keeps and what it clears (R27, docs/architecture/sim/rooms.md): the save file
+# What an F2 reset keeps and what it clears (R27, docs/ARCHITECTURE.md): the save file
 # and the difficulty survive the game restart, the run counters do not.
 id = "lifecycle/reset_scope"
 impact = "F1"

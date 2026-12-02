@@ -1,4 +1,4 @@
-//! Slip-block sequence (docs/architecture/sim/numbers.md; docs/architecture/testing.md): why N11
+//! Slip-block sequence (docs/ARCHITECTURE.md; docs/ARCHITECTURE.md): why N11
 //! (`sign`) must follow N1
 //! (compare). Slip blocks (CLONE_SPEC numbers, "Slip blocks", little-trap and rely player Step)
 //! add or subtract `slip = 0.2` while a direction is held and `hspeed` is inside `maxSpeed = 3`,

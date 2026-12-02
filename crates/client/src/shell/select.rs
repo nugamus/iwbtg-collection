@@ -384,7 +384,7 @@ fn play(
 }
 
 /// How the picked mode plays a game: Time Attack the stripped game from its ranked start,
-/// Classic the game as made (docs/product.md, Two ways to play each game).
+/// Classic the game as made (docs/decisions/0006-product.md, Two ways to play each game).
 fn play_mode(mode: Option<&Mode>) -> PlayMode {
     match mode.copied().unwrap_or_default() {
         Mode::TimeAttack => PlayMode::Stripped,

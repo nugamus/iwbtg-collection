@@ -1,4 +1,4 @@
-//! The kid's physics profile, `physics.toml` (docs/architecture/sim/kid.md).
+//! The kid's physics profile, `physics.toml` (docs/ARCHITECTURE.md).
 //!
 //! Every section is an explicit struct with named fields. The `[ice]`,
 //! `[slope]`, `[ladder]` and `[flip]` sections live in `physics_ext.rs`. Every struct
@@ -199,7 +199,7 @@ pub struct KidInput {
     pub vine_keys: VineKeys,
 }
 
-/// `[events]`: ordered action lists per event (docs/architecture/sim/kid.md). Collisions, keys, alarms and the
+/// `[events]`: ordered action lists per event (docs/ARCHITECTURE.md). Collisions, keys, alarms and the
 /// boundary arrive with the collision runs and death.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -222,7 +222,7 @@ pub struct KidEvents {
     pub boundary: BoundaryModel,
 }
 
-/// `events.boundary`: how the kid handles the room edge (docs/architecture/sim/kid.md edge row).
+/// `events.boundary`: how the kid handles the room edge (docs/ARCHITECTURE.md edge row).
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]

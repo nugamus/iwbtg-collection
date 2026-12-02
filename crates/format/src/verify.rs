@@ -1,5 +1,5 @@
 //! Replay verification, shared by `iwbtg replay verify` and the server (#1565;
-//! docs/architecture/replay.md, Verification).
+//! docs/ARCHITECTURE.md, Verification).
 //!
 //! [`verify`] takes a loaded package and a replay's canonical bytes and returns a structured
 //! [`Verification`]: whether the headless run reproduced every trailer claim, the mismatches, and

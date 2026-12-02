@@ -1,4 +1,4 @@
-//! The immutable game definition the sim runs (docs/architecture/sim/world.md,
+//! The immutable game definition the sim runs (docs/ARCHITECTURE.md,
 //! collision.md, rooms.md; docs/format/v0.md).
 //!
 //! `crates/format` parses a package into a [`GameDef`]. The sim never reads files and never

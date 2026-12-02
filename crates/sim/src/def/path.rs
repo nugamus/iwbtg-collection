@@ -1,4 +1,4 @@
-//! Paths (docs/architecture/sim/motion.md, M8). `crates/format` fills it.
+//! Paths (docs/ARCHITECTURE.md, M8). `crates/format` fills it.
 
 use crate::num::Real;
 

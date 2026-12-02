@@ -1,8 +1,8 @@
-//! Kid state (docs/architecture/sim/kid.md).
+//! Kid state (docs/ARCHITECTURE.md).
 //!
 //! The core fields every family uses. Kaenbyou engine fields live in `KidStateB`, the rest in
 //! `KidStateExt`. Fields are plain data; the actions (`kid/actions/`) and `kid::api` are the
-//! only code that reads or writes them (docs/architecture/sim/world.md).
+//! only code that reads or writes them (docs/ARCHITECTURE.md).
 //!
 //! The image alpha, scales and sprite are the instance's own `Image`, not kid fields: the fade-in
 //! (A1 Step 7) and the bow snapshot read `Instance::img`. Numbers such as `run_speed` are copied

@@ -1,5 +1,5 @@
 //! Every research converter package loads in `LoadMode::Trace` with warnings only
-//! (docs/format/converter-requests.md). Needs `IWBTG_RESEARCH` (the research repo
+//! (research tools/convert-data/REQUESTS.md). Needs `IWBTG_RESEARCH` (the research repo
 //! folder); skips when it is unset. Packages are in `<research>/build/packages/<id>/`
 //! (gitignored there, built by the converter).
 

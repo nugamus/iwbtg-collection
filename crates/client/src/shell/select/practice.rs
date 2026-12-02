@@ -1,4 +1,4 @@
-//! Game select's practice pickers (#39, docs/product.md, Practice): start a run at a stage, at
+//! Game select's practice pickers (#39, docs/decisions/0006-product.md, Practice): start a run at a stage, at
 //! the game's save, or in any play room. The panel is opened by the left side's Practice button
 //! and lists the picked map's stages (a stage whose trigger enters a room), the game's own save
 //! when there is one, and every play room. Start stages the same package and map with an explicit

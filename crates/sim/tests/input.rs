@@ -6,7 +6,7 @@
 //! the profile's multiplier, a sub-tick tap still jumps, and only action bits reach the world.
 //!
 //! These are the executable form of the `input/*` F1 feel contracts in
-//! `docs/architecture/feel-contracts.md`: a hand-built A1 room (the standard parameter set), one
+//! `docs/ARCHITECTURE.md`: a hand-built A1 room (the standard parameter set), one
 //! input, one observable outcome. `evidence` is the A1 action tests and the rely input traces.
 
 use std::sync::Arc;

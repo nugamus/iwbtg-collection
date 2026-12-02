@@ -8,7 +8,7 @@
 //! position, speed 1 to 5, any direction, gravity 0.2 toward 270 times yflag, life 50 ticks,
 //! alpha 1 falling to 0. The sphere's size range is not in the spec (OPEN); it is drawn at
 //! 0.05 to 0.10 of the 64 px `pt_shape_sphere` so a drop is a few pixels across, as the
-//! original's look at 640x480. Logged as a known difference in `docs/games/kaenbyou.md`.
+//! original's look at 640x480. Logged as a known difference in `the games repo PORT.md (kaenbyou)`.
 //!
 //! A `particle_system` kind's systems are drawn by [`crate::particles`]; a particles-mode
 //! `blood_emitter` is not in that module's tracker (#766) and its picture comes from here.

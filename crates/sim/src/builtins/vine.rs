@@ -1,4 +1,4 @@
-//! Built-in `vine` (WalljumpL, WalljumpR; mechanics `vine`; docs/architecture/sim/builtins.md;
+//! Built-in `vine` (WalljumpL, WalljumpR; mechanics `vine`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/vine.md). Tier 2.
 //!
 //! No events: all the logic is in the kid, which reads the `vine_l` and `vine_r` classes. `side`

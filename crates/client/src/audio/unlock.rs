@@ -1,5 +1,5 @@
 //! Audio lock: a browser plays no sound until the page has had a key press, click or touch
-//! (docs/architecture/client/audio.md, Web audio unlock). Until then the audio module holds every
+//! (docs/ARCHITECTURE.md, Web audio unlock). Until then the audio module holds every
 //! looping tune that starts, with no sound voice yet, and drops one-shot sounds; when the lock
 //! opens, each held tune starts where the tick clock says it is (`MusicSync`), so the first
 //! room's music comes in on the beat. A note in the corner says how to turn the sound on.

@@ -1,4 +1,4 @@
-//! Instance lifetime rules (docs/architecture/sim/world.md, "Creation and destruction"; A1 of
+//! Instance lifetime rules (docs/ARCHITECTURE.md, "Creation and destruction"; A1 of
 //! #1174).
 //!
 //! `gm8` leaves a destroyed instance in the store until the end-of-tick sweep. Queries, events,

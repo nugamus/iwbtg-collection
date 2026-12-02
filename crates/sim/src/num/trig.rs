@@ -3,7 +3,7 @@
 //! GM8 runs on the x87 FPU, whose FSIN and FCOS differ from libm in the last bits. The kid's gravity uses
 //! `gravity_direction` trig, and the drift this causes is a known trick. So [`dsin`] and
 //! [`dcos`] first look the angle up in [`TRIG_TABLE`], which holds exact bit patterns with a
-//! named source, and use libm for every other angle (docs/architecture.md, "Trig fidelity").
+//! named source, and use libm for every other angle (docs/ARCHITECTURE.md, "Trig fidelity").
 //!
 //! M6 (CLONE_SPEC numbers and motion U6): x87 vs libm for the trig bits. Every table
 //! entry equals libm on the radian value. The trace recorder is binary64 (Confirmed (recorder):

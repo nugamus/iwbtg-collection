@@ -1,7 +1,7 @@
 //! Rounding, integer conversion and the small GML helpers built on exact operations.
 //!
 //! Everything here is exact IEEE (no transcendental math), so hardware f64 is safe. Functions
-//! whose result depends on an open rule take the run's [`NumRules`] (docs/architecture/sim/numbers.md).
+//! whose result depends on an open rule take the run's [`NumRules`] (docs/ARCHITECTURE.md).
 
 use super::compare::epsilon;
 use super::{NumError, Real};
@@ -113,7 +113,7 @@ pub fn frac(x: Real) -> Real {
 /// The default fits the recorder (CLONE_SPEC numbers, Confirmed (recorder)): an hspeed from
 /// `-1.4e-14` to `-9e-14` has sign 0 and `-1e-13` has sign -1
 /// (`traces/little-trap/num-eps-slip-b.csv` rows 50-51, `num-eps-slip-c.csv` rows 50-100).
-/// Slip blocks subtract `slip * sign(hspeed)`, so N11 must follow N1 (docs/architecture/sim/numbers.md).
+/// Slip blocks subtract `slip * sign(hspeed)`, so N11 must follow N1 (docs/ARCHITECTURE.md).
 pub fn sign(x: Real, r: &NumRules) -> Real {
     let v = x.get();
     let e = match r.sign {
@@ -165,7 +165,7 @@ pub fn gm_max(a: Real, b: Real, r: &NumRules) -> Real {
 
 /// How many times GML `repeat (x)` runs its body: the rounded value of `x` (Confirmed, manual),
 /// rounding half to even (Inferred), and 0 when that is 0 or less. It takes the rules so a later
-/// `engine_rev` can change the rounding without a new signature (docs/architecture/sim/scripts.md).
+/// `engine_rev` can change the rounding without a new signature (docs/format/script-host.md).
 ///
 /// Errors on NaN or infinity, and on a value outside i64 (`OutOfRange`). The script step budget
 /// bounds what a large count can cost.

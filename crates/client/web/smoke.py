@@ -4,7 +4,7 @@
 Packs a fixture package with the native `iwbtg pkg pack`, serves `crates/client/web` on a local
 port, and loads `?package=<file>` in headless Chrome. The page fetches the `.iwbz`, unpacks it
 into `PackageFiles` and logs `package <id> loaded: gameplay hash <hex>`
-(docs/architecture/client/web.md); this script asserts that hash equals the native one and that
+(docs/ARCHITECTURE.md); this script asserts that hash equals the native one and that
 the page did not panic. Chrome needs WebGL2; the SwiftShader flags make that work without a GPU.
 
 It then plays a second package that starts a looping tune, with the same browser driven over the
@@ -14,7 +14,7 @@ web build deadlocked inside music sync the moment the first key unlocked the aud
 `--no-sustained` to keep the old load-only check, or `--session-seconds` to lengthen it.
 
 Run after `cargo build --release --target wasm32-unknown-unknown` and `wasm-bindgen` have written
-`crates/client/web/pkg/` (docs/dev-setup.md, The client in a browser). `--chrome` or `$CHROME`
+`crates/client/web/pkg/` (CLAUDE.md, The client in a browser). `--chrome` or `$CHROME`
 picks a browser; otherwise common names and install paths are tried.
 """
 import argparse
@@ -475,7 +475,7 @@ def main():
     web_dir = args.web_dir.resolve()
     if not (web_dir / 'pkg' / 'iwbtg-client.js').is_file():
         raise SystemExit(f'{web_dir}/pkg is missing; build the bundle first '
-                         '(docs/dev-setup.md, The client in a browser)')
+                         '(CLAUDE.md, The client in a browser)')
     chrome = chrome_path(args.chrome)
 
     archive = web_dir / (args.package_dir.resolve().stem + '.iwbz')

@@ -1,8 +1,8 @@
 //! Deterministic simulation for IWBTG Collection.
 //!
 //! No Bevy, no IO, no threads, no clock. The same package and inputs give bit-identical state on
-//! Windows, WASM and Linux. See `docs/architecture/sim.md` and the open-question registers in
-//! `docs/architecture/sim/register-*.md`.
+//! Windows, WASM and Linux. See `docs/ARCHITECTURE.md` and the open-question registers in
+//! `docs/ARCHITECTURE.mdregister-*.md`.
 #![forbid(unsafe_code)]
 #![deny(
     clippy::print_stdout,
@@ -71,7 +71,7 @@ pub use world::{Ctx, SimStatus, World};
 /// (#1157/#1292, bumped by #1303).
 pub const SIM_VERSION: u32 = 2;
 
-/// The freeze point (docs/architecture/versioning.md): the first `SIM_VERSION` whose outcomes are
+/// The freeze point (docs/ARCHITECTURE.md): the first `SIM_VERSION` whose outcomes are
 /// kept. `None` until the freeze, and the bump check (`tests/sim_version_bump.rs`) is inert. Once
 /// set, a change to any pinned golden hash without a `SIM_VERSION` bump fails that test and
 /// `cargo xtask repin`.

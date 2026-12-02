@@ -1,4 +1,4 @@
-//! healthchecks.io pings (docs/server.md, Logs and monitoring; #155).
+//! healthchecks.io pings (docs/ARCHITECTURE.md, Logs and monitoring; #155).
 //!
 //! `HEALTHCHECKS_URL` names the check's ping URL; [`ping_forever`] GETs it at startup and every
 //! [`INTERVAL`]. Unset, the binary never spawns it. Every failure is a log line, never a return:
@@ -7,7 +7,7 @@
 
 use std::time::Duration;
 
-/// How often healthchecks.io expects a ping (docs/server.md, Logs and monitoring).
+/// How often healthchecks.io expects a ping (docs/ARCHITECTURE.md, Logs and monitoring).
 pub const INTERVAL: Duration = Duration::from_secs(5 * 60);
 
 /// A stalled connect must not hold a blocking worker indefinitely.

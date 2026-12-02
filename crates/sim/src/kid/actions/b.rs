@@ -1,5 +1,5 @@
 //! Kid actions specific to Kaenbyou engine (kid/kaenbyou.md: the `cur_jumps` jump, the polling Alarm 0 cut;
-//! docs/architecture/sim/kid.md). `slope_b`, `set_view_angle` and the yflag flip are
+//! docs/ARCHITECTURE.md). `slope_b`, `set_view_angle` and the yflag flip are
 //! later sub-issues of #14.
 
 use serde::Deserialize;

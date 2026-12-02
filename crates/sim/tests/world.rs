@@ -1,6 +1,6 @@
 //! World API (spawn, destroy, change_kind, first_of, kid, count_of), the collision phase and the
-//! state hash (docs/architecture/sim/world.md; docs/architecture/sim/tick.md;
-//! docs/architecture/sim/hash.md; docs/architecture/testing.md).
+//! state hash (docs/ARCHITECTURE.md; docs/ARCHITECTURE.md;
+//! docs/ARCHITECTURE.md; docs/ARCHITECTURE.md).
 
 use crate::support;
 

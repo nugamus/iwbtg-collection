@@ -1,4 +1,4 @@
-//! The F3 debug overlay (docs/architecture/client/overlay.md): ticks and frames per second, the
+//! The F3 debug overlay (docs/ARCHITECTURE.md): ticks and frames per second, the
 //! tick, the room, the kid's position and speed, the input the last tick saw, and how long the
 //! UI took to answer the last key or click (`ui::latency`).
 //!

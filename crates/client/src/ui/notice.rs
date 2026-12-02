@@ -1,5 +1,5 @@
 //! Notices: a short message in a corner of the window, out of the game, that fades after a few
-//! seconds (docs/architecture/client/ui.md; m5 `D2_Notifications`, `D3_NoticesInRun`). Outside a
+//! seconds (docs/ARCHITECTURE.md; m5 `D2_Notifications`, `D3_NoticesInRun`). Outside a
 //! run a notice drops in under the toolbar's bell, top right; in a run it slides in at the bottom
 //! of the leaderboard's column (`Area`), never over the game. Each kind has its tone and icon, and
 //! every notice also goes into the bell's list (`notifications.rs`). Anything can post one with [`post`], from any

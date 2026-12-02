@@ -1,5 +1,5 @@
 //! The global input bindings: which keys and controller inputs stand for which client action
-//! (docs/content.md, Controls). One set for every game, defaulting to the fangame standard. The
+//! (docs/porting.md, Controls). One set for every game, defaulting to the fangame standard. The
 //! player's changes live in the `[bindings]` table of the settings file (settings.rs); only the
 //! actions it names differ from the defaults.
 //!

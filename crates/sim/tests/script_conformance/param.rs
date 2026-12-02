@@ -116,7 +116,7 @@ fn game() -> Game {
         source: SCRIPT.into(),
     });
     // The loader interns every object and placement param; the script's own variables are
-    // declared too (docs/architecture/sim/world.md, "Variable ids").
+    // declared too (docs/ARCHITECTURE.md, "Variable ids").
     for (name, id) in [
         ("speed", SPEED),
         ("mode", MODE),

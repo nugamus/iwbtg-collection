@@ -1,6 +1,6 @@
 //! Where the client keeps what it remembers between sessions: the settings file (`settings.rs`,
 //! with the bindings), the save slots (`savefile.rs`) and the local stats (`stats/`). One small interface, two backends
-//! (docs/architecture/client/storage.md):
+//! (docs/ARCHITECTURE.md):
 //!
 //! - native: files under the user's config or data folder, written beside the file and renamed
 //!   so a crash never leaves half a file;
@@ -130,7 +130,7 @@ mod backend {
         /// Config: `$IWBTG_CONFIG_DIR`, else `%APPDATA%` on Windows, else `$XDG_CONFIG_HOME` or
         /// `~/.config`, then `iwbtg-collection`. Data: `%LOCALAPPDATA%` on Windows, else
         /// `$XDG_DATA_HOME` or `~/.local/share`, then `iwbtg-collection`. macOS follows the
-        /// non-Windows rule (docs/architecture/client/storage.md has the table).
+        /// non-Windows rule (docs/ARCHITECTURE.md has the table).
         pub fn open(area: Area) -> Option<Backend> {
             let env = |k: &str| std::env::var_os(k);
             root(area, cfg!(windows), &env).map(|root| Backend { root, quota: None })
@@ -413,7 +413,7 @@ mod tests {
         assert_eq!(hex::unhex("aéb"), None, "not ASCII");
     }
 
-    /// The folders the docs list per OS (docs/architecture/client/storage.md, #107).
+    /// The folders the docs list per OS (docs/ARCHITECTURE.md, #107).
     #[test]
     fn native_folders_per_os() {
         use std::path::PathBuf;

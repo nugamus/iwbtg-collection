@@ -1,4 +1,4 @@
-//! A1 of #1174: one visibility predicate and the two lifetime modes (docs/architecture/sim/world.md).
+//! A1 of #1174: one visibility predicate and the two lifetime modes (docs/ARCHITECTURE.md).
 
 use iwbtg_sim::collide::{Target, place_meeting};
 use iwbtg_sim::def::ClassMask;

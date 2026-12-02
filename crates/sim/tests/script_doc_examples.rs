@@ -7,13 +7,13 @@ use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::host::Iws;
 use iwbtg_sim::script::validate::{EVENT_FNS, validate};
 
-const ARCHITECTURE: &str = include_str!("../../../docs/architecture/sim/scripts.md");
+const ARCHITECTURE: &str = include_str!("../../../docs/format/script-host.md");
 const DOCS: [(&str, &str); 3] = [
     (
         "docs/format/scripts.md",
         include_str!("../../../docs/format/scripts.md"),
     ),
-    ("docs/architecture/sim/scripts.md", ARCHITECTURE),
+    ("docs/format/script-host.md", ARCHITECTURE),
     (
         "docs/decisions/0001-script-language.md",
         include_str!("../../../docs/decisions/0001-script-language.md"),

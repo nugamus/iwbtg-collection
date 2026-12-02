@@ -1,4 +1,4 @@
-//! Progress flags (#1384; docs/architecture/sim/scripts.md, "State").
+//! Progress flags (#1384; docs/format/script-host.md, "State").
 //!
 //! A flag is a named boolean a script sets once and reads later. Flags are progress, so they
 //! live in the save slot: a save carries the names of the true flags, and a load sets them

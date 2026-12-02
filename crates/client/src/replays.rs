@@ -1,5 +1,5 @@
-//! Every run is recorded as a replay (`.iwbr`, docs/architecture/replay.md) and kept in the data
-//! area of `storage.rs` (docs/architecture/client/replays.md; #476), for the replay viewer and
+//! Every run is recorded as a replay (`.iwbr`, docs/ARCHITECTURE.md) and kept in the data
+//! area of `storage.rs` (docs/ARCHITECTURE.md; #476), for the replay viewer and
 //! upload (M7) to use later.
 //!
 //! A run is one sim: the client's start, and each quick-retry or auto-retry after it. The
@@ -44,7 +44,7 @@ pub const INDEX: &str = "replays/index.txt";
 /// more when the stats boards' PBs alone are more ([`to_remove`]). Natively every replay is kept.
 pub const WEB_KEEP: usize = 50;
 
-/// A new random RNG seed for a run (docs/product.md: ranked runs use a random seed per run, as
+/// A new random RNG seed for a run (docs/decisions/0006-product.md: ranked runs use a random seed per run, as
 /// the originals do). Never used inside the sim; the replay header carries it.
 pub fn fresh_seed() -> u32 {
     #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
@@ -515,7 +515,7 @@ impl Plugin for ReplaysPlugin {
             let mods = crate::mods::RunMods::of(w);
             let mut recorder = Recorder::new(store, hash, mods);
             // Practice and Save states runs are never recorded: a restored state breaks an
-            // input-only replay (`docs/architecture/replay.md`).
+            // input-only replay (`docs/ARCHITECTURE.md`).
             let practice = w
                 .get_resource::<crate::practice::Practice>()
                 .is_some_and(|p| p.0);

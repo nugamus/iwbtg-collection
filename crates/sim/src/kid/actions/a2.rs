@@ -1,4 +1,4 @@
-//! Kid actions specific to the Aslant variant (kid/yuutu-aslant.md; docs/architecture/sim/kid.md).
+//! Kid actions specific to the Aslant variant (kid/yuutu-aslant.md; docs/ARCHITECTURE.md).
 
 use serde::Deserialize;
 

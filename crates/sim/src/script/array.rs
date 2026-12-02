@@ -1,4 +1,4 @@
-//! Stored arrays and globals in scripts (#997; docs/architecture/sim/scripts.md, "Arrays and
+//! Stored arrays and globals in scripts (#997; docs/format/script-host.md, "Arrays and
 //! globals").
 //!
 //! A variable that holds an array ([`Value::Array`]) reads as a [`VarArray`]: a copy of the

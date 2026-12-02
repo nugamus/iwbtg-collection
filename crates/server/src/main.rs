@@ -1,4 +1,4 @@
-//! `iwbtg-server`: the IWBTG Collection leaderboard server (docs/server.md).
+//! `iwbtg-server`: the IWBTG Collection leaderboard server (docs/ARCHITECTURE.md).
 //!
 //! Opens the SQLite database and runs its migrations, then serves the HTTP surface (#153).
 
@@ -50,7 +50,7 @@ struct Cli {
 
 #[tokio::main]
 async fn main() -> ExitCode {
-    // JSON logs on stdout (docs/server.md, Logs and monitoring).
+    // JSON logs on stdout (docs/ARCHITECTURE.md, Logs and monitoring).
     tracing_subscriber::fmt().json().init();
     let cli = Cli::parse();
     if cli.admin_new_secret {

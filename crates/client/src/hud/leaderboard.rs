@@ -1,5 +1,5 @@
 //! The live leaderboard, the HUD's left column (`Leaderboard.dc.html`, `LbStates.dc.html`,
-//! `Hud169Local.dc.html`; docs/product.md, In-game display). Modelled on osu!lazer's gameplay
+//! `Hud169Local.dc.html`; docs/decisions/0006-product.md, In-game display). Modelled on osu!lazer's gameplay
 //! leaderboard: you start at #1 at 0:00 and fall as your time passes other runs' final times.
 //!
 //! This is the Local scope: your own top runs on this map, mode and mod combination, from the
@@ -57,7 +57,7 @@ pub struct Entry {
 
 /// Your place, from 1, at `elapsed` ticks among `entries` (fastest first): every run that took
 /// `elapsed` ticks or fewer is ahead: you drop below a run only once your tick count exceeds
-/// its, and on a tie it stays ahead (docs/product.md, Leaderboards).
+/// its, and on a tie it stays ahead (docs/decisions/0006-product.md, Leaderboards).
 pub fn place(entries: &[Entry], elapsed: u64) -> usize {
     1 + entries.partition_point(|e| e.ticks <= elapsed)
 }

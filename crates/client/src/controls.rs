@@ -1,4 +1,4 @@
-//! The controls panel (#52; docs/architecture/client/controls.md): a searchable list of the
+//! The controls panel (#52; docs/ARCHITECTURE.md): a searchable list of the
 //! games in a folder, the selected game's actions with its `[controls]` labels for `extra1` to
 //! `extra4` (docs/format/game.md), and rebinding of the global bindings by keyboard.
 //!

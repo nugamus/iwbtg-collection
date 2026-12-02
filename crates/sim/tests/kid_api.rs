@@ -1,5 +1,5 @@
-//! Kid state, globals and `kid::api` on hand-built worlds (docs/architecture/sim/kid.md;
-//! docs/architecture/sim/world.md).
+//! Kid state, globals and `kid::api` on hand-built worlds (docs/ARCHITECTURE.md;
+//! docs/ARCHITECTURE.md).
 
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{Builtin, GameDef, KindDef, KindId, ParamValue, Params, RoomDef};

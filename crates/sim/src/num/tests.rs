@@ -629,7 +629,7 @@ fn libm_golden_bits() {
 
 // ---- Degree trig ----
 
-/// The value docs/architecture.md names: gravity 0.4 at gravity_direction 270 gives this hspeed
+/// The value docs/ARCHITECTURE.md names: gravity 0.4 at gravity_direction 270 gives this hspeed
 /// in the recorder traces, bit for bit (M6; `traces/showdown/t-mot-03-a.csv`, `kaenbyou/stand.csv`).
 #[test]
 fn gravity_270_matches_trace_value() {

@@ -1,4 +1,4 @@
-//! The player card (#496; docs/architecture/client/card.md): compact in the game select footer,
+//! The player card (#496; docs/ARCHITECTURE.md): compact in the game select footer,
 //! expanded on results with what the run changed. Artboard `ProfileCard.dc.html`, variants
 //! `footer`, `results` and `results-compact` (results at 4:3).
 //!
@@ -41,7 +41,7 @@ impl crate::registration::ClientModule for Registration {
 }
 
 /// Games in the collection until game select has a library (#148): the 20-game shortlist
-/// (docs/roadmap.md, M5).
+/// (the GitHub milestones, M5).
 pub const COLLECTION_GAMES: usize = 20;
 
 /// The three sizes of the artboard.

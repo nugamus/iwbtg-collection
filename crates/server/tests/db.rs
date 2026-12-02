@@ -1,10 +1,10 @@
-//! The SQLite file, its schema and the startup migrations (#153; docs/server.md, Schema).
+//! The SQLite file, its schema and the startup migrations (#153; docs/ARCHITECTURE.md, Schema).
 
 use iwbtg_server::db;
 
 use crate::support::TempDir;
 
-/// Every table docs/server.md names, plus the migration ledger sqlx keeps.
+/// Every table docs/ARCHITECTURE.md names, plus the migration ledger sqlx keeps.
 const TABLES: [&str; 6] = [
     "accounts",
     "identities",
@@ -67,7 +67,7 @@ async fn connecting_twice_does_not_rerun_migrations() {
 
 /// The connect options are per connection, not just per pool: `journal_mode` is a file property,
 /// but `foreign_keys`, `busy_timeout` and `synchronous` are set anew on each connection
-/// (docs/server.md, Schema).
+/// (docs/ARCHITECTURE.md, Schema).
 #[tokio::test]
 async fn every_connection_has_the_pragmas() {
     let dir = TempDir::new("pragmas");
@@ -143,7 +143,7 @@ async fn a_failed_migration_stops_startup() {
 }
 
 /// The failure path end to end: the binary exits before the listener binds, so a half-migrated
-/// file is never served (docs/server.md, Schema).
+/// file is never served (docs/ARCHITECTURE.md, Schema).
 #[tokio::test]
 async fn a_failed_migration_exits_before_listening() {
     let dir = TempDir::new("no-serve");

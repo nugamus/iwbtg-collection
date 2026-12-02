@@ -1,4 +1,4 @@
-//! The kid built-in (docs/architecture/sim/kid.md).
+//! The kid built-in (docs/ARCHITECTURE.md).
 //!
 //! The kid's events run ordered lists of named actions read from `physics.toml`; every spec rule
 //! is a field value or a named action in `actions/`. Nothing family-specific hides in an
@@ -54,7 +54,7 @@ use crate::world::{Ctx, Flow, InstId};
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub struct KidOutput {}
 
-/// One named action in a `physics.toml` event list (`step = ["walk", "jump", ...]`, docs/architecture/sim/kid.md).
+/// One named action in a `physics.toml` event list (`step = ["walk", "jump", ...]`, docs/ARCHITECTURE.md).
 ///
 /// Split by owner like `KindState`: each part is the enum of one file under `actions/`, and the
 /// name in the file picks the part whose enum has that name (`untagged`). Names must be unique
@@ -137,7 +137,7 @@ fn run_script_slot(
 }
 
 /// One named collision run in `events.collisions` (`{ with = "block", run = "block_standard" }`,
-/// docs/architecture/sim/kid.md). Split by owner like [`KidAction`].
+/// docs/ARCHITECTURE.md). Split by owner like [`KidAction`].
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 #[serde(untagged)]

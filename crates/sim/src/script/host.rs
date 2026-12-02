@@ -1,5 +1,5 @@
 //! The Rhai host (`Engine::new_raw()`, our packages only, `eval`, `**`, `**=` disabled;
-//! docs/architecture/sim/scripts.md, decision 0001). [`Iws`] is the engine; [`ScriptRuntime`] is the
+//! docs/format/script-host.md, decision 0001). [`Iws`] is the engine; [`ScriptRuntime`] is the
 //! game's compiled scripts on top of it, and runs the script part of an event.
 //!
 //! World access without unsafe code: while a script runs, `on_event` parks the live `World` in

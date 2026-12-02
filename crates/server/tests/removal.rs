@@ -1,4 +1,4 @@
-//! `/removals.json` through the real router, in-process (#808; docs/server.md, Removal list).
+//! `/removals.json` through the real router, in-process (#808; docs/ARCHITECTURE.md, Removal list).
 
 use std::path::PathBuf;
 

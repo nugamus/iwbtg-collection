@@ -1,5 +1,5 @@
 //! The one background system behind every screen (select, loading, gameplay, pause, results;
-//! docs/product.md, Look and screen; artboard `Backdrop.dc.html`).
+//! docs/decisions/0006-product.md, Look and screen; artboard `Backdrop.dc.html`).
 //!
 //! Screens never draw a background of their own. They set the [`Backdrop`] resource: the art
 //! (a handle from [`art_image`]), the dim for that screen ([`dim`]) and the player's blur. The art

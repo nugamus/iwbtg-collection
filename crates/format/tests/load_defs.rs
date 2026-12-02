@@ -1,4 +1,4 @@
-//! Loader tests (docs/architecture/sim/builtins.md; docs/format/physics.md, timelines.md,
+//! Loader tests (docs/ARCHITECTURE.md; docs/format/physics.md, timelines.md,
 //! paths.md, sounds.md): physics (current and legacy forms, sprite names, `required` tricks),
 //! params against `builtins::param_specs`, timelines, paths, sounds. Packages are built in memory.
 

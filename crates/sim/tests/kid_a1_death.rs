@@ -1,5 +1,5 @@
 //! Kid death, the Create-time engine actions, the play timer and the family presets
-//! (docs/architecture/sim/kid.md; kid/yuutu.md "Death", "Create", "Alarm 0").
+//! (docs/ARCHITECTURE.md; kid/yuutu.md "Death", "Create", "Alarm 0").
 
 use iwbtg_sim::def::physics::{
     DeathStep, JumpRulesDraft, KidEventsDraft, KidNumbersDraft, PhysicsProfileDraft,

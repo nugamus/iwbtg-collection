@@ -1,4 +1,4 @@
-//! Timing triggers and splits (docs/architecture/sim/tick.md row 16; docs/architecture/cli.md).
+//! Timing triggers and splits (docs/ARCHITECTURE.md row 16; docs/ARCHITECTURE.md).
 //!
 //! Timing counts ticks, never rendered frames. Evaluated at tick row 16.
 //!
@@ -73,7 +73,7 @@ pub struct TimingState {
     /// The `start` trigger fired.
     pub started: bool,
     /// A stripped run's timer has started: set by the first tick whose frame has any action
-    /// (`stripped::begin_tick`, docs/product.md, Two ways to play each game). Play original
+    /// (`stripped::begin_tick`, docs/decisions/0006-product.md, Two ways to play each game). Play original
     /// counts from its start trigger and leaves this false.
     #[serde(default)]
     pub timer_started: bool,

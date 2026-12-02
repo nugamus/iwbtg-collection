@@ -1,4 +1,4 @@
-//! `script_execute` (#1533; docs/architecture/sim/scripts.md, census group "meta").
+//! `script_execute` (#1533; docs/format/script-host.md, census group "meta").
 //!
 //! `script_execute("name", args...)` calls a package script function by name: the name must be a
 //! literal, so the validator resolves it (and the argument count) against all the package's

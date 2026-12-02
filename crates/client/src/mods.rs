@@ -1,5 +1,5 @@
 //! The run's mods: `--mods` seeds [`RunMods`], game select's mod select sheet changes it, and
-//! each run reads it when it opens (docs/product.md, Mods; the table is `iwbtg_sim::mods::MODS`).
+//! each run reads it when it opens (docs/decisions/0006-product.md, Mods; the table is `iwbtg_sim::mods::MODS`).
 //!
 //! Sudden Death: the tick that raises the death counter is the run's last. The sim stops
 //! ticking there and a "Run over" banner shows; the window stays open on that frame until the

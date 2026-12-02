@@ -1,4 +1,4 @@
-//! Built-in `bullet_blocker` (mechanics `bullet_blocker`; docs/architecture/sim/builtins.md;
+//! Built-in `bullet_blocker` (mechanics `bullet_blocker`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/bullet_blocker.md). Tier 2.
 //!
 //! Collision with a kid bullet destroys the bullet. With `except_when_overlapping_kid` (WAN

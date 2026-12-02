@@ -1,5 +1,5 @@
 //! The script error screen (#101; docs/format/README.md, principle 3;
-//! docs/architecture/client/script_error.md): a script error stops that game, never the client.
+//! docs/ARCHITECTURE.md): a script error stops that game, never the client.
 //!
 //! When the sim halts (`SimStatus::Halted`: a script error, or a case the sim refuses to guess)
 //! the run goes to `RunScreen::Error` (shell, #839): the sim does not tick, `OnEnter` hides the

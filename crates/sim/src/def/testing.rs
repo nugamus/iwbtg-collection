@@ -1,4 +1,4 @@
-//! Hand-built game definitions for tests and golden rooms (docs/architecture/sim/determinism.md).
+//! Hand-built game definitions for tests and golden rooms (docs/ARCHITECTURE.md).
 //!
 //! No IO, so tests on every target
 //! (wasm32 included) can use it.

@@ -1,4 +1,4 @@
-//! `iwbtg feel`: run and sweep feel contracts (docs/architecture/feel-contracts.md, #1167).
+//! `iwbtg feel`: run and sweep feel contracts (docs/ARCHITECTURE.md, #1167).
 //!
 //! A contract is data: a scenario plus assertions over what a player can observe. The loader,
 //! validator and evaluator live in the shared test module (`crates/sim/tests/feel/mod.rs`),
@@ -168,7 +168,7 @@ fn has_trace(contract: &contract::Contract) -> bool {
 
 /// Checks a contract's `trace` links against `cases`: each names a case by its `source`, the case
 /// is OK or OPEN with a reason, and every metric the contract asserts is in the linked cases'
-/// `required` set (the F1 rule in docs/architecture/feel-contracts.md).
+/// `required` set (the F1 rule in docs/ARCHITECTURE.md).
 fn check_trace_links(contract: &contract::Contract, cases: &Path) -> Result<(), String> {
     let mut sources = Vec::new();
     let mut required: BTreeSet<String> = BTreeSet::new();

@@ -1,4 +1,4 @@
-//! Built-in `drop_platform` (mechanics `drop_platform`; docs/architecture/sim/builtins.md;
+//! Built-in `drop_platform` (mechanics `drop_platform`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/drop_platform.md). Tier 2.
 //!
 //! A platform that falls or rises when the kid stands on it. The kid is the first kid in the

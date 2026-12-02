@@ -1,5 +1,5 @@
 //! Kid actions specific to Little Runner variant (kid/yuutu-little-runner.md: little-runner's End Step;
-//! docs/architecture/sim/kid.md).
+//! docs/ARCHITECTURE.md).
 
 use serde::Deserialize;
 

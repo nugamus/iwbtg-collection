@@ -1,6 +1,6 @@
 //! Sound and music: plays the sim's `SoundOutput` events, and the script cues `emit` and `shake`.
 //! The sim decides what plays and for how long (its sound model); this only makes the noise.
-//! The audio offset delays playback only, never the sim (docs/content.md, Controls and audio).
+//! The audio offset delays playback only, never the sim (docs/porting.md, Controls and audio).
 //! `--mute`, `IWBTG_MUTE=1` and every `--screenshot` run play nothing; the volumes come from the
 //! settings file. In a browser the sound waits for the first key or click ([`unlock`]).
 
@@ -551,7 +551,7 @@ pub fn reset(world: &mut World) {
 pub struct Voice(SoundTarget, f32, bool);
 
 /// Seeks a looping tune back when it drifts more than this many ticks from the tick clock
-/// (docs/product.md, Music sync).
+/// (docs/decisions/0006-product.md, Music sync).
 pub const MAX_DRIFT_TICKS: f64 = 2.0;
 
 /// Ticks to leave a tune alone after it starts or is seeked: its position takes a moment to settle.

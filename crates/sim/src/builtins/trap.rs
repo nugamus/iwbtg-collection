@@ -1,4 +1,4 @@
-//! Built-in `trap` (mechanics `trap`; docs/architecture/sim/builtins.md; docs/format/builtins/trap.md).
+//! Built-in `trap` (mechanics `trap`; docs/ARCHITECTURE.md; docs/format/builtins/trap.md).
 //! Tier 2.
 //!
 //! A trap launches once, when its trigger has fired (`trigger_model`, see `trigger::fired`) and

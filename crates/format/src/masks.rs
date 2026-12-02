@@ -1,5 +1,5 @@
 //! Collision masks from RGBA pixels (docs/format/assets.md; C5 and C15 in
-//! docs/architecture/sim/register-collision.md).
+//! docs/ARCHITECTURE.md).
 //!
 //! Rules (CLONE_SPEC collision, "How the manual defines masks", Confirmed manual 202_00):
 //! only pixels inside the bounding box count; the shape is precise (per pixel), the box, a disk

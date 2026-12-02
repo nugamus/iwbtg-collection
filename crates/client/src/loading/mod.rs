@@ -1,5 +1,5 @@
-//! The loading card (#495; docs/product.md, Game select and loading;
-//! docs/architecture/client/loading.md): between game select and the run, from the artboards
+//! The loading card (#495; docs/decisions/0006-product.md, Game select and loading;
+//! docs/ARCHITECTURE.md): between game select and the run, from the artboards
 //! `Loading.dc.html` and `LoadingUnranked.dc.html` (docs/design/mockups/m4).
 //!
 //! It shows when the client opens a package: title, creator, map, your PB, the stage count and

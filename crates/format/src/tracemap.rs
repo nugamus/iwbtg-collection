@@ -1,5 +1,5 @@
 //! `tests/trace-map.toml`: original GameMaker names to our package ids, written by the research
-//! converter (docs/format/v0.md; docs/architecture/traces.md; research `converter/FORMAT_NOTES.md`
+//! converter (docs/format/v0.md; docs/ARCHITECTURE.md; research `converter/FORMAT_NOTES.md`
 //! section 12).
 //!
 //! The trace map is research data: it is never shipped or hashed (`tests/`). Tools use it to map
@@ -57,7 +57,7 @@ pub struct TraceRoom {
 /// One original object.
 #[derive(Clone, PartialEq, Eq, Debug, Default)]
 pub struct TraceObject {
-    /// GameMaker object index (the object order source, docs/architecture/sim/world.md).
+    /// GameMaker object index (the object order source, docs/ARCHITECTURE.md).
     pub index: Option<u32>,
     /// Our kind (`block`, `@spike_up`); empty for engine objects with no package kind.
     pub kind: String,

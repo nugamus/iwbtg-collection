@@ -1,4 +1,4 @@
-//! Path following (docs/architecture/sim/motion.md, M8; UNKNOWN U9, U-MECH-4). Tier 2.
+//! Path following (docs/ARCHITECTURE.md, M8; UNKNOWN U9, U-MECH-4). Tier 2.
 //!
 //! One system in the R30 tick scheduler: `TimingRules::paths` declares the path clock to be
 //! ticks, and [`advance`] moves the position once, inside automatic motion.
@@ -37,7 +37,7 @@ pub struct PathRun {
     /// GM `path_scale`.
     pub scale: Real,
     /// GM `path_orientation`, degrees. The M8 default: the path's points rotate about its first
-    /// point before the relative anchor and scale apply (docs/architecture/sim/motion.md, OPEN
+    /// point before the relative anchor and scale apply (docs/ARCHITECTURE.md, OPEN
     /// until TR-MECH-02).
     pub orientation: Real,
     /// Start position for a relative path.

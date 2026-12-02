@@ -237,7 +237,7 @@
       "w": 440,
       "size": "m",
       "fill": "orange",
-      "text": "Still open: the status set (Ranked / Unranked / …), the mod list (SD, MR, HB, NB, FL, SS, SL, FA are examples of the kinds in docs/product.md, not decisions), the star rating formula, whether the death heatmap stays, the overall rank on the player card (needs the performance system) and the result badges (ideas, no system yet)."
+      "text": "Still open: the status set (Ranked / Unranked / …), the mod list (SD, MR, HB, NB, FL, SS, SL, FA are examples of the kinds in docs/decisions/0006-product.md, not decisions), the star rating formula, whether the death heatmap stays, the overall rank on the player card (needs the performance system) and the result badges (ideas, no system yet)."
     }
   },
   "order": [

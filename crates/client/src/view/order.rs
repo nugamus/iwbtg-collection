@@ -156,7 +156,7 @@ impl Ladder {
     }
 
     /// The z of something drawn at `depth` after every instance of the same depth (a particle
-    /// system, [particles](../../../docs/architecture/client/particles.md)): inside the depth's
+    /// system, [particles](../../../docs/ARCHITECTURE.md)): inside the depth's
     /// gap between tile layers, between the instances `placed` there (each drawn instance's
     /// depth and z) that draw before it and those that draw after it.
     pub(crate) fn depth_z(&self, placed: &[(f64, f32)], depth: f64) -> f32 {

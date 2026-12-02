@@ -12,12 +12,12 @@
 </style>
 </head>
 <body>
-<!-- The browser build of iwbtg-client (docs/architecture/client/web.md, #29). `pkg/` is what
+<!-- The browser build of iwbtg-client (docs/ARCHITECTURE.md, #29). `pkg/` is what
      wasm-bindgen writes and `*.iwbz` is what `iwbtg pkg pack` writes; neither is committed. The
      page plays `showcase.iwbz`, `?package=<url>` plays another package and `?ui-gallery` opens
      the UI gallery. -->
 <p id="status"></p>
-<!-- Audio unlock (docs/architecture/client/audio.md, Web audio unlock; #472). A browser keeps a
+<!-- Audio unlock (docs/ARCHITECTURE.md, Web audio unlock; #472). A browser keeps a
      page's audio suspended until a key press, click or touch (a controller press does not
      count). This keeps every AudioContext the page makes, resumes them on the first such input
      and sets window.iwbtgAudioUnlocked once one runs; the client holds its music until then.

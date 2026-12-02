@@ -1,6 +1,6 @@
-//! The tick pipeline (docs/architecture/sim/tick.md).
+//! The tick pipeline (docs/ARCHITECTURE.md).
 //!
-//! One function per row of the table in docs/architecture/sim/tick.md (`events::run_phase_with`). Phase placement
+//! One function per row of the table in docs/ARCHITECTURE.md (`events::run_phase_with`). Phase placement
 //! that the spec marks Inferred or UNKNOWN is a `TickRules` field, never an `if` in built-ins.
 //!
 //! CLONE_SPEC tick loop, Confirmed (recorder) order (traces/rely-the-needle-4-2/t-evo-1.csv):

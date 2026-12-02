@@ -1,4 +1,4 @@
-//! The review queue, on its own listener (docs/server.md, Admin access; #58).
+//! The review queue, on its own listener (docs/ARCHITECTURE.md, Admin access; #58).
 //!
 //! Moderation is deliberately a second HTTP surface: the public listener never mounts these
 //! routes, and the operator binds this one to the tailnet (security rule 6). The operator also

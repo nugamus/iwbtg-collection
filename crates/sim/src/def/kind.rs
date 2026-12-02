@@ -1,4 +1,4 @@
-//! Kinds, parameters and dispatch ranks (docs/architecture/sim/world.md; docs/format/objects.md).
+//! Kinds, parameters and dispatch ranks (docs/ARCHITECTURE.md; docs/format/objects.md).
 //!
 
 use std::collections::BTreeMap;

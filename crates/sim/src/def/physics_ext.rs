@@ -1,5 +1,5 @@
 //! The `physics.toml` sections that only families A2-A5, B and C use: `[ice]`, `[slope]`,
-//! `[ladder]`, `[flip]` (docs/architecture/sim/kid.md).
+//! `[ladder]`, `[flip]` (docs/ARCHITECTURE.md).
 //!
 //! Split out of `physics.rs` so the family-specific sections stay separate. The only Kaenbyou engine
 //! field here is the `yflag` flip model, which [`FlipKind`] already lists; the remaining
@@ -259,7 +259,7 @@ pub enum LadderEntry {
     UpOnly,
 }
 
-/// `[flip]`: how gravity flips (docs/architecture/sim/kid.md flip rows).
+/// `[flip]`: how gravity flips (docs/ARCHITECTURE.md flip rows).
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, PartialEq, Debug, Default, Deserialize)]
 #[serde(deny_unknown_fields, default)]
@@ -271,7 +271,7 @@ pub struct FlipModel {
     pub solidblock_no_refresh: bool,
 }
 
-/// The flip models (docs/architecture/sim/kid.md), by their `physics.toml` names.
+/// The flip models (docs/ARCHITECTURE.md), by their `physics.toml` names.
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]

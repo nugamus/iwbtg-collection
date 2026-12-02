@@ -1,4 +1,4 @@
-//! Loader tests (docs/format/v0.md; docs/architecture/sim/layout.md): sprites and masks from PNG
+//! Loader tests (docs/format/v0.md; docs/ARCHITECTURE.md): sprites and masks from PNG
 //! strips, kinds, `run` expansion order, rank selectors, spawnable kind ranks, sorted variable
 //! ids, `[engine]`, `[timing]`, CR3 infra mapping, Trace-mode inert kinds, `gameplay_hash`.
 //! Packages are built in memory, so there are no binary fixtures.

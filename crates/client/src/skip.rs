@@ -1,4 +1,4 @@
-//! Skipping a cutscene or dialogue region in a ranked run (#573; docs/product.md, Two ways to play
+//! Skipping a cutscene or dialogue region in a ranked run (#573; docs/decisions/0006-product.md, Two ways to play
 //! each game; docs/format/game.md, Stripped mode).
 //!
 //! While a region holds (`Sim::in_region`), the skip-cutscene key (a client key, Backspace by

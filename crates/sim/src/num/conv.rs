@@ -1,4 +1,4 @@
-//! Rule-dependent conversions: alarms, save bytes, `string()` (docs/architecture/sim/numbers.md, R3b,
+//! Rule-dependent conversions: alarms, save bytes, `string()` (docs/ARCHITECTURE.md, R3b,
 //! N5, N6).
 //!
 //! Each conversion reads its rule from [`NumRules`]. The engine_rev 0 defaults follow the

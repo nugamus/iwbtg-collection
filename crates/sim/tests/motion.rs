@@ -1,4 +1,4 @@
-//! Motion tests (docs/architecture/sim/motion.md; docs/architecture/testing.md): coupling bits,
+//! Motion tests (docs/ARCHITECTURE.md; docs/ARCHITECTURE.md): coupling bits,
 //! friction, gravity vector, the fall table, non-finite setters. Values come from the CLONE_SPEC
 //! motion section and the recorder traces it cites; trace-reading checks are in `motion_traces.rs`.
 

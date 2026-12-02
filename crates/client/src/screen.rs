@@ -1,5 +1,5 @@
 //! The screen: fullscreen ratios, windowed presets, the game camera and the backdrop behind the
-//! game (docs/product.md, Look and screen). The game keeps its native size; this only decides how
+//! game (docs/decisions/0006-product.md, Look and screen). The game keeps its native size; this only decides how
 //! big one game pixel is on the monitor (`hud::layout`, which also places the HUD columns) and what
 //! fills the rest.
 //!
@@ -369,7 +369,7 @@ fn gameplay_dim(backdrop: Option<ResMut<Backdrop>>) {
 /// Sets the background once: the game's key art (`[key_art]`, else the first ranked room's
 /// background, else its colour, else the client's own), blurred by the player's setting. The
 /// dim is the run screen's (`gameplay_dim`, the loading card's, the results'). The backdrop system draws it over the whole window, so the game never
-/// has black bars (docs/product.md, Look and screen).
+/// has black bars (docs/decisions/0006-product.md, Look and screen).
 fn game_backdrop(
     files: Res<ArtFiles>,
     room: Res<RoomSize>,

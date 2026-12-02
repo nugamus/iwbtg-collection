@@ -1,4 +1,4 @@
-//! The signed removal-list format (docs/server.md, Removal list; #808, #1479, #1537).
+//! The signed removal-list format (docs/ARCHITECTURE.md, Removal list; #808, #1479, #1537).
 //!
 //! `iwbtg-server` serves a published list at `GET /removals.json`; `iwbtg removals sign` writes
 //! it. Both use this crate, so the canonical text the signature covers cannot drift between the
@@ -33,7 +33,7 @@ pub const MAX_BYTES: usize = 1 << 20;
 /// A list past this is a publish mistake, not a real takedown set.
 const MAX_ENTRIES: usize = 4_096;
 
-/// The published list, already signed (docs/server.md, Removal list).
+/// The published list, already signed (docs/ARCHITECTURE.md, Removal list).
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct SignedList {
@@ -231,7 +231,7 @@ pub fn sign(seed: &[u8; 32], list: &mut UnsignedList) -> Result<Signed, Error> {
     })
 }
 
-/// The exact bytes `signature` covers (docs/server.md, Removal list). It is text, not JSON, so a
+/// The exact bytes `signature` covers (docs/ARCHITECTURE.md, Removal list). It is text, not JSON, so a
 /// publisher may reformat the file freely.
 pub fn signed_bytes(list: &SignedList) -> Vec<u8> {
     canonical_text(&list.key_id, &list.generated_at, &list.removals).into_bytes()

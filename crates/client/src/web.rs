@@ -1,4 +1,4 @@
-//! The browser build's entry (docs/architecture/client/web.md, #29): fetch an `.iwbz` package
+//! The browser build's entry (docs/ARCHITECTURE.md, #29): fetch an `.iwbz` package
 //! over HTTP, then run the same client the native build runs. The native build's command line is
 //! untouched; here every group takes its `Default`, which is the value clap gives when the flag
 //! is absent.
@@ -257,7 +257,7 @@ mod browser {
         let pkg = crate::package::from_files(files, false).map_err(|e| e.to_string())?;
         crate::startup_profile::mark("parse/masks", clock);
         // The headless smoke check reads this line from the browser console; it is the hash
-        // `iwbtg pkg hash` prints (docs/architecture/client/web.md, Determinism).
+        // `iwbtg pkg hash` prints (docs/ARCHITECTURE.md, Determinism).
         let message = format!(
             "package {} loaded: gameplay hash {}",
             pkg.def.id,

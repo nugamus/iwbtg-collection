@@ -1,4 +1,4 @@
-//! Built-in `warp` (mechanics `warp`, roomChanger; docs/architecture/sim/builtins.md;
+//! Built-in `warp` (mechanics `warp`, roomChanger; docs/ARCHITECTURE.md;
 //! docs/format/builtins/warp.md). Tier 1.
 //!
 //! Collision with the kid, when `on_collide`: set the transition for the client, request the

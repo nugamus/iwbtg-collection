@@ -1,4 +1,4 @@
-//! The results screen (#41; docs/product.md, Results screen; docs/architecture/client/results.md):
+//! The results screen (#41; docs/decisions/0006-product.md, Results screen; docs/ARCHITECTURE.md):
 //! one page after a cleared run, from the artboards `Results169`, `Results169Slower`, `Results43`
 //! and `Results43Slower` (docs/design/mockups/m4).
 //!

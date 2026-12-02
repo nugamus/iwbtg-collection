@@ -97,7 +97,7 @@ pub fn open(dir: &Path, trace_mode: bool) -> Result<Package, OpenError> {
 }
 
 /// Loads a package from an `.iwbz` already in memory: the browser fetches one over HTTP
-/// (docs/architecture/client/web.md). `source` names it in messages, a path or the page's URL.
+/// (docs/ARCHITECTURE.md). `source` names it in messages, a path or the page's URL.
 pub fn from_iwbz_bytes(
     bytes: &[u8],
     trace_mode: bool,

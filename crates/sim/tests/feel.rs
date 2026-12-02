@@ -1,4 +1,4 @@
-//! The public feel contracts (docs/architecture/feel-contracts.md): the format and the runner
+//! The public feel contracts (docs/ARCHITECTURE.md): the format and the runner
 //! run on every CI target without the private repos. The contracts are compiled in, so a target
 //! without a filesystem (wasm32-unknown-unknown) runs the same bytes as `cargo xtask regen`.
 //!

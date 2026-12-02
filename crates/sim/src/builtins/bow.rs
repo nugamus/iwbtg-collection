@@ -1,4 +1,4 @@
-//! Built-in `bow` (the Medium-mode ribbon; CLONE_SPEC sprites "Bow"; docs/architecture/sim/builtins.md;
+//! Built-in `bow` (the Medium-mode ribbon; CLONE_SPEC sprites "Bow"; docs/ARCHITECTURE.md;
 //! docs/format/builtins/bow.md). Tier 1.
 //!
 //! Persistent, cosmetic. In the phases it handles it destroys itself unless the difficulty is 0

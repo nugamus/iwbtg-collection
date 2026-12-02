@@ -1,4 +1,4 @@
-//! Built-in `difficulty_warp` (warpStart, objWarpStart; rooms; docs/architecture/sim/builtins.md;
+//! Built-in `difficulty_warp` (warpStart, objWarpStart; rooms; docs/ARCHITECTURE.md;
 //! docs/format/builtins/difficulty_warp.md). Tier 1.
 //!
 //! Collision with the kid: set the difficulty from `dif`, delete the save, zero the death and

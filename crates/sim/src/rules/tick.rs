@@ -1,4 +1,4 @@
-//! Tick pipeline switches (docs/architecture/sim/tick.md, register R1-R10, R21, R22, R30, I1).
+//! Tick pipeline switches (docs/ARCHITECTURE.md, register R1-R10, R21, R22, R30, I1).
 //!
 //! Every field defaults to its engine_rev 0 value. Where the
 //! CLONE_SPEC now records a recorder result (Confirmed (recorder), research a822655), the default

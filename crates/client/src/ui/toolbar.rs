@@ -2,7 +2,7 @@
 //! across the top. Left to right: the mode switch (Time Attack, Classic) with the accent line
 //! under the picked mode, then at the right the clock and session time, notifications, settings
 //! and you. There is no Home button: Back or Escape steps towards the main menu on every screen
-//! (docs/product.md, Look and screen). The run screens hide it.
+//! (docs/decisions/0006-product.md, Look and screen). The run screens hide it.
 //!
 //! A screen spawns [`toolbar`] at its top; the kit keeps it in step with [`Mode`] and the clock.
 //! A click, Enter or Space on a mode sets [`Mode`]. Until the parts behind them exist, the right

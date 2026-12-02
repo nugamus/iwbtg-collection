@@ -1,5 +1,5 @@
 //! The `iwbtg pkg check|fmt|hash|upgrade` commands and the package hashes `pkg pack` prints
-//! (docs/architecture/cli.md). They live here, with the loader they report on, so the package
+//! (docs/ARCHITECTURE.md). They live here, with the loader they report on, so the package
 //! format and its commands change together (#1120); the `iwbtg` binary in `crates/tools` reads the
 //! package (folder or `.iwbz`, engine pack bundled) and passes it in with stdout.
 //!
@@ -219,7 +219,7 @@ pub struct UpgradePlan {
     /// `gameplay_hash` of the package as it is.
     pub hash_before: [u8; 32],
     /// `gameplay_hash` of the upgraded package. It differs from `hash_before` until #928 makes
-    /// the hash stable across migrations (docs/architecture/versioning.md, Format 1 freeze).
+    /// the hash stable across migrations (docs/ARCHITECTURE.md, Format 1 freeze).
     pub hash_after: [u8; 32],
 }
 

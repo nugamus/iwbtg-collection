@@ -1,4 +1,4 @@
-//! Particle systems' draws from the gameplay RNG (N10; docs/architecture/sim/rng.md).
+//! Particle systems' draws from the gameplay RNG (N10; docs/ARCHITECTURE.md).
 //!
 //! The rules are CLONE_SPEC numbers, Confirmed (recorder), "Particle draw rules" (research#158,
 //! `traces/rely-the-needle-4-2/num-part-rng.md`). This module models only what the particle

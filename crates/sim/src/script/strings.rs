@@ -1,4 +1,4 @@
-//! String functions in the script API (#1532; docs/architecture/sim/scripts.md, census group
+//! String functions in the script API (#1532; docs/format/script-host.md, census group
 //! "strings").
 //!
 //! GML names and semantics: indices are 1-based, and `string()` of a real follows the GM8

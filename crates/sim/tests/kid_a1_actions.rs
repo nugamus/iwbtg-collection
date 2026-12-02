@@ -1,4 +1,4 @@
-//! Rely variant kid actions on hand-built worlds (docs/architecture/sim/kid.md; kid/yuutu.md).
+//! Rely variant kid actions on hand-built worlds (docs/ARCHITECTURE.md; kid/yuutu.md).
 //!
 //! The profile is built by hand with the rely numbers; presets are WP5a.4. Kid mask 11x21 with
 //! origin (5, 12), so the box is x-5..x+5 and y-12..y+8 (A1 "Object properties").
@@ -42,7 +42,7 @@ struct Sprites {
     sliding: SpriteId,
 }
 
-/// The rely numbers (A1 "Numeric constants"; docs/architecture/sim/kid.md).
+/// The rely numbers (A1 "Numeric constants"; docs/ARCHITECTURE.md).
 fn a1_profile(s: &Sprites) -> PhysicsProfile {
     let mut p = PhysicsProfile::default();
     p.numbers.jumps = vec![r(8.5), r(7.0)];

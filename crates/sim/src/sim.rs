@@ -1,4 +1,4 @@
-//! The simulation handle the client, server and CLI drive (docs/architecture/sim/tick.md).
+//! The simulation handle the client, server and CLI drive (docs/ARCHITECTURE.md).
 //!
 use std::sync::Arc;
 
@@ -175,7 +175,7 @@ impl Sim {
     /// keeps what `Sim::new` produced: the first room's start (music, sounds, shake) is reported
     /// with tick 0, so a client that reads `output` after every step never misses it and must
     /// not also read it after `Sim::new`. Reaching `GameDef::max_ticks` halts
-    /// with `SimError::Overflow`; any error halts (docs/architecture/sim/tick.md).
+    /// with `SimError::Overflow`; any error halts (docs/ARCHITECTURE.md).
     pub fn step(&mut self, input: InputFrame) -> StepResult {
         self.step_rows(input);
         self.finish_step()
@@ -260,8 +260,8 @@ impl Sim {
         &self.def
     }
 
-    /// The whole world as bytes: a practice save state (docs/product.md, Practice;
-    /// docs/architecture/client/practice.md). A run that saves or loads one is practice, so it is
+    /// The whole world as bytes: a practice save state (docs/decisions/0006-product.md, Practice;
+    /// docs/ARCHITECTURE.md). A run that saves or loads one is practice, so it is
     /// never ranked and its replay is not recorded (the state jump breaks an input-only replay).
     pub fn snapshot(&self) -> Vec<u8> {
         #[allow(clippy::expect_used, reason = "encoding plain data into a Vec cannot fail")]

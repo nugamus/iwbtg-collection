@@ -1,4 +1,4 @@
-//! Built-in `slope` (mechanics `slope`; docs/architecture/sim/builtins.md; docs/format/builtins/
+//! Built-in `slope` (mechanics `slope`; docs/ARCHITECTURE.md; docs/format/builtins/
 //! slope.md). Tier 2.
 //!
 //! No events: a slope is solid with a precise mask, and the climb and snap rules belong to the

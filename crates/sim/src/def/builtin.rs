@@ -1,4 +1,4 @@
-//! The built-in kinds (docs/architecture/sim/builtins.md). Every variant is listed here so the
+//! The built-in kinds (docs/ARCHITECTURE.md). Every variant is listed here so the
 //! loader can parse kinds; dispatch lives in `builtins/mod.rs`, which routes every variant to
 //! its own file.
 

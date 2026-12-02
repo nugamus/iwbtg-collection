@@ -1,4 +1,4 @@
-//! Room entry and the room change sequence (docs/architecture/sim/rooms.md).
+//! Room entry and the room change sequence (docs/ARCHITECTURE.md).
 //!
 //! The sequence follows the manual's 7 steps (CLONE_SPEC rooms, "Room start sequence",
 //! Confirmed), run as one [`RoomTransaction`] with a declared stage order (#1174 A2):
@@ -458,7 +458,7 @@ fn redirect(ctx: &Ctx, room: RoomId) -> RoomId {
     ctx.def.stripped.redirect(ctx.w.mode, room)
 }
 
-/// The room requests waiting to run, in raise order (R13/R23, docs/architecture/sim/rooms.md).
+/// The room requests waiting to run, in raise order (R13/R23, docs/ARCHITECTURE.md).
 ///
 /// One store for every policy: [`NestedRequest::LastWins`](crate::rules::room::NestedRequest)
 /// replaces its contents, so it holds at most the request raised last (gm8), while `Queue` and
@@ -1228,7 +1228,7 @@ fn index_value(ctx: &Ctx, index: GlobalIndex) -> Result<u32, SimError> {
     )))
 }
 
-/// The id of a variable name first seen at run time (docs/architecture/sim/world.md): the load-time id if the
+/// The id of a variable name first seen at run time (docs/ARCHITECTURE.md): the load-time id if the
 /// package has one, else the world's, else a new one after every id in use. Room creation code
 /// and a script's `global.<name>` write share it (#997).
 pub(crate) fn run_time_var(

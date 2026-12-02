@@ -1,4 +1,4 @@
-//! Family presets: fill a draft profile's defaults from its `preset` (docs/architecture/sim/kid.md).
+//! Family presets: fill a draft profile's defaults from its `preset` (docs/ARCHITECTURE.md).
 //!
 //! The A1 preset is the reference game, rely-the-needle-4-2 (kid/yuutu.md): rely's numbers, event
 //! lists and classes. Games of the same family override what differs (little-trap has no
@@ -395,7 +395,7 @@ fn b() -> PhysicsProfile {
     p
 }
 
-/// Rely variant, reference game rely-the-needle-4-2 (kid/yuutu.md; docs/architecture/sim/kid.md example).
+/// Rely variant, reference game rely-the-needle-4-2 (kid/yuutu.md; docs/ARCHITECTURE.md example).
 fn a1() -> PhysicsProfile {
     let mut p = PhysicsProfile {
         preset: KidFamily::A1,

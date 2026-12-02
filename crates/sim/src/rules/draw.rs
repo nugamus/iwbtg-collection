@@ -1,4 +1,4 @@
-//! Draw-slot rules (docs/architecture/sim/tick.md row 12, register R15).
+//! Draw-slot rules (docs/ARCHITECTURE.md row 12, register R15).
 //!
 //! Decision 0005 splits presentation from gameplay: under `standard` the Draw slot is a pure
 //! projection of sim state, so a Draw handler that writes hashed state stops the run instead of

@@ -1,5 +1,5 @@
 //! `object_order` to dispatch ranks (docs/format/game.md; CR4 in
-//! docs/format/converter-requests.md).
+//! research tools/convert-data/REQUESTS.md).
 //!
 //! An entry is a kind name (`block`, `@world`) or a selector on one of the kind's params
 //! (`{ kind = "spike", dir = "up" }`), so originals that collapsed into one kind keep their

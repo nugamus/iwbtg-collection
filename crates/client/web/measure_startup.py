@@ -8,14 +8,14 @@ parse/masks, sprite decode, script prepare, first room and the sprite image buil
 queued. The GPU transfer is not a separate phase: the client builds Bevy images and the renderer
 uploads them later, so no browser-side boundary isolates it.
 
-Build the bundle first (docs/dev-setup.md, The client in a browser and web.md, Measuring startup):
+Build the bundle first (CLAUDE.md, The client in a browser and web.md, Measuring startup):
 
     cargo build -p iwbtg-client --release --target wasm32-unknown-unknown
     wasm-bindgen --target web --no-typescript --out-dir crates/client/web/pkg <the .wasm>
 
 Examples:
 
-    # the packed showcase, as `docs/dev-setup.md` builds it
+    # the packed showcase, as `CLAUDE.md` builds it
     python -I crates/client/web/measure_startup.py --package showcase.iwbz
 
     # 400 generated 256x256 sprites, the content `shell::tests::startup_phases` uses
@@ -182,7 +182,7 @@ def main():
     web_dir = args.web_dir.resolve()
     if not (web_dir / 'pkg' / 'iwbtg-client.js').is_file():
         raise SystemExit(f'{web_dir}/pkg is missing; build the bundle first '
-                         '(docs/dev-setup.md, The client in a browser)')
+                         '(CLAUDE.md, The client in a browser)')
     chrome = chrome_path(args.chrome)
     version = subprocess.run([chrome, '--version'], capture_output=True, text=True,
                              timeout=30).stdout.strip()
@@ -199,7 +199,7 @@ def main():
         path = web_dir / package
         if not path.is_file():
             raise SystemExit(f'{path} is missing; pack it first '
-                             '(docs/architecture/client/web.md, Measuring startup)')
+                             '(docs/ARCHITECTURE.md, Measuring startup)')
         print(f'package: {path.name} ({path.stat().st_size / (1 << 20):.1f} MiB)')
 
     server, port = serve(web_dir)

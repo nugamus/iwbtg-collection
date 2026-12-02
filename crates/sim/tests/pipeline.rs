@@ -1,6 +1,6 @@
 //! The tick pipeline, phase order, dispatch order, R8 and R9, halting, destroy, draw, alarms,
 //! keys, the direct latch, boundary events, animation slots and timelines
-//! (docs/architecture/sim/tick.md; docs/architecture/testing.md).
+//! (docs/ARCHITECTURE.md; docs/ARCHITECTURE.md).
 
 use crate::support;
 

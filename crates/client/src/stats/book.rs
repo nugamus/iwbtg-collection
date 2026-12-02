@@ -1,5 +1,5 @@
 //! The stats book: everything `stats.toml` keeps, and the rules for adding a run to it
-//! (docs/architecture/client/stats.md). Pure data: no Bevy, no storage, no clock.
+//! (docs/ARCHITECTURE.md). Pure data: no Bevy, no storage, no clock.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// The layout version this build writes. 2: runs keep their death log (#679).
 pub const VERSION: u32 = 2;
 
-/// Runs kept per board: the Local scope shows your top 100 (docs/product.md, Leaderboards).
+/// Runs kept per board: the Local scope shows your top 100 (docs/decisions/0006-product.md, Leaderboards).
 pub const TOP_RUNS: usize = 100;
 
 /// Runs per board that keep their [`DeathLog`]: the fastest ones. A run that falls below

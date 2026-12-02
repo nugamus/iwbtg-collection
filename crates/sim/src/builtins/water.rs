@@ -1,4 +1,4 @@
-//! Built-in `water` (mechanics `water`; kid specs per game; docs/architecture/sim/builtins.md;
+//! Built-in `water` (mechanics `water`; kid specs per game; docs/ARCHITECTURE.md;
 //! docs/format/builtins/water.md). Tier 2.
 //!
 //! Collision with the kid (either kind, one event per kid). In this order:

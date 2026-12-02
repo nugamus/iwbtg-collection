@@ -1,4 +1,4 @@
-//! Built-in `save` (mechanics `save`, kid specs "Saving"; docs/architecture/sim/builtins.md;
+//! Built-in `save` (mechanics `save`, kid specs "Saving"; docs/ARCHITECTURE.md;
 //! docs/format/builtins/save.md). Tier 1.
 //!
 //! A save point saves when the kid touches it with the right input (`on_touch`), when a bullet

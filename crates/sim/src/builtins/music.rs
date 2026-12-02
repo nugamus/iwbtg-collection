@@ -1,4 +1,4 @@
-//! Built-in `music` (mechanics `music`, sound Inferred; docs/architecture/sim/builtins.md, sound.md;
+//! Built-in `music` (mechanics `music`, sound Inferred; docs/ARCHITECTURE.md, sound.md;
 //! docs/format/builtins/music.md). Tier 2.
 //!
 //! Plays a track through the sound model (`sound::play`). `mode`:

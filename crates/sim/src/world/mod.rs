@@ -1,4 +1,4 @@
-//! The mutable world: instances, globals, room state (docs/architecture/sim/world.md).
+//! The mutable world: instances, globals, room state (docs/ARCHITECTURE.md).
 
 pub mod api;
 pub mod instance;
@@ -32,7 +32,7 @@ use crate::{builtins, kid, run_globals};
 
 /// Everything that changes while a game runs. Every field is hashed by `hash::state_hash` except
 /// `output`, `grid`, `room_requests`, `particle_defs` and `particle_clears`
-/// (docs/architecture/sim/hash.md, State hash).
+/// (docs/ARCHITECTURE.md, State hash).
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct World {
     /// Ticks since the run started.
@@ -45,10 +45,10 @@ pub struct World {
     /// package tick rate after the world's Room Start. `ClockPolicy::Fixed` (standard) never
     /// reads it as a clock; it stays hashed either way.
     pub room_speed: Real,
-    /// Instances sorted by id (docs/architecture/sim/world.md): creation order, except that room-placed instances with
+    /// Instances sorted by id (docs/ARCHITECTURE.md): creation order, except that room-placed instances with
     /// a GM8 id (#669) sort below every runtime id. Private to `world` so every
     /// mutable access goes through `World::get_mut`, which keeps the broadphase grid in step
-    /// (docs/architecture/sim/collision.md); read them with `World::instances`.
+    /// (docs/ARCHITECTURE.md); read them with `World::instances`.
     pub(in crate::world) instances: Vec<Instance>,
     /// The GM instance list order (`World::instance_list`): each stored id's place in the room's
     /// entry sequence — the placed instances in file order, then the carried persistent ones in
@@ -57,14 +57,14 @@ pub struct World {
     pub(crate) room_entry: BTreeMap<InstId, u64>,
     /// The next free value in `room_entry`; reset when a room change starts. Hashed.
     pub(crate) next_entry: u64,
-    /// The next runtime id to hand out (checked, docs/architecture/sim/determinism.md); starts at
+    /// The next runtime id to hand out (checked, docs/ARCHITECTURE.md); starts at
     /// [`World::first_runtime_id`].
     pub next_id: u64,
-    /// Variable names first seen at run time (scripts; docs/architecture/sim/world.md).
+    /// Variable names first seen at run time (scripts; docs/ARCHITECTURE.md).
     pub var_names: BTreeMap<String, VarId>,
     /// GML globals.
     pub globals: BTreeMap<VarId, Value>,
-    /// Engine state that is not per instance, split by owner (docs/architecture/sim/world.md).
+    /// Engine state that is not per instance, split by owner (docs/ARCHITECTURE.md).
     pub engine: EngineGlobals,
     /// The gameplay random generator; the shared stream under `gm8`.
     pub rng: Rng,
@@ -123,7 +123,7 @@ pub struct World {
     /// timing chain and ranked start. Hashed: two maps' runs never share a state hash.
     #[serde(default)]
     pub map: u16,
-    /// A trace setup action ran (docs/architecture/sim/determinism.md). Hashed, so a run that
+    /// A trace setup action ran (docs/ARCHITECTURE.md). Hashed, so a run that
     /// used setup never matches a clean verification.
     pub setup_applied: bool,
     /// Broadphase cache. Rebuilt on room entry and savestate restore; never hashed, and
@@ -243,7 +243,7 @@ impl World {
     }
 }
 
-/// Engine globals split by area (docs/architecture/sim/world.md). Each part starts empty.
+/// Engine globals split by area (docs/ARCHITECTURE.md). Each part starts empty.
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 pub struct EngineGlobals {
     /// Difficulty, deaths, time, save slot number, clear flag.

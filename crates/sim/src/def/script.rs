@@ -1,5 +1,5 @@
 //! Script sources as loaded from a package (docs/format/scripts.md;
-//! docs/architecture/sim/scripts.md; decision 0001).
+//! docs/format/script-host.md; decision 0001).
 //!
 //! `KindDef::script` is a [`ScriptId`](super::ScriptId) into `GameDef::scripts`. The sim keeps
 //! the source text only; the script host (`script::ScriptRuntime`) compiles it when the `Sim`

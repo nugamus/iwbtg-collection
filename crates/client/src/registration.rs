@@ -1,6 +1,6 @@
 //! One list of client modules: each feature module exposes a single `Registration` holding its
 //! clap `Args` group and its Bevy plugin, and `main.rs` names each module once
-//! (docs/architecture/client/main.md).
+//! (docs/ARCHITECTURE.md).
 
 use std::path::PathBuf;
 

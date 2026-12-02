@@ -1,4 +1,4 @@
-//! Registration and password sign-in through the real router (#156; docs/server.md, Accounts
+//! Registration and password sign-in through the real router (#156; docs/ARCHITECTURE.md, Accounts
 //! and sign-in).
 
 use axum::body::Body;
@@ -133,7 +133,7 @@ async fn register_creates_the_account_and_signs_in_by_name_canonical_or_email() 
     assert_eq!(body["username"], "Foo Bar");
     assert!(body["id"].as_i64().expect("an id") > 0);
 
-    // Stored as typed, canonical and with the address lowercased (docs/server.md).
+    // Stored as typed, canonical and with the address lowercased (docs/ARCHITECTURE.md).
     let (canonical, email): (String, Option<String>) =
         sqlx::query_as("SELECT username_canonical, email FROM accounts")
             .fetch_one(&pool)
@@ -167,7 +167,7 @@ async fn the_password_is_argon2id_at_the_documented_parameters() {
         .fetch_one(&pool)
         .await
         .expect("read the hash");
-    // PHC string: algorithm, version, and m=19456 KiB, t=2, p=1 (docs/server.md).
+    // PHC string: algorithm, version, and m=19456 KiB, t=2, p=1 (docs/ARCHITECTURE.md).
     assert!(
         hash.starts_with("$argon2id$v=19$m=19456,t=2,p=1$"),
         "unexpected PHC string: {hash}"
@@ -295,7 +295,7 @@ async fn invalid_emails_are_rejected() {
 }
 
 /// Each sign-in is a fresh opaque session: a new token, only its hash stored, and the documented
-/// `__Host-` cookie attributes (docs/server.md, Accounts and sign-in; #157).
+/// `__Host-` cookie attributes (docs/ARCHITECTURE.md, Accounts and sign-in; #157).
 #[tokio::test]
 async fn a_sign_in_creates_a_new_hashed_session_and_sets_the_host_cookie() {
     let (_dir, pool) = pool("session").await;

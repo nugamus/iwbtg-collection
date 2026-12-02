@@ -1,4 +1,4 @@
-//! Number handling for the sim (docs/architecture/sim/numbers.md, "Number handling").
+//! Number handling for the sim (docs/ARCHITECTURE.md, "Number handling").
 //!
 //! Every real in built-ins is a [`Real`]: an IEEE binary64 double, like a GM8 real. Only exact
 //! IEEE operations (`+ - * /`, `sqrt`, `floor`, `ceil`, `trunc`) run on hardware. Everything
@@ -50,7 +50,7 @@ pub use trig::{
 ///
 /// `Hash` and `Serialize` use [`Real::canonical_bits`], so every NaN hashes and serializes as
 /// [`Real::CANONICAL_NAN_BITS`] whatever payload the platform produced. The state hash is BLAKE3
-/// over the postcard encoding (docs/architecture/sim/hash.md); `Hash` is only for test maps.
+/// over the postcard encoding (docs/ARCHITECTURE.md); `Hash` is only for test maps.
 /// Deserializing keeps the bits it reads.
 #[derive(Clone, Copy, Default, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

@@ -1,4 +1,4 @@
-//! Sounds as the sim models them (docs/architecture/sim/sound.md).
+//! Sounds as the sim models them (docs/ARCHITECTURE.md).
 //!
 //! Audio data never reaches the sim; it only needs to know how long a sound plays.
 

@@ -1,4 +1,4 @@
-//! Built-in `jump_refresher` (mechanics `jump_refresher`; docs/architecture/sim/builtins.md;
+//! Built-in `jump_refresher` (mechanics `jump_refresher`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/jump_refresher.md). Tier 3.
 //!
 //! Showdown moreJumping and moreJumping2: a kid touching it gets `djump` true

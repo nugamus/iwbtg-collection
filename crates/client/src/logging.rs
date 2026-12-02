@@ -1,4 +1,4 @@
-//! The client's log setup (docs/architecture/client/ui.md, Japanese text).
+//! The client's log setup (docs/ARCHITECTURE.md, Japanese text).
 //!
 //! `icu_segmenter` reports the missing Chinese/Japanese segmentation model by asking
 //! `icu_provider` for it and logging the resulting `DataError`. With `icu_provider`'s `logging`

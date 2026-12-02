@@ -1,4 +1,4 @@
-//! The gameplay random generator (docs/architecture/sim/rng.md, N9, N10).
+//! The gameplay random generator (docs/ARCHITECTURE.md, N9, N10).
 //!
 //! The only randomness in the sim. Hidden consumers (blood, playerface) draw from it too
 //! (Confirmed). Delphi LCG: `seed = seed * 134775813 + 1 mod 2^32` with wrapping arithmetic,
@@ -133,7 +133,7 @@ fn derive(seed: u32, salt: u64) -> u32 {
     u32::try_from(low).unwrap_or(0)
 }
 
-/// The named streams' state. Hashed (docs/architecture/sim/hash.md).
+/// The named streams' state. Hashed (docs/ARCHITECTURE.md).
 ///
 /// [`World::rng`](crate::world::World) is the `gameplay` stream in both layouts; this struct
 /// holds the three streams a split layout adds. In [`StreamLayout::Shared`] they are seeded but

@@ -1,4 +1,4 @@
-//! Room change switches (docs/architecture/sim/rooms.md, register R16, R23).
+//! Room change switches (docs/ARCHITECTURE.md, register R16, R23).
 //!
 
 /// How a room request raised while a room transaction runs is kept and when it runs (R13/R23;

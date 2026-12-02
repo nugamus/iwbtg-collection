@@ -1,4 +1,4 @@
-//! Importing packages (docs/architecture/client/import.md, #36).
+//! Importing packages (docs/ARCHITECTURE.md, #36).
 //!
 //! - An `.iwbz` the client opens (from the command line, which is also what an OS file
 //!   association calls) is kept in the library, `library/<id>.iwbz` in the data folder, and game

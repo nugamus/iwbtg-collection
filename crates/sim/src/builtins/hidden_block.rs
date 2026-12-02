@@ -1,4 +1,4 @@
-//! Built-in `hidden_block` (mechanics `hidden_block`; docs/architecture/sim/builtins.md;
+//! Built-in `hidden_block` (mechanics `hidden_block`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/hidden_block.md). Tier 2.
 //!
 //! A solid block that is invisible until a kid comes near (KOT blockNotVis, WAN blockInvisible,

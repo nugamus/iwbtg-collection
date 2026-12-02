@@ -1,4 +1,4 @@
-//! Why the sim halted (docs/architecture/sim/tick.md; docs/architecture/sim/tick.md, determinism.md).
+//! Why the sim halted (docs/ARCHITECTURE.md; docs/ARCHITECTURE.md, determinism.md).
 //!
 //! The sim never panics on any input. A script error, a non-finite value, an overflow, a broken
 //! invariant, an unsupported case or a Draw mutation under a pure ruleset sets

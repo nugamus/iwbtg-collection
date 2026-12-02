@@ -99,7 +99,7 @@ pub struct ViewFile {
     pub speed: Option<[Number; 2]>,
 }
 
-/// One room creation action (docs/architecture/sim/rooms.md step 6), `{ do = "...", ... }`. Every row
+/// One room creation action (docs/ARCHITECTURE.md step 6), `{ do = "...", ... }`. Every row
 /// takes an optional `when` (#629): the row runs only while its condition holds.
 #[derive(Clone, Debug, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]

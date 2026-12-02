@@ -1,4 +1,4 @@
-//! Public replay downloads (docs/server.md, Replay downloads; #200).
+//! Public replay downloads (docs/ARCHITECTURE.md, Replay downloads; #200).
 //!
 //! A board row links to `GET /replays/{run_id}`. Only a publicly visible run is served: the
 //! verifier marked it `verified` with a tick count, and moderation has not quarantined it.
@@ -16,7 +16,7 @@ use crate::AppState;
 /// this is the catalog's short window rather than the hashed files' year.
 pub const REPLAY_CACHE: &str = "public, max-age=60";
 
-/// `GET /replays/{run_id}` (docs/server.md, Replay downloads; #200).
+/// `GET /replays/{run_id}` (docs/ARCHITECTURE.md, Replay downloads; #200).
 pub async fn download(State(state): State<AppState>, UrlPath(run_id): UrlPath<i64>) -> Response {
     let replay: Result<Option<Vec<u8>>, sqlx::Error> = sqlx::query_scalar(
         "SELECT r.replay FROM runs r

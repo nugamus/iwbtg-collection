@@ -1,4 +1,4 @@
-//! `PackageFiles`: a package as an in-memory map of path to bytes (docs/architecture.md, Crates).
+//! `PackageFiles`: a package as an in-memory map of path to bytes (docs/ARCHITECTURE.md, Crates).
 //!
 //! The client, the server and WASM all parse from this map, so they share one code path and the
 //! parser never touches a filesystem. Only [`PackageFiles::load_dir`] reads disk.
@@ -17,7 +17,7 @@ const CONTENT_HASH_DOMAIN: &[u8] = b"iwbtg-content-hash v0\0";
 /// The package path [`content_hash_asset`] hashes an asset under. Assets key on their bytes
 /// alone, so the path is fixed and never comes from a caller. It has no extension, so no line-end
 /// normalization applies. It is part of every asset-index key (`iwbtg assets index`,
-/// docs/content.md), so it must not change within a format version.
+/// docs/porting.md), so it must not change within a format version.
 const ASSET_HASH_PATH: &str = "asset";
 
 /// Package folders whose files have a fixed role (docs/format/v0.md, Package layout). A file in
@@ -174,7 +174,7 @@ pub fn content_hash_file(path: &str, bytes: &[u8]) -> [u8; 32] {
 }
 
 /// The content hash of one asset's bytes, using the format's fixed asset path. `iwbtg assets
-/// index` keys assets on their content alone, so it needs no package path (docs/content.md).
+/// index` keys assets on their content alone, so it needs no package path (docs/porting.md).
 /// Equal bytes always hash equally; the fixed path has no extension, so line ends are hashed as
 /// they are. This is byte-identical to a one-file package at that path, which keeps existing
 /// index keys stable (#1051).

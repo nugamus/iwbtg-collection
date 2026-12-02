@@ -1,4 +1,4 @@
-//! `iwbtg replay run`: ticks, splits, ranked time, final hash (docs/architecture/cli.md).
+//! `iwbtg replay run`: ticks, splits, ranked time, final hash (docs/ARCHITECTURE.md).
 //!
 //! Runs a package headless on a `.iwbr` replay or an action-named `.inputs` file and prints seven
 //! lines:
@@ -25,7 +25,7 @@
 //! start. The run stops early when the sim ends (`game_end`) and
 //! fails with exit code 2 when it halts. With Sudden Death (`--mods SD`, or a replay header
 //! carrying it) the run also stops on the tick of the first death, and a replay with inputs past
-//! that tick is rejected (docs/architecture/replay.md, "Mods").
+//! that tick is rejected (docs/ARCHITECTURE.md, "Mods").
 
 use std::path::{Path, PathBuf};
 
@@ -142,7 +142,7 @@ pub struct ReplayVerifyArgs {
     pub replay: PathBuf,
 }
 
-/// `iwbtg replay verify`: what the server checks of a replay (docs/architecture/replay.md,
+/// `iwbtg replay verify`: what the server checks of a replay (docs/ARCHITECTURE.md,
 /// Verification), offline. The replay must be for this package (id and `gameplay_hash`) and this
 /// sim (`SIM_VERSION`); a headless run on its header and inputs must reproduce every claim of its
 /// trailer: tick count, splits, ranked time, checkpoints and final hash. Prints the

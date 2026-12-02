@@ -1,4 +1,4 @@
-//! `iwbtg trace run`, `diff`, `check` (docs/architecture/cli.md).
+//! `iwbtg trace run`, `diff`, `check` (docs/ARCHITECTURE.md).
 //!
 //! A case runs like the recorder ran the original (research `tooling/opengmk-trace/README.md`):
 //! the run starts in the case's room (`StartPoint::Room`), which stands for the recorder's room

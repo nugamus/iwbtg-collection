@@ -5,10 +5,10 @@
 //! (`script`, with an optional `base`). Keys other than the reserved ones below are params of the
 //! base built-in, checked against `builtins::param_specs` by `params::check`.
 //!
-//! Collision classes stand in for GM parents (docs/architecture/sim/world.md): each built-in has
+//! Collision classes stand in for GM parents (docs/ARCHITECTURE.md): each built-in has
 //! default classes ([`default_classes`]), some params pick a class ([`param_classes`]), and
 //! `counts_as` adds more. The defaults are Design, read off the class names and the built-in
-//! table in `docs/architecture/sim/builtins.md`; a built-in owner who needs another default
+//! table in `docs/ARCHITECTURE.md`; a built-in owner who needs another default
 //! changes it here.
 
 use std::collections::BTreeMap;
@@ -64,7 +64,7 @@ pub struct ObjectFile {
     pub depth: Option<Spanned<f64>>,
     /// GM `persistent`; default false.
     pub persistent: Option<bool>,
-    /// Extra collision classes (docs/architecture/sim/world.md): named classes or package class names.
+    /// Extra collision classes (docs/ARCHITECTURE.md): named classes or package class names.
     pub counts_as: Vec<Spanned<String>>,
     /// Classes whose touch runs the script's `collide(other)`: named classes or package class names.
     pub collides_with: Vec<Spanned<String>>,
@@ -153,7 +153,7 @@ pub fn parse_object(id: &str, path: &str, text: &str) -> Result<ObjectFile, Diag
 }
 
 /// A number from a data value: an integer, a float or `{ bits = "..." }`. Non-finite values are
-/// refused (docs/architecture/sim/numbers.md).
+/// refused (docs/ARCHITECTURE.md).
 pub fn number(v: &toml::Value) -> Result<f64, String> {
     let n = match v {
         toml::Value::Integer(i) => {

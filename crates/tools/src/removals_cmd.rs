@@ -1,4 +1,4 @@
-//! `iwbtg removals sign`: sign a removal list in the format the server serves (docs/server.md,
+//! `iwbtg removals sign`: sign a removal list in the format the server serves (docs/ARCHITECTURE.md,
 //! Removal list; #1479).
 //!
 //! The format, the canonical text and the signature live in `iwbtg_format::removal`, shared with
@@ -20,7 +20,7 @@ const MAX_KEY_FILE: u64 = 1_024;
 
 #[derive(Subcommand)]
 pub enum RemovalsCommand {
-    /// Sign an unsigned removal list for the catalog (docs/server.md, Removal list).
+    /// Sign an unsigned removal list for the catalog (docs/ARCHITECTURE.md, Removal list).
     Sign(SignArgs),
 }
 

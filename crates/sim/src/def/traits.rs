@@ -1,4 +1,4 @@
-//! The behaviour taxonomy and the one trait table (docs/architecture/sim/builtins.md; decision
+//! The behaviour taxonomy and the one trait table (docs/ARCHITECTURE.md; decision
 //! 0005, "A small standard built-in set"; #1159 T1).
 //!
 //! The shared set is a small number of native behaviours plus presets and scripts. This table is

@@ -1,4 +1,4 @@
-//! Password reset by emailed code, end to end (#160; docs/server.md, Accounts and sign-in).
+//! Password reset by emailed code, end to end (#160; docs/ARCHITECTURE.md, Accounts and sign-in).
 //!
 //! The mailer points at a local SMTP listener, so the test sees the real message the server
 //! would send and extracts the six-digit code from it.

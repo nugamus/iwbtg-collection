@@ -1,4 +1,4 @@
-//! Built-in `playerface` (numbers hidden RNG consumers; docs/architecture/sim/builtins.md;
+//! Built-in `playerface` (numbers hidden RNG consumers; docs/ARCHITECTURE.md;
 //! docs/format/builtins/playerface.md). Tier 2.
 //!
 //! The face on the death screen. Create sets `image_index = irandom(3)`: one draw from the

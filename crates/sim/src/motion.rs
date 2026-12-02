@@ -1,4 +1,4 @@
-//! GM motion variables and automatic motion (docs/architecture/sim/motion.md, register M1-M7).
+//! GM motion variables and automatic motion (docs/ARCHITECTURE.md, register M1-M7).
 //!
 //! The `gm8` representation ([`Motion`], [`MotionModel::Gm8Coupled`]) stores both forms:
 //! `hspeed`/`vspeed` (cartesian) and `speed`/`direction` (polar). Writing one form recomputes the

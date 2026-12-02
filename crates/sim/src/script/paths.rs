@@ -1,4 +1,4 @@
-//! Paths in the script API (#1530; docs/architecture/sim/scripts.md, census group "paths").
+//! Paths in the script API (#1530; docs/format/script-host.md, census group "paths").
 //!
 //! `i.path_start(...)` and `i.path_end()` start and stop a [`PathRun`](crate::path::PathRun);
 //! the instance's `path_*` properties read and write it. The run advances in automatic motion
