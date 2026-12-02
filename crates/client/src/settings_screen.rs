@@ -46,18 +46,15 @@ pub enum Section {
     Audio,
     Input,
     Gameplay,
-    /// The developer rows: the scene browser (#1867).
-    Maintenance,
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [
+    pub const ALL: [Section; 5] = [
         Section::General,
         Section::Graphics,
         Section::Audio,
         Section::Input,
         Section::Gameplay,
-        Section::Maintenance,
     ];
 
     fn title(self) -> &'static str {
@@ -67,7 +64,6 @@ impl Section {
             Section::Audio => "set_audio",
             Section::Input => "set_input",
             Section::Gameplay => "set_gameplay",
-            Section::Maintenance => "set_maintenance",
         })
     }
 
@@ -78,8 +74,6 @@ impl Section {
             Section::Audio => Icon::SetAudio,
             Section::Input => Icon::SetInput,
             Section::Gameplay => Icon::SetGameplay,
-            // The scene browser has no artwork of its own; the general settings mark fits.
-            Section::Maintenance => Icon::SetGeneral,
         }
     }
 }
@@ -109,7 +103,6 @@ pub enum Id {
     DeathMap,
     Shake,
     Flashes,
-    Scenes,
 }
 
 /// How a row is changed.
@@ -151,7 +144,7 @@ pub struct Row {
 }
 
 impl Id {
-    pub const ALL: [Id; 23] = [
+    pub const ALL: [Id; 22] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
@@ -174,7 +167,6 @@ impl Id {
         Id::DeathMap,
         Id::Shake,
         Id::Flashes,
-        Id::Scenes,
     ];
 
     fn section(self) -> Section {
@@ -195,7 +187,6 @@ impl Id {
             | Id::DeathMap
             | Id::Shake
             | Id::Flashes => Section::Gameplay,
-            Id::Scenes => Section::Maintenance,
         }
     }
 
@@ -224,7 +215,6 @@ impl Id {
             Id::DeathMap => ("set_death_map", "set_death_map_desc"),
             Id::Shake => ("set_shake", "set_shake_desc"),
             Id::Flashes => ("set_flashes", ""),
-            Id::Scenes => ("set_scenes", "set_scenes_desc"),
         }
     }
 
@@ -343,11 +333,6 @@ impl Id {
             Id::DeathMap => Kind::Toggle(s.results_heatmap),
             Id::Shake => Kind::Toggle(s.shake),
             Id::Flashes => Kind::Toggle(s.flashes),
-            // The button opens the scene browser and leaves this client (#1867).
-            Id::Scenes => Kind::Action {
-                value: String::new(),
-                button: locale::text("set_open_scenes").to_owned(),
-            },
         };
         let (label, desc) = self.keys();
         Row {
@@ -482,7 +467,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::DeathMap => s.results_heatmap = !s.results_heatmap,
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::KeyBindings | Id::Updates | Id::Scenes => {}
+        Id::ProfileName | Id::AudioOffset | Id::KeyBindings | Id::Updates => {}
     }
     s
 }
@@ -997,7 +982,6 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
         // A new channel checks at once; the Updates button checks or shows the ready build.
         Id::UpdateChannel => crate::updater::check_now(world),
         Id::Updates => crate::updater::press(world),
-        Id::Scenes => open_scene_browser(world),
         Id::AudioOffset => {
             if let Some(mut c) = world.get_resource_mut::<calibrate::Calibrate>() {
                 c.open();
@@ -1005,22 +989,6 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
         }
         _ => {}
     }
-}
-
-/// Opens the scene browser (#1867) and leaves this client: a new client process with `--scenes`
-/// natively (a test build skips the process) or the page's `?scenes` list in a new tab.
-fn open_scene_browser(world: &mut World) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if !cfg!(test)
-        && let Ok(exe) = std::env::current_exe()
-    {
-        let _ = std::process::Command::new(exe).arg("--scenes").spawn();
-    }
-    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-    if let Some(window) = web_sys::window() {
-        let _ = window.open_with_url_and_target("?scenes", "_blank");
-    }
-    world.write_message(AppExit::Success);
 }
 
 /// What the overlay's tree is built from. Only a change here builds it again (a search, the
@@ -1764,24 +1732,6 @@ fn scroll_into_view(world: &mut World) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    /// The scene browser is the last row, in its own section at the bottom (#1867).
-    #[test]
-    fn the_scene_browser_sits_at_the_bottom_of_the_settings() {
-        let rows = rows(&settings::Settings::default(), "");
-        let last = rows.last().expect("the settings have rows");
-        assert_eq!(last.id, Id::Scenes);
-        assert_eq!(last.section, Section::Maintenance);
-    }
-
-    /// Pressing it leaves this client for the browser (a test build launches no process).
-    #[test]
-    fn the_scene_browser_row_leaves_the_client() {
-        let mut world = World::new();
-        world.init_resource::<Messages<AppExit>>();
-        apply_live(&mut world, &settings::Settings::default(), Id::Scenes);
-        assert!(!world.resource::<Messages<AppExit>>().is_empty());
-    }
 
     #[test]
     fn the_search_keeps_matching_rows() {
