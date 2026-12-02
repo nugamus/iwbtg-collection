@@ -15,14 +15,18 @@ name: iwbtg
 services:
   server:
     build:
-      context: .
-      dockerfile: Dockerfile
+      # The workspace root: the build needs every crate manifest. Run from this folder:
+      # `docker compose up -d --build`.
+      context: ../../..
+      dockerfile: crates/server/deploy/Dockerfile
     image: iwbtg-server:local
     restart: unless-stopped
     environment:
       # Listen on all interfaces inside the container network; cloudflared dials server:8080.
       IWBTG_BIND: 0.0.0.0:8080
       IWBTG_DB: /srv/iwbtg/data/iwbtg.db
+      # catalog.json and files/<sha256> to serve; read-only, filled by the publisher.
+      IWBTG_CATALOG_DIR: /srv/iwbtg/catalog
     # App secrets only (rule 3). Optional today: no OAuth or SMTP secret exists yet.
     env_file:
       - path: /srv/iwbtg/server.env
@@ -30,6 +34,7 @@ services:
     volumes:
       # The one writable path: the SQLite file and its WAL siblings live here.
       - iwbtg-data:/srv/iwbtg/data
+      - /srv/iwbtg/catalog:/srv/iwbtg/catalog:ro
     # Everything else is read-only; the binary needs no writable path except the database.
     read_only: true
     tmpfs:

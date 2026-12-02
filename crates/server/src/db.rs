@@ -12,8 +12,8 @@ use std::time::Duration;
 use sqlx::SqlitePool;
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePoolOptions, SqliteSynchronous};
 
-/// The migrations compiled into the binary: `migrations/` at the workspace root (#153).
-pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
+/// The migrations compiled into the binary: `crates/server/migrations/`.
+pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 /// The default database file, relative to the working directory (env `IWBTG_DB` overrides it).
 pub const DEFAULT_PATH: &str = "data/iwbtg.db";
