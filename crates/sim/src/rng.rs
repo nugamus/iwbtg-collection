@@ -130,7 +130,7 @@ fn derive(seed: u32, salt: u64) -> u32 {
     z = (z ^ (z >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
     // The finalizer's low 32 bits are the stream seed; the LCG state is 32-bit.
     let low = (z ^ (z >> 31)) & u64::from(u32::MAX);
-    u32::try_from(low).expect("masked to 32 bits")
+    u32::try_from(low).unwrap_or(0)
 }
 
 /// The named streams' state. Hashed (docs/architecture/sim/hash.md).

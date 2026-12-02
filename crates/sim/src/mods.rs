@@ -121,6 +121,7 @@ impl Mod {
     /// The mod's table row.
     pub fn def(self) -> &'static ModDef {
         // MODS lists every mod once, so the search always finds it.
+        #[allow(clippy::expect_used, reason = "MODS lists every mod; a test checks it")]
         MODS.iter().find(|d| d.id == self).expect("MODS lists every mod")
     }
 

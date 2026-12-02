@@ -1,5 +1,6 @@
 //! Unit tests for `num`: rounding, comparisons, GML `mod`/`div`, libm values, the trig table
 //! and the trace value it exists for.
+#![allow(clippy::disallowed_methods, reason = "these tests compare the sim math with libm directly")]
 
 use super::trig::{DEG_TO_RAD, TRIG_TABLE};
 use super::*;

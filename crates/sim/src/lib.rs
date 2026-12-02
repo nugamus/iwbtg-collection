@@ -10,6 +10,9 @@
     clippy::float_cmp,
     clippy::cast_possible_truncation
 )]
+// The sim never panics on any input (a wasm32 panic aborts the run): production code reports
+// errors through SimError instead.
+#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
 
 // Existing modules.
 pub mod input;

@@ -1198,6 +1198,7 @@ fn set_global_element(ctx: &mut Ctx, var: &str, index: u32, value: &Value) -> Re
     if let Some(first) = first {
         *entry = Value::Array(vec![first]);
     }
+    #[allow(clippy::expect_used, reason = "the entry was made an array just above")]
     let items = entry.as_array_mut().expect("an array made just above");
     set_element(items, index, value.assigned())
 }

@@ -4,6 +4,9 @@
 //! platform libm and are banned in the sim (crates/sim/clippy.toml). Results may be NaN or
 //! infinite for out-of-domain input; host setters reject non-finite values.
 
+// The one file allowed to call libm (crates/sim/clippy.toml).
+#![allow(clippy::disallowed_methods)]
+
 use super::Real;
 
 /// Sine of an angle in radians.

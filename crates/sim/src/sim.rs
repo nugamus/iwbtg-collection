@@ -264,6 +264,7 @@ impl Sim {
     /// docs/architecture/client/practice.md). A run that saves or loads one is practice, so it is
     /// never ranked and its replay is not recorded (the state jump breaks an input-only replay).
     pub fn snapshot(&self) -> Vec<u8> {
+        #[allow(clippy::expect_used, reason = "encoding plain data into a Vec cannot fail")]
         postcard::to_allocvec(&self.world).expect("the world is plain data")
     }
 

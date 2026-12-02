@@ -138,6 +138,72 @@ pub struct World {
 }
 
 impl World {
+    /// The hashed view of this world. It names every field, so a new field is a compile error
+    /// until it is hashed or listed here as not hashed.
+    pub(crate) fn hash_view(&self) -> crate::hash::HashView<'_> {
+        let World {
+            tick,
+            room,
+            room_tick,
+            room_speed,
+            instances,
+            room_entry,
+            next_entry,
+            next_id,
+            var_names,
+            globals,
+            engine,
+            rng,
+            streams,
+            input,
+            views,
+            pending,
+            persistent_rooms,
+            save,
+            sound,
+            timing,
+            particles,
+            // Not hashed: lookup tables rebuilt from the definition and per-tick bookkeeping.
+            particle_defs: _,
+            particle_clears: _,
+            output: _,
+            status,
+            mode,
+            map,
+            setup_applied,
+            grid: _,
+            room_requests: _,
+        } = self;
+        crate::hash::HashView {
+            layout: crate::hash::HASH_LAYOUT,
+            tick: *tick,
+            room: *room,
+            room_tick: *room_tick,
+            room_speed: *room_speed,
+            instances,
+            room_entry,
+            next_entry: *next_entry,
+            next_id: *next_id,
+            var_names,
+            globals,
+            engine,
+            rng,
+            streams,
+            input,
+            views,
+            pending,
+            persistent_rooms,
+            save,
+            sound,
+            timing,
+            particles,
+            status,
+            mode: *mode,
+            map: *map,
+            setup_applied: *setup_applied,
+        }
+    }
+
     /// An empty world in `room` at tick 0, before any room entry: no instances, next id
     /// [`InstId::FIRST`] (a game sets [`World::first_runtime_id`] before its first room),
     /// `room_speed` 0, RNG seeded with `seed`, no save.

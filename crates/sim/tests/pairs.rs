@@ -506,7 +506,7 @@ fn bullets(n: usize) -> Fx {
 }
 
 /// ms per tick over `ticks` ticks.
-#[allow(clippy::disallowed_types, reason = "a timing test measures wall time")]
+#[allow(clippy::disallowed_types, clippy::disallowed_methods, reason = "a timing test measures wall time")]
 fn ms_per_tick(fx: &mut Fx, hooks: &Hooks, ticks: u32) -> f64 {
     let start = std::time::Instant::now();
     for _ in 0..ticks {

@@ -279,6 +279,7 @@ impl Replay {
             trailer: &self.trailer,
         };
         // Serializing plain structs, vectors and strings into a growable Vec cannot fail.
+        #[allow(clippy::expect_used, reason = "encoding plain data into a Vec cannot fail")]
         Ok(postcard::to_allocvec(&file).expect("postcard encoding into a Vec is infallible"))
     }
 
