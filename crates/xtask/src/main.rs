@@ -560,6 +560,29 @@ mod tests {
         assert_eq!(left_value("x\n  left: \"1\"\n right: \"2\""), Some(" \"1\""));
     }
 
+    /// The public repo never tracks original game binaries, extraction output or built packages
+    /// (test fixtures and fuzz seeds under `crates/` excepted).
+    #[test]
+    fn no_original_binaries_are_tracked() {
+        let Ok(out) = Command::new("git").arg("ls-files").current_dir(workspace_root()).output() else {
+            return;
+        };
+        let banned = [
+            ".exe", ".dll", ".gmk", ".gm81", ".gm6", ".gmd", ".win", ".zip", ".7z", ".rar", ".msi",
+        ];
+        let files = String::from_utf8_lossy(&out.stdout);
+        let bad: Vec<&str> = files
+            .lines()
+            .filter(|path| {
+                let p = path.to_ascii_lowercase();
+                banned.iter().any(|e| p.ends_with(e))
+                    || p.split('/').any(|part| part == "extracted" || part == "archive")
+                    || (p.ends_with(".iwbz") && !p.starts_with("crates/"))
+            })
+            .collect();
+        assert!(bad.is_empty(), "original or built game files are tracked: {bad:?}");
+    }
+
     #[test]
     fn contracts_text_is_sorted_include_list() {
         let text = feel_contracts_text(&[("a/b".into(), "a/b.toml".into())]);
