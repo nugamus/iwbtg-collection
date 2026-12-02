@@ -41,8 +41,8 @@ pub enum ToolError {
 
 /// The shared verifier's errors become a tool message, so `?` keeps working in commands that
 /// mix both (#1565).
-impl From<iwbtg_verify::VerifyError> for ToolError {
-    fn from(error: iwbtg_verify::VerifyError) -> Self {
+impl From<iwbtg_format::verify::VerifyError> for ToolError {
+    fn from(error: iwbtg_format::verify::VerifyError) -> Self {
         Self::Message(error.to_string())
     }
 }

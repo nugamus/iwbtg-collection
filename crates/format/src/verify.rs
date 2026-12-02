@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use iwbtg_format::{LoadMode, PackageFiles, load_game};
+use crate::{LoadMode, PackageFiles, load_game};
 use iwbtg_sim::def::{GameDef, RoomId};
 use iwbtg_sim::input::InputFrame;
 use iwbtg_sim::mods::ModSet;
@@ -56,7 +56,7 @@ pub struct Verification {
 /// Verifies `bytes` (a canonical replay) against `files`.
 pub fn verify(files: &PackageFiles, bytes: &[u8], label: &str) -> Result<Verification, VerifyError> {
     let replay = Replay::decode(bytes).map_err(|e| message(format!("{label}: {e}")))?;
-    let report = iwbtg_format::load::load_report(files, LoadMode::Strict);
+    let report = crate::load::load_report(files, LoadMode::Strict);
     let (Some(def), Some(gameplay_hash)) = (report.def, report.gameplay_hash) else {
         return Err(load_strict(files, LoadMode::Strict)
             .err()

@@ -6,7 +6,7 @@
 //! against the public key it ships. The server's job is to catch a broken publish (503) instead
 //! of letting it look like "no removals" (404).
 //!
-//! The format and its checks live in `iwbtg-removal`, shared with `iwbtg removals sign` (#1537),
+//! The format and its checks live in `iwbtg_format::removal`, shared with `iwbtg removals sign` (#1537),
 //! so the canonical text the signature covers cannot drift between producer and validator.
 
 use std::io::ErrorKind;
@@ -14,7 +14,7 @@ use std::io::ErrorKind;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use iwbtg_removal::{MAX_BYTES, parse};
+use iwbtg_format::removal::{MAX_BYTES, parse};
 use tokio::fs;
 
 use crate::AppState;

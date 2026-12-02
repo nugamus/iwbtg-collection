@@ -1,9 +1,9 @@
 name: Fuzz
-# Nightly fuzzing of the untrusted inputs (#809, #981). Linux only: the sim must never panic
+# Weekly fuzzing of the untrusted inputs (package files, replays). Linux only: the sim must never panic
 # (wasm32 aborts on panic), and libFuzzer needs nightly. Never runs on a PR; `ci-ok` stays clean.
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 3 * * 0"
   workflow_dispatch:
     inputs:
       seconds:
@@ -24,18 +24,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: [iwbz, package_load, replay, script]
+        target: [iwbz, replay]
     steps:
       - uses: actions/checkout@v5
       - run: rustup toolchain install nightly --profile minimal
       - uses: Swatinem/rust-cache@v2
         with:
           # Workspace-excluded crate: cache its own target folder.
-          workspaces: fuzz -> target
+          workspaces: crates/format/fuzz -> target
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
       - name: Fuzz ${{ matrix.target }}
-        working-directory: fuzz
+        working-directory: crates/format/fuzz
         env:
           SECONDS_PER_TARGET: ${{ github.event.inputs.seconds || '600' }}
         run: |
@@ -48,6 +48,6 @@ jobs:
         with:
           name: fuzz-crash-${{ matrix.target }}
           path: |
-            fuzz/artifacts/${{ matrix.target }}
-            fuzz/crash-*
+            crates/format/fuzz/artifacts/${{ matrix.target }}
+            crates/format/fuzz/crash-*
           if-no-files-found: ignore

@@ -34,6 +34,8 @@ hmac = "0.13"
 # Replay decoding for submissions, and later the verification worker (#162, #163): the server
 # runs the exact simulation the client runs (docs/server.md, Components).
 iwbtg-sim = { workspace = true }
+# `removal`: the signed removal list, parsed with the same code `iwbtg removals sign` writes with.
+iwbtg-format = { workspace = true, features = ["removal"] }
 # Password-reset email (#160). `native-tls` keeps the OS trust store, matching the healthchecks
 # client: no bundled CA crate, so no CDLA-Permissive-2.0 edge in deny.toml.
 lettre = { version = "0.11", default-features = false, features = [
@@ -54,9 +56,6 @@ sqlx = { version = "0.9", default-features = false, features = [
   "macros",
   "migrate",
 ] }
-# The signed removal-list format, shared with `iwbtg removals sign` (docs/server.md, Removal
-# list; #808, #1537), so the producer and the validator cannot drift.
-iwbtg-removal = { workspace = true }
 serde_json = { workspace = true }
 # JSON logs to stdout (docs/server.md, Logs and monitoring).
 tracing = "0.1.41"

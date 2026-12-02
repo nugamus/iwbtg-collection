@@ -4082,7 +4082,9 @@ version = "0.1.0"
 dependencies = [
  "blake3",
  "crc32fast",
+ "ed25519-dalek",
  "flate2",
+ "hex",
  "iwbtg-format",
  "iwbtg-sim",
  "jsonschema",
@@ -4098,17 +4100,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "iwbtg-removal"
-version = "0.1.0"
-dependencies = [
- "ed25519-dalek",
- "hex",
- "serde",
- "serde_json",
- "sha2 0.11.1",
-]
-
-[[package]]
 name = "iwbtg-server"
 version = "0.1.0"
 dependencies = [
@@ -4116,7 +4107,7 @@ dependencies = [
  "axum",
  "clap",
  "hmac",
- "iwbtg-removal",
+ "iwbtg-format",
  "iwbtg-sim",
  "lettre",
  "rand_core 0.6.4",
@@ -4158,24 +4149,13 @@ dependencies = [
  "clap",
  "hex",
  "iwbtg-format",
- "iwbtg-removal",
  "iwbtg-sim",
- "iwbtg-verify",
  "postcard",
  "rhai",
  "serde",
  "serde_json",
  "thiserror 2.0.21",
  "toml",
-]
-
-[[package]]
-name = "iwbtg-verify"
-version = "0.1.0"
-dependencies = [
- "iwbtg-format",
- "iwbtg-sim",
- "thiserror 2.0.21",
 ]
 
 [[package]]

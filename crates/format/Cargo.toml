@@ -25,14 +25,18 @@ thiserror.workspace = true
 
 schemars = { workspace = true, optional = true }
 serde_json = { workspace = true, optional = true }
+ed25519-dalek = { version = "2", optional = true }
+hex = { version = "0.4", optional = true }
 
 [features]
 # JSON Schemas for the data files (docs/format/schema/v0), generated from the types here (#212).
 schema = ["dep:schemars", "dep:serde_json", "iwbtg-sim/schema"]
+# The signed removal list (`removal` module): parsing for the server, signing for the CLI.
+removal = ["dep:ed25519-dalek", "dep:hex", "dep:serde_json"]
 
 [dev-dependencies]
 # Turns `schema` on for this crate's own tests, so `cargo test -p iwbtg-format` checks the schemas.
-iwbtg-format = { path = ".", features = ["schema"] }
+iwbtg-format = { path = ".", features = ["schema", "removal"] }
 jsonschema.workspace = true
 serde_json.workspace = true
 

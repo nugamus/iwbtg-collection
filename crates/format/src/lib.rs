@@ -41,6 +41,11 @@ pub mod timelines;
 pub mod tracemap;
 pub mod tricks;
 pub mod vars;
+/// Replay verification, shared by `iwbtg replay verify` and the server.
+pub mod verify;
+/// The signed removal list, shared by the server and `iwbtg removals sign`.
+#[cfg(feature = "removal")]
+pub mod removal;
 
 pub use check::check;
 pub use diag::{Diagnostic, Severity, has_errors};

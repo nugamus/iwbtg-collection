@@ -74,9 +74,9 @@ pub struct ReplayRunArgs {
     pub room: Option<String>,
 }
 
-pub use iwbtg_verify::RunInput;
+pub use iwbtg_format::verify::RunInput;
 
-pub use iwbtg_verify::ReplaySummary;
+pub use iwbtg_format::verify::ReplaySummary;
 
 /// `iwbtg replay run`: reads the package and the input, runs [`run`] and prints `ticks: N`,
 /// `splits: ...`, `ranked: N frozen: N`, `hash: <hex>`, `mode: ...`, `map: <id>` and
@@ -153,9 +153,9 @@ pub fn verify_main(args: &ReplayVerifyArgs) -> Result<bool, ToolError> {
     let bytes = std::fs::read(&args.replay)
         .map_err(|e| ToolError::Message(format!("{}: {e}", args.replay.display())))?;
     let label = args.replay.display().to_string();
-    // The verification itself lives in `iwbtg-verify`, shared with the server (#1565); this
+    // The verification itself lives in `iwbtg_format::verify`, shared with the server (#1565); this
     // command only loads the package and prints the result.
-    let verification = iwbtg_verify::verify(&files, &bytes, &label)?;
+    let verification = iwbtg_format::verify::verify(&files, &bytes, &label)?;
     if let Some(summary) = &verification.summary {
         print!(
             "{}{}",
@@ -292,7 +292,7 @@ fn hex(bytes: &[u8]) -> String {
 /// The frames, seed, mods and play mode of a `.iwbr` replay's bytes; `label` names the replay in
 /// errors.
 pub fn replay_input(bytes: &[u8], label: &str) -> Result<RunInput, ToolError> {
-    Ok(iwbtg_verify::replay_input(bytes, label)?)
+    Ok(iwbtg_format::verify::replay_input(bytes, label)?)
 }
 
 /// What to run: a `.iwbr` replay's inputs and header, or the frames of an `.inputs` file (frames
@@ -346,7 +346,7 @@ pub fn run(
 
 /// Loads a package, formatting the diagnostics as an error.
 pub fn load_strict(pkg: &PackageFiles, mode: LoadMode) -> Result<GameDef, ToolError> {
-    Ok(iwbtg_verify::load_strict(pkg, mode)?)
+    Ok(iwbtg_format::verify::load_strict(pkg, mode)?)
 }
 
 /// Runs a loaded game headless on these input frames, one per tick, from `options`. A run that
@@ -357,7 +357,7 @@ pub fn run_def(
     options: SimOptions,
     mods: ModSet,
 ) -> Result<ReplaySummary, ToolError> {
-    Ok(iwbtg_verify::run_def(def, frames, options, mods)?)
+    Ok(iwbtg_format::verify::run_def(def, frames, options, mods)?)
 }
 
 #[cfg(test)]
@@ -365,7 +365,7 @@ mod tests {
     use super::*;
     use iwbtg_sim::save::Checkpoint;
     use iwbtg_sim::timing::Split;
-    use iwbtg_verify::{StartSave, sim_version_mismatch};
+    use iwbtg_format::verify::{StartSave, sim_version_mismatch};
 
     #[test]
     fn lines_have_the_three_prefixes() {

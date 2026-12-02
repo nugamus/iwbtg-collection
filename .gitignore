@@ -1,12 +1,11 @@
 /target/
-.claude/worktrees/
+.codegraph/
 
-# cargo-fuzz (#981): build output, crash artifacts and coverage. The seed corpus under
-# fuzz/corpus/ is committed on purpose.
-/fuzz/target/
-/fuzz/artifacts/
-/fuzz/coverage/
-/fuzz/crash-*
+# cargo-fuzz output; the seed corpus under crates/format/fuzz/corpus/ is committed.
+/crates/format/fuzz/target/
+/crates/format/fuzz/artifacts/
+/crates/format/fuzz/coverage/
+/crates/format/fuzz/crash-*
 
 # The server's default SQLite location (IWBTG_DB): runtime data, never committed.
 /data/
@@ -14,8 +13,6 @@
 __pycache__/
 *.pyc
 
-.scratch/
-
-# Built packages belong in the games repo, never here.
+# Built packages belong in the games repo, never here. Test fixtures and fuzz seeds are the exception.
 *.iwbz
-!crates/**/tests/**/*.iwbz
+!crates/**/*.iwbz

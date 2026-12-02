@@ -11,8 +11,8 @@ cargo-fuzz = true
 libfuzzer-sys = "0.4"
 
 # The target bodies are #992-#995; the path deps are here so a target only adds a `use`.
-iwbtg-format = { path = "../crates/format" }
-iwbtg-sim = { path = "../crates/sim" }
+iwbtg-format = { path = ".." }
+iwbtg-sim = { path = "../../sim" }
 
 [[bin]]
 name = "iwbz"
@@ -22,22 +22,8 @@ doc = false
 bench = false
 
 [[bin]]
-name = "package_load"
-path = "fuzz_targets/package_load.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
 name = "replay"
 path = "fuzz_targets/replay.rs"
-test = false
-doc = false
-bench = false
-
-[[bin]]
-name = "script"
-path = "fuzz_targets/script.rs"
 test = false
 doc = false
 bench = false

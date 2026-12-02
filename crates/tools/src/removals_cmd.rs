@@ -1,7 +1,7 @@
 //! `iwbtg removals sign`: sign a removal list in the format the server serves (docs/server.md,
 //! Removal list; #1479).
 //!
-//! The format, the canonical text and the signature live in `iwbtg-removal`, shared with
+//! The format, the canonical text and the signature live in `iwbtg_format::removal`, shared with
 //! `iwbtg-server` (#1537), so the producer and the validator cannot drift. This module is the
 //! CLI: it reads the unsigned list and a 32-byte Ed25519 seed from a 600 key file and writes the
 //! signed envelope. The seed is never printed or written, and on Unix a key file that group or
@@ -10,7 +10,7 @@
 use std::path::{Path, PathBuf};
 
 use clap::{Args, Subcommand};
-use iwbtg_removal::{UnsignedList, sign};
+use iwbtg_format::removal::{UnsignedList, sign};
 
 use crate::publish_cmd::write_atomic;
 use crate::trace_cmd::{ToolError, read_text};
