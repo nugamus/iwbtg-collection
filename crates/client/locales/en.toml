@@ -1,5 +1,5 @@
 # English UI strings (#196). Keys are shared with `ja.toml`; placeholders are `{name}` and are
-# substituted by `locale::format`. Licence: MIT, like the rest of `crates/**/*.toml` (REUSE.toml).
+# substituted by `locale::format`.
 
 # Pills shared by the kit, the HUD and the select screens.
 pill_ranked = "Ranked"

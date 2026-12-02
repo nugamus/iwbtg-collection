@@ -1,7 +1,7 @@
 # cargo-about configuration for THIRD_PARTY_LICENSES (issue #70).
 #
 # Generate the file from the repository root:
-#   cargo about generate --output-file THIRD_PARTY_LICENSES about.hbs
+#   cargo about generate -c docs/legal/about.toml --output-file THIRD_PARTY_LICENSES docs/legal/about.hbs
 #
 # The accepted list mirrors deny.toml (the licences `cargo deny check licenses` allows), so a
 # crate that passes the licence gate resolves to one of the licences listed here.

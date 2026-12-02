@@ -7,7 +7,7 @@
 [![CI](https://github.com/nugamus/iwbtg-collection/actions/workflows/ci.yml/badge.svg)](https://github.com/nugamus/iwbtg-collection/actions/workflows/ci.yml)
 [![Status](https://img.shields.io/badge/status-pre--release-fab219)](docs/roadmap.md)
 [![Progress](https://img.shields.io/badge/progress-live-3987e5)](https://nugamus.github.io/iwbtg-collection/)
-[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE-MIT)
+[![License](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 </div>
 
@@ -94,6 +94,6 @@ Issues and pull requests are welcome. [CONTRIBUTING.md](.github/CONTRIBUTING.md)
 
 I Wanna Be The Guy was made by Kayin. This is an unaffiliated fan project and is not endorsed by Kayin or by the creators of any fangame. Game content — characters, sprites, music and level design — belongs to its creators and is not covered by this repository's licenses.
 
-Code is licensed under the [MIT License](LICENSE-MIT). Documentation in `docs/` is licensed under [CC BY 4.0](LICENSES/CC-BY-4.0.txt). Bundled fonts are under the SIL Open Font License 1.1; their licence files sit next to them. The Kid sprites in `crates/client/showcase.pkg` come from a fangame and are credited in its `CREDITS.md`.
+Code is licensed under the [MIT License](LICENSE). Documentation in `docs/` is licensed under [CC BY 4.0](docs/legal/licenses/CC-BY-4.0.txt). Bundled fonts are under the SIL Open Font License 1.1; their licence files sit next to them. The Kid sprites in `crates/client/showcase.pkg` come from a fangame and are credited in its `CREDITS.md`.
 
 Unless you explicitly state otherwise, any contribution you intentionally submit for inclusion in the work is licensed under the MIT License, without any additional terms or conditions.

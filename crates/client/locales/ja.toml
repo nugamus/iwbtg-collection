@@ -2,7 +2,7 @@
 # Drafted by an AI agent, then reviewed for placeholder/key parity with `en.toml`, terminology
 # consistency and text length; a native-speaker review is still pending (see the PR's follow-up).
 # Keys are shared with `en.toml`; placeholders are `{name}` and are substituted by
-# `locale::format`. Licence: MIT, like the rest of `crates/**/*.toml` (REUSE.toml).
+# `locale::format`.
 
 pill_ranked = "ランク付き"
 pill_unranked = "ランクなし"

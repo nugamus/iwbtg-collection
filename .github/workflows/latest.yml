@@ -51,6 +51,9 @@ jobs:
           IWBTG_GIT_SHA: ${{ github.event.workflow_run.head_sha }}
           IWBTG_BUILD_DATE: ${{ github.event.workflow_run.updated_at }}
         run: cargo build -p iwbtg-client --release --locked
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
       - name: Stage the release folder
         shell: bash
         env:
@@ -61,8 +64,9 @@ jobs:
           mkdir -p "$stage/LICENSES"
           cp target/release/iwbtg-client.exe "$stage/"
           cp -R crates/client/showcase.pkg "$stage/"
-          cp THIRD_PARTY_LICENSES NOTICE LICENSE-MIT "$stage/"
-          cp LICENSES/*.txt "$stage/LICENSES/"
+          cargo about generate --locked -c docs/legal/about.toml --output-file "$stage/THIRD_PARTY_LICENSES" docs/legal/about.hbs
+          cp NOTICE LICENSE "$stage/"
+          cp docs/legal/licenses/*.txt "$stage/LICENSES/"
           cat > "$stage/README.txt" <<'TXT'
           IWBTG Collection
           ================
@@ -80,7 +84,7 @@ jobs:
 
           This is a development build of main, replaced after every green CI run. The client
           updates its own .exe from this release; saves, settings, stats and packages are never
-          touched. Licences: LICENSE-MIT (this project), NOTICE (fonts and game content),
+          touched. Licences: LICENSE (this project), NOTICE (fonts and game content),
           THIRD_PARTY_LICENSES (Rust crates) and LICENSES/ (licence texts).
           TXT
       - name: Pack the zip and hash it

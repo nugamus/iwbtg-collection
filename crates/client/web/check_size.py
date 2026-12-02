@@ -39,7 +39,7 @@ def main() -> int:
           f'(budget {args.budget:,})')
     if over_budget(size, args.budget):
         print(f'error: the compressed wasm is {size - args.budget:,} bytes over the budget; '
-              'shrink the bundle or raise the budget in scripts/check_web_size.py with a '
+              'shrink the bundle or raise the budget in crates/client/web/check_size.py with a '
               'measured reason (docs/dev-setup.md, CI)', file=sys.stderr)
         return 1
     return 0

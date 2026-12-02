@@ -37,7 +37,7 @@ import time
 import urllib.parse
 import urllib.request
 
-ROOT = pathlib.Path(__file__).resolve().parents[1]
+ROOT = pathlib.Path(__file__).resolve().parents[3]  # the workspace root
 HASH_LINE = re.compile(r'package \S+ loaded: gameplay hash ([0-9a-f]{64})')
 PACK_HASH = re.compile(r'^gameplay_hash: ([0-9a-f]{64})$', re.MULTILINE)
 CHROME_NAMES = ('google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser',
