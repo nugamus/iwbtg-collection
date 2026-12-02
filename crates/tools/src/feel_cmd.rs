@@ -71,7 +71,11 @@ fn resolve_package(package: &str, sources: Sources<'_>) -> Result<(GameDef, Stri
     let mut searched = Vec::new();
     for (root, label, mode) in order {
         let Some(root) = root else { continue };
-        let dir = root.join(package);
+        let mut dir = root.join(package);
+        // The games repo keeps each package's source in `<id>/package/`, beside its built `.iwbz`.
+        if dir.join("package").is_dir() {
+            dir = dir.join("package");
+        }
         if !dir.is_dir() {
             searched.push(format!("{label} {}", root.display()));
             continue;
