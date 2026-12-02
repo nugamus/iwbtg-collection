@@ -217,6 +217,7 @@ impl Plugin for ScreenPlugin {
             Update,
             (
                 keys,
+                apply_mode.run_if(resource_exists::<Screen>),
                 (apply, room_panel, keep_panel, game_backdrop)
                     .chain()
                     .after(crate::view::follow_view)
@@ -227,6 +228,18 @@ impl Plugin for ScreenPlugin {
         .add_systems(OnEnter(RunScreen::Playing), gameplay_dim)
         .add_systems(OnExit(AppScreen::Run), leave.in_set(InRun));
         shell::reset_on_enter::<Letterbox>(app);
+    }
+}
+
+/// Fullscreen or windowed, on every screen: the menus too, not only during a run (UI audit S5).
+fn apply_mode(screen: Res<Screen>, mut window: Single<&mut Window, With<PrimaryWindow>>) {
+    let mode = if screen.fullscreen {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+    } else {
+        WindowMode::Windowed
+    };
+    if window.mode != mode {
+        window.mode = mode;
     }
 }
 
@@ -301,14 +314,6 @@ pub(crate) fn apply(
     hud: Res<HudOptions>,
     mut placed: ResMut<HudLayout>,
 ) {
-    let mode = if screen.fullscreen {
-        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
-    } else {
-        WindowMode::Windowed
-    };
-    if window.mode != mode {
-        window.mode = mode;
-    }
     let size = (
         window.resolution.physical_width(),
         window.resolution.physical_height(),
