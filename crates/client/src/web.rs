@@ -19,7 +19,7 @@ pub enum Page {
     Package(String),
 }
 
-/// The manifest, embedded so the page can open any scene `cargo xtask ui-shots` renders.
+/// The manifest, embedded so the page can open any scene `cargo xtask test shots` renders.
 const SCENES: &str = include_str!("../ui-scenes.toml");
 
 /// One scene the page can open: its id and the flags the shots pass.

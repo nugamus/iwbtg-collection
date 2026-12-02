@@ -66,20 +66,20 @@ impl Summary {
             .map(|m| m.title.into_inner())
             .filter(|t| !t.trim().is_empty())
             .unwrap_or_else(|| def.id.clone());
+        let now = world
+            .get_resource::<super::Session>()
+            .map_or_else(crate::stats::now_seconds, |s| s.opened_at);
         let stats = world.get_resource::<crate::stats::Stats>();
         let empty = SessionLog {
             game: def.id.clone(),
             tick_rate: def.tick_rate,
-            started_at: crate::stats::now_seconds(),
+            started_at: now,
             ..SessionLog::default()
         };
         let log = stats.and_then(|s| s.open_session()).unwrap_or(&empty);
         let mode = stats
             .map(|s| s.book.game_mode(&def.id, false))
             .unwrap_or_default();
-        let now = world
-            .get_resource::<super::Session>()
-            .map_or_else(crate::stats::now_seconds, |s| s.opened_at);
         let mut s = Summary::from_log(log, &mode, title, finished, now);
         let empty_book = crate::stats::Book::default();
         let book = stats.map_or(&empty_book, |st| &st.book);

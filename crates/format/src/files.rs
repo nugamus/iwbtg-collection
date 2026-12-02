@@ -16,8 +16,7 @@ const CONTENT_HASH_DOMAIN: &[u8] = b"iwbtg-content-hash v0\0";
 
 /// The package path [`content_hash_asset`] hashes an asset under. Assets key on their bytes
 /// alone, so the path is fixed and never comes from a caller. It has no extension, so no line-end
-/// normalization applies. It is part of every asset-index key (`iwbtg assets index`,
-/// docs/porting.md), so it must not change within a format version.
+/// normalization applies. It is part of every asset hash, so it must not change within a format version.
 const ASSET_HASH_PATH: &str = "asset";
 
 /// Package folders whose files have a fixed role (docs/format/v0.md, Package layout). A file in

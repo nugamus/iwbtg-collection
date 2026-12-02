@@ -255,7 +255,10 @@ fn test_replay(root: &Path, bless: bool) -> Result<(), String> {
         "test replay needs IWBTG_RESEARCH (the research checkout, e.g. ../research); without it nothing checks fidelity",
     )?;
     let converter = env_dir("IWBTG_RESEARCH", Some("build/packages"))?;
-    let games = env_dir("IWBTG_GAMES", None)?;
+    // Without the ported packages the port contracts run on raw converter output and fail.
+    let games = env_dir("IWBTG_GAMES", None)?.ok_or(
+        "test replay needs IWBTG_GAMES (the games checkout, e.g. ../games) for the port feel contracts",
+    )?;
     if write_feel_contracts(root)? {
         println!("regenerated {FEEL_CONTRACTS_FILE}");
     }
@@ -295,9 +298,7 @@ fn test_replay(root: &Path, bless: bool) -> Result<(), String> {
         "--baseline",
         FEEL_BASELINE,
     ];
-    if let Some(games) = &games {
-        port.extend(["--packages", games.as_str()]);
-    }
+    port.extend(["--packages", games.as_str()]);
     if let Some(converter) = &converter {
         port.extend(["--converter-packages", converter.as_str()]);
     }

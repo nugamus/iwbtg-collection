@@ -1,10 +1,9 @@
 # UI scenes: the one list both lanes run (umbrella #1834, PR 2).
 #
 # Each scene names an existing CLI flag set (never a per-screen test mode), the source it
-# protects, and the Rust test that asserts it headlessly. `scripts/check_ui_scenes.py --plan`
-# turns this file into `id<TAB>args<TAB>size` rows for `cargo xtask ui-shots`; the test in
-# `crates/client/src/testkit/scenes.rs` reads the same file and fails when a scene and its
-# builder/test drift apart.
+# protects, and the Rust test that asserts it headlessly. `cargo xtask test shots` renders
+# every scene at every size; the test in `crates/client/src/testkit/scenes.rs` reads the same
+# file and fails when a scene and its builder/test drift apart.
 
 [defaults]
 sizes = ["1920x1080", "960x540"]

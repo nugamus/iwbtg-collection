@@ -1,6 +1,6 @@
 //! The scenes the two lanes run (umbrella #1834, PR 2): one builder per headless scene, the
 //! registry the manifest must agree with, and a test per scene that calls `finish()`. A
-//! `visual_only` scene has no builder; `cargo xtask ui-shots` renders it and the manifest names
+//! `visual_only` scene has no builder; `cargo xtask test shots` renders it and the manifest names
 //! why it cannot be headless.
 
 use std::path::{Path, PathBuf};
