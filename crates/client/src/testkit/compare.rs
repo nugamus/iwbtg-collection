@@ -22,7 +22,9 @@ pub fn write_png(path: &Path, picture: &Picture) -> Result<(), String> {
     let mut encoder = png::Encoder::new(std::io::BufWriter::new(file), picture.size.x, picture.size.y);
     encoder.set_color(png::ColorType::Rgba);
     encoder.set_depth(png::BitDepth::Eight);
-    let mut writer = encoder.write_header().map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut writer = encoder
+        .write_header()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     writer
         .write_image_data(&picture.rgba)
         .map_err(|e| format!("{}: {e}", path.display()))
@@ -32,7 +34,9 @@ pub fn read_png(path: &Path) -> Result<Picture, String> {
     let file = std::fs::File::open(path).map_err(|e| format!("{}: {e}", path.display()))?;
     let mut decoder = png::Decoder::new(std::io::BufReader::new(file));
     decoder.set_transformations(png::Transformations::EXPAND | png::Transformations::ALPHA);
-    let mut reader = decoder.read_info().map_err(|e| format!("{}: {e}", path.display()))?;
+    let mut reader = decoder
+        .read_info()
+        .map_err(|e| format!("{}: {e}", path.display()))?;
     let mut buf = vec![0; reader.output_buffer_size().unwrap_or(0)];
     let info = reader
         .next_frame(&mut buf)
@@ -72,7 +76,13 @@ pub fn diff(golden: &Picture, got: &Picture) -> Option<Diff> {
     }
     let mut image = Vec::with_capacity(golden.rgba.len());
     let mut differing = 0;
-    for (g, o) in golden.rgba.as_chunks::<4>().0.iter().zip(got.rgba.as_chunks::<4>().0) {
+    for (g, o) in golden
+        .rgba
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(got.rgba.as_chunks::<4>().0)
+    {
         let moved = g.iter().zip(o).any(|(a, b)| a.abs_diff(*b) > CHANNEL_TOLERANCE);
         if moved {
             differing += 1;

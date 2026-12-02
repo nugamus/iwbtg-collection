@@ -70,7 +70,6 @@ impl<'a> HashView<'a> {
     }
 }
 
-
 /// A postcard flavor that feeds BLAKE3 instead of a buffer.
 struct Blake3Flavor(blake3::Hasher);
 

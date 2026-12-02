@@ -88,11 +88,19 @@ pub fn key(name: &str) -> Option<KeyCode> {
 }
 
 fn texts(scene: &mut Scene) -> Vec<String> {
-    scene.snapshot().nodes.into_iter().filter_map(|n| n.text).collect()
+    scene
+        .snapshot()
+        .nodes
+        .into_iter()
+        .filter_map(|n| n.text)
+        .collect()
 }
 
 fn screen_name(scene: &Scene) -> Option<String> {
-    let state = scene.app.world().get_resource::<State<crate::shell::AppScreen>>()?;
+    let state = scene
+        .app
+        .world()
+        .get_resource::<State<crate::shell::AppScreen>>()?;
     Some(format!("{:?}", state.get()))
 }
 
@@ -114,7 +122,11 @@ fn step(scene: &mut Scene, step: &Step) -> Result<(), String> {
             let snapshot = scene.snapshot();
             let failures = scene.audit(&snapshot);
             if !failures.is_empty() {
-                return Err(failures.iter().map(|f| format!("{} :: {} :: {}", f.rule, f.label, f.message)).collect::<Vec<_>>().join("; "));
+                return Err(failures
+                    .iter()
+                    .map(|f| format!("{} :: {} :: {}", f.rule, f.label, f.message))
+                    .collect::<Vec<_>>()
+                    .join("; "));
             }
         }
         Step::Expect(e) => {
@@ -143,7 +155,10 @@ fn step(scene: &mut Scene, step: &Step) -> Result<(), String> {
 /// Runs a scenario at every size; returns its failure lines.
 pub fn run(name: &str, scenario: &Scenario, default_sizes: &[UVec2]) -> Vec<String> {
     let Some((_, _, build)) = registry().into_iter().find(|(id, _, _)| *id == scenario.scene) else {
-        return vec![format!("FAIL {name}: no scene `{}` in testkit::scenes::registry", scenario.scene)];
+        return vec![format!(
+            "FAIL {name}: no scene `{}` in testkit::scenes::registry",
+            scenario.scene
+        )];
     };
     let sizes: Vec<UVec2> = if scenario.sizes.is_empty() {
         default_sizes.to_vec()
@@ -157,7 +172,12 @@ pub fn run(name: &str, scenario: &Scenario, default_sizes: &[UVec2]) -> Vec<Stri
         scene.settle();
         for (n, s) in scenario.steps.iter().enumerate() {
             if let Err(e) = step(&mut scene, s) {
-                failures.push(format!("FAIL {name}[{}x{}] step {} {s:?}: {e}", size.x, size.y, n + 1));
+                failures.push(format!(
+                    "FAIL {name}[{}x{}] step {} {s:?}: {e}",
+                    size.x,
+                    size.y,
+                    n + 1
+                ));
                 break;
             }
         }
@@ -181,7 +201,10 @@ fn every_scenario_file() {
     assert!(!files.is_empty(), "no scenario files in {}", dir().display());
     let mut report = Vec::new();
     for path in &files {
-        let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+        let name = path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
         let text = std::fs::read_to_string(path).expect("read scenario");
         let scenario: Scenario = match toml::from_str(&text) {
             Ok(s) => s,

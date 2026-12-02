@@ -45,8 +45,8 @@ use crate::view::SHOT_FRAME;
 
 pub mod compare;
 pub mod render;
-pub mod scenes;
 mod scenario;
+pub mod scenes;
 mod shots;
 
 static INIT: Once = Once::new();
@@ -270,7 +270,11 @@ impl Scene {
 
     /// A scene with the UI stack on an empty screen.
     pub fn empty(size: UVec2) -> Self {
-        let app = if render::rendering() { render::render_app(size) } else { headless_app(size) };
+        let app = if render::rendering() {
+            render::render_app(size)
+        } else {
+            headless_app(size)
+        };
         Self::new(app, size)
     }
 

@@ -412,9 +412,7 @@ fn switch_state(id: &str, p: &PhysicsProfile) -> Option<(bool, &'static str)> {
         | "vdiet"
         | "water_full_jump_1f"
         | "water1_low_check"
-        | "restart_f2_same_frame" => {
-            Some((false, "is never on in this client (docs/ARCHITECTURE.md)"))
-        }
+        | "restart_f2_same_frame" => Some((false, "is never on in this client (docs/ARCHITECTURE.md)")),
         _ => None,
     }
 }

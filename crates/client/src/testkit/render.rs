@@ -98,7 +98,9 @@ fn follow_window_size(
 ) {
     let Ok(window) = window.single() else { return };
     let size = window.physical_size();
-    let Some(image) = images.get(&framebuffer.0) else { return };
+    let Some(image) = images.get(&framebuffer.0) else {
+        return;
+    };
     if image.size() != size
         && size.x > 0
         && size.y > 0
@@ -123,10 +125,12 @@ fn retarget_window_cameras(
     let scale_factor = window.single().map_or(1.0, Window::scale_factor);
     for (entity, target) in &cameras {
         if matches!(target, RenderTarget::Window(_)) {
-            commands.entity(entity).insert(RenderTarget::Image(ImageRenderTarget {
-                handle: framebuffer.0.clone(),
-                scale_factor,
-            }));
+            commands
+                .entity(entity)
+                .insert(RenderTarget::Image(ImageRenderTarget {
+                    handle: framebuffer.0.clone(),
+                    scale_factor,
+                }));
         }
     }
 }

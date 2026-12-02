@@ -34,8 +34,7 @@ const FEEL_BASELINE: &str = "crates/tools/feel-baseline.txt";
 const DETERMINISM: &str = "crates/sim/tests/determinism.rs";
 const HASH_VECTORS: &str = "crates/sim/tests/hash_vectors.rs";
 
-const USAGE: &str =
-    "usage: cargo xtask <test <sim|replay [--bless]|ui|shots [--bless]|wasm|all> | live [client args] | repin | regen>";
+const USAGE: &str = "usage: cargo xtask <test <sim|replay [--bless]|ui|shots [--bless]|wasm|all> | live [client args] | repin | regen>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -134,7 +133,17 @@ fn test_shots(root: &Path, bless: bool) -> Result<(), String> {
     run(
         root,
         "cargo",
-        &["test", "-p", "iwbtg-client", "--lib", "--locked", "testkit::shots", "--", "--ignored", "--nocapture"],
+        &[
+            "test",
+            "-p",
+            "iwbtg-client",
+            "--lib",
+            "--locked",
+            "testkit::shots",
+            "--",
+            "--ignored",
+            "--nocapture",
+        ],
         env,
     )
 }
@@ -144,9 +153,13 @@ fn wasm_bindgen_matches_lock(root: &Path) -> Result<(), String> {
     let lock = std::fs::read_to_string(root.join("Cargo.lock")).map_err(|e| format!("Cargo.lock: {e}"))?;
     let want = lock
         .split("[[package]]")
-        .find(|p| p.contains("
+        .find(|p| {
+            p.contains(
+                "
 name = \"wasm-bindgen\"
-"))
+",
+            )
+        })
         .and_then(|p| p.lines().find_map(|l| l.strip_prefix("version = \"")))
         .map(|v| v.trim_end_matches('"').to_owned())
         .ok_or("wasm-bindgen is not in Cargo.lock")?;
@@ -166,7 +179,15 @@ fn test_wasm(root: &Path) -> Result<(), String> {
     run(
         root,
         "cargo",
-        &["build", "-p", "iwbtg-client", "--release", "--target", "wasm32-unknown-unknown", "--locked"],
+        &[
+            "build",
+            "-p",
+            "iwbtg-client",
+            "--release",
+            "--target",
+            "wasm32-unknown-unknown",
+            "--locked",
+        ],
         &[],
     )?;
     run(
@@ -200,7 +221,12 @@ fn test_wasm(root: &Path) -> Result<(), String> {
 
 /// Runs the developer client in the foreground, always muted; stop it with Ctrl+C.
 fn live(root: &Path, client_args: &[String]) -> Result<(), String> {
-    run(root, "cargo", &["build", "-p", "iwbtg-client", "--features", "dev"], &[])?;
+    run(
+        root,
+        "cargo",
+        &["build", "-p", "iwbtg-client", "--features", "dev"],
+        &[],
+    )?;
     let mut args: Vec<&str> = vec!["--mute"];
     args.extend(client_args.iter().map(String::as_str).filter(|a| *a != "--mute"));
     println!("live: BRP on http://127.0.0.1:15702 (bevy_brp_mcp connects there)");
@@ -564,7 +590,11 @@ mod tests {
     /// (test fixtures and fuzz seeds under `crates/` excepted).
     #[test]
     fn no_original_binaries_are_tracked() {
-        let Ok(out) = Command::new("git").arg("ls-files").current_dir(workspace_root()).output() else {
+        let Ok(out) = Command::new("git")
+            .arg("ls-files")
+            .current_dir(workspace_root())
+            .output()
+        else {
             return;
         };
         let banned = [
@@ -580,7 +610,10 @@ mod tests {
                     || (p.ends_with(".iwbz") && !p.starts_with("crates/"))
             })
             .collect();
-        assert!(bad.is_empty(), "original or built game files are tracked: {bad:?}");
+        assert!(
+            bad.is_empty(),
+            "original or built game files are tracked: {bad:?}"
+        );
     }
 
     #[test]

@@ -803,7 +803,10 @@ impl Iws {
     }
 
     /// Runs `source` as a statement list and returns the last value. Engine-profile tests only.
-    #[allow(clippy::disallowed_methods, reason = "tests probe the engine profile with whole statements")]
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "tests probe the engine profile with whole statements"
+    )]
     pub fn run_value<T: Clone + Send + Sync + 'static>(&self, source: &str) -> Result<T, ScriptError> {
         self.engine.eval::<T>(source).map_err(|e| script_error(&e))
     }

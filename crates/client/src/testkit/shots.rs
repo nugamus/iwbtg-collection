@@ -44,7 +44,10 @@ fn sizes(id: &str) -> Vec<UVec2> {
     let own = doc
         .get("scenes")
         .and_then(|s| s.as_array())
-        .and_then(|s| s.iter().find(|e| e.get("id").and_then(|v| v.as_str()) == Some(id)))
+        .and_then(|s| {
+            s.iter()
+                .find(|e| e.get("id").and_then(|v| v.as_str()) == Some(id))
+        })
         .and_then(|e| e.get("sizes"))
         .map(parse);
     own.or_else(|| doc.get("defaults").and_then(|d| d.get("sizes")).map(parse))
@@ -97,7 +100,11 @@ fn shots() {
             } else {
                 compare(&name, &golden, &picture, &out, &mut failures)
             };
-            rows.push(Row { name, status, has_diff });
+            rows.push(Row {
+                name,
+                status,
+                has_diff,
+            });
         }
     }
     write_sheet(&out, &goldens, &lane, &rows);
@@ -110,7 +117,13 @@ fn shots() {
     assert!(failures.is_empty(), "\n{}", failures.join("\n"));
 }
 
-fn compare(name: &str, golden: &Path, got: &Picture, out: &Path, failures: &mut Vec<String>) -> (String, bool) {
+fn compare(
+    name: &str,
+    golden: &Path,
+    got: &Picture,
+    out: &Path,
+    failures: &mut Vec<String>,
+) -> (String, bool) {
     let Ok(want) = read_png(golden) else {
         failures.push(format!(
             "FAIL {name}: no golden at {} (run `cargo xtask test shots --bless`)",
@@ -129,7 +142,11 @@ fn compare(name: &str, golden: &Path, got: &Picture, out: &Path, failures: &mut 
         Some(d) if d.fails() => {
             let path = out.join("diff").join(format!("{name}.png"));
             let _ = write_png(&path, &d.image);
-            failures.push(format!("FAIL {name}: {:.2}% px differ -> {}", d.percent(), path.display()));
+            failures.push(format!(
+                "FAIL {name}: {:.2}% px differ -> {}",
+                d.percent(),
+                path.display()
+            ));
             (format!("{:.2}% differ", d.percent()), true)
         }
         Some(d) => (format!("ok ({} px)", d.differing), false),
