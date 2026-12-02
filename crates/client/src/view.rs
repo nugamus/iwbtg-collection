@@ -653,7 +653,7 @@ pub(crate) fn build(
             crate::shell::load_package(app.world_mut(), pkg, source).map_err(|e| e.to_string())?;
             first_title(app.world())
         }
-        None => (crate::shell::select::TITLE.to_owned(), (800, 608)),
+        None => (crate::shell::select::TITLE.to_owned(), crate::screen::DEFAULT_WINDOW),
     };
     let clock = crate::startup_profile::start();
     app.add_plugins(

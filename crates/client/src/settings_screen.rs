@@ -877,7 +877,7 @@ fn act(world: &mut World) {
     // Read first: taking from the overlay marks it changed, which makes `draw` read the rows.
     let quiet = {
         let o = world.resource::<Overlay>();
-        o.pending.is_none() && o.jump.is_none()
+        o.pending.is_none() && o.jump.is_none() && o.frac.is_none()
     };
     if quiet {
         return;
@@ -902,7 +902,6 @@ fn act(world: &mut World) {
             apply_live(world, &new, id);
             mark_changed(world);
         }
-        return;
     }
     let Some((id, step, chip)) = pending else {
         return;
@@ -947,8 +946,9 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
             if let Some(mut screen) = world.get_resource_mut::<crate::screen::Screen>() {
                 screen.set(s);
             }
+            // "Default" (`None`) goes back to the default size instead of leaving the window as is.
+            let (w, h) = s.window.unwrap_or(crate::screen::DEFAULT_WINDOW);
             if id == Id::WindowSize
-                && let Some((w, h)) = s.window
                 && let Some(mut window) = world
                     .query_filtered::<&mut Window, With<PrimaryWindow>>()
                     .iter_mut(world)
@@ -1732,6 +1732,44 @@ fn scroll_into_view(world: &mut World) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Choosing "Default" window size resizes the window back to the default (UI audit S6).
+    #[test]
+    fn the_default_window_size_resizes() {
+        let mut world = World::new();
+        let window = world
+            .spawn((
+                Window {
+                    resolution: bevy::window::WindowResolution::new(1920, 1080),
+                    ..default()
+                },
+                PrimaryWindow,
+            ))
+            .id();
+        let s = settings::Settings {
+            window: None,
+            ..Default::default()
+        };
+        apply_live(&mut world, &s, Id::WindowSize);
+        let size = world.get::<Window>(window).unwrap().physical_size();
+        assert_eq!((size.x, size.y), crate::screen::DEFAULT_WINDOW);
+    }
+
+    /// A slider drag (only `frac` set) changes the setting; it used to be dropped (UI audit S1).
+    #[test]
+    fn a_slider_drag_is_applied() {
+        crate::testkit::init();
+        let before = settings::get().master_volume;
+        let target = if before > settings::MAX_VOLUME / 2 { 0.0 } else { 1.0 };
+        let mut world = World::new();
+        world.insert_resource(Overlay {
+            frac: Some((Id::Master, target)),
+            ..default()
+        });
+        act(&mut world);
+        assert_ne!(settings::get().master_volume, before, "the drag changed the volume");
+        assert!(world.resource::<Overlay>().frac.is_none(), "the drag frame was consumed");
+    }
 
     #[test]
     fn the_search_keeps_matching_rows() {

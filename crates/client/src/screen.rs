@@ -38,6 +38,9 @@ pub const RATIOS: [Option<(u32, u32)>; 6] = [
     Some((32, 9)),
 ];
 
+/// The window size with no package open and for the "Default" window setting.
+pub const DEFAULT_WINDOW: (u32, u32) = (800, 608);
+
 /// The windowed sizes F9 cycles through.
 pub const WINDOWS: [(u32, u32); 6] = [
     (800, 608),
