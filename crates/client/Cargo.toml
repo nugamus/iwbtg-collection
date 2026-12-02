@@ -7,6 +7,10 @@ license.workspace = true
 rust-version.workspace = true
 publish = false
 
+[lib]
+# Doc comments here describe behaviour; they are not compiled examples.
+doctest = false
+
 [dependencies]
 iwbtg-sim.workspace = true
 iwbtg-format.workspace = true

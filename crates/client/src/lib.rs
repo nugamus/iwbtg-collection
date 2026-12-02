@@ -77,8 +77,9 @@ client_modules! {
     settings_screen,
 }
 
+/// The native entry point: parses the command line and runs the client.
 #[cfg(not(target_arch = "wasm32"))]
-fn main() -> ExitCode {
+pub fn run() -> ExitCode {
     let mut args = Args::parse();
     // A double-click has no package and no mode: open the main menu on the folder beside the
     // client, the way a desktop app starts, instead of printing a missing-argument error to a
@@ -145,7 +146,7 @@ fn exit_code(result: Result<(), String>) -> ExitCode {
 /// In a browser there is no command line: `web.rs` opens the UI gallery or fetches a package over
 /// HTTP and runs the client (docs/architecture/client/web.md).
 #[cfg(target_arch = "wasm32")]
-fn main() {
+pub fn run_web() {
     #[cfg(target_os = "unknown")]
     {
         input::watch_unmapped_pads();
