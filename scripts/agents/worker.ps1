@@ -59,7 +59,11 @@ git -C $RepoDir fetch -q origin
 
 $jobs = foreach ($n in $Issue) {
     while (@(Get-Job -State Running).Count -ge $Parallel) { Start-Sleep -Seconds 5 }
-    $dir = $RepoDir
+    # Rewrites read a detached copy of the local checkout, so they never share its target/ or files.
+    $dir = Join-Path $Trees "$Repo-read"
+    if ($Task -eq 'rewrite' -and -not (Test-Path $dir)) {
+        git -C $RepoDir worktree add -q --detach $dir HEAD
+    }
     if ($Task -eq 'issue') {
         $dir = Join-Path $Trees "$Repo-$n"
         if (-not (Test-Path $dir)) {
