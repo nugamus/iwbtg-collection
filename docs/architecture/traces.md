@@ -22,7 +22,7 @@ About 250 CSVs exist (2026-10-24), more arriving: kaenbyou 56, deride-kotaro-fro
 Case files live in the client repo at `crates/tools/cases/<package-id>/<case>.toml` (they hold package ids and research trace names, no creator content), written by `iwbtg trace import` and finished by hand.
 
 ```toml
-source = "kaenbyou/t-alarm-1"          # research/specs/engines/gm8/traces/<source>.{csv,inputs}
+source = "kaenbyou/t-alarm-1"          # research/traces/<source>.{csv,inputs}
 start = { room = "template", difficulty = 0 }   # StartPoint::Room, mapped from rTemplate by trace-map
 first_frame = 2                         # recorder --from
 object = "kid_bullet"                   # our kind for the traced original object
@@ -46,7 +46,7 @@ The runner sets `DirectLatch::None` (the recorder has no `keyboard_check_direct`
 
 ### CSV columns
 
-The recorder's columns, as in `research/specs/engines/gm8/traces/rely-the-needle-4-2/djump.csv`:
+The recorder's columns, as in `research/traces/rely-the-needle-4-2/djump.csv`:
 
 ```
 frame,room,object,id,x,y,xprevious,yprevious,hspeed,vspeed,speed,direction,

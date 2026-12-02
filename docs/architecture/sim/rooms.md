@@ -4,7 +4,7 @@ Part of [the simulation](../sim.md).
 
 ## Rooms
 
-Room data, the room change sequence, restart and reset, saves and views. This is the live text of the [sim core plan](../../plans/sim-core.md) sections 4.1-4.5, which stay only as history. Spec: `research/specs/engines/gm8/runner/rooms.md` (claims `ROOM-NNN`; index `research/specs/INDEX.md`: Confirmed change requests, room start sequence, persistence, views, game_restart, saves; Inferred items; UNKNOWN list), mechanics.md "camera", "save", "warp", "edge_warp".
+Room data, the room change sequence, restart and reset, saves and views. This is the live text of the [sim core plan](../../plans/sim-core.md) sections 4.1-4.5, which stay only as history. Spec: `research/specs/gm8/runner/rooms.md` (claims `ROOM-NNN`; index `research/specs/INDEX.md`: Confirmed change requests, room start sequence, persistence, views, game_restart, saves; Inferred items; UNKNOWN list), mechanics.md "camera", "save", "warp", "edge_warp".
 
 ### Room data and loading
 

@@ -4,7 +4,7 @@ Part of [the simulation](../sim.md).
 
 ## Sound model
 
-Spec: `research/specs/engines/gm8/runner/sound.md` (claims `SND-NNN`; index `research/specs/INDEX.md`). This is the live text of section 7 of [the sim core plan](../../plans/sim-core.md), which stays only as history; this page is the authority.
+Spec: `research/specs/gm8/runner/sound.md` (claims `SND-NNN`; index `research/specs/INDEX.md`). This is the live text of section 7 of [the sim core plan](../../plans/sim-core.md), which stays only as history; this page is the authority.
 
 Audio output is the client's job, but whether a sound **is playing** is sim state. 15 of the 20 games call `sound_isplaying` (SND-083, Confirmed), and its result can change game state, not only audio: machinary's playMusic2 sets an instance flag from it, and Step-based music objects call `sound_stop_all` when it returns false (Inferred). The DLL getters matter too: the GMFMODSimple getters give the start value, and so the lifetime, of the fader objects in go-the-spook-house and keep-celebrating-for-xia, and the SuperSound volume getter gives the start of kaenbyou's and eat-the-lemon's death fade. So `sim::sound` keeps a model:
 

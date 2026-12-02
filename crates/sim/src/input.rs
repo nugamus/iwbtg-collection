@@ -1293,7 +1293,7 @@ frame 3: end",
         // Test-only: the sim itself reads no environment or files.
         let root = std::env::var_os("IWBTG_RESEARCH")?;
         let path = std::path::Path::new(&root)
-            .join("specs/engines/gm8/traces")
+            .join("traces")
             .join(game)
             .join(format!("{case}.inputs"));
         Some(std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display())))
@@ -1406,7 +1406,7 @@ frame 3: end",
             eprintln!("skipped: IWBTG_RESEARCH is not set");
             return;
         };
-        let traces = std::path::Path::new(&root).join("specs/engines/gm8/traces");
+        let traces = std::path::Path::new(&root).join("traces");
         let mut files = Vec::new();
         for game in std::fs::read_dir(&traces).expect("traces dir") {
             let game = game.expect("entry").path();

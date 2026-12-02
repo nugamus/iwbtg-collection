@@ -316,7 +316,7 @@ mod bounce_835 {
             return None;
         };
         let path = PathBuf::from(root)
-            .join("specs/engines/gm8/traces/animus")
+            .join("traces/animus")
             .join(case);
         let text = std::fs::read_to_string(&path)
             .unwrap_or_else(|e| panic!("IWBTG_RESEARCH is set but {} is unreadable: {e}", path.display()));

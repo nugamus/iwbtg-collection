@@ -4,7 +4,7 @@ Part of [the simulation](../sim.md).
 
 ## The kid
 
-The kid built-in: its profile model, the events it runs, and the spec rules behind each field or action. This is the live text of the [sim core plan](../../plans/sim-core.md) sections 5.1-5.4, which stay only as history. Spec: `research/specs/engines/gm8/kid/yuutu.md` .. `kid/xia.md` (claims `A1-NNN`..`C-NNN`; index `research/specs/INDEX.md`), `mechanics.md` "Physics profile fields needed by the kid families" (claims `MECH-NNN`), `tricks.md`.
+The kid built-in: its profile model, the events it runs, and the spec rules behind each field or action. This is the live text of the [sim core plan](../../plans/sim-core.md) sections 5.1-5.4, which stay only as history. Spec: `research/specs/gm8/kid/yuutu.md` .. `kid/xia.md` (claims `A1-NNN`..`C-NNN`; index `research/specs/INDEX.md`), `mechanics.md` "Physics profile fields needed by the kid families" (claims `MECH-NNN`), `tricks.md`.
 
 ### Approach
 

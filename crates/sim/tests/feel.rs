@@ -1,11 +1,11 @@
 //! The public feel contracts (docs/architecture/feel-contracts.md): the format and the runner
 //! run on every CI target without the private repos. The contracts are compiled in, so a target
-//! without a filesystem (wasm32-unknown-unknown) runs the same bytes as `cargo xtask feel`.
+//! without a filesystem (wasm32-unknown-unknown) runs the same bytes as `cargo xtask regen`.
 //!
 //! `tests/feel/mod.rs` holds the loader, validator and evaluator; `crates/tools/src/feel_cmd.rs`
-//! includes the same module for the CLI, and `cargo xtask feel` discovers files in
+//! includes the same module for the CLI, and `cargo xtask regen` discovers files in
 //! `crates/sim/tests/feel/**`. The contract list is generated into `feel/contracts.rs` from the
-//! folder by `cargo xtask feel`; `the_contract_list_matches_the_folder` fails on a filesystem
+//! folder by `cargo xtask regen`; `the_contract_list_matches_the_folder` fails on a filesystem
 //! target when it is stale, so a new contract cannot be silently skipped (#1241).
 
 #[path = "feel/mod.rs"]
@@ -98,7 +98,7 @@ fn the_contract_list_matches_the_folder() {
     listed.sort();
     assert_eq!(
         listed, found,
-        "the compiled contract list is stale; run `cargo xtask feel` (or `cargo xtask regen`)"
+        "the compiled contract list is stale; run `cargo xtask regen`"
     );
 }
 

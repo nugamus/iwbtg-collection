@@ -11,7 +11,7 @@
 //! 180 and 270 degrees are not special-cased there (`traces/showdown/t-mot-03-a.csv`,
 //! `traces/kaenbyou/t-mot-04.csv`). The real runner uses x87 FCOS/FSIN at 53-bit precision: the
 //! standing kid's hspeed is -7.347638122934264e-17, not libm's -7.347880794884119e-17
-//! (`research/specs/engines/gm8/CLONE_SPEC.md`, Number handling, Confirmed (real runner);
+//! (`research/specs/gm8/README.md`, Number handling, Confirmed (real runner);
 //! `research/docs/real-runner.md`). Decision (research#8): the table and libm keep the recorder's
 //! bits, because every golden is a recorder trace and the difference (about 2e-21) is far below
 //! the comparison tolerance. `atan2` and non-axis angles on the real runner are OPEN (research#154).
@@ -77,7 +77,7 @@ pub const TRIG_180: TrigEntry = TrigEntry {
 };
 
 /// 270 degrees: sin `-1.0`, cos `-1.8369701987210297e-16`. Source: the recorder trace
-/// `research/specs/engines/gm8/traces/rely-the-needle-4-2/djump.csv` (also `kaenbyou/` and
+/// `research/traces/rely-the-needle-4-2/djump.csv` (also `kaenbyou/` and
 /// `showdown/t-mot-03-a.csv`): with gravity 0.4 and gravity_direction 270, frame 2 has hspeed
 /// `0.4 * cos = -7.347880794884119e-17` and vspeed `0.4`. Both equal binary64 `sin`/`cos` of
 /// `270 * DEG_TO_RAD` = `4.71238898038469` (M6).

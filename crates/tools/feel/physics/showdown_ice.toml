@@ -10,7 +10,7 @@ start = { room = "room_26", difficulty = 3 }
 save = { room = "room_26", x = 421.0, y = 311.0, difficulty = 3 }
 play_mode = "original"
 seed = 0
-evidence = ["research:showdown/a3-t19-b", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-106", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-107"]
+evidence = ["research:showdown/a3-t19-b", "spec:research/specs/gm8/kid/yuutu-showdown.md#A3-106", "spec:research/specs/gm8/kid/yuutu-showdown.md#A3-107"]
 
 inputs = """
 frames 0-19: hold right

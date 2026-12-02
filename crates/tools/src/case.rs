@@ -5,7 +5,7 @@
 //! writes the skeleton; a person finishes it by hand.
 //!
 //! ```toml
-//! source = "kaenbyou/t-alarm-1"     # research/specs/engines/gm8/traces/<source>.{csv,inputs}
+//! source = "kaenbyou/t-alarm-1"     # research/traces/<source>.{csv,inputs}
 //! kind = "diff"                     # diff | probe_read
 //! start = { room = "template", difficulty = 0 }
 //! at = 2                            # recorder --at: the room jump; tick k of our run is frame at + k
@@ -810,7 +810,7 @@ mod tests {
         let Some(research) = std::env::var_os("IWBTG_RESEARCH") else {
             return;
         };
-        let traces = Path::new(&research).join("specs/engines/gm8/traces");
+        let traces = Path::new(&research).join("traces");
         let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("cases");
         let mut paths: Vec<PathBuf> = Vec::new();
         for package in std::fs::read_dir(&root).expect("cases root") {

@@ -633,11 +633,11 @@ fn package_key_map(dir: &Path) -> Option<KeyMap> {
     Some(input::trace_key_map(&def.physics))
 }
 
-/// The research repo root above a trace path (`.../research/specs/engines/gm8/traces/...`).
+/// The research repo root above a trace path (`.../research/traces/...`).
 pub fn research_root_of(trace: &Path) -> Option<PathBuf> {
     trace
         .ancestors()
-        .find(|a| a.file_name().is_some_and(|n| n == "specs"))
+        .find(|a| a.file_name().is_some_and(|n| n == "traces"))
         .and_then(Path::parent)
         .map(Path::to_path_buf)
 }
@@ -1427,7 +1427,7 @@ mod tests {
             eprintln!("skipped: IWBTG_RESEARCH is not set");
             return;
         };
-        let traces = root.join("specs/engines/gm8/traces");
+        let traces = root.join("traces");
         let mut games: Vec<PathBuf> = std::fs::read_dir(&traces)
             .expect("traces dir")
             .filter_map(|e| e.ok().map(|e| e.path()))

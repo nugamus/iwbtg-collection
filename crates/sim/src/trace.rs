@@ -1413,19 +1413,13 @@ mod tests {
         assert_eq!(d.only_in_b, vec!["image_index".to_string()]);
     }
 
-    /// Every `specs/engines/<engine>/traces` folder in the research repo, sorted, or `None` to
-    /// skip (IWBTG_RESEARCH unset).
+    /// The research repo's `traces` folder, or `None` to skip (IWBTG_RESEARCH unset).
     #[allow(clippy::disallowed_methods)] // Test-only: the sim itself never reads the environment.
     fn research_trace_dirs() -> Option<Vec<std::path::PathBuf>> {
         let root = std::env::var("IWBTG_RESEARCH").ok()?;
-        let engines = std::path::Path::new(&root).join("specs/engines");
-        let entries = std::fs::read_dir(&engines).unwrap_or_else(|e| panic!("read {engines:?}: {e}"));
-        let mut dirs: Vec<std::path::PathBuf> = entries
-            .map(|entry| entry.expect("dir entry").path().join("traces"))
-            .filter(|traces| traces.is_dir())
-            .collect();
-        dirs.sort();
-        Some(dirs)
+        let traces = std::path::Path::new(&root).join("traces");
+        assert!(traces.is_dir(), "IWBTG_RESEARCH has no traces folder: {traces:?}");
+        Some(vec![traces])
     }
 
     /// Every `.csv` under every engine's research traces folder, sorted, with its text.

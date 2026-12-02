@@ -3,7 +3,7 @@
 #
 # The gating executable copy is
 # `crates/sim/tests/lifecycle.rs::retry_after_death_returns_to_the_checkpoint_after_the_delay`.
-# The runner that consumes this file is `cargo xtask feel` / `cargo test -p iwbtg-sim --test feel`
+# The runner that consumes this file is `cargo xtask test replay` / `cargo test -p iwbtg-sim --test feel`
 # (#1167).
 id = "lifecycle/retry_after_death"
 impact = "F1"

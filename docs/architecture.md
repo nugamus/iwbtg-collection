@@ -6,7 +6,7 @@ This page describes how the client repo is built: the crates, the simulation, ho
 
 Related: [0001 script language](decisions/0001-script-language.md), [0002 data syntax](decisions/0002-data-syntax.md), [format v0](format/v0.md), [format principles](format/README.md), [server](server.md), [roadmap](roadmap.md).
 
-Facts about GameMaker 8 behavior come from the engine spec, `research/specs/engines/gm8/CLONE_SPEC.md` (not written yet). Where this page names a GM8 rule, the spec is the authority. An evidence gap is F1 if it can change feel: it waits for a user/spec answer. F2/F3 gaps use the standard model and are logged.
+Facts about GameMaker 8 behavior come from the engine spec, `research/specs/gm8/README.md` (not written yet). Where this page names a GM8 rule, the spec is the authority. An evidence gap is F1 if it can change feel: it waits for a user/spec answer. F2/F3 gaps use the standard model and are logged.
 
 ## Goals
 
@@ -46,9 +46,9 @@ Each lane edits its own page, so parallel PRs don't collide here (#518).
 
 Every GM rule the sim needs that the spec marks UNKNOWN, Inferred or Conflict is tracked with its switch, default and settling trace in the [sim register](architecture/sim.md#register). The items below are the broad ones.
 
-- **OPEN:** exact GM8 event order, collision handling for solid instances, destroy timing, room-change timing and 8.0 versus 8.1 differences. Source: `research/specs/engines/gm8/CLONE_SPEC.md`.
+- **OPEN:** exact GM8 event order, collision handling for solid instances, destroy timing, room-change timing and 8.0 versus 8.1 differences. Source: `research/specs/gm8/README.md`.
 - **OPEN:** comparison epsilon, truthiness boundary, rounding and conversion rules, motion coupling details. Source: the same spec.
-- Answered (real runner, research#8): arithmetic is binary64 (x87 at 53-bit precision), literals and the presence of the comparison tolerance match the recorder; cos/sin use x87 FCOS/FSIN and differ from libm in the last bits, and the client keeps the recorder's libm bits by decision. **OPEN:** `atan2` and non-axis trig on the real runner (research#154). Source: `research/specs/engines/gm8/CLONE_SPEC.md`, Number handling.
+- Answered (real runner, research#8): arithmetic is binary64 (x87 at 53-bit precision), literals and the presence of the comparison tolerance match the recorder; cos/sin use x87 FCOS/FSIN and differ from libm in the last bits, and the client keeps the recorder's libm bits by decision. **OPEN:** `atan2` and non-axis trig on the real runner (research#154). Source: `research/specs/gm8/README.md`, Number handling.
 - **OPEN:** the built-in kind list and each kind's parameters. Source: `research/specs/mechanics.md` (not written yet).
 - **OPEN:** whether any room really runs at a speed other than 50 (editor values 30, 60 and 5 exist, but all 20 games set 50 in code).
 - **OPEN:** spike mask type and rotated precise masks.

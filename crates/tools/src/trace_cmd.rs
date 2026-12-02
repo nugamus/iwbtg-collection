@@ -47,9 +47,9 @@ impl From<iwbtg_verify::VerifyError> for ToolError {
     }
 }
 
-/// `specs/engines/gm8/traces` under the research repo.
+/// `traces` under the research repo.
 pub fn traces_dir(research: &Path) -> PathBuf {
-    research.join("specs/engines/gm8/traces")
+    research.join("traces")
 }
 
 /// Reads a text file, naming it in the error.

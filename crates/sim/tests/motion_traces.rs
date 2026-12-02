@@ -63,7 +63,7 @@ fn trace(game: &str, case: &str) -> Option<Csv> {
         return None;
     };
     let path = PathBuf::from(root)
-        .join("specs/engines/gm8/traces")
+        .join("traces")
         .join(game)
         .join(case);
     let text = std::fs::read_to_string(&path)

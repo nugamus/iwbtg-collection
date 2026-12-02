@@ -215,7 +215,7 @@ fn collide(other) {
 
 ## Open items
 
-- **OPEN:** exact GM8 comparison epsilon, truthiness boundary and bitwise semantics. Source: `research/specs/engines/gm8/CLONE_SPEC.md` (not written yet).
+- **OPEN:** exact GM8 comparison epsilon, truthiness boundary and bitwise semantics. Source: `research/specs/gm8/README.md` (not written yet).
 - **OPEN:** final host cost table and cap values, set from the benchmarks.
 - Closed (#90): Rhai pinned at `=1.27.0` with `compact_str`; `cargo deny check licenses` passes. Correction to the Version pin section: with `compact_str`, Rhai 1.27.0 no longer uses `smartstring` in code, but its `Cargo.toml` still lists it as a non-optional dependency, so the MPL-2.0 crate stays in `Cargo.lock` and `deny.toml` keeps allowing MPL-2.0 (unmodified, file-level copyleft); #499 tracks removing it.
 

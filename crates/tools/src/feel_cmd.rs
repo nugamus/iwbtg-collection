@@ -29,9 +29,9 @@ use iwbtg_sim::def::GameDef;
 use crate::baseline::{Status, Statuses, compare, format_baseline_with, one_line, parse_baseline, word};
 use crate::trace_cmd::{ToolError, find_case_by_source, load_package};
 
-/// The feel baseline's header (the file itself is written by `cargo xtask feel --bless`).
+/// The feel baseline's header (the file itself is written by `cargo xtask test replay --bless`).
 const FEEL_HEADER: &str = "# Feel baseline (#1167, #1168): every port contract's status on the package source it ran against.\n\
-                           # Written by `cargo xtask feel --bless`; names and statuses only. A skipped contract keeps its last entry.\n";
+                           # Written by `cargo xtask test replay --bless`; names and statuses only. A skipped contract keeps its last entry.\n";
 
 /// Where a contract's package id is looked up, in this order.
 #[derive(Debug, Clone, Copy, Default)]
@@ -588,7 +588,7 @@ kid_count = 1
         let baseline: BTreeSet<String> = parse_baseline(&text).unwrap().into_keys().collect();
         assert_eq!(
             baseline, ids,
-            "crates/tools/feel-baseline.txt must list every port contract; run `cargo xtask feel --bless` with IWBTG_GAMES and/or IWBTG_RESEARCH"
+            "crates/tools/feel-baseline.txt must list every port contract; run `cargo xtask test replay --bless` with IWBTG_GAMES and/or IWBTG_RESEARCH"
         );
     }
 

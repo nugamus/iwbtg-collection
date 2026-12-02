@@ -63,7 +63,7 @@ pub fn parse_baseline(text: &str) -> Result<Statuses, String> {
 
 /// The fidelity baseline's header.
 pub const FIDELITY_HEADER: &str = "# Fidelity baseline (#785): every trace case's status on the converter packages.\n\
-                                    # Written by `cargo xtask fidelity --bless`; names and statuses only.\n";
+                                    # Written by `cargo xtask test replay --bless`; names and statuses only.\n";
 
 /// Writes the fidelity baseline file.
 pub fn format_baseline(statuses: &Statuses) -> String {

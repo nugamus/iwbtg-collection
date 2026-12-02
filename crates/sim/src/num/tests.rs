@@ -793,7 +793,7 @@ fn point_direction_and_distance() {
 )]
 fn traces_dir() -> Option<std::path::PathBuf> {
     match std::env::var_os("IWBTG_RESEARCH") {
-        Some(root) => Some(std::path::PathBuf::from(root).join("specs/engines/gm8/traces")),
+        Some(root) => Some(std::path::PathBuf::from(root).join("traces")),
         None => {
             eprintln!("IWBTG_RESEARCH is unset; skipping trace test");
             None
