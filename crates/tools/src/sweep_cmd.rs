@@ -1,8 +1,10 @@
-//! `iwbtg trace sweep`: every trace case on every converter package, as one matrix (#785).
+//! `iwbtg trace sweep`: every trace case on every package, as one matrix (#785).
 //!
 //! CI cannot see the private research repo, so fidelity is checked by this command instead
-//! (`cargo xtask test replay`, docs/ARCHITECTURE.md). It runs `trace check` for each
-//! package folder under `<research>/build/packages` in one process, prints one row per game
+//! (`cargo xtask test replay` and `cargo xtask fidelity`, docs/ARCHITECTURE.md). It runs
+//! `trace check` for each package folder under `<research>/build/packages` (or, with
+//! `--packages <games>`, each games-repo port, the converter output covering ids with no port)
+//! in one process, prints one row per game
 //! (OK / OPEN / FAIL counts), one line per case that is not OK and, per package, a
 //! `missing-scripts <game> <n>` line for the status hook's port progress (#1425), and compares every case
 //! status with a committed baseline: names and statuses only, no private data. A case whose
@@ -17,7 +19,10 @@ use std::path::{Path, PathBuf};
 
 use iwbtg_format::load::{LoadReport, load_report};
 
-use crate::baseline::{Status, Statuses, compare, format_baseline, one_line, parse_baseline, word};
+use crate::baseline::{
+    FIDELITY_HEADER, PORT_HEADER, Status, Statuses, compare, format_baseline_with, one_line, parse_baseline,
+    word,
+};
 use crate::trace_cmd::{ToolError, check_case, load_package, package_id, read_case};
 
 /// One case's result: status and, when not OK, a one-line reason.
@@ -120,12 +125,45 @@ fn run_one(files: &iwbtg_format::PackageFiles, path: &Path, research: &Path) -> 
     }
 }
 
-/// One package folder: its row key (package id, else folder name) and row.
-fn sweep_package(dir: &Path, research: &Path, cases: &Path) -> Result<(String, GameRow), ToolError> {
-    let folder = dir
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
+/// One package folder to sweep: the folder to load, and the name to key its row by when it does
+/// not load.
+struct PackageDir {
+    dir: PathBuf,
+    hint: String,
+}
+
+/// Every package folder under `root`: a package folder (`game.toml`) or a games-repo game
+/// (`<id>/package/game.toml`). Any other child (`_engines/`, `target/`) is not a package.
+fn package_dirs(root: &Path) -> Result<Vec<PackageDir>, ToolError> {
+    let mut out = Vec::new();
+    for path in read_dir_paths(root)? {
+        if !path.is_dir() {
+            continue;
+        }
+        let hint = path
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if path.join("game.toml").is_file() {
+            out.push(PackageDir { dir: path, hint });
+        } else if path.join("package/game.toml").is_file() {
+            out.push(PackageDir {
+                dir: path.join("package"),
+                hint,
+            });
+        }
+    }
+    out.sort_by(|a, b| a.dir.cmp(&b.dir));
+    Ok(out)
+}
+
+/// One package folder: its row key (package id, else the hint) and row.
+fn sweep_package(
+    dir: &Path,
+    hint: &str,
+    research: &Path,
+    cases: &Path,
+) -> Result<(String, GameRow), ToolError> {
     let loaded = load_package(dir).and_then(|files| package_id(&files).map(|id| (files, id)));
     let (files, id) = match loaded {
         Ok(x) => x,
@@ -135,10 +173,10 @@ fn sweep_package(dir: &Path, research: &Path, cases: &Path) -> Result<(String, G
                 note: Some(reason.clone()),
                 ..GameRow::default()
             };
-            for path in case_paths(cases, &folder)? {
+            for path in case_paths(cases, hint)? {
                 row.cases.insert(stem(&path), fail(reason.clone()));
             }
-            return Ok((folder, row));
+            return Ok((hint.to_owned(), row));
         }
     };
     let missing_scripts = package_missing_scripts(&files);
@@ -207,29 +245,45 @@ fn item_count(rest: &str) -> Option<usize> {
     None
 }
 
-/// Every package folder under `packages`, in parallel (one thread per package), plus a row for
-/// each cases folder whose package is missing.
+/// Every package folder under `packages`, then under `converter`, in parallel (one thread per
+/// package), plus a row for each cases folder whose package is missing.
 ///
-/// Both trees must be enumerable: a missing or unreadable `cases` root is an error, not an empty
-/// sweep (#1016). Otherwise every baseline case would look gone (and, before [`Change`] treated
-/// removals as regressions, the gate would pass with no case actually run).
-pub fn sweep(packages: &Path, research: &Path, cases: &Path) -> Result<BTreeMap<String, GameRow>, ToolError> {
+/// For a package id in both trees the games row stays: a games load failure is that id's FAIL,
+/// never a fallback to the converter (#1725). Both trees must be enumerable: a missing or
+/// unreadable `cases` root is an error, not an empty sweep (#1016). Otherwise every baseline case
+/// would look gone (and, before [`Change`] treated removals as regressions, the gate would pass
+/// with no case actually run).
+pub fn sweep(
+    packages: &Path,
+    converter: Option<&Path>,
+    research: &Path,
+    cases: &Path,
+) -> Result<BTreeMap<String, GameRow>, ToolError> {
     let case_dirs: Vec<PathBuf> = read_dir_paths(cases)?;
-    let mut dirs: Vec<PathBuf> = read_dir_paths(packages)?
-        .into_iter()
-        .filter(|p| p.is_dir())
-        .collect();
-    dirs.sort();
+    let mut dirs = package_dirs(packages)?;
+    let games_len = dirs.len();
+    if let Some(root) = converter {
+        dirs.extend(package_dirs(root)?);
+    }
     let mut rows: BTreeMap<String, GameRow> = std::thread::scope(|s| {
         let handles: Vec<_> = dirs
             .iter()
-            .map(|d| s.spawn(move || sweep_package(d, research, cases)))
+            .map(|d| s.spawn(move || sweep_package(&d.dir, &d.hint, research, cases)))
             .collect();
         let rows: Result<Vec<_>, ToolError> = handles
             .into_iter()
             .map(|h| h.join().expect("sweep thread"))
             .collect();
-        rows.map(|pairs| pairs.into_iter().collect())
+        rows.map(|pairs| {
+            let mut map = BTreeMap::new();
+            for (i, (id, row)) in pairs.into_iter().enumerate() {
+                // The games ports run first and keep their row for a shared id.
+                if i < games_len || !map.contains_key(&id) {
+                    map.insert(id, row);
+                }
+            }
+            map
+        })
     })?;
     for p in case_dirs {
         let id = stem(&p);
@@ -301,12 +355,20 @@ pub fn render(rows: &BTreeMap<String, GameRow>) -> String {
 /// `iwbtg trace sweep`: `Ok(false)` on a regression against the baseline.
 pub fn main(
     packages: &Path,
+    converter: Option<&Path>,
     research: &Path,
     cases: &Path,
     baseline: Option<&Path>,
     bless: bool,
 ) -> Result<bool, ToolError> {
-    let rows = sweep(packages, research, cases)?;
+    let rows = sweep(packages, converter, research, cases)?;
+    // A sweep with a converter beside the games repo writes the port baseline (#1725); the
+    // converter-only sweep keeps the fidelity baseline's header.
+    let header = if converter.is_some() {
+        PORT_HEADER
+    } else {
+        FIDELITY_HEADER
+    };
     print!("{}", render(&rows));
     let progress = progress_lines(&rows);
     if !progress.is_empty() {
@@ -326,7 +388,7 @@ pub fn main(
     let mut ok = true;
     if let Some(path) = baseline {
         if bless {
-            std::fs::write(path, format_baseline(&now))
+            std::fs::write(path, format_baseline_with(header, &now))
                 .map_err(|e| ToolError::Message(format!("{}: {e}", path.display())))?;
             summary.push_str("; baseline rewritten");
         } else {
@@ -380,7 +442,7 @@ mod tests {
         let root = scratch("missing-cases");
         let packages = root.join("packages");
         std::fs::create_dir_all(&packages).unwrap();
-        let err = sweep(&packages, &root, &root.join("cases")).unwrap_err();
+        let err = sweep(&packages, None, &root, &root.join("cases")).unwrap_err();
         assert!(err.to_string().contains("cases"), "{err}");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -392,7 +454,7 @@ mod tests {
         std::fs::create_dir_all(&packages).unwrap();
         let cases = root.join("cases");
         std::fs::write(&cases, "not a folder").unwrap();
-        let err = sweep(&packages, &root, &cases).unwrap_err();
+        let err = sweep(&packages, None, &root, &cases).unwrap_err();
         assert!(err.to_string().contains("cases"), "{err}");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -402,10 +464,12 @@ mod tests {
         let root = scratch("case-folder-file");
         let packages = root.join("packages");
         std::fs::create_dir_all(packages.join("game_a")).unwrap();
+        // A `game.toml` makes it a package folder; its row still enumerates the cases folder.
+        std::fs::write(packages.join("game_a/game.toml"), "not a manifest").unwrap();
         let cases = root.join("cases");
         std::fs::create_dir_all(&cases).unwrap();
         std::fs::write(cases.join("game_a"), "not a folder").unwrap();
-        let err = sweep(&packages, &root, &cases).unwrap_err();
+        let err = sweep(&packages, None, &root, &cases).unwrap_err();
         assert!(err.to_string().contains("game_a"), "{err}");
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -414,21 +478,22 @@ mod tests {
     fn a_missing_case_folder_fails_the_gate_until_blessed() {
         let root = scratch("missing-case-folder");
         let packages = root.join("packages");
-        // An empty folder does not load as a package, but it still gets a row keyed `game_a`.
+        // An empty folder is not a package, so its baseline case is gone: a regression until
+        // `--bless` acknowledges the removal.
         std::fs::create_dir_all(packages.join("game_a")).unwrap();
         let cases = root.join("cases");
         std::fs::create_dir_all(&cases).unwrap();
         let baseline = root.join("baseline.txt");
         std::fs::write(&baseline, "game_a/case OK\n").unwrap();
-        assert!(!main(&packages, &root, &cases, Some(&baseline), false).unwrap());
+        assert!(!main(&packages, None, &root, &cases, Some(&baseline), false).unwrap());
         // `--bless` is the deliberate acknowledgment: the case is retired, and the next run passes.
-        assert!(main(&packages, &root, &cases, Some(&baseline), true).unwrap());
+        assert!(main(&packages, None, &root, &cases, Some(&baseline), true).unwrap());
         assert!(
             !std::fs::read_to_string(&baseline)
                 .unwrap()
                 .contains("game_a/case")
         );
-        assert!(main(&packages, &root, &cases, Some(&baseline), false).unwrap());
+        assert!(main(&packages, None, &root, &cases, Some(&baseline), false).unwrap());
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -442,7 +507,61 @@ mod tests {
         std::fs::create_dir_all(cases.join("game_a")).unwrap();
         let baseline = root.join("baseline.txt");
         std::fs::write(&baseline, "game_a/case OK\n").unwrap();
-        assert!(!main(&packages, &root, &cases, Some(&baseline), false).unwrap());
+        assert!(!main(&packages, None, &root, &cases, Some(&baseline), false).unwrap());
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A manifest that parses; only the folder load and `package_id` run here, not `validate`.
+    fn manifest(id: &str) -> String {
+        format!(
+            "format = 0\nid = {id:?}\ntitle = \"Test\"\nversion = \"0.1.0\"\nrunner = \"gm80\"\n\
+             physics = \"physics.toml\"\nstart_room = \"room_1\"\nmax_ticks = 100\n\
+             object_order = []\n\
+             [[creators]]\nname = \"Test\"\nrole = \"author\"\n\
+             [source]\nurl = \"https://example.com\"\npermission = \"granted\"\n\
+             [timing]\nstart = {{ trigger = \"run_start\" }}\nend = {{ trigger = \"run_end\" }}\n"
+        )
+    }
+
+    /// A games root (`<id>/package`) beside a converter root: the games row wins a shared id, a
+    /// child that is not a package (`_engines/`) is no row, and a converter-only id still runs.
+    #[test]
+    fn a_games_root_wins_and_ignores_non_packages() {
+        let root = scratch("games-root");
+        let games = root.join("games");
+        let converter = root.join("converter");
+        let cases = root.join("cases");
+        std::fs::create_dir_all(&cases).unwrap();
+        std::fs::create_dir_all(games.join("_engines/pack")).unwrap();
+        std::fs::create_dir_all(games.join("shared/package")).unwrap();
+        std::fs::write(games.join("shared/package/game.toml"), manifest("shared")).unwrap();
+        std::fs::create_dir_all(converter.join("shared")).unwrap();
+        // The converter's copy is broken: if it won instead, the row would not load.
+        std::fs::write(converter.join("shared/game.toml"), "not a manifest").unwrap();
+        std::fs::create_dir_all(converter.join("converter_only")).unwrap();
+        std::fs::write(
+            converter.join("converter_only/game.toml"),
+            manifest("converter_only"),
+        )
+        .unwrap();
+
+        let rows = sweep(&games, Some(&converter), &root, &cases).unwrap();
+        assert!(rows["shared"].note.is_none(), "{:?}", rows["shared"].note);
+        assert!(rows.contains_key("converter_only"));
+        assert!(!rows.contains_key("_engines"));
+        assert!(!rows.contains_key("pack"));
+
+        // A games load failure is the shared id's FAIL, never a fallback to the converter copy.
+        std::fs::write(games.join("shared/package/game.toml"), "not a manifest").unwrap();
+        let rows = sweep(&games, Some(&converter), &root, &cases).unwrap();
+        assert!(
+            rows["shared"]
+                .note
+                .as_deref()
+                .is_some_and(|note| note.contains("does not load")),
+            "{:?}",
+            rows["shared"].note
+        );
         let _ = std::fs::remove_dir_all(&root);
     }
 
@@ -455,7 +574,7 @@ mod tests {
         std::fs::create_dir_all(&cases).unwrap();
         let baseline = root.join("baseline");
         std::fs::create_dir_all(&baseline).unwrap();
-        let err = main(&packages, &root, &cases, Some(&baseline), false).unwrap_err();
+        let err = main(&packages, None, &root, &cases, Some(&baseline), false).unwrap_err();
         assert!(err.to_string().contains("baseline"), "{err}");
         let _ = std::fs::remove_dir_all(&root);
     }

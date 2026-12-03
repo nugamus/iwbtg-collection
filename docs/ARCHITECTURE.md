@@ -111,7 +111,7 @@ worker (`format::verify` is ready for it), board reads, and the client's network
 | Layer | Command | What it proves |
 |---|---|---|
 | 1 sim | `cargo xtask test sim` | units, properties, determinism, golden corpus, script conformance (every crate but the client) |
-| 2 replay | `cargo xtask test replay` | recorded inputs through the sim match traces of the original games (`$IWBTG_RESEARCH/traces`) and the feel contracts hold; fails loudly without the research checkout |
+| 2 replay | `cargo xtask test replay`, `cargo xtask fidelity` | recorded inputs through the sim match traces of the original games (`$IWBTG_RESEARCH/traces`) and the feel contracts hold; fails loudly without the research checkout. `fidelity` runs the same trace cases on the hand-worked `$IWBTG_GAMES` ports, with the converter output covering ids that have no port (`crates/tools/port-fidelity-baseline.txt`) |
 | 3 ui | `cargo xtask test ui` | the client's tests and the `crates/client/uitest/*.toml` scenarios on real screens, headless |
 | 4 shots | `cargo xtask test shots` | every UI scene rendered offscreen in one process and compared with goldens (`linux` lane nightly on lavapipe) |
 | 5 live | `cargo xtask live` | a dev client with the Bevy Remote Protocol on :15702 for agents (`bevy_brp` MCP) |

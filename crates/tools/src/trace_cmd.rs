@@ -14,6 +14,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use iwbtg_format::tracemap::{TRACE_MAP_PATH, TraceMap, load_trace_map};
 use iwbtg_format::{LoadMode, PackageFiles, load_game};
 use iwbtg_sim::def::{ClassMask, GameDef, KindId, NameId, RoomId};
 use iwbtg_sim::input::{InputFrame, parse_key_inputs, trace_key_map};
@@ -220,6 +221,66 @@ pub fn resolve_case(
         pre_entry,
         per_frame,
     })
+}
+
+/// The package's `tests/trace-map.toml`, if it has one.
+fn trace_map(pkg: &PackageFiles) -> Result<Option<TraceMap>, ToolError> {
+    let Some(bytes) = pkg.get(TRACE_MAP_PATH) else {
+        return Ok(None);
+    };
+    let text =
+        std::str::from_utf8(bytes).map_err(|e| ToolError::Message(format!("{TRACE_MAP_PATH}: {e}")))?;
+    load_trace_map(text)
+        .map(Some)
+        .map_err(|d| ToolError::Message(d.to_string()))
+}
+
+/// A name the rebase could not map: one line naming the case, the name in it and the original.
+fn unmapped(case: &TraceCase, what: &str, name: &str, original: &str) -> ToolError {
+    ToolError::Message(format!(
+        "case {}: {what} {name:?} (original {original:?}) is not in the package or its trace map",
+        case.source
+    ))
+}
+
+/// Rewrites a case's start room, traced object and `rooms` keys from the converter's names to the
+/// loaded package's, through its `tests/trace-map.toml` (#1725). A name the package already has is
+/// kept, so converter packages run their cases unchanged. `rooms` ends up keyed by the package's
+/// room id and `object` is the package kind `splice()` compares, while the values stay the
+/// original names the compared columns must show.
+fn rebase_case(case: &TraceCase, def: &GameDef, map: Option<&TraceMap>) -> Result<TraceCase, ToolError> {
+    let has_room = |name: &str| def.rooms.iter().any(|r| r.name == name);
+    let room_id = |original: &str| map.and_then(|m| m.rooms.get(original)).map(|r| r.id.clone());
+    let mut rebased = case.clone();
+    let mut rooms = BTreeMap::new();
+    for (id, original) in &case.rooms {
+        let target = if has_room(id) {
+            id.clone()
+        } else {
+            room_id(original).ok_or_else(|| unmapped(case, "room", id, original))?
+        };
+        rooms.insert(target, original.clone());
+    }
+    if !has_room(&case.start.room) {
+        let original = case
+            .rooms
+            .get(&case.start.room)
+            .map_or(case.start.room.as_str(), String::as_str);
+        rebased.start.room =
+            room_id(original).ok_or_else(|| unmapped(case, "start room", &case.start.room, original))?;
+    }
+    if kind_named(def, &case.object).is_none() {
+        let kind = map
+            .and_then(|m| m.objects.get(&case.original_object))
+            .map(|o| o.kind.as_str())
+            .filter(|kind| !kind.is_empty());
+        let Some(kind) = kind else {
+            return Err(unmapped(case, "object", &case.object, &case.original_object));
+        };
+        rebased.object = kind.to_owned();
+    }
+    rebased.rooms = rooms;
+    Ok(rebased)
 }
 
 /// A setup `global` entry: an engine variable first, as probe columns read `global.<name>`
@@ -496,14 +557,16 @@ pub fn run_case_rev(
     if let Some(rev) = engine_rev {
         def.engine_rev = rev;
     }
+    let map = trace_map(pkg)?;
+    let case = rebase_case(case, &def, map.as_ref())?;
     // The recorded inputs name raw keys: compile them through the package's kid profile, so a
     // game that reads `ad_nudge` binds A/D to extra1/extra2 and every other game keeps the
     // default map (#1791).
     let parsed = parse_key_inputs(&inputs, &trace_key_map(&def.physics))
         .map_err(|e| ToolError::Message(format!("{}.inputs: {e}", case.source)))?;
     let vars = var_columns(&original);
-    let resolved = resolve_case(case, &def, &vars)?;
-    let mut ours = execute(case, Arc::new(def), &resolved, &parsed.frames, parsed.end, &vars)?;
+    let resolved = resolve_case(&case, &def, &vars)?;
+    let mut ours = execute(&case, Arc::new(def), &resolved, &parsed.frames, parsed.end, &vars)?;
     ours.line_ending = original.line_ending;
     Ok(ours)
 }
@@ -1099,6 +1162,68 @@ mod tests {
         assert_eq!(compared_original(&c, &original).rows.len(), 1);
         let opts = case_diff_options(&c, 5);
         assert!(opts.ignore.contains("id") && opts.ignore.contains("bbox_left"));
+    }
+
+    #[test]
+    fn a_case_rebases_through_the_package_trace_map() {
+        let mut b = GameDefBuilder::new("port");
+        b.kind(KindDef::new("@new_kind", Builtin::Kid));
+        b.room(RoomDef::new("template", 800, 608));
+        let def = b.build().expect("def");
+        let map = load_trace_map(
+            "[rooms]\n\"rTemplate\" = { id = \"template\" }\n\
+             [objects]\n\"objOld\" = { index = 1, kind = \"@new_kind\", status = \"builtin\" }\n",
+        )
+        .expect("trace map");
+        let case = TraceCase {
+            source: "kaenbyou/t".into(),
+            start: CaseStart {
+                room: "old_room".into(),
+                difficulty: 0,
+            },
+            object: "@old_kind".into(),
+            original_object: "objOld".into(),
+            rooms: [("old_room".to_string(), "rTemplate".to_string())]
+                .into_iter()
+                .collect(),
+            ..TraceCase::default()
+        };
+        let rebased = rebase_case(&case, &def, Some(&map)).expect("rebase");
+        assert_eq!(rebased.start.room, "template");
+        assert_eq!(rebased.object, "@new_kind");
+        assert_eq!(
+            rebased.rooms.get("template").map(String::as_str),
+            Some("rTemplate")
+        );
+        let resolved = resolve_case(&rebased, &def, &[]).expect("resolve");
+        assert_eq!(
+            resolved.options.start,
+            StartPoint::Room {
+                room: RoomId(0),
+                difficulty: 0
+            }
+        );
+        assert_eq!(resolved.object, KindId(0));
+        // `splice()` still writes the original names into the compared columns.
+        let mut row: Vec<trace::Value> = (0..18).map(|_| trace::Value::Real(0.0)).collect();
+        row[1] = trace::Value::Str("template".into());
+        row[2] = trace::Value::Str("@new_kind".into());
+        let out = splice(&rebased, &[], row);
+        assert_eq!(out[1], trace::Value::Str("rTemplate".into()));
+        assert_eq!(out[2], trace::Value::Str("objOld".into()));
+        // A name that maps to nothing is one line naming the case, the name and the original.
+        let bad = TraceCase {
+            rooms: [("old_room".to_string(), "rNope".to_string())]
+                .into_iter()
+                .collect(),
+            ..case.clone()
+        };
+        let err = rebase_case(&bad, &def, Some(&map)).unwrap_err().to_string();
+        assert!(!err.contains('\n'), "{err}");
+        assert!(
+            err.contains("kaenbyou/t") && err.contains("old_room") && err.contains("rNope"),
+            "{err}"
+        );
     }
 
     #[test]
