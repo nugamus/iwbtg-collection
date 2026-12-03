@@ -18,7 +18,7 @@ use crate::ui::shape::{Band, Shape, Side, Veil};
 use crate::ui::tokens;
 use crate::ui::widgets::{rich, text};
 
-/// The card's place in the module list (main.rs): the `--card-preview` mode (the card itself is a
+/// The card's place in the module list (main.rs): the `card.preview` scene (the card itself is a
 /// UI piece the screens embed).
 pub struct Registration;
 
@@ -29,14 +29,8 @@ impl crate::registration::ClientModule for Registration {
         args: &preview::CardArgs,
         startup: &crate::registration::Startup,
     ) -> Option<Result<(), String>> {
-        args.card_preview.map(|variant| {
-            preview::run(
-                variant,
-                startup.screenshot.clone(),
-                startup.window,
-                startup.ratio,
-            )
-        })
+        args.card_preview
+            .map(|variant| preview::run(variant, startup.window, startup.ratio))
     }
 }
 
@@ -44,8 +38,9 @@ impl crate::registration::ClientModule for Registration {
 /// (the GitHub milestones, M5).
 pub const COLLECTION_GAMES: usize = 20;
 
-/// The three sizes of the artboard.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+/// The three sizes of the artboard (`card.*` scenes' state).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Variant {
     /// 420x108, bottom right of game select.
     Footer,
@@ -194,7 +189,7 @@ impl RunChange {
 }
 
 /// The local profile name: the settings file's `name` when set, else the system account's name
-/// until accounts exist (#60), else `Player`. A `--screenshot` check is isolated and draws
+/// until accounts exist (#60), else `Player`. An isolated test run draws
 /// `Player`, never the machine's account name: its pictures are published as evidence (#1836).
 pub fn profile_name() -> String {
     if let Some(name) = resolved_name(&crate::settings::get().name, crate::settings::isolated()) {
@@ -288,10 +283,17 @@ fn cells(card: &Card, cols: usize) -> Vec<[String; 3]> {
         ],
     ];
     if let Some(r) = run {
-        let key = if r.entries_total == 1 { "card_entry" } else { "card_entries" };
+        let key = if r.entries_total == 1 {
+            "card_entry"
+        } else {
+            "card_entries"
+        };
         out.push([
             r.game.clone(),
-            crate::locale::format(key, &[("cleared", &r.entries_cleared), ("total", &r.entries_total)]),
+            crate::locale::format(
+                key,
+                &[("cleared", &r.entries_cleared), ("total", &r.entries_total)],
+            ),
             crate::locale::text("card_cleared").to_owned(),
         ]);
     }
@@ -417,9 +419,17 @@ fn identity(card: &Card, variant: Variant, d: &Dims) -> impl Bundle + use<> {
                         let soft = Type::barlow(13.0, 400);
                         let bold = Type::barlow(13.0, 600);
                         c.spawn(rich(vec![
-                            (crate::locale::text("card_deaths_lead").to_owned(), soft, tokens::SOFT),
+                            (
+                                crate::locale::text("card_deaths_lead").to_owned(),
+                                soft,
+                                tokens::SOFT,
+                            ),
                             (deaths, bold, tokens::INK),
-                            (crate::locale::text("card_play_time_lead").to_owned(), soft, tokens::SOFT),
+                            (
+                                crate::locale::text("card_play_time_lead").to_owned(),
+                                soft,
+                                tokens::SOFT,
+                            ),
                             (play, bold, tokens::INK),
                         ]));
                     }
@@ -612,7 +622,7 @@ mod tests {
         assert_eq!(cells(&full, 2).len(), 2, "compact: deaths and play time");
     }
 
-    /// #1836: an isolated `--screenshot` run draws `Player`, never the OS account name.
+    /// #1836: an isolated test run draws `Player`, never the OS account name.
     #[test]
     fn an_isolated_run_never_draws_the_os_account_name() {
         assert_eq!(resolved_name("", true), Some("Player".to_owned()));

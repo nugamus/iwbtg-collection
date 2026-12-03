@@ -131,7 +131,10 @@ pub enum Kind {
     /// A value and a button that is not built yet.
     Info(String),
     /// A status and a button that does something now (Updates: Check now).
-    Action { value: String, button: String },
+    Action {
+        value: String,
+        button: String,
+    },
 }
 
 /// One row: what it is, its section, its texts and how it reads now.
@@ -182,12 +185,9 @@ impl Id {
             | Id::UiScale => Section::Graphics,
             Id::Master | Id::Music | Id::Sounds | Id::AudioOffset => Section::Audio,
             Id::KeyBindings => Section::Input,
-            Id::HudElements
-            | Id::AutoRetry
-            | Id::SlowSpeed
-            | Id::DeathMap
-            | Id::Shake
-            | Id::Flashes => Section::Gameplay,
+            Id::HudElements | Id::AutoRetry | Id::SlowSpeed | Id::DeathMap | Id::Shake | Id::Flashes => {
+                Section::Gameplay
+            }
         }
     }
 
@@ -222,7 +222,11 @@ impl Id {
     /// The row as the settings read now.
     pub fn row(self, s: &settings::Settings) -> Row {
         let pct = |v: u32, max: u32| (v as f32 / max.max(1) as f32, format!("{v}%"));
-        let names = |keys: &[&str]| keys.iter().map(|k| locale::text(k).to_owned()).collect::<Vec<_>>();
+        let names = |keys: &[&str]| {
+            keys.iter()
+                .map(|k| locale::text(k).to_owned())
+                .collect::<Vec<_>>()
+        };
         let kind = match self {
             Id::Language => Kind::Select(
                 match s.language {
@@ -250,7 +254,12 @@ impl Id {
             Id::Ratio => Kind::Chips {
                 options: crate::screen::RATIOS
                     .iter()
-                    .map(|r| r.map_or_else(|| locale::text("set_native").to_owned(), |(w, h)| format!("{w}:{h}")))
+                    .map(|r| {
+                        r.map_or_else(
+                            || locale::text("set_native").to_owned(),
+                            |(w, h)| format!("{w}:{h}"),
+                        )
+                    })
                     .collect(),
                 picked: crate::screen::RATIOS.iter().position(|r| *r == s.ratio),
                 on: Vec::new(),
@@ -276,7 +285,9 @@ impl Id {
                         settings::FrameLimit::Fps(n) => n.to_string(),
                     })
                     .collect(),
-                picked: settings::FrameLimit::CHOICES.iter().position(|l| *l == s.frame_limit),
+                picked: settings::FrameLimit::CHOICES
+                    .iter()
+                    .position(|l| *l == s.frame_limit),
                 on: Vec::new(),
             },
             Id::IntegerScale => Kind::Toggle(s.integer_scale),
@@ -327,8 +338,13 @@ impl Id {
             },
             Id::AutoRetry => Kind::Toggle(s.auto_retry),
             Id::SlowSpeed => Kind::Chips {
-                options: crate::practice::SLOW_SPEEDS.iter().map(|v| format!("{v}%")).collect(),
-                picked: crate::practice::SLOW_SPEEDS.iter().position(|v| *v == s.slow_speed),
+                options: crate::practice::SLOW_SPEEDS
+                    .iter()
+                    .map(|v| format!("{v}%"))
+                    .collect(),
+                picked: crate::practice::SLOW_SPEEDS
+                    .iter()
+                    .position(|v| *v == s.slow_speed),
                 on: Vec::new(),
             },
             Id::DeathMap => Kind::Toggle(s.results_heatmap),
@@ -415,8 +431,13 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         }
         Id::Ratio => {
             let n = crate::screen::RATIOS.len();
-            let at = crate::screen::RATIOS.iter().position(|r| *r == s.ratio).unwrap_or(0);
-            let i = chip.unwrap_or_else(|| (at as i32 + step.signum().max(if step == 0 { 1 } else { -1 })).rem_euclid(n as i32) as usize);
+            let at = crate::screen::RATIOS
+                .iter()
+                .position(|r| *r == s.ratio)
+                .unwrap_or(0);
+            let i = chip.unwrap_or_else(|| {
+                (at as i32 + step.signum().max(if step == 0 { 1 } else { -1 })).rem_euclid(n as i32) as usize
+            });
             s.ratio = crate::screen::RATIOS[i.min(n - 1)];
         }
         Id::WindowSize => {
@@ -445,7 +466,10 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         }
         Id::UiScale => {
             let r = crate::hud::layout::UI_SCALE_RANGE;
-            s.ui_scale = s.ui_scale.saturating_add_signed(step * 5).clamp(*r.start(), *r.end());
+            s.ui_scale = s
+                .ui_scale
+                .saturating_add_signed(step * 5)
+                .clamp(*r.start(), *r.end());
         }
         Id::Master => s.master_volume = nudge(s.master_volume, step * 10, settings::MAX_VOLUME),
         Id::Music => s.music_volume = nudge(s.music_volume, step * 10, settings::MAX_VOLUME),
@@ -526,7 +550,8 @@ fn on_gear(
     buttons: Query<&crate::ui::toolbar::ToolbarButton>,
     overlay: Option<ResMut<Overlay>>,
 ) {
-    if let (Ok(crate::ui::toolbar::ToolbarButton::Settings), Some(mut o)) = (buttons.get(activate.entity), overlay)
+    if let (Ok(crate::ui::toolbar::ToolbarButton::Settings), Some(mut o)) =
+        (buttons.get(activate.entity), overlay)
         && !o.open
     {
         o.show();
@@ -536,16 +561,16 @@ fn on_gear(
 /// The overlay's flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Default)]
 pub struct SettingsScreenArgs {
-    /// Screenshot checks: open the settings overlay at once, searching for this text (`""` for
-    /// no search).
-    #[arg(long, hide = true, value_name = "QUERY")]
+    /// The `settings.*` scenes: open the settings overlay at once, searching for this text
+    /// (`""` for no search).
+    #[arg(skip)]
     pub settings_preview: Option<String>,
     /// Screenshot checks: draw this run in `en` or `ja`, not the settings file's language
     /// (not saved).
     #[arg(long, hide = true, value_name = "CODE")]
     pub language: Option<String>,
-    /// Screenshot checks: open the audio offset calibration (m5 C7) with sample taps.
-    #[arg(long, hide = true)]
+    /// The `settings.calibrate` scene: open the audio offset calibration (m5 C7) with sample taps.
+    #[arg(skip)]
     pub calibrate_preview: bool,
 }
 
@@ -555,8 +580,8 @@ pub fn apply_language(args: &SettingsScreenArgs) -> Result<(), String> {
     let Some(code) = &args.language else {
         return Ok(());
     };
-    let language =
-        crate::settings::Language::parse(code).ok_or_else(|| format!("--language: `{code}` is not en or ja"))?;
+    let language = crate::settings::Language::parse(code)
+        .ok_or_else(|| format!("--language: `{code}` is not en or ja"))?;
     if !crate::locale::set_for_run(language) {
         return Err("--language: a string was read before the flag".to_owned());
     }
@@ -729,7 +754,8 @@ fn keys(
         overlay.chip = 0;
     }
     if let Some(row) = shown.get(overlay.focus.min(n.saturating_sub(1))) {
-        let step = i32::from(keys.just_pressed(KeyCode::ArrowRight)) - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
+        let step = i32::from(keys.just_pressed(KeyCode::ArrowRight))
+            - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
         let pick = keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
         match &row.kind {
             // A row of switches: Left and Right move along it, Enter switches the one picked.
@@ -1042,7 +1068,12 @@ fn shown_rows(world: &World, query: &str, menu: Option<usize>, menu_at: usize) -
     // The open value menu shows its options in its own row.
     if let Some(i) = menu
         && let Some(row) = shown.get_mut(i)
-        && let Kind::Menu { open, active, options, .. } = &mut row.kind
+        && let Kind::Menu {
+            open,
+            active,
+            options,
+            ..
+        } = &mut row.kind
     {
         *open = true;
         *active = menu_at.min(options.len().saturating_sub(1));
@@ -1063,13 +1094,13 @@ fn shown_rows(world: &World, query: &str, menu: Option<usize>, menu_at: usize) -
 /// Keeps the overlay's tree in step with the overlay: builds it when it opens or its frame
 /// changes, rebuilds a row's content when that row changed, moves the focus looks, and takes it
 /// down when it closes.
-fn draw(
-    world: &mut World,
-    mut seen: Local<Option<settings::Settings>>,
-    mut revealed: Local<Option<usize>>,
-) {
+fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>, mut revealed: Local<Option<usize>>) {
     let open = world.resource::<Overlay>().open;
-    let roots: Vec<(Entity, Frame)> = world.query::<(Entity, &Root)>().iter(world).map(|(e, r)| (e, r.0.clone())).collect();
+    let roots: Vec<(Entity, Frame)> = world
+        .query::<(Entity, &Root)>()
+        .iter(world)
+        .map(|(e, r)| (e, r.0.clone()))
+        .collect();
     if !open {
         *revealed = None;
         for (e, _) in roots {
@@ -1112,7 +1143,11 @@ fn draw(
         *revealed = None;
     }
     // Each row's content follows its data; an unchanged row is left alone.
-    let row_nodes: Vec<(Entity, usize)> = world.query::<(Entity, &RowNode)>().iter(world).map(|(e, r)| (e, r.0)).collect();
+    let row_nodes: Vec<(Entity, usize)> = world
+        .query::<(Entity, &RowNode)>()
+        .iter(world)
+        .map(|(e, r)| (e, r.0))
+        .collect();
     for (e, i) in row_nodes {
         if let Some(row) = shown.get(i) {
             crate::ui::live::refresh(world, e, row, |c, row| row_content(c, i, row, accent));
@@ -1247,7 +1282,14 @@ fn strip(c: &mut ChildSpawner, accent: Color) {
     });
 }
 
-fn panel(c: &mut ChildSpawner, shown: &[(usize, Row)], found: usize, query: &str, accent: Color, keep_scroll: Option<f32>) {
+fn panel(
+    c: &mut ChildSpawner,
+    shown: &[(usize, Row)],
+    found: usize,
+    query: &str,
+    accent: Color,
+    keep_scroll: Option<f32>,
+) {
     c.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -1259,7 +1301,13 @@ fn panel(c: &mut ChildSpawner, shown: &[(usize, Row)], found: usize, query: &str
             ..default()
         },
         BackgroundColor(PANEL_FILL),
-        BoxShadow::new(tokens::black(0.45), Val::Px(20.0), Val::ZERO, Val::ZERO, Val::Px(60.0)),
+        BoxShadow::new(
+            tokens::black(0.45),
+            Val::Px(20.0),
+            Val::ZERO,
+            Val::ZERO,
+            Val::Px(60.0),
+        ),
     ))
     .with_children(|c| {
         c.spawn(Node {
@@ -1269,8 +1317,16 @@ fn panel(c: &mut ChildSpawner, shown: &[(usize, Row)], found: usize, query: &str
             ..default()
         })
         .with_children(|c| {
-            c.spawn(text(locale::text("set_title"), Type::barlow(30.0, 700), tokens::INK));
-            c.spawn(text(locale::text("set_sub"), Type::barlow(15.0, 400), tokens::MUTED));
+            c.spawn(text(
+                locale::text("set_title"),
+                Type::barlow(30.0, 700),
+                tokens::INK,
+            ));
+            c.spawn(text(
+                locale::text("set_sub"),
+                Type::barlow(15.0, 400),
+                tokens::MUTED,
+            ));
         });
         // The search.
         c.spawn(Node {
@@ -1363,7 +1419,11 @@ fn panel(c: &mut ChildSpawner, shown: &[(usize, Row)], found: usize, query: &str
                 row_node(c, *i, row, !query.is_empty(), accent);
             }
             if shown.is_empty() {
-                c.spawn(text(locale::text("set_nothing"), Type::barlow(15.0, 400), tokens::MUTED));
+                c.spawn(text(
+                    locale::text("set_nothing"),
+                    Type::barlow(15.0, 400),
+                    tokens::MUTED,
+                ));
             }
         });
     });
@@ -1393,8 +1453,16 @@ fn row_node(c: &mut ChildSpawner, i: usize, row: &Row, hit: bool, accent: Color)
             padding: UiRect::axes(Val::Px(14.0), Val::Px(8.0)),
             margin: UiRect::horizontal(Val::Px(-14.0)),
             border_radius: BorderRadius::all(Val::Px(10.0)),
-            flex_direction: if wide { FlexDirection::Column } else { FlexDirection::Row },
-            align_items: if wide { AlignItems::Stretch } else { AlignItems::Center },
+            flex_direction: if wide {
+                FlexDirection::Column
+            } else {
+                FlexDirection::Row
+            },
+            align_items: if wide {
+                AlignItems::Stretch
+            } else {
+                AlignItems::Center
+            },
             column_gap: Val::Px(18.0),
             row_gap: Val::Px(10.0),
             flex_shrink: 0.0,
@@ -1496,9 +1564,21 @@ fn option_button(hit: Hit, label: &str, fill: Color, lit: bool) -> impl Bundle +
 fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool) {
     let column = matches!(&row.kind, Kind::Menu { open: true, .. });
     let mut box_ = c.spawn(Node {
-        flex_direction: if column { FlexDirection::Column } else { FlexDirection::Row },
-        align_items: if column { AlignItems::FlexEnd } else { AlignItems::Center },
-        justify_content: if wide { JustifyContent::FlexStart } else { JustifyContent::FlexEnd },
+        flex_direction: if column {
+            FlexDirection::Column
+        } else {
+            FlexDirection::Row
+        },
+        align_items: if column {
+            AlignItems::FlexEnd
+        } else {
+            AlignItems::Center
+        },
+        justify_content: if wide {
+            JustifyContent::FlexStart
+        } else {
+            JustifyContent::FlexEnd
+        },
         column_gap: Val::Px(6.0),
         row_gap: Val::Px(6.0),
         flex_wrap: FlexWrap::Wrap,
@@ -1545,11 +1625,18 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
         Kind::Chips { options, picked, on } => {
             for (j, o) in options.iter().enumerate() {
                 let lit = picked.map_or_else(|| on.get(j).copied().unwrap_or(false), |p| p == j);
-                let fill = if lit { tokens::over(accent, 0.26, PANEL_FILL) } else { tokens::white(0.07) };
+                let fill = if lit {
+                    tokens::over(accent, 0.26, PANEL_FILL)
+                } else {
+                    tokens::white(0.07)
+                };
                 let mut chip = c.spawn(option_button(Hit::Row(i, Some(j)), o, fill, lit));
                 // A row of switches has a cursor on one switch; a row of choices has none.
                 if !on.is_empty() {
-                    chip.insert((Spot::Row(i, Some(j)), crate::ui::focus::shape_ring(2.0, tokens::white(0.6))));
+                    chip.insert((
+                        Spot::Row(i, Some(j)),
+                        crate::ui::focus::shape_ring(2.0, tokens::white(0.6)),
+                    ));
                 }
             }
         }
@@ -1648,7 +1735,11 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                 panel.with_children(|c| {
                     for (j, o) in options.iter().enumerate() {
                         let lit = j == *active;
-                        let fill = if lit { tokens::over(accent, 0.26, PANEL_FILL) } else { tokens::white(0.07) };
+                        let fill = if lit {
+                            tokens::over(accent, 0.26, PANEL_FILL)
+                        } else {
+                            tokens::white(0.07)
+                        };
                         c.spawn(option_button(Hit::MenuPick(i, j), o, fill, lit));
                     }
                 });
@@ -1697,11 +1788,16 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
 /// (nothing to measure yet).
 fn scroll_into_view(world: &mut World) -> bool {
     let focus = world.resource::<Overlay>().focus;
-    let mut list = world.query_filtered::<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<List>>();
+    let mut list =
+        world.query_filtered::<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<List>>();
     let Some((list_node, list_at, _)) = list.iter(world).next() else {
         return false;
     };
-    let (lh, ly, scale) = (list_node.size().y, list_at.translation.y, list_node.inverse_scale_factor());
+    let (lh, ly, scale) = (
+        list_node.size().y,
+        list_at.translation.y,
+        list_node.inverse_scale_factor(),
+    );
     if lh <= 0.0 {
         return false;
     }
@@ -1761,15 +1857,26 @@ mod tests {
     fn a_slider_drag_is_applied() {
         crate::testkit::init();
         let before = settings::get().master_volume;
-        let target = if before > settings::MAX_VOLUME / 2 { 0.0 } else { 1.0 };
+        let target = if before > settings::MAX_VOLUME / 2 {
+            0.0
+        } else {
+            1.0
+        };
         let mut world = World::new();
         world.insert_resource(Overlay {
             frac: Some((Id::Master, target)),
             ..default()
         });
         act(&mut world);
-        assert_ne!(settings::get().master_volume, before, "the drag changed the volume");
-        assert!(world.resource::<Overlay>().frac.is_none(), "the drag frame was consumed");
+        assert_ne!(
+            settings::get().master_volume,
+            before,
+            "the drag changed the volume"
+        );
+        assert!(
+            world.resource::<Overlay>().frac.is_none(),
+            "the drag frame was consumed"
+        );
     }
 
     #[test]
@@ -1781,7 +1888,9 @@ mod tests {
         assert!(scale.iter().all(|r| r.id != Id::Master));
         assert!(rows(&s, "zzzz").is_empty());
         let updates = rows(&s, "update");
-        assert!(updates.iter().any(|r| r.id == Id::UpdateChannel) && updates.iter().any(|r| r.id == Id::Updates));
+        assert!(
+            updates.iter().any(|r| r.id == Id::UpdateChannel) && updates.iter().any(|r| r.id == Id::Updates)
+        );
         assert!(updates.iter().all(|r| r.section == Section::General));
     }
 
@@ -1811,7 +1920,11 @@ mod tests {
         assert_eq!(s.update_channel, UpdateChannel::Releases);
         let s = change(s, Id::UpdateChannel, 1, None);
         assert_eq!(s.update_channel, UpdateChannel::MainBuilds, "Enter steps round");
-        assert_eq!(change(s.clone(), Id::Updates, 0, None), s, "the button changes no setting");
+        assert_eq!(
+            change(s.clone(), Id::Updates, 0, None),
+            s,
+            "the button changes no setting"
+        );
     }
 
     /// The overlay's systems in a bare app, opened.
@@ -1821,7 +1934,10 @@ mod tests {
             .add_message::<KeyboardInput>()
             .add_message::<MouseWheel>()
             .insert_resource(Overlay::default())
-            .add_systems(Update, ((keys, wheel, act, draw).chain(), crate::ui::focus::look).chain());
+            .add_systems(
+                Update,
+                ((keys, wheel, act, draw).chain(), crate::ui::focus::look).chain(),
+            );
         app.world_mut().resource_mut::<Overlay>().show();
         app.update();
         app
@@ -1849,7 +1965,11 @@ mod tests {
         for _ in 0..5 {
             app.update();
         }
-        assert_eq!(scroll(&mut app), 180.0, "nothing pulls it back to the focused row");
+        assert_eq!(
+            scroll(&mut app),
+            180.0,
+            "nothing pulls it back to the focused row"
+        );
         app.world_mut().write_message(MouseWheel {
             unit: MouseScrollUnit::Pixel,
             x: 0.0,
@@ -1880,7 +2000,11 @@ mod tests {
 
     fn focused_rows(app: &mut App) -> Vec<usize> {
         let mut q = app.world_mut().query::<(&RowNode, &crate::ui::focus::Focused)>();
-        let mut v: Vec<usize> = q.iter(app.world()).filter(|(_, f)| f.0).map(|(r, _)| r.0).collect();
+        let mut v: Vec<usize> = q
+            .iter(app.world())
+            .filter(|(_, f)| f.0)
+            .map(|(r, _)| r.0)
+            .collect();
         v.sort_unstable();
         v
     }
@@ -1891,16 +2015,34 @@ mod tests {
         let before = row_boxes(&mut app);
         assert_eq!(before.len(), rows(&settings::get(), "").len());
         assert_eq!(focused_rows(&mut app), vec![0]);
-        let root = app.world_mut().query_filtered::<Entity, With<Root>>().single(app.world()).unwrap();
-        for (key, want) in [(KeyCode::ArrowDown, 1), (KeyCode::ArrowDown, 2), (KeyCode::ArrowUp, 1)] {
+        let root = app
+            .world_mut()
+            .query_filtered::<Entity, With<Root>>()
+            .single(app.world())
+            .unwrap();
+        for (key, want) in [
+            (KeyCode::ArrowDown, 1),
+            (KeyCode::ArrowDown, 2),
+            (KeyCode::ArrowUp, 1),
+        ] {
             press(&mut app, key);
             assert_eq!(focused_rows(&mut app), vec![want], "{key:?}");
             assert_eq!(row_boxes(&mut app), before, "the same rows, laid out the same");
         }
-        assert!(app.world().get_entity(root).is_ok(), "the overlay was not rebuilt");
+        assert!(
+            app.world().get_entity(root).is_ok(),
+            "the overlay was not rebuilt"
+        );
         let row = before[1].1;
-        assert_eq!(app.world().get::<Outline>(row).unwrap().color, tokens::white(0.5), "the ring shows");
-        assert_eq!(app.world().get::<Outline>(before[0].1).unwrap().color, Color::NONE);
+        assert_eq!(
+            app.world().get::<Outline>(row).unwrap().color,
+            tokens::white(0.5),
+            "the ring shows"
+        );
+        assert_eq!(
+            app.world().get::<Outline>(before[0].1).unwrap().color,
+            Color::NONE
+        );
     }
 
     #[test]
@@ -1920,7 +2062,11 @@ mod tests {
         assert!(row_boxes(&mut app).is_empty(), "nothing matches");
         press(&mut app, KeyCode::Escape);
         assert_eq!(row_boxes(&mut app).len(), all);
-        assert_eq!(app.world_mut().query::<&Root>().iter(app.world()).count(), 1, "one overlay");
+        assert_eq!(
+            app.world_mut().query::<&Root>().iter(app.world()).count(),
+            1,
+            "one overlay"
+        );
     }
 
     /// The row box is not a control: only the control inside it takes clicks (#1831).
@@ -1975,14 +2121,20 @@ mod tests {
     fn the_window_menu_opens_and_closes_from_the_keyboard() {
         let mut app = open_app();
         let shown = rows(&settings::get(), "");
-        let at = shown.iter().position(|r| r.id == Id::WindowSize).expect("the WindowSize row");
+        let at = shown
+            .iter()
+            .position(|r| r.id == Id::WindowSize)
+            .expect("the WindowSize row");
         app.world_mut().resource_mut::<Overlay>().focus = at;
         app.update();
         press(&mut app, KeyCode::Enter);
         assert_eq!(app.world().resource::<Overlay>().menu, Some(at));
         press(&mut app, KeyCode::Escape);
         assert_eq!(app.world().resource::<Overlay>().menu, None);
-        assert!(app.world().resource::<Overlay>().open, "Escape closes the menu first");
+        assert!(
+            app.world().resource::<Overlay>().open,
+            "Escape closes the menu first"
+        );
     }
 
     /// Twenty drag frames change the value in memory and write nothing; the release writes once.

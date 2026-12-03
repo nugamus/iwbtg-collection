@@ -40,45 +40,30 @@ const FRUIT_FRAME_SECONDS: f32 = 0.32;
 const DESIGN: Vec2 = Vec2::new(1920.0, 1080.0);
 /// The narrowest the page gets before it scales by width instead (the card and some air).
 const MIN_DESIGN_WIDTH: f32 = 1000.0;
-/// `--loading-preview` holds the progress line where the artboard draws it.
+/// The `loading.card` scene holds the progress line where the artboard draws it.
 const PREVIEW_PROGRESS: f32 = 0.64;
 /// The artboard's sample PB (`38:12.46`), at 50 ticks a second.
 const SAMPLE_PB: u64 = 50 * 2292 + 23;
 
-/// The loading card's command-line flags (main.rs flattens each module's group, #530).
+/// The loading card's flags and scene state (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct LoadingArgs {
-    /// Screenshot checks: keep the loading card up with the artboard's sample PB.
-    #[arg(long, hide = true)]
+    /// The `loading.card` scene: keep the loading card up with the artboard's sample PB.
+    #[arg(skip)]
     pub loading_preview: bool,
-    /// With `--loading-preview`: draw the hint as when started with `--select` (`Esc back`), which
-    /// a screenshot check cannot start.
-    #[arg(long, hide = true, requires = "loading_preview")]
-    pub loading_preview_back: bool,
 }
 
-/// The loading card's place in the module list (main.rs): its flags and plugin. A `--screenshot`
-/// check skips the card so the other screens' checks see the game.
+/// The loading card's place in the module list (main.rs): its flags and plugin. A scene that
+/// opens another screen skips the card so it sees the game.
 pub struct Registration;
 
 impl crate::registration::ClientModule for Registration {
     type Args = LoadingArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: LoadingArgs,
-        startup: &crate::registration::Startup,
-    ) {
-        app.add_plugins(LoadingPlugin {
-            args,
-            skip: startup.isolated,
-        });
+    fn add(app: &mut bevy::prelude::App, args: LoadingArgs, _startup: &crate::registration::Startup) {
+        app.add_plugins(LoadingPlugin { args, skip: false });
     }
 }
-
-/// `--loading-preview-back`: the card says `Esc back` without a select screen.
-#[derive(Resource)]
-struct PreviewBack;
 
 /// One line of a tip: words, and whether they are a key (drawn bold).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -162,11 +147,7 @@ impl Info {
             .filter(|t| !t.trim().is_empty())
             .unwrap_or_else(|| id.to_owned());
         let creator = manifest.and_then(authors);
-        let mode = if run.original {
-            "Classic"
-        } else {
-            "Time Attack"
-        };
+        let mode = if run.original { "Classic" } else { "Time Attack" };
         let (map, stages) = manifest
             .and_then(|m| {
                 let named = !m.maps.is_empty();
@@ -244,7 +225,7 @@ pub fn standing(run: RunKind) -> Standing {
 pub struct Loading {
     /// Seconds shown.
     shown: f32,
-    /// `--loading-preview`: never starts the run, shows the sample PB.
+    /// The `loading.card` scene: never starts the run, shows the sample PB.
     preview: bool,
     tip: usize,
     info: Option<Info>,
@@ -270,8 +251,7 @@ impl Loading {
     }
 }
 
-/// Adds the card. `skip` (a `--screenshot` check without `--loading-preview`) starts the run at
-/// once, so the other screens' checks see the game.
+/// Adds the card. `skip` (a scene of another screen) starts the run at once, so it sees the game.
 pub struct LoadingPlugin {
     pub args: LoadingArgs,
     pub skip: bool,
@@ -281,9 +261,6 @@ impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
         let preview = self.args.loading_preview;
         let skip = self.skip;
-        if self.args.loading_preview_back {
-            app.insert_resource(PreviewBack);
-        }
         // Every run opens with the card (and a new tip), unless a screenshot check skips it.
         if skip && !preview {
             app.insert_resource(FirstScreen(RunScreen::Playing));
@@ -460,7 +437,6 @@ fn show(
     loading: Res<Loading>,
     fruit: Option<Res<crate::pause::Fruit>>,
     shell: Option<Res<shell::Shell>>,
-    preview_back: Option<Res<PreviewBack>>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut ui_scale: ResMut<UiScale>,
     mut roots: Query<(Entity, &Root, &mut Node)>,
@@ -512,7 +488,7 @@ fn show(
     let look = page::Look {
         art: backdrop.art.clone(),
         fruit: fruit.map(|f| f.0.clone()),
-        back: preview_back.is_some() || shell.is_some_and(|s| s.goes_back()),
+        back: shell.is_some_and(|s| s.goes_back()),
     };
     commands.spawn((
         Node {
@@ -701,7 +677,9 @@ mod tests {
         let mut practice = run(true, "");
         practice.practice = true;
         assert!(
-            Info::new(None, "demo", "main", practice, &book, 50).classic.is_none(),
+            Info::new(None, "demo", "main", practice, &book, 50)
+                .classic
+                .is_none(),
             "practice keeps its own card"
         );
         let mut app = App::new();

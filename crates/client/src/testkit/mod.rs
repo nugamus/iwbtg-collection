@@ -41,7 +41,10 @@ use crate::ui::motion::ReducedMotion;
 use crate::ui::shape::{FadeMask, Shape, ShapeLayer, UiOpacity};
 use crate::ui::tokens::MIN_TARGET;
 use crate::ui::widgets::{ButtonKind, ButtonLook, Chip, ControlValue, Ellipsis, ModCard, ModOption, Switch};
-use crate::view::SHOT_FRAME;
+
+/// The time one headless frame advances the clocks by, so the fixed clock, the HUD timer and the
+/// animations stand where a real 60 fps run would put them, whatever the machine (#942).
+pub(crate) const SHOT_FRAME: std::time::Duration = std::time::Duration::from_nanos(1_000_000_000 / 60);
 
 pub mod compare;
 pub mod render;

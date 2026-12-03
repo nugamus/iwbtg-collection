@@ -711,7 +711,7 @@ fn store() -> std::sync::MutexGuard<'static, Option<Slot>> {
 }
 
 /// Reads the file once at start and keeps the result for [`get`] and [`update`]. `isolated`
-/// (a `--screenshot` check) neither reads nor writes the file: it starts from the defaults, so the
+/// (an isolated test run) neither reads nor writes the file: it starts from the defaults, so the
 /// picture does not depend on the machine, and its flags are not saved.
 pub fn load(isolated: bool) -> Settings {
     let backing = if isolated { None } else { Store::config() };
@@ -741,7 +741,7 @@ pub fn load_at(backing: Store) -> Settings {
     current
 }
 
-/// This run neither reads nor writes the file (a `--screenshot` check, see [`load`]).
+/// This run neither reads nor writes the file (an isolated test run, see [`load`]).
 pub fn isolated() -> bool {
     store().as_ref().is_some_and(|s| s.store.is_none())
 }
@@ -750,7 +750,9 @@ pub fn isolated() -> bool {
 /// call this every frame and flush once when the pointer is released.
 pub fn set_memory(change: impl FnOnce(&mut Settings)) -> bool {
     let mut guard = store();
-    let Some(st) = guard.as_mut() else { return false };
+    let Some(st) = guard.as_mut() else {
+        return false;
+    };
     let mut next = st.current.clone();
     change(&mut next);
     if next == st.current {

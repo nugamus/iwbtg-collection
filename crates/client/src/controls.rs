@@ -2,7 +2,7 @@
 //! games in a folder, the selected game's actions with its `[controls]` labels for `extra1` to
 //! `extra4` (docs/format/game.md), and rebinding of the global bindings by keyboard.
 //!
-//! `iwbtg-client --controls <folder> [--screenshot <png>]` opens the panel alone, for checks and
+//! `iwbtg-client --controls <folder>` opens the panel alone, for checks and
 //! screenshots until a settings screen or the pause menu hosts it. Rebinding goes through
 //! [`bindings::Config`]: the same validation and the same settings table as `--bind`, so the
 //! panel cannot create a double binding or an unknown input the command line would refuse.
@@ -60,12 +60,7 @@ const GAME_ACTIONS: [Action; 15] = [
 ];
 
 /// The four extra actions, in `[controls]` order.
-const EXTRA_ACTIONS: [Action; 4] = [
-    Action::Extra1,
-    Action::Extra2,
-    Action::Extra3,
-    Action::Extra4,
-];
+const EXTRA_ACTIONS: [Action; 4] = [Action::Extra1, Action::Extra2, Action::Extra3, Action::Extra4];
 
 /// The panel's command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Default)]
@@ -87,10 +82,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = ControlsArgs;
 
-    fn prepare(
-        args: &mut ControlsArgs,
-        _startup: &crate::registration::Startup,
-    ) -> Result<(), String> {
+    fn prepare(args: &mut ControlsArgs, _startup: &crate::registration::Startup) -> Result<(), String> {
         if let Some(folder) = &args.controls
             && !folder.is_dir()
         {
@@ -99,16 +91,12 @@ impl crate::registration::ClientModule for Registration {
         Ok(())
     }
 
-    fn standalone(
-        args: &ControlsArgs,
-        startup: &crate::registration::Startup,
-    ) -> Option<Result<(), String>> {
+    fn standalone(args: &ControlsArgs, startup: &crate::registration::Startup) -> Option<Result<(), String>> {
         args.controls.as_ref().map(|folder| {
             run(
                 folder,
                 args.controls_pick,
                 args.controls_search.as_deref(),
-                startup.screenshot.clone(),
                 startup.window,
                 startup.ratio,
             )
@@ -244,7 +232,7 @@ struct Panel {
     listening: Option<Listen>,
     /// Why the last rebind was refused (a double binding, say), shown above the columns.
     error: Option<String>,
-    /// Whether a successful rebind is written to the settings (`false` in a `--screenshot` run).
+    /// Whether a successful rebind is written to the settings (`false` in an isolated test run).
     save: bool,
 }
 
@@ -265,9 +253,7 @@ impl Panel {
             .filter(|(_, g)| {
                 let title = g.title.to_lowercase();
                 let creator = g.creator.to_lowercase();
-                words
-                    .iter()
-                    .all(|w| title.contains(w) || creator.contains(w))
+                words.iter().all(|w| title.contains(w) || creator.contains(w))
             })
             .map(|(i, _)| i)
             .collect();
@@ -288,10 +274,7 @@ impl Panel {
 
     /// Starts listening for a key for `target`.
     fn listen(&mut self, target: Target) {
-        self.listening = Some(Listen {
-            target,
-            fresh: true,
-        });
+        self.listening = Some(Listen { target, fresh: true });
         self.error = None;
     }
 
@@ -337,14 +320,20 @@ pub fn extra_actions_notice(labels: [Option<&str>; 4], bindings: &Bindings) -> O
             Some(if keys.is_empty() {
                 crate::locale::format("controls_notice_unbound", &[("label", &label)])
             } else {
-                crate::locale::format("controls_notice_keys", &[("label", &label), ("keys", &keys.join(" / "))])
+                crate::locale::format(
+                    "controls_notice_keys",
+                    &[("label", &label), ("keys", &keys.join(" / "))],
+                )
             })
         })
         .collect();
     if parts.is_empty() {
         None
     } else {
-        Some(crate::locale::format("controls_notice", &[("list", &parts.join(", "))]))
+        Some(crate::locale::format(
+            "controls_notice",
+            &[("list", &parts.join(", "))],
+        ))
     }
 }
 
@@ -392,12 +381,11 @@ fn read_row(path: &Path) -> Option<GameRow> {
 }
 
 /// Opens the panel window and runs until it closes. `window` and `ratio` as for the gallery; a
-/// `--screenshot` run uses the default bindings and writes nothing.
+/// An isolated test run uses the default bindings and writes nothing.
 pub fn run(
     folder: &Path,
     pick: Option<usize>,
     search: Option<&str>,
-    screenshot: Option<std::path::PathBuf>,
     window: Option<(u32, u32)>,
     ratio: Option<(u32, u32)>,
 ) -> Result<(), String> {
@@ -406,12 +394,7 @@ pub fn run(
         Some((w, h)) => bevy::window::WindowResolution::new(w, h).with_scale_factor_override(1.0),
         None => (1600, 1000).into(),
     };
-    let isolated = screenshot.is_some();
-    let config = if isolated {
-        Config::default()
-    } else {
-        bindings::config_from_settings()
-    };
+    let config = bindings::config_from_settings();
     let inputs = Bindings::from_config(&config).map_err(|e| e.to_string())?;
     let mut panel = Panel {
         games: load(folder),
@@ -423,7 +406,7 @@ pub fn run(
         bindings: inputs,
         listening: None,
         error: None,
-        save: !isolated,
+        save: true,
     };
     panel.refilter();
     if let Some(pick) = pick {
@@ -461,10 +444,6 @@ pub fn run(
     )
     // After the systems above, so one frame's changes cost one rebuild.
     .add_systems(PostUpdate, rebuild);
-    if let Some(path) = screenshot {
-        let size = size.map(|(w, h)| UVec2::new(w, h));
-        crate::view::add_screenshot(&mut app, path, size);
-    }
     crate::view::shot_result(app.run())
 }
 
@@ -545,10 +524,7 @@ fn setup(mut commands: Commands, search: Res<InitialSearch>) {
                                     height: Val::Px(widgets::SEARCH_HEIGHT),
                                     ..default()
                                 },
-                                children![search_field(
-                                    crate::locale::text("controls_search"),
-                                    &search.0
-                                )],
+                                children![search_field(crate::locale::text("controls_search"), &search.0)],
                             ),
                             (
                                 Node {
@@ -647,10 +623,7 @@ fn keep_visible(panel: &mut Panel, list: &Query<&ComputedNode, With<GameList>>) 
 
 /// Clamps the scroll to the list's content; with `reveal`, first scrolls the picked row into view.
 fn clamp_scroll(panel: &mut Panel, list: &Query<&ComputedNode, With<GameList>>, reveal: bool) {
-    let visible = list
-        .single()
-        .map(|n| n.content_box().height())
-        .unwrap_or(0.0);
+    let visible = list.single().map(|n| n.content_box().height()).unwrap_or(0.0);
     let content = panel.shown.len() as f32 * (ROW + ROW_GAP) - ROW_GAP;
     if reveal && visible > 0.0 {
         let top = panel.selected as f32 * (ROW + ROW_GAP);
@@ -804,9 +777,8 @@ fn rebuild(
                 ),
             ],
         ));
-        let notice = extra_actions_notice(game.label_refs(), &d.bindings).unwrap_or_else(|| {
-            crate::locale::text("controls_no_extras").to_string()
-        });
+        let notice = extra_actions_notice(game.label_refs(), &d.bindings)
+            .unwrap_or_else(|| crate::locale::text("controls_no_extras").to_string());
         parent.spawn(text(
             &notice,
             Type::barlow(13.0, 500),
@@ -842,7 +814,11 @@ fn rebuild(
                         ..default()
                     })
                     .with_children(|column| {
-                        column.spawn(text(crate::locale::text("controls_game_actions"), Type::LABEL, tokens::MUTED));
+                        column.spawn(text(
+                            crate::locale::text("controls_game_actions"),
+                            Type::LABEL,
+                            tokens::MUTED,
+                        ));
                         for action in GAME_ACTIONS {
                             column.spawn(action_row(
                                 Target::Action(action),
@@ -859,7 +835,7 @@ fn rebuild(
                                     label,
                                     Some(crate::locale::text("controls_extra_tag")),
                                     &d.bindings,
-                                d.listening,
+                                    d.listening,
                                 ));
                             }
                         }
@@ -872,7 +848,11 @@ fn rebuild(
                         ..default()
                     })
                     .with_children(|column| {
-                        column.spawn(text(crate::locale::text("controls_client_keys"), Type::LABEL, tokens::MUTED));
+                        column.spawn(text(
+                            crate::locale::text("controls_client_keys"),
+                            Type::LABEL,
+                            tokens::MUTED,
+                        ));
                         for key in ClientKey::ALL {
                             column.spawn(action_row(
                                 Target::Client(key),
@@ -895,43 +875,41 @@ fn game_row(game: &GameRow, picked: bool) -> impl Bundle {
         ButtonKind::Control
     };
     let extras = game.extras_tag();
-    (
-        button_with(
-            kind,
-            ROW,
-            16.0,
-            (
-                Node {
-                    width: Val::Percent(100.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Center,
-                    column_gap: Val::Px(10.0),
-                    ..default()
-                },
-                children![
-                    (
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            ..default()
-                        },
-                        children![
-                            text(&game.title, Type::barlow(15.0, 600), tokens::INK),
-                            text(
-                                &if game.creator.is_empty() {
-                                    crate::locale::text("controls_no_creator").to_string()
-                                } else {
-                                    game.creator.clone()
-                                },
-                                Type::barlow(12.0, 400),
-                                tokens::MUTED
-                            ),
-                        ],
-                    ),
-                    text(&extras, Type::barlow(11.0, 700), tokens::AMBER),
-                ],
-            ),
+    (button_with(
+        kind,
+        ROW,
+        16.0,
+        (
+            Node {
+                width: Val::Percent(100.0),
+                justify_content: JustifyContent::SpaceBetween,
+                align_items: AlignItems::Center,
+                column_gap: Val::Px(10.0),
+                ..default()
+            },
+            children![
+                (
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        ..default()
+                    },
+                    children![
+                        text(&game.title, Type::barlow(15.0, 600), tokens::INK),
+                        text(
+                            &if game.creator.is_empty() {
+                                crate::locale::text("controls_no_creator").to_string()
+                            } else {
+                                game.creator.clone()
+                            },
+                            Type::barlow(12.0, 400),
+                            tokens::MUTED
+                        ),
+                    ],
+                ),
+                text(&extras, Type::barlow(11.0, 700), tokens::AMBER),
+            ],
         ),
-    )
+    ),)
 }
 
 /// One action row: its label and tag left, its keys (or `press a key…`) right; a click starts a
@@ -965,7 +943,10 @@ fn action_row(
     } else {
         (
             keys.into_iter()
-                .chain(pads.into_iter().map(|p| crate::locale::format("controls_pad", &[("pad", &p)])))
+                .chain(
+                    pads.into_iter()
+                        .map(|p| crate::locale::format("controls_pad", &[("pad", &p)])),
+                )
                 .collect(),
             false,
         )
@@ -1005,11 +986,7 @@ fn action_row(
                             widgets::pill(
                                 &name,
                                 Type::barlow(12.0, 600),
-                                if note {
-                                    Color::NONE
-                                } else {
-                                    tokens::KEY_IDLE
-                                },
+                                if note { Color::NONE } else { tokens::KEY_IDLE },
                                 if listening {
                                     tokens::ACCENT
                                 } else if note {
@@ -1084,7 +1061,11 @@ mod tests {
             all
         };
         let before = outside_detail(&mut app);
-        let rows_before: Vec<Entity> = app.world_mut().query_filtered::<Entity, With<PickGame>>().iter(app.world()).collect();
+        let rows_before: Vec<Entity> = app
+            .world_mut()
+            .query_filtered::<Entity, With<PickGame>>()
+            .iter(app.world())
+            .collect();
         assert_eq!(rows_before.len(), 3);
         for key in [KeyCode::ArrowDown, KeyCode::ArrowDown, KeyCode::ArrowUp] {
             app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
@@ -1148,10 +1129,7 @@ mod tests {
         let bindings = Bindings::from_config(&config).unwrap();
         let line = extra_actions_notice([Some("Teleport"), None, Some("Slow"), None], &bindings)
             .expect("the game labels extras");
-        assert_eq!(
-            line,
-            "Extra actions: Teleport (E), Slow (unbound)."
-        );
+        assert_eq!(line, "Extra actions: Teleport (E), Slow (unbound).");
         assert_eq!(extra_actions_notice([None; 4], &bindings), None);
     }
 
@@ -1182,11 +1160,7 @@ mod tests {
         p.bind(vk::SPACE);
         assert_eq!(p.error, None);
         assert_eq!(p.bindings.key_action(vk::SPACE), Some(Action::Jump));
-        assert_eq!(
-            p.bindings.key_action(vk::LEFT_SHIFT),
-            None,
-            "Space replaced it"
-        );
+        assert_eq!(p.bindings.key_action(vk::LEFT_SHIFT), None, "Space replaced it");
         assert!(!p.bindings.is_default_action(Action::Jump));
     }
 
@@ -1199,10 +1173,7 @@ mod tests {
         p.bind(vk::F1 + 4);
         assert_eq!(p.error, None);
         assert_eq!(p.config.keys["quick-retry"], vec!["F5".to_string()]);
-        assert_eq!(
-            p.bindings.client_key(vk::F1 + 4),
-            Some(ClientKey::QuickRetry)
-        );
+        assert_eq!(p.bindings.client_key(vk::F1 + 4), Some(ClientKey::QuickRetry));
         assert!(!p.bindings.is_default_client(ClientKey::QuickRetry));
     }
 }

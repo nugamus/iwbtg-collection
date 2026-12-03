@@ -28,9 +28,9 @@
 //! Time Attack always starts a new game and Classic opens the game as it starts (#1620), so
 //! neither mode reads the file to start; only practice offers the saved spot
 //! ([`start_point`]), and practice is a Classic start. The shelf checks only whether one exists,
-//! to tell a save with no Classic stats apart from an unplayed game (#1743); a `--screenshot`
-//! check keeps neither the stats nor this check, so a capture still does not depend on the
-//! machine's save state (#1286).
+//! to tell a save with no Classic stats apart from an unplayed game (#1743); an
+//! isolated test run keeps neither the stats nor this check, so a capture still does not depend
+//! on the machine's save state (#1286).
 
 use std::sync::OnceLock;
 

@@ -347,8 +347,7 @@ fn start_map_plays_the_picked_map() {
 fn a_save_state_restores_the_world_and_f5_f6_use_it() {
     let mut app = app();
     frames(&mut app, 3);
-    app.world_mut()
-        .insert_resource(crate::practice::Practice(true));
+    app.world_mut().insert_resource(crate::practice::Practice(true));
     start(app.world_mut(), &demo("tests/fixtures/maps.pkg")).unwrap();
     frames(&mut app, 20);
     // The press's frame ticks before the key system saves, so read the state after it.
@@ -369,15 +368,13 @@ fn a_save_state_restores_the_world_and_f5_f6_use_it() {
         saved_hash,
         "and the whole state"
     );
-    }
+}
 
 /// A finished run's clear does not follow the player into the next run: starting again from
 /// game select begins in `Playing` with no results page and no remembered clear (#1551).
 #[test]
 fn a_new_run_from_select_does_not_open_the_old_results() {
-    use crate::stats::{
-        Board, Cleared, DeathLog, MapStats, Recorded, Run, Stats, board_key, map_key,
-    };
+    use crate::stats::{Board, Cleared, DeathLog, MapStats, Recorded, Run, Stats, board_key, map_key};
     // Time Attack: a Classic ending opens the session summary instead (m5 A9).
     let mut app = app_in(true, None, true);
     frames(&mut app, 3);
@@ -420,11 +417,7 @@ fn a_new_run_from_select_does_not_open_the_old_results() {
             sum_of_best_before: None,
             sum_of_best: None,
         });
-        stats.cleared = Some(Cleared {
-            map,
-            board,
-            run,
-        });
+        stats.cleared = Some(Cleared { map, board, run });
     }
     frames(&mut app, 2);
     assert_eq!(
@@ -560,10 +553,7 @@ fn a_staged_start_keeps_the_run_until_it_is_ready() {
 
     tx.send((1, Ok(staged))).unwrap();
     frames(&mut app, 2);
-    assert_eq!(
-        *app.world().resource::<State<AppScreen>>().get(),
-        AppScreen::Run
-    );
+    assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
     assert_eq!(package_id(&app), "demo_clear");
     assert!(tick(&app) <= 8, "the new run starts from its first tick");
     assert!(app.world().get_resource::<PendingStart>().is_none());
@@ -588,10 +578,7 @@ fn a_staged_start_that_halts_opens_the_error_screen() {
     );
     wait_for_stage(&mut app);
     frames(&mut app, 3);
-    assert_eq!(
-        *app.world().resource::<State<AppScreen>>().get(),
-        AppScreen::Run
-    );
+    assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
     assert_eq!(run_screen(app.world()), Some(RunScreen::Error));
     assert!(app.world().resource::<Messages<StartFailed>>().is_empty());
 }
@@ -620,10 +607,7 @@ fn a_failed_staged_start_keeps_the_run_playing() {
     frames(&mut app, 1);
     assert_eq!(package_id(&app), "demo_audio", "the run is untouched");
     assert!(tick(&app) > ticked, "it keeps playing");
-    assert_eq!(
-        *app.world().resource::<State<AppScreen>>().get(),
-        AppScreen::Run
-    );
+    assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
     assert!(!app.world().resource::<Messages<StartFailed>>().is_empty());
 }
 
@@ -701,12 +685,9 @@ fn startup_phases() {
         map: None,
     };
     let started = Instant::now();
-    let sim = iwbtg_sim::sim::Sim::new_or_halted_prepared(
-        std::sync::Arc::clone(&pkg.def),
-        options,
-        &prepared,
-    )
-    .unwrap();
+    let sim =
+        iwbtg_sim::sim::Sim::new_or_halted_prepared(std::sync::Arc::clone(&pkg.def), options, &prepared)
+            .unwrap();
     let first_room = started.elapsed();
     assert_eq!(sim.world().tick, 0);
     eprintln!(
@@ -715,7 +696,6 @@ fn startup_phases() {
         bytes / (1 << 20)
     );
     std::fs::remove_dir_all(&dir).ok();
-
 }
 
 /// A newer staged start replaces an older one; a stale result never commits.
@@ -852,7 +832,7 @@ fn a_run_walks_loading_playing_paused_playing_results() {
     );
 }
 
-/// With the card skipped (a `--screenshot` check of another screen) a run opens on the game.
+/// With the card skipped (an isolated test run of another screen) a run opens on the game.
 #[test]
 fn a_skipped_card_opens_on_the_game() {
     let mut app = app();
@@ -1085,8 +1065,7 @@ fn activating_a_button_on_the_select_screen_does_not_panic() {
     let mut app = app();
     frames(&mut app, 3);
     let entity = app.world_mut().spawn_empty().id();
-    app.world_mut()
-        .trigger(bevy::ui_widgets::Activate { entity });
+    app.world_mut().trigger(bevy::ui_widgets::Activate { entity });
     app.world_mut().trigger(PointerClick {
         entity,
         pointer: Pointer::new(

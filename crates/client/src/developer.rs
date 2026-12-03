@@ -41,11 +41,10 @@ mod tests {
     use super::*;
 
     /// The only files allowed to read the executable's path or the working folder (#1204): the
-    /// double-click launch, the scene browser re-exec and root, the updater replacing the binary,
-    /// and the CLI finding its cases folder. None gates debug behavior.
-    const ALLOWED: [&str; 4] = [
+    /// double-click launch, the updater replacing the binary, and the CLI finding its cases
+    /// folder. None gates debug behavior.
+    const ALLOWED: [&str; 3] = [
         "client/src/lib.rs",
-        "client/src/scene_browser.rs",
         "client/src/updater/install.rs",
         "tools/src/main.rs",
     ];

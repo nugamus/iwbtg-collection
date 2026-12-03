@@ -6,8 +6,7 @@
 //! never does): at the bottom of the run info column (narrow at its top in a small window), or
 //! in the window's top-left corner with the HUD hidden, so it stays off the game and run info.
 //! Shown and toggled by F3 only when developer mode is on (#1204); the choice is saved
-//! (`hud.overlay`). `--overlay` shows it for one run without saving, also in a `--screenshot`
-//! check, which otherwise never draws it.
+//! (`hud.overlay`). `--overlay` shows it for one run without saving.
 
 use crate::time::{Duration, Instant};
 use bevy::prelude::*;
@@ -19,12 +18,12 @@ use crate::input::Collector;
 use crate::shell::{AppScreen, InRun, RUN_ONLY};
 use crate::ui::fonts::Type;
 use crate::ui::{notice, tokens, widgets};
-use crate::view::{Game, ScreenshotTo, Stats};
+use crate::view::{Game, Stats};
 
 /// The overlay's command-line flag.
 #[derive(clap::Args, Debug, Default)]
 pub struct OverlayArgs {
-    /// Show the F3 debug overlay for this run (not saved), also in a `--screenshot` check.
+    /// Show the F3 debug overlay for this run (not saved).
     #[arg(long)]
     pub overlay: bool,
 }
@@ -101,11 +100,9 @@ struct Panel {
 #[derive(Component)]
 struct Label;
 
-fn spawn(mut commands: Commands, forced: Res<Forced>, screenshot: Option<Res<ScreenshotTo>>) {
-    // A `--screenshot` check draws it only with `--overlay`, whatever the setting; outside
-    // developer mode it never draws.
-    let on = forced.overlay
-        || (forced.developer.is_on() && crate::settings::get().overlay && screenshot.is_none());
+fn spawn(mut commands: Commands, forced: Res<Forced>) {
+    // Outside developer mode it never draws.
+    let on = forced.overlay || (forced.developer.is_on() && crate::settings::get().overlay);
     commands.spawn((
         Node {
             position_type: PositionType::Absolute,

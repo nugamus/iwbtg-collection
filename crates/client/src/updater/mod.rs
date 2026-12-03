@@ -90,7 +90,7 @@ pub struct Updater {
     /// The last check's outcome, also when it was quiet (a network error): the Settings row shows
     /// it, a notice would be noise every half hour.
     pub last: Option<String>,
-    /// A `--screenshot` check: no network, no install.
+    /// An isolated test run: no network, no install.
     pub preview: bool,
 }
 
@@ -124,16 +124,18 @@ struct Worker {
 /// The updater's command-line flags.
 #[derive(clap::Args, Debug, Default)]
 pub struct UpdaterArgs {
-    /// Screenshot checks: draw the update dialog with sample data (no network, no install).
-    #[arg(long, hide = true, value_enum, value_name = "SCREEN")]
+    /// The `updater.dialog` scene: draw the update dialog with sample data (no network, no
+    /// install).
+    #[arg(skip)]
     pub update_preview: Option<Preview>,
-    /// Screenshot checks: draw the Settings → Updates row with sample data (no network).
-    #[arg(long, hide = true)]
+    /// The `updater.settings` scene: draw the Settings → Updates row with sample data.
+    #[arg(skip)]
     pub updates_preview: bool,
 }
 
-/// What `--update-preview` draws.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+/// What the `updater.dialog` scene draws.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Preview {
     /// The m5 B10 dialog over the main menu.
     Dialog,
@@ -170,7 +172,10 @@ pub fn running_line() -> String {
     match BUILD_COMMIT {
         Some(commit) => {
             let date = BUILD_DATE.map_or("?", |d| d.get(..10).unwrap_or(d));
-            locale::format("set_updates_build", &[("commit", &short(commit)), ("date", &date)])
+            locale::format(
+                "set_updates_build",
+                &[("commit", &short(commit)), ("date", &date)],
+            )
         }
         None => locale::text("set_updates_local").to_owned(),
     }
@@ -209,10 +214,7 @@ pub fn check_now(_world: &mut World) {}
 
 /// The toolbar's update button shows while a verified build waits.
 #[cfg(not(target_arch = "wasm32"))]
-fn toolbar_button(
-    updater: Res<Updater>,
-    mut slots: Query<&mut Node, With<crate::ui::toolbar::UpdateSlot>>,
-) {
+fn toolbar_button(updater: Res<Updater>, mut slots: Query<&mut Node, With<crate::ui::toolbar::UpdateSlot>>) {
     let want = if matches!(updater.phase, Phase::Ready(_)) {
         Display::Flex
     } else {
@@ -253,12 +255,9 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = UpdaterArgs;
 
-    fn prepare(_args: &mut UpdaterArgs, startup: &crate::registration::Startup) -> Result<(), String> {
-        // A `--screenshot` check leaves the machine as it found it, including the old exe.
-        if !startup.isolated {
-            install::remove_old_on_start();
-            net::cleanup();
-        }
+    fn prepare(_args: &mut UpdaterArgs, _startup: &crate::registration::Startup) -> Result<(), String> {
+        install::remove_old_on_start();
+        net::cleanup();
         Ok(())
     }
 
@@ -300,11 +299,14 @@ impl Plugin for UpdaterPlugin {
             .init_resource::<Worker>();
         if self.args.updates_preview {
             // The Settings overlay opens on its General section, where the Updates rows are.
-            app.add_systems(Startup, |overlay: Option<ResMut<crate::settings_screen::Overlay>>| {
-                if let Some(mut o) = overlay {
-                    o.show();
-                }
-            });
+            app.add_systems(
+                Startup,
+                |overlay: Option<ResMut<crate::settings_screen::Overlay>>| {
+                    if let Some(mut o) = overlay {
+                        o.show();
+                    }
+                },
+            );
         }
         if self.args.update_preview.is_some() {
             let sample = sample_update();
@@ -313,7 +315,10 @@ impl Plugin for UpdaterPlugin {
                     notice::Kind::UpdateReady,
                     &locale::format(
                         "update_ready_notice",
-                        &[("version", &sample.build.version), ("commit", &sample.build.short_commit())],
+                        &[
+                            ("version", &sample.build.version),
+                            ("commit", &sample.build.short_commit()),
+                        ],
                     ),
                 );
             }
@@ -329,9 +334,12 @@ impl Plugin for UpdaterPlugin {
                 preview: true,
             });
         }
-        app.add_systems(Update, (tick, prompt, hide_in_run, toolbar_button, follow).chain())
-            .add_observer(ui::on_activate)
-            .add_observer(on_opened);
+        app.add_systems(
+            Update,
+            (tick, prompt, hide_in_run, toolbar_button, follow).chain(),
+        )
+        .add_observer(ui::on_activate)
+        .add_observer(on_opened);
     }
 }
 
@@ -384,10 +392,7 @@ fn tick(
         if finished {
             worker.busy = false;
         } else {
-            *worker
-                .rx
-                .lock()
-                .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(rx);
+            *worker.rx.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(rx);
         }
     }
     if updater.preview
@@ -408,10 +413,7 @@ fn tick(
     worker.busy = true;
     updater.phase = Phase::Checking;
     let (tx, rx) = mpsc::channel();
-    *worker
-        .rx
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(rx);
+    *worker.rx.lock().unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(rx);
     let channel = crate::settings::get().update_channel;
     let running = BUILD_COMMIT.map(str::to_string);
     std::thread::spawn(move || net::run(channel, running, tx));
@@ -504,7 +506,10 @@ fn hide_in_run(
 /// The first six characters of a SHA, for a compact label; the whole string if it is short.
 pub fn short(commit: &str) -> &str {
     // A SHA is ASCII, so byte slicing is safe; take at most six characters.
-    commit.get(..6).filter(|s| s.chars().all(|c| c.is_ascii_hexdigit())).unwrap_or(commit)
+    commit
+        .get(..6)
+        .filter(|s| s.chars().all(|c| c.is_ascii_hexdigit()))
+        .unwrap_or(commit)
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]
