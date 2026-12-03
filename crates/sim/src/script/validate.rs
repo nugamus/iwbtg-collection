@@ -103,6 +103,9 @@ pub const STATE_FNS: &[&str] = &[
     "room_goto_next",
     "room_goto_previous",
     "room_restart",
+    // They replace or continue from the game's save (#100).
+    "load_game",
+    "delete_save",
     "play_sound",
     "play_music",
     "stop_music",
@@ -255,6 +258,8 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     // The global and flag reads (#1384).
     "global_get",
     "flag",
+    // Whether the game's save exists (#100).
+    "save_exists",
 ];
 
 /// Instance properties that read as a real number.

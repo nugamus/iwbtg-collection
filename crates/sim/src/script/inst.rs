@@ -903,6 +903,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         register_audio(engine, shared, docs);
         register_draw(engine, shared, docs);
         register_rooms(engine, shared, docs);
+        register_save(engine, shared, docs);
         register_timelines(engine, shared, docs);
         let s = Rc::clone(shared);
         docs.add("kill_kid", "Kills the kid as a script death.");
@@ -1411,6 +1412,52 @@ fn register_rooms(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
             s.with_ctx(|ctx| ctx.request_room(req))
         });
     }
+}
+
+/// The game's own save from a script (#100): whether it exists, continuing from it, and deleting
+/// it. A Classic game whose start room is its own menu scripts these; Time Attack has no save.
+fn register_save(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
+    let s = Rc::clone(shared);
+    docs.add(
+        "save_exists",
+        "`save_exists()`: whether the run has the game's save. True in Classic when the client \
+         installed its save file or a save point has written one; false in Time Attack, which \
+         never has a save.",
+    );
+    engine.register_fn("save_exists", move || -> Res<bool> {
+        s.with_world(|w, _| w.save.is_some())
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "delete_save",
+        "`delete_save()`: drops the game's save, so a later `load_game` starts a new game; a \
+         Classic client deletes its save file. The game's own New game uses it; Time Attack never \
+         has a save.",
+    );
+    engine.register_fn("delete_save", move || -> Res<()> {
+        s.with_world(|w, _| {
+            w.save = None;
+        })
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "load_game",
+        "`load_game()`: continues from the game's save, restoring the saved room, position, \
+         difficulty, counters, flags and the package globals the save carries. The room change \
+         happens once the script returns, as `room_goto` does. An error when `save_exists()` is \
+         false.",
+    );
+    engine.register_fn("load_game", move || -> Res<()> {
+        let r = s.with_ctx(|ctx| {
+            let slot = ctx.w.save.clone().ok_or_else(|| {
+                SimError::unsupported("load_game: the run has no save (check save_exists first)")
+            })?;
+            crate::save::load_into(ctx, &slot)?;
+            ctx.request_room(RoomRequest::Goto(slot.room));
+            Ok(())
+        })?;
+        r.map_err(sim_err)
+    });
 }
 
 /// `start_timeline(i, timeline)` and `stop_timeline(i)` (#1386, census rank 25). A start is the

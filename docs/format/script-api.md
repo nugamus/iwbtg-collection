@@ -129,6 +129,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `darctan2(?, ?) -> float` (can fail) (cost: 1): Angle in degrees of the point (`x`, `y`).
 - `dcos(?) -> float` (can fail) (cost: 1): Cosine of an angle in degrees.
 - `degtorad(?) -> float` (can fail) (cost: 1): Degrees to radians.
+- `delete_save() -> ()` (can fail) (cost: 1): `delete_save()`: drops the game's save, so a later `load_game` starts a new game; a Classic client deletes its save file. The game's own New game uses it; Time Attack never has a save.
 - `destroy(Instance) -> ()` (can fail) (cost: 1): Destroys an instance now; its Destroy event runs first.
 - `div(?, ?) -> float` (can fail) (cost: 1): GML `a div b`: integer division truncated toward zero; a zero divisor is an error.
 - `dsin(?) -> float` (can fail) (cost: 1): Sine of an angle in degrees.
@@ -171,6 +172,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `lengthdir_y(?, ?) -> float` (can fail) (cost: 1): Vertical part of a vector of length `len` toward `dir` degrees (up is negative, as GML).
 - `lerp(?, ?, ?) -> float` (can fail) (cost: 1): Linear interpolation from `a` to `b` by `t`.
 - `ln(?) -> float` (can fail) (cost: 1): Natural logarithm (software libm).
+- `load_game() -> ()` (can fail) (cost: 1): `load_game()`: continues from the game's save, restoring the saved room, position, difficulty, counters, flags and the package globals the save carries. The room change happens once the script returns, as `room_goto` does. An error when `save_exists()` is false.
 - `max(?, ?) -> float` (can fail) (cost: 1): The larger of two numbers (GML tie rules).
 - `max(int, int) -> float` (cost: 1): The larger of two numbers (GML tie rules).
 - `min(?, ?) -> float` (can fail) (cost: 1): The smaller of two numbers (GML tie rules).
@@ -209,6 +211,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `room_restart() -> ()` (can fail) (cost: 1): Requests the current room again (Room End, then the room rebuilt from its file) once the current script returns.
 - `room_tick() -> float` (cost: 1): Ticks since the current room started.
 - `round(?) -> float` (can fail) (cost: 1): GML `round`: the nearest integer under the run's rounding rule.
+- `save_exists() -> bool` (can fail) (cost: 1): `save_exists()`: whether the run has the game's save. True in Classic when the client installed its save file or a save point has written one; false in Time Attack, which never has a save.
 - `script_execute(string) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `script_execute(string, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `script_execute(string, ?, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
