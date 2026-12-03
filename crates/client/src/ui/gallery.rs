@@ -30,10 +30,8 @@ const DESIGN: Vec2 = Vec2::new(1920.0, 1080.0);
 /// Opens the gallery window and runs until it closes.
 ///
 /// `window` (`--window`) sets the size in physical pixels; `ratio` (`--ratio`) without a window
-/// makes a 1600-wide window of that ratio. Either one makes the window exactly that many pixels
-/// whatever the monitor's scaling, so `--screenshot` images come out at the size asked for.
+/// makes a 1600-wide window of that ratio, whatever the monitor's scaling.
 pub fn run(
-    screenshot: Option<std::path::PathBuf>,
     reduced_motion: bool,
     window: Option<(u32, u32)>,
     ratio: Option<(u32, u32)>,
@@ -61,10 +59,6 @@ pub fn run(
     )
     .add_plugins((crate::render_fix::plugin, UiKitPlugin));
     add(&mut app, reduced_motion, route);
-    if let Some(path) = screenshot {
-        let size = size.map(|(w, h)| UVec2::new(w, h));
-        crate::view::add_screenshot(&mut app, path, size);
-    }
     crate::view::shot_result(app.run())
 }
 
@@ -78,10 +72,8 @@ pub(crate) fn add(app: &mut App, reduced: bool, route: bool) {
     if route {
         app.add_systems(Startup, route_sheet);
     } else {
-        app.add_systems(Startup, setup).add_systems(
-            Update,
-            (slide_on_hover, drift_list, motion_switch, backdrop_keys),
-        );
+        app.add_systems(Startup, setup)
+            .add_systems(Update, (slide_on_hover, drift_list, motion_switch, backdrop_keys));
     }
 }
 
@@ -757,7 +749,7 @@ fn setup(mut commands: Commands, mut images: ResMut<Assets<Image>>, reduced: Res
         .add_children(&[left, right]);
 }
 
-/// `--route-preview`: the route line at every length and in each reading, as m5
+/// The `ui.route` scene: the route line at every length and in each reading, as m5
 /// `E7_ProgressAnyLength` lays them out (#1656), from the artboard's sample sections.
 fn route_sheet(mut commands: Commands) {
     use crate::ui::route::{Reading, Route, Section, route_line};
@@ -788,8 +780,16 @@ fn route_sheet(mut commands: Commands) {
         for k in 0..8 {
             let boss = k == 7;
             long.push((
-                if boss { (*chapter).to_owned() } else { format!("{}-{}", c + 1, k + 1) },
-                if boss { 0.7 } else { 0.8 + ((c * 7 + k * 3) % 5) as f32 * 0.15 },
+                if boss {
+                    (*chapter).to_owned()
+                } else {
+                    format!("{}-{}", c + 1, k + 1)
+                },
+                if boss {
+                    0.7
+                } else {
+                    0.8 + ((c * 7 + k * 3) % 5) as f32 * 0.15
+                },
                 boss,
                 if boss { boss_delta[c] } else { 0.0 },
                 (20 + (c * 13 + k * 29) % 70 + if k == 4 && c == 2 { 260 } else { 0 }) as u32,
@@ -799,13 +799,37 @@ fn route_sheet(mut commands: Commands) {
     let lengths: [(&str, &str, Vec<Row>, usize, usize); 4] = [
         ("Short game", "3 sections, one screen or a few.", short, 2, 2),
         ("Standard game", "7 sections. Blocks, each named.", standard, 6, 4),
-        ("Long game", "48 sections in 6 chapters: ticks, only landmarks named.", long, 27, 27),
-        ("No sections", "The porter declared none: the head row only.", Vec::new(), 0, 0),
+        (
+            "Long game",
+            "48 sections in 6 chapters: ticks, only landmarks named.",
+            long,
+            27,
+            27,
+        ),
+        (
+            "No sections",
+            "The porter declared none: the head row only.",
+            Vec::new(),
+            0,
+            0,
+        ),
     ];
     let readings = [
-        (Reading::Progress, "Progress", "Classic: the shelf, the loading card, the session panel"),
-        (Reading::Splits, "Splits", "Time Attack: the stage strip, the pause, results"),
-        (Reading::Deaths, "Deaths", "Session summary, profile, the death map's overview"),
+        (
+            Reading::Progress,
+            "Progress",
+            "Classic: the shelf, the loading card, the session panel",
+        ),
+        (
+            Reading::Splits,
+            "Splits",
+            "Time Attack: the stage strip, the pause, results",
+        ),
+        (
+            Reading::Deaths,
+            "Deaths",
+            "Session summary, profile, the death map's overview",
+        ),
     ];
     let line = |rows: &[Row], reading: Reading, reached: usize| -> Route {
         Route {
@@ -823,7 +847,11 @@ fn route_sheet(mut commands: Commands) {
             reached,
             finished: false,
             current: true,
-            accent: if reading == Reading::Splits { tokens::ACCENT } else { tokens::CLASSIC },
+            accent: if reading == Reading::Splits {
+                tokens::ACCENT
+            } else {
+                tokens::CLASSIC
+            },
             label: match reading {
                 Reading::Progress => "Your progress",
                 Reading::Splits => "Splits against your PB",
@@ -897,7 +925,11 @@ fn route_sheet(mut commands: Commands) {
                         ],
                     ));
                     for (reading, _, _) in readings {
-                        let reached = if reading == Reading::Progress { *classic_at } else { *at };
+                        let reached = if reading == Reading::Progress {
+                            *classic_at
+                        } else {
+                            *at
+                        };
                         r.spawn(route_line(&line(rows, reading, reached), 480.0));
                     }
                 });

@@ -173,7 +173,11 @@ impl Action {
         match self {
             Action::Play => (tokens::white(0.1), tokens::ACCENT),
             Action::Mode(m) => (
-                tokens::over(m.accent(), if m == Mode::Classic { 0.24 } else { 0.22 }, tokens::GROUND),
+                tokens::over(
+                    m.accent(),
+                    if m == Mode::Classic { 0.24 } else { 0.22 },
+                    tokens::GROUND,
+                ),
                 m.accent(),
             ),
             Action::Back => (tokens::white(0.08), tokens::white(0.18)),
@@ -217,14 +221,15 @@ fn index_of(level: Level, action: Action) -> usize {
     buttons(level).iter().position(|a| *a == action).unwrap_or(0)
 }
 
-/// The menu's flags: where a `--screenshot` check opens it.
+/// The menu's scene state: the level it opens at.
 pub struct MenuPlugin {
-    /// Open at this level (`--menu-preview`), the Play level with Classic focused for `classic`.
+    /// Open at this level (`shell.menu` scene), the Play level with Classic focused (`select.*`).
     pub preview: Option<MenuPreview>,
 }
 
-/// `--menu-preview`: the menu's states, as the artboards draw them.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+/// The menu's states, as the artboards draw them (`shell.menu`'s scene state).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum MenuPreview {
     /// B6.
     Initial,
@@ -336,7 +341,6 @@ fn enter(
     mode: Option<Res<Mode>>,
     shell: Option<Res<super::Shell>>,
     stats: Option<Res<crate::stats::Stats>>,
-    shot: Option<Res<crate::view::ScreenshotTo>>,
     mut art: Local<Option<Option<Handle<Image>>>>,
     mut images: ResMut<Assets<Image>>,
 ) {
@@ -350,15 +354,10 @@ fn enter(
         games: paths.len(),
         cleared,
     });
-    // Behind the menu, a game from the library: its key art, picked once a session (the first
-    // in a `--screenshot` check, so the picture is the same every time).
+    // Behind the menu, a game from the library: its key art, picked once a session.
     let art = art
         .get_or_insert_with(|| {
-            let start = if shot.is_some() {
-                0
-            } else {
-                chrono::Local::now().timestamp().unsigned_abs() as usize
-            };
+            let start = chrono::Local::now().timestamp().unsigned_abs() as usize;
             pick_art(&paths, start).map(|image| images.add(image))
         })
         .clone();
@@ -443,7 +442,11 @@ fn rebuild(world: &mut World, mut fruit: Local<Option<Handle<Image>>>) {
         return;
     }
     let level = world.resource::<MainMenu>().level;
-    let root = world.query::<(Entity, &Root)>().iter(world).next().map(|(e, r)| (e, r.level));
+    let root = world
+        .query::<(Entity, &Root)>()
+        .iter(world)
+        .next()
+        .map(|(e, r)| (e, r.level));
     let from = match root {
         Some((_, built)) if built == level => return,
         Some((e, built)) => {
@@ -451,7 +454,11 @@ fn rebuild(world: &mut World, mut fruit: Local<Option<Handle<Image>>>) {
             Some(built)
         }
         None => {
-            let Some(camera) = world.query_filtered::<Entity, With<MenuCamera>>().iter(world).next() else {
+            let Some(camera) = world
+                .query_filtered::<Entity, With<MenuCamera>>()
+                .iter(world)
+                .next()
+            else {
                 return;
             };
             if fruit.is_none() {
@@ -467,12 +474,18 @@ fn rebuild(world: &mut World, mut fruit: Local<Option<Handle<Image>>>) {
     };
     let mode = world.get_resource::<Mode>().copied().unwrap_or_default();
     let focus = world.resource::<MainMenu>().focus;
-    let animate = !world.get_resource::<crate::ui::motion::ReducedMotion>().is_some_and(|r| r.0);
+    let animate = !world
+        .get_resource::<crate::ui::motion::ReducedMotion>()
+        .is_some_and(|r| r.0);
     let slide = animate && from == Some(Level::Initial);
     let grow = animate && from.is_some();
     let fruit = fruit.clone().unwrap_or_default();
     let page_w = page_width(world);
-    let slots: Vec<(Entity, Slot)> = world.query::<(Entity, &Slot)>().iter(world).map(|(e, s)| (e, *s)).collect();
+    let slots: Vec<(Entity, Slot)> = world
+        .query::<(Entity, &Slot)>()
+        .iter(world)
+        .map(|(e, s)| (e, *s))
+        .collect();
     for (e, slot) in slots {
         let fruit = fruit.clone();
         crate::ui::live::refresh(world, e, &level, |c, level| {
@@ -513,7 +526,9 @@ fn spawn_page(world: &mut World, camera: Entity, level: Level) {
     let mode = world.get_resource::<Mode>().copied().unwrap_or_default();
     let empty = crate::stats::Book::default();
     let player = {
-        let book = world.get_resource::<crate::stats::Stats>().map_or(&empty, |s| &s.book);
+        let book = world
+            .get_resource::<crate::stats::Stats>()
+            .map_or(&empty, |s| &s.book);
         Card::from_book(book, &profile_name(), COLLECTION_GAMES)
     };
     let shown = |at: ShownAt| {
@@ -683,7 +698,11 @@ fn row(level: Level, focus: usize, grow: bool) -> impl Bundle {
 
 fn band_button(index: usize, action: Action, focused: bool, grow: bool) -> impl Bundle {
     let (rest_w, focus_w) = action.widths();
-    let w = if focused && action.usable() { focus_w } else { rest_w };
+    let w = if focused && action.usable() {
+        focus_w
+    } else {
+        rest_w
+    };
     let width = if grow {
         Tween::<Width>::new(0.0, w, GROW_SECONDS, Ease::OutExpo)
     } else {
@@ -802,7 +821,10 @@ fn page_width(world: &mut World) -> f32 {
 /// to the left edge as the artboard does.
 fn place_x(level: Level, cx: f32, w: f32) -> (Val, UiRect) {
     if level == Level::Initial {
-        (Val::Percent(50.0), UiRect::left(Val::Px(cx - DESIGN_W / 2.0 - w / 2.0)))
+        (
+            Val::Percent(50.0),
+            UiRect::left(Val::Px(cx - DESIGN_W / 2.0 - w / 2.0)),
+        )
     } else {
         (Val::Px(cx - w / 2.0), UiRect::default())
     }
@@ -986,7 +1008,11 @@ fn press_any_key() -> impl Bundle {
         },
         UiOpacity(1.0),
         Pulse,
-        children![text(crate::locale::text("menu_press_any_key"), Type::barlow(17.0, 600), BRIGHT)],
+        children![text(
+            crate::locale::text("menu_press_any_key"),
+            Type::barlow(17.0, 600),
+            BRIGHT
+        )],
     )
 }
 
@@ -1010,7 +1036,10 @@ fn footer() -> impl Bundle {
                         Some(commit) => format!(
                             "v{} · {}",
                             env!("CARGO_PKG_VERSION"),
-                            crate::locale::format("menu_build", &[("commit", &crate::updater::short(commit))])
+                            crate::locale::format(
+                                "menu_build",
+                                &[("commit", &crate::updater::short(commit))]
+                            )
                         ),
                         None => format!("v{}", env!("CARGO_PKG_VERSION")),
                     },
@@ -1039,7 +1068,10 @@ fn caption_for(level: Level, focus: usize, mode: Mode, facts: Facts) -> (&'stati
     };
     match level {
         Level::Initial => ("", String::new()),
-        Level::Top => (crate::locale::text("menu_caption_top"), crate::locale::text("menu_caption_top_keys").to_owned()),
+        Level::Top => (
+            crate::locale::text("menu_caption_top"),
+            crate::locale::text("menu_caption_top_keys").to_owned(),
+        ),
         Level::Play => {
             let shown = match buttons(level).get(focus) {
                 Some(Action::Mode(m)) => *m,
@@ -1050,10 +1082,7 @@ fn caption_for(level: Level, focus: usize, mode: Mode, facts: Facts) -> (&'stati
                     crate::locale::text("menu_caption_time_attack"),
                     crate::locale::format("menu_games_cleared", &[("games", &games), ("n", &facts.cleared)]),
                 ),
-                Mode::Classic => (
-                    crate::locale::text("menu_caption_classic"),
-                    games,
-                ),
+                Mode::Classic => (crate::locale::text("menu_caption_classic"), games),
             }
         }
     }
@@ -1117,7 +1146,8 @@ fn keys(
     }
     // Enter on a focused widget (a toolbar tab) is the widget's.
     let on_widget = focus.and_then(|f| f.get()).is_some_and(|e| widgets.contains(e));
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) && !on_widget
+    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space])
+        && !on_widget
         && let Some(action) = actions.get(menu.focus).copied()
     {
         choose(action, &mut menu, mode.as_deref_mut(), &mut next, &mut commands);
@@ -1189,8 +1219,7 @@ fn on_activate(
     next: Option<ResMut<NextState<AppScreen>>>,
     mut commands: Commands,
 ) {
-    let (Ok(button), Some(menu), Some(mut next)) = (band.get(activate.entity), menu.as_mut(), next)
-    else {
+    let (Ok(button), Some(menu), Some(mut next)) = (band.get(activate.entity), menu.as_mut(), next) else {
         return;
     };
     let Some(action) = buttons(menu.level).get(button.0).copied() else {
@@ -1202,26 +1231,17 @@ fn on_activate(
     choose(action, menu, mode.as_deref_mut(), &mut next, &mut commands);
 }
 
-/// Hovering a usable button focuses it. Not in a `--screenshot` check: where the desktop's
-/// pointer happens to be must not change the picture.
+/// Hovering a usable button focuses it.
 fn hover(
     hovered: Query<(&BandButton, &Hovered), Changed<Hovered>>,
-    shot: Option<Res<crate::view::ScreenshotTo>>,
     mut menu: ResMut<MainMenu>,
     mut mode: Option<ResMut<Mode>>,
 ) {
-    if shot.is_some() {
-        return;
-    }
     for (button, hovered) in &hovered {
-        let usable = buttons(menu.level)
-            .get(button.0)
-            .is_some_and(|a| a.usable());
+        let usable = buttons(menu.level).get(button.0).is_some_and(|a| a.usable());
         if hovered.get() && usable && menu.focus != button.0 {
             menu.focus = button.0;
-            if let (Some(Action::Mode(m)), Some(mode)) =
-                (buttons(menu.level).get(button.0), mode.as_mut())
-            {
+            if let (Some(Action::Mode(m)), Some(mode)) = (buttons(menu.level).get(button.0), mode.as_mut()) {
                 **mode = *m;
             }
         }
@@ -1252,10 +1272,7 @@ fn follow_mode(
 }
 
 /// Each band button widens and fills when focused.
-fn looks(
-    menu: Res<MainMenu>,
-    mut buttons_q: Query<(&BandButton, &mut Shape, &mut Tween<Width>)>,
-) {
+fn looks(menu: Res<MainMenu>, mut buttons_q: Query<(&BandButton, &mut Shape, &mut Tween<Width>)>) {
     if !menu.is_changed() {
         return;
     }
@@ -1342,7 +1359,11 @@ fn bob(
     for mut tr in &mut fruit {
         tr.translation.y = Val::Px(y);
     }
-    let a = if still { 1.0 } else { 0.55 + 0.45 * wave(PULSE_SECONDS) };
+    let a = if still {
+        1.0
+    } else {
+        0.55 + 0.45 * wave(PULSE_SECONDS)
+    };
     for mut o in &mut pulse {
         o.0 = a;
     }
@@ -1385,7 +1406,13 @@ mod tests {
         let mut app = app();
         assert_eq!(menu(&app).level, Level::Initial);
         press(&mut app, KeyCode::KeyQ);
-        assert_eq!(menu(&app), MainMenu { level: Level::Top, focus: 0 });
+        assert_eq!(
+            menu(&app),
+            MainMenu {
+                level: Level::Top,
+                focus: 0
+            }
+        );
         press(&mut app, KeyCode::Enter);
         assert_eq!(menu(&app).level, Level::Play);
         assert_eq!(
@@ -1395,7 +1422,11 @@ mod tests {
         press(&mut app, KeyCode::Escape);
         assert_eq!(menu(&app).level, Level::Top);
         press(&mut app, KeyCode::Escape);
-        assert_eq!(app.should_exit(), Some(AppExit::Success), "Escape at the top exits");
+        assert_eq!(
+            app.should_exit(),
+            Some(AppExit::Success),
+            "Escape at the top exits"
+        );
     }
 
     /// Focusing Classic picks Classic; Race takes no focus; choosing a mode opens its screen.
@@ -1427,9 +1458,15 @@ mod tests {
     fn the_page_updates_in_place() {
         use crate::ui::latency::node_set;
         let mut app = app();
-        let root = app.world_mut().query_filtered::<Entity, With<Root>>().single(app.world()).expect("the page is built");
+        let root = app
+            .world_mut()
+            .query_filtered::<Entity, With<Root>>()
+            .single(app.world())
+            .expect("the page is built");
         let lasting = |app: &mut App| -> Vec<Entity> {
-            let mut q = app.world_mut().query_filtered::<Entity, (With<ShownAt>, Without<Slot>)>();
+            let mut q = app
+                .world_mut()
+                .query_filtered::<Entity, (With<ShownAt>, Without<Slot>)>();
             let mut v: Vec<Entity> = q.iter(app.world()).collect();
             v.sort();
             v
@@ -1452,7 +1489,9 @@ mod tests {
         assert_eq!(lasting(&mut app), parts, "the lasting parts were kept");
         let open = |app: &mut App, at: ShownAt| {
             let mut q = app.world_mut().query::<(&ShownAt, &Visibility)>();
-            q.iter(app.world()).filter(|(a, _)| **a == at).all(|(_, v)| *v == Visibility::Inherited)
+            q.iter(app.world())
+                .filter(|(a, _)| **a == at)
+                .all(|(_, v)| *v == Visibility::Inherited)
         };
         assert!(open(&mut app, ShownAt::Open) && !open(&mut app, ShownAt::Initial));
     }
@@ -1468,7 +1507,10 @@ mod tests {
         assert!(line.starts_with("The game as it was made"), "{line}");
         assert_eq!(sub, "20 games");
         let (line, sub) = caption_for(Level::Play, 0, Mode::TimeAttack, facts);
-        assert!(line.starts_with("The game stripped"), "Back keeps the mode's caption");
+        assert!(
+            line.starts_with("The game stripped"),
+            "Back keeps the mode's caption"
+        );
         assert_eq!(sub, "20 games · 13 cleared");
     }
 

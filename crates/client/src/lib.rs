@@ -23,6 +23,8 @@ mod logging;
 mod registration;
 mod render_fix;
 mod save_hint;
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+mod scene_state;
 mod settings;
 mod startup_profile;
 mod storage;
@@ -39,7 +41,7 @@ use clap::Parser;
 // One line per feature module. The order is the order startup checks and plugins run: the shell
 // first (the other plugins use its states), the bindings before the screen flags (`--show-bindings`
 // ends startup), the screens and the UI before their standalone modes (`--ui-gallery`,
-// `--card-preview`), and the run plugins last.
+// `card.preview`), and the run plugins last.
 client_modules! {
     shell,
     bindings,
@@ -48,7 +50,6 @@ client_modules! {
     screen,
     hud,
     ui,
-    scene_browser,
     card,
     package,
     savefile,
@@ -98,14 +99,10 @@ pub fn run() -> ExitCode {
     {
         args.shell.select = Some(dir.to_path_buf());
     }
-    // The settings file gives the defaults the flags override (settings.rs). A `--screenshot`
-    // check neither reads nor writes it, so it looks the same on every machine.
-    let isolated = args.view.screenshot.is_some();
-    settings::load(isolated);
+    // The settings file gives the defaults the flags override (settings.rs).
+    settings::load(false);
     // What the modules need from each other's flags before any plugin is built.
     let startup = registration::Startup {
-        isolated,
-        screenshot: args.view.screenshot.clone(),
         package: args.package.package.clone(),
         library: args.shell.select.clone(),
         ranked: args.view.ranked,

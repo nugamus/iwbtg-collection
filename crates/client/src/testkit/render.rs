@@ -23,10 +23,10 @@ use bevy::time::TimeUpdateStrategy;
 use bevy::window::{ExitCondition, PrimaryWindow, WindowResolution};
 use bevy::winit::WinitPlugin;
 
+use super::SHOT_FRAME;
 use super::Scene;
 use crate::ui::UiKitPlugin;
 use crate::ui::motion::ReducedMotion;
-use crate::view::SHOT_FRAME;
 
 static RENDER: AtomicBool = AtomicBool::new(false);
 

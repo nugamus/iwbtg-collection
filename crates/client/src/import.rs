@@ -9,7 +9,7 @@
 //!   ends as when it is left (its replay and stats are finished on `OnExit(Run)`), and the
 //!   client keeps the flags it started with. A drop that does not open shows a notice with the
 //!   file's name and why (`ui::notice`, #648) and nothing changes. While a file is held over the
-//!   window, a card says what dropping it does. A `--screenshot` check keeps and shows nothing.
+//!   window, a card says what dropping it does. An isolated test run keeps and shows nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -25,11 +25,11 @@ use crate::ui::{fonts::Type, tokens};
 
 /// Keeps each opened `.iwbz` and opens dropped packages.
 pub struct ImportPlugin {
-    /// False for a `--screenshot` check, which leaves no trace on the machine.
+    /// False for an isolated test run, which leaves no trace on the machine.
     pub keep: bool,
 }
 
-/// The import's place in the module list (main.rs): its plugin. A `--screenshot` check keeps nothing.
+/// The import's place in the module list (main.rs): its plugin. An isolated test run keeps nothing.
 pub struct Registration;
 
 impl crate::registration::ClientModule for Registration {
@@ -38,10 +38,10 @@ impl crate::registration::ClientModule for Registration {
     fn add(
         app: &mut bevy::prelude::App,
         _args: crate::registration::NoArgs,
-        startup: &crate::registration::Startup,
+        _startup: &crate::registration::Startup,
     ) {
         app.add_plugins(ImportPlugin {
-            keep: startup.keep(),
+            keep: true,
         });
     }
 }

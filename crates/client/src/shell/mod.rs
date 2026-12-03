@@ -45,7 +45,7 @@ pub enum AppScreen {
 }
 
 /// What a run shows (#839): a sub-state of [`AppScreen::Run`], gone outside it. Each run opens on
-/// [`FirstScreen`]'s screen (the loading card, unless a `--screenshot` check skips it). The screens
+/// [`FirstScreen`]'s screen (the loading card, unless an isolated test run skips it). The screens
 /// do their covering in `OnEnter`/`OnExit`: the loading card and the results hide the game camera
 /// and the HUD (`hud::Suspended`) and set the backdrop's dim; the pause menu holds the audio.
 #[derive(SubStates, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -67,7 +67,7 @@ pub enum RunScreen {
 }
 
 /// The screen every run opens on: [`RunScreen::Loading`], or [`RunScreen::Playing`] when the
-/// loading plugin skips the card (a `--screenshot` check of another screen).
+/// loading plugin skips the card (an isolated test run of another screen).
 #[derive(Resource, Clone, Copy, Debug)]
 pub struct FirstScreen(pub RunScreen);
 
@@ -150,23 +150,24 @@ pub struct ShellArgs {
     /// with a game.toml, and `.iwbz` files). Quitting a game goes back to the list.
     #[arg(long, value_name = "FOLDER", conflicts_with = "package")]
     pub select: Option<PathBuf>,
-    /// Screenshot checks: open game select's mod select sheet at start (#497).
-    #[arg(long, hide = true, requires = "select")]
+    /// The `select.mod-select` scene: open game select's mod select sheet at start (#497).
+    #[arg(skip)]
     pub mod_select_preview: bool,
-    /// Screenshot checks: open game select's practice panel at start (#39).
-    #[arg(long, hide = true, requires = "select")]
+    /// The `select.practice` scene: open game select's practice panel at start (#39).
+    #[arg(skip)]
     pub practice_preview: bool,
-    /// Screenshot checks: open the main menu in this state (m5 B6, B7, A1, A2).
-    #[arg(long, hide = true, value_enum, requires = "select")]
+    /// The `shell.menu` scene: open the main menu in this state (m5 B6, B7, A1, A2).
+    #[arg(skip)]
     pub menu_preview: Option<menu::MenuPreview>,
-    /// Screenshot checks: open this mode's screen instead of the main menu: game select for
+    /// The `select.*` scenes: open this mode's screen instead of the main menu: game select for
     /// Time Attack (m5 A3), the shelf for Classic (m5 A4).
-    #[arg(long, hide = true, value_enum, requires = "select", conflicts_with = "menu_preview")]
+    #[arg(skip)]
     pub select_preview: Option<SelectPreview>,
 }
 
-/// `--select-preview`: the mode game select opens in.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+/// The mode game select opens in (`select.*` scenes' state).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum SelectPreview {
     TimeAttack,
     Classic,
@@ -178,16 +179,10 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = ShellArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: ShellArgs,
-        startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: ShellArgs, startup: &crate::registration::Startup) {
         let library = args.select.clone();
         // A client on a library opens on the main menu, unless a check opens game select.
-        let on_select = args.mod_select_preview
-            || args.practice_preview
-            || args.select_preview.is_some();
+        let on_select = args.mod_select_preview || args.practice_preview || args.select_preview.is_some();
         let classic = args.select_preview == Some(SelectPreview::Classic);
         if classic {
             app.insert_resource(crate::ui::mode::Mode::Classic);
@@ -207,13 +202,13 @@ impl crate::registration::ClientModule for Registration {
             },
             shelf::ShelfPlugin {
                 library: args.select,
-                keep: startup.keep(),
+                keep: true,
             },
             select::SelectPlugin(
                 library,
                 args.mod_select_preview,
                 args.practice_preview,
-                startup.keep(),
+                true,
             ),
             menu::MenuPlugin {
                 preview: args.menu_preview,
@@ -452,11 +447,12 @@ fn finish(
     mode: Option<PlayMode>,
     start: Option<StartPoint>,
 ) -> Result<NextRun, StartError> {
-    let run = crate::view::new_run(world, &staged.pkg, map, mode, start, staged.sprites)
-        .map_err(|why| StartError {
+    let run = crate::view::new_run(world, &staged.pkg, map, mode, start, staged.sprites).map_err(|why| {
+        StartError {
             path: path.to_owned(),
             why: StartFailure::Run(why),
-        })?;
+        }
+    })?;
     Ok(NextRun {
         loaded: LoadedPackage {
             pkg: staged.pkg,
@@ -490,11 +486,7 @@ pub fn load(world: &mut World, path: &Path, trace_mode: bool) -> Result<(), Star
 /// Makes a package already in memory the loaded one, instead of opening a path ([`load`]): the
 /// browser fetches it (docs/ARCHITECTURE.md). `source` names it in messages, its URL.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-pub fn load_package(
-    world: &mut World,
-    pkg: package::Package,
-    source: PathBuf,
-) -> Result<(), StartError> {
+pub fn load_package(world: &mut World, pkg: package::Package, source: PathBuf) -> Result<(), StartError> {
     let clock = crate::startup_profile::start();
     let sprites = package::sprite_images(&pkg.files);
     crate::startup_profile::mark("sprite decode", clock);

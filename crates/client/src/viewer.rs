@@ -17,9 +17,9 @@
 //! suspended. Keys: Space play/pause, Left/Right 5 s (Shift 30 s), Home/End, `,`/`.` speed,
 //! Escape close; a click on the progress bar scrubs there.
 //!
-//! `--viewer-preview` (hidden) is the screenshot check: it records a short run of the loaded
-//! package, stores it like any replay, opens it and seeks to the middle, so `--screenshot` shows
-//! a real saved replay being watched.
+//! The `viewer.preview` scene records a short run of the loaded package, stores it like any
+//! replay, opens it and seeks to the middle, so the picture shows a real saved replay being
+//! watched.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -71,7 +71,7 @@ pub const SEEK: u64 = 250;
 pub const SEEK_LONG: u64 = 1500;
 /// The most ticks one frame advances, so a stalled frame cannot run the sim for seconds.
 pub const MAX_STEPS_PER_FRAME: u64 = 240;
-/// Ticks the `--viewer-preview` run records before opening the viewer at the middle.
+/// Ticks the `viewer.preview` run records before opening the viewer at the middle.
 pub const PREVIEW_TICKS: u64 = 520;
 
 /// What the viewer shows and the pending input it has collected. `Send`: the sim itself is in
@@ -197,9 +197,7 @@ impl ViewerSim {
                 let mut got = [0u8; 16];
                 got.copy_from_slice(&sim.state_hash()[..16]);
                 if got != *want {
-                    return Err(format!(
-                        "the state hash does not match the replay at tick {tick}"
-                    ));
+                    return Err(format!("the state hash does not match the replay at tick {tick}"));
                 }
             }
             if *tick == self.total() && sim.state_hash() != self.replay.trailer.final_hash {
@@ -235,15 +233,9 @@ impl ViewerSim {
 /// The viewer's command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct ViewerArgs {
-    /// Screenshot checks: store a short run of this package, open it in the viewer and scrub to
-    /// this percent of it (default 50).
-    #[arg(
-        long,
-        hide = true,
-        value_name = "PERCENT",
-        num_args = 0..=1,
-        default_missing_value = "50"
-    )]
+    /// The `viewer.preview` scene: store a short run of this package, open it in the viewer and
+    /// scrub to this percent of it.
+    #[arg(skip)]
     pub viewer_preview: Option<u8>,
 }
 
@@ -253,11 +245,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = ViewerArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: ViewerArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: ViewerArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(ViewerPlugin {
             preview: args.viewer_preview,
         });
@@ -279,10 +267,7 @@ impl Plugin for ViewerPlugin {
                     .before(crate::view::follow_view)
                     .in_set(InRun),
             )
-            .add_systems(
-                Update,
-                (ensure_ui, sync_ui).chain().in_set(InRun),
-            );
+            .add_systems(Update, (ensure_ui, sync_ui).chain().in_set(InRun));
         if let Some(percent) = self.preview {
             app.insert_resource(Preview {
                 percent: percent.min(100),
@@ -416,15 +401,15 @@ fn replay_sim(replay: &Replay, def: &Arc<GameDef>) -> Result<Sim, String> {
         // The checkpoint travels to the sim unresolved: the sim looks its room up when it
         // starts (#1238).
         StartMode::FromSave(bytes) if h.replay_format > SAVE_SLOT_FORMAT => StartPoint::FromSave(
-            Checkpoint::decode(bytes)
-                .map_err(|e| format!("the replay's checkpoint does not decode: {e}"))?,
+            Checkpoint::decode(bytes).map_err(|e| format!("the replay's checkpoint does not decode: {e}"))?,
         ),
         StartMode::FromSave(bytes) => {
             let slot = SaveSlot::decode(bytes)
                 .map_err(|e| format!("the replay's save slot does not decode: {e}"))?;
-            StartPoint::FromSave(Checkpoint::from_slot(def, &slot).map_err(|e| {
-                format!("the replay's save slot does not resolve: {e}")
-            })?)
+            StartPoint::FromSave(
+                Checkpoint::from_slot(def, &slot)
+                    .map_err(|e| format!("the replay's save slot does not resolve: {e}"))?,
+            )
         }
     };
     let seed = u32::try_from(h.rng_seed)
@@ -541,8 +526,7 @@ pub(crate) fn drive(
         viewer.accum = 0.0;
         return;
     }
-    viewer.accum +=
-        f64::from(time.delta_secs()) * f64::from(viewer.rate) * f64::from(SPEEDS[viewer.speed]);
+    viewer.accum += f64::from(time.delta_secs()) * f64::from(viewer.rate) * f64::from(SPEEDS[viewer.speed]);
     let ticks = viewer.accum.floor() as u64;
     viewer.accum -= ticks as f64;
     if ticks == 0 {
@@ -778,7 +762,11 @@ fn ensure_ui(mut commands: Commands, mut viewer: ResMut<Viewer>) {
                                 UiText::Time,
                             ));
                             left.spawn((
-                                text(crate::locale::text("viewer_playing"), Type::barlow(14.0, 600), tokens::SOFT),
+                                text(
+                                    crate::locale::text("viewer_playing"),
+                                    Type::barlow(14.0, 600),
+                                    tokens::SOFT,
+                                ),
                                 TextLayout::no_wrap(),
                                 UiText::State,
                             ));
@@ -828,7 +816,14 @@ fn sync_ui(
                 fmt_ticks(viewer.total, viewer.rate)
             ),
             UiText::State => viewer.error.as_ref().map_or_else(
-                || crate::locale::text(if viewer.playing { "viewer_playing" } else { "viewer_paused" }).to_owned(),
+                || {
+                    crate::locale::text(if viewer.playing {
+                        "viewer_playing"
+                    } else {
+                        "viewer_paused"
+                    })
+                    .to_owned()
+                },
                 |_| crate::locale::text("viewer_unverified").to_owned(),
             ),
             UiText::Speed => format!("{}x", SPEEDS[viewer.speed]),
@@ -845,7 +840,7 @@ fn sync_ui(
     }
 }
 
-/// The `--viewer-preview` state: 0 wants the results screen, 1 opens the stored replay there and
+/// The `viewer.preview` state: 0 wants the results screen, 1 opens the stored replay there and
 /// scrubs to `percent` of it.
 #[derive(Resource)]
 struct Preview {
@@ -853,7 +848,7 @@ struct Preview {
     percent: u8,
 }
 
-/// `--viewer-preview`: go to the results screen (whose `OnEnter` hides the game), then store a
+/// `viewer.preview`: go to the results screen (whose `OnEnter` hides the game), then store a
 /// short run of the loaded package, open it and scrub to its middle.
 fn preview(world: &mut World) {
     let Some(stage) = world.get_resource::<Preview>().map(|p| p.stage) else {
@@ -880,7 +875,7 @@ fn preview(world: &mut World) {
 }
 
 /// Records [`PREVIEW_TICKS`] ticks of the loaded package (right held, jump tapped) into
-/// `replays/<id>/viewer-preview.iwbr` and returns its name, so a `--screenshot` check opens a
+/// `replays/<id>/viewer-preview.iwbr` and returns its name, so an isolated test run opens a
 /// real stored replay. This is the screenshot check's own run, never a player's: the hidden flag
 /// is only passed by checks.
 fn preview_replay(world: &mut World) -> Option<String> {

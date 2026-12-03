@@ -31,14 +31,14 @@ pub struct UiArgs {
     /// Open the UI gallery (every UI component, for design review) instead of a game.
     #[arg(long)]
     pub ui_gallery: bool,
-    /// Screenshot checks: the route line at every length and reading (m5 E7, #1656).
-    #[arg(long, hide = true)]
+    /// The `ui.route` scene: the route line at every length and reading (m5 E7, #1656).
+    #[arg(skip)]
     pub route_preview: bool,
     /// Turn off slides, fades and pops: every UI transition lands at once.
     #[arg(long)]
     pub reduced_motion: bool,
-    /// Screenshot checks: post a sample notice at start (`storage` when no kind is given).
-    #[arg(long, hide = true, num_args = 0..=1, default_missing_value = "storage")]
+    /// The `notice.*` scenes: post a sample notice at start.
+    #[arg(skip)]
     pub notice_preview: Option<NoticePreview>,
 }
 
@@ -54,13 +54,9 @@ impl crate::registration::ClientModule for Registration {
         Ok(())
     }
 
-    fn standalone(
-        args: &UiArgs,
-        startup: &crate::registration::Startup,
-    ) -> Option<Result<(), String>> {
+    fn standalone(args: &UiArgs, startup: &crate::registration::Startup) -> Option<Result<(), String>> {
         (args.ui_gallery || args.route_preview).then(|| {
             gallery::run(
-                startup.screenshot.clone(),
                 args.reduced_motion,
                 startup.window,
                 startup.ratio,
@@ -70,8 +66,9 @@ impl crate::registration::ClientModule for Registration {
     }
 }
 
-/// The sample notices of `--notice-preview`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+/// The sample notices of `notice.*` scenes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum NoticePreview {
     /// Saves cannot be written.
     Storage,
@@ -147,12 +144,23 @@ mod tests {
     #[test]
     fn a_narrow_window_fits_the_width() {
         let d = 1080.0;
-        assert_eq!(fit_scale(Vec2::new(1920.0, 1080.0), d, 1720.0), 1.0, "16:9 fills the height");
-        assert_eq!(fit_scale(Vec2::new(2560.0, 1080.0), d, 1720.0), 1.0, "ultrawide too");
+        assert_eq!(
+            fit_scale(Vec2::new(1920.0, 1080.0), d, 1720.0),
+            1.0,
+            "16:9 fills the height"
+        );
+        assert_eq!(
+            fit_scale(Vec2::new(2560.0, 1080.0), d, 1720.0),
+            1.0,
+            "ultrawide too"
+        );
         let s = fit_scale(Vec2::new(1440.0, 1080.0), d, 1720.0);
         assert!((s - 1440.0 / 1720.0).abs() < 1e-6, "4:3 fills the width");
         assert!(1440.0 / s >= 1720.0 - 1e-3, "and the page is at least that wide");
         let tiny = fit_scale(Vec2::new(400.0, 800.0), d, 1720.0);
-        assert!(400.0 / tiny >= 1720.0 - 1e-3, "a window narrower than 430 px still fits the page");
+        assert!(
+            400.0 / tiny >= 1720.0 - 1e-3,
+            "a window narrower than 430 px still fits the page"
+        );
     }
 }

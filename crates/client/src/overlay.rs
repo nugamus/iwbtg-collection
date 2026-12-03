@@ -6,11 +6,11 @@
 //! never does): at the bottom of the run info column (narrow at its top in a small window), or
 //! in the window's top-left corner with the HUD hidden, so it stays off the game and run info.
 //! Off by default; F3 shows and hides it and saves the choice (`hud.overlay`). `--overlay` shows
-//! it for one run without saving, also in a `--screenshot` check, which otherwise never draws it.
+//! it for one run without saving.
 
+use crate::time::{Duration, Instant};
 use bevy::prelude::*;
 use iwbtg_sim::world::SimStatus;
-use crate::time::{Duration, Instant};
 
 use crate::hud::layout::{Density, Layout};
 use crate::hud::{HudLayout, HudOptions};
@@ -18,12 +18,12 @@ use crate::input::Collector;
 use crate::shell::{AppScreen, InRun, RUN_ONLY};
 use crate::ui::fonts::Type;
 use crate::ui::{notice, tokens, widgets};
-use crate::view::{Game, ScreenshotTo, Stats};
+use crate::view::{Game, Stats};
 
 /// The overlay's command-line flag.
 #[derive(clap::Args, Debug, Default)]
 pub struct OverlayArgs {
-    /// Show the F3 debug overlay for this run (not saved), also in a `--screenshot` check.
+    /// Show the F3 debug overlay for this run (not saved).
     #[arg(long)]
     pub overlay: bool,
 }
@@ -34,11 +34,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = OverlayArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: OverlayArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: OverlayArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(OverlayPlugin(args));
     }
 }
@@ -90,9 +86,8 @@ struct Panel {
 #[derive(Component)]
 struct Label;
 
-fn spawn(mut commands: Commands, forced: Res<Forced>, screenshot: Option<Res<ScreenshotTo>>) {
-    // A `--screenshot` check draws it only with `--overlay`, whatever the setting.
-    let on = forced.0 || (crate::settings::get().overlay && screenshot.is_none());
+fn spawn(mut commands: Commands, forced: Res<Forced>) {
+    let on = forced.0 || crate::settings::get().overlay;
     commands.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -265,8 +260,13 @@ fn show(
     let tick = world.tick;
     let input = collector.describe();
     // The UI's answer to the last key or click (`ui::latency`, #1683).
-    let ui = latency.map_or_else(String::new, |l| format!("
-{}", l.line()));
+    let ui = latency.map_or_else(String::new, |l| {
+        format!(
+            "
+{}",
+            l.line()
+        )
+    });
     let text = if panel.narrow {
         // About 16 characters a line: the room's size, the `[F3 hides]` hint and the long
         // labels go.

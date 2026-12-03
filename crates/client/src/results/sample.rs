@@ -1,4 +1,4 @@
-//! The artboards' sample run (`Results169.dc.html`, its script) for `--results-preview`: the
+//! The artboards' sample run (`Results169.dc.html`, its script) for the `results.*` scenes: the
 //! Kaenbyou run of seven segments, a new PB (`pb`) or slower than it (`slower`). It goes through
 //! the same path as a real clear: a stats board holding the leaderboard sample's runs
 //! (`hud/leaderboard`, `SAMPLE_RUNS`) takes the run, and [`Summary::new`] reads what that changed.

@@ -19,9 +19,9 @@ use bevy::window::PrimaryWindow;
 use iwbtg_sim::stripped::PlayMode;
 
 use crate::hud::Suspended;
-use crate::ui::backdrop::{Backdrop, dim};
 use crate::shell::{self, InRun, RUN_ONLY, RunScreen};
 use crate::stats::Stats;
+use crate::ui::backdrop::{Backdrop, dim};
 use crate::view::{Game, GameCamera};
 
 /// The summary's buttons.
@@ -31,9 +31,10 @@ pub enum Action {
     Primary,
 }
 
-/// `--session-preview`: open the page at once, as after leaving (`playing`) or the ending
+/// The `session.*` scenes: open the page at once, as after leaving (`playing`) or the ending
 /// (`finished`), for screenshot checks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Preview {
     Playing,
     Finished,
@@ -42,8 +43,8 @@ pub enum Preview {
 /// The session summary's command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct SessionArgs {
-    /// Screenshot checks: open the Classic session summary at sim tick 25.
-    #[arg(long, hide = true, value_name = "STATE")]
+    /// The `session.*` scenes: open the Classic session summary at sim tick 25.
+    #[arg(skip)]
     pub session_preview: Option<Preview>,
 }
 
@@ -53,11 +54,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = SessionArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: SessionArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: SessionArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(SessionPlugin { args });
     }
 }
@@ -68,7 +65,7 @@ pub struct Session {
     /// The game was finished in this session (A9).
     pub finished: bool,
     picked: Option<Action>,
-    /// `--session-preview`, waiting for its tick.
+    /// the `session.*` scenes, waiting for its tick.
     preview: Option<Preview>,
     /// The clear the page opened for, so one clear opens it once.
     seen: Option<u64>,
@@ -76,7 +73,7 @@ pub struct Session {
     pub opened_at: u64,
 }
 
-/// The tick `--session-preview` opens at.
+/// The tick the `session.*` scenes open at.
 const PREVIEW_TICK: u64 = 25;
 /// The wall clock (seconds since 1970) a preview opens at: 2026-12-01 12:00 UTC.
 const PREVIEW_CLOCK: u64 = 1_796_126_400;
@@ -88,10 +85,7 @@ pub struct SessionPlugin {
 impl Plugin for SessionPlugin {
     fn build(&self, app: &mut App) {
         let preview = self.args.session_preview;
-        shell::run_resource(app, move |_| Session {
-            preview,
-            ..default()
-        });
+        shell::run_resource(app, move |_| Session { preview, ..default() });
         app.add_observer(on_activate)
             .add_systems(OnEnter(RunScreen::Session), cover)
             .add_systems(OnExit(RunScreen::Session), uncover)
@@ -99,9 +93,7 @@ impl Plugin for SessionPlugin {
                 Update,
                 (
                     open_on_finish.run_if(in_state(RunScreen::Playing)),
-                    (keys, act, show)
-                        .chain()
-                        .run_if(in_state(RunScreen::Session)),
+                    (keys, act, show).chain().run_if(in_state(RunScreen::Session)),
                 )
                     .chain()
                     .after(crate::screen::apply)
@@ -131,7 +123,7 @@ fn classic_accent(world: &mut World) {
 }
 
 /// A Classic run's ending (its clear) opens the finished summary instead of the results (A9);
-/// `--session-preview` opens it at its tick.
+/// The `session.*` scenes open it at its tick.
 fn open_on_finish(
     game: NonSend<Game>,
     stats: Option<Res<Stats>>,
@@ -312,9 +304,7 @@ fn show(world: &mut World) {
             .id(),
     };
     let summary = page::Summary::read(world, finished);
-    let fruit = world
-        .get_resource::<crate::pause::Fruit>()
-        .map(|f| f.0.clone());
+    let fruit = world.get_resource::<crate::pause::Fruit>().map(|f| f.0.clone());
     world.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -382,12 +372,22 @@ mod tests {
             finished: false,
             started_at: 1_000,
         };
-        let s = page::Summary::from_log(&log, &crate::stats::GameMode::default(), "Game".into(), false, 2_000);
+        let s = page::Summary::from_log(
+            &log,
+            &crate::stats::GameMode::default(),
+            "Game".into(),
+            false,
+            2_000,
+        );
         assert_eq!(s.hero, "0:00:10");
         assert_eq!(s.rooms[0], ("b".to_owned(), 2));
         assert_eq!(s.death_marks, vec![0.2, 0.4, 0.6]);
         assert_eq!(s.saves, vec![(0.5, "b".to_owned())]);
-        assert!(s.facts.iter().any(|f| f.1 == "2" && f.2.contains("1 new")), "{:?}", s.facts);
+        assert!(
+            s.facts.iter().any(|f| f.1 == "2" && f.2.contains("1 new")),
+            "{:?}",
+            s.facts
+        );
     }
 
     /// While the page shows, notices stack in its left column above the footer, so the NOT
