@@ -236,6 +236,8 @@ pub(crate) fn build_pause_continue() -> Scene {
     scene.app.add_plugins(PausePlugin {
         args: PauseArgs::default(),
     });
+    // Options opens the settings overlay over the page, as in the client.
+    crate::settings_screen::Registration::add(&mut scene.app, Default::default(), &Startup::default());
     scene
         .app
         .world_mut()
@@ -545,7 +547,7 @@ pub(crate) fn build_overlay_debug() -> Scene {
 }
 
 /// Applies the manifest's declared overlaps for this scene (the one source of truth).
-fn checked(mut scene: Scene) -> Scene {
+pub(super) fn checked(mut scene: Scene) -> Scene {
     let text = include_str!("../../ui-scenes.toml");
     if let Ok(doc) = text.parse::<toml::Table>()
         && let Some(scenes) = doc.get("scenes").and_then(|v| v.as_array())

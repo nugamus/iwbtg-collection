@@ -30,6 +30,11 @@ const STATS_TOP: f32 = 405.0;
 const STRIP_TOP: f32 = 486.0;
 /// A stage bar's height.
 const BAR_H: f32 = 22.0;
+/// Up to this many stages the strip labels each bar; more draw as a compact histogram (bar height
+/// by deaths) with one summary line, so a long game never runs into the list.
+pub(super) const LABELLED_STAGES: usize = 12;
+/// The histogram's height.
+const HISTOGRAM_H: f32 = 44.0;
 
 /// What the left side shows for the pick.
 #[derive(Clone, Debug, PartialEq)]
@@ -162,7 +167,10 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity) {
             position_type: PositionType::Absolute,
             left: Val::Px(-40.0),
             top: Val::Px(WEDGE_TOP),
-            width: Val::Px(WEDGE_W + 40.0),
+            // Its own width on a wide page; on a narrow one it ends where the list begins, so
+            // the art never runs under the list.
+            right: Val::Px(super::list::FROM_RIGHT + 20.0),
+            max_width: Val::Px(WEDGE_W + 40.0),
             height: Val::Px(WEDGE_H),
             ..default()
         },
@@ -341,8 +349,18 @@ fn stats_row(c: &mut ChildSpawner, stats: &[(&'static str, String)]) {
     });
 }
 
-/// One sheared bar per stage, coloured by your deaths there (the worst in the accent), with
-/// its label and count under it.
+/// A stage's colour by your deaths there: the worst in the accent.
+fn stage_fill(deaths: u64, max: u64) -> Color {
+    let share = if max == 0 { 0.0 } else { deaths as f32 / max as f32 };
+    if max > 0 && deaths == max {
+        tokens::ACCENT
+    } else {
+        tokens::over(tokens::ACCENT, 0.18 + 0.5 * share, tokens::GROUND)
+    }
+}
+
+/// One bar per stage, coloured by your deaths there: labelled cells for a short game, a compact
+/// histogram with a summary line for a long one ([`LABELLED_STAGES`]).
 fn strip(c: &mut ChildSpawner, stages: &[StageBar]) {
     if stages.is_empty() {
         c.spawn(text(
@@ -353,22 +371,21 @@ fn strip(c: &mut ChildSpawner, stages: &[StageBar]) {
         return;
     }
     let max = stages.iter().map(|s| s.deaths).max().unwrap_or(0);
+    if stages.len() > LABELLED_STAGES {
+        histogram(c, stages, max);
+        return;
+    }
     c.spawn(Node {
         column_gap: Val::Px(8.0),
         ..default()
     })
     .with_children(|row| {
         for s in stages {
-            let share = if max == 0 { 0.0 } else { s.deaths as f32 / max as f32 };
-            let worst = max > 0 && s.deaths == max;
-            let fill = if worst {
-                tokens::ACCENT
-            } else {
-                tokens::over(tokens::ACCENT, 0.18 + 0.5 * share, tokens::GROUND)
-            };
+            let fill = stage_fill(s.deaths, max);
             row.spawn(Node {
                 flex_grow: 1.0,
                 flex_basis: Val::Px(0.0),
+                min_width: Val::Px(0.0),
                 flex_direction: FlexDirection::Column,
                 align_items: AlignItems::Center,
                 row_gap: Val::Px(6.0),
@@ -395,6 +412,59 @@ fn strip(c: &mut ChildSpawner, stages: &[StageBar]) {
             });
         }
     });
+}
+
+/// A long game's strip: a bar per stage as tall as its share of the worst stage's deaths, and
+/// one line naming the count and the worst stage.
+fn histogram(c: &mut ChildSpawner, stages: &[StageBar], max: u64) {
+    c.spawn(Node {
+        height: Val::Px(HISTOGRAM_H),
+        align_items: AlignItems::FlexEnd,
+        column_gap: Val::Px(2.0),
+        ..default()
+    })
+    .with_children(|row| {
+        for s in stages {
+            let share = if max == 0 { 0.0 } else { s.deaths as f32 / max as f32 };
+            row.spawn((
+                Node {
+                    flex_grow: 1.0,
+                    flex_basis: Val::Px(0.0),
+                    min_width: Val::Px(0.0),
+                    height: Val::Px((HISTOGRAM_H * share).max(4.0)),
+                    ..default()
+                },
+                Shape {
+                    shear: 0.0,
+                    radius: 2.0,
+                    ..Shape::fill(stage_fill(s.deaths, max))
+                },
+            ));
+        }
+    });
+    let line = match stages.iter().find(|s| max > 0 && s.deaths == max) {
+        Some(worst) => crate::locale::format(
+            "hero_stages_worst",
+            &[
+                ("n", &stages.len()),
+                (
+                    "stage",
+                    &if worst.label.parse::<usize>().is_ok() {
+                        crate::locale::format("hero_stage_n", &[("n", &worst.label)])
+                    } else {
+                        worst.label.clone()
+                    },
+                ),
+                ("deaths", &crate::card::grouped(worst.deaths)),
+            ],
+        ),
+        None => crate::locale::format("hero_stages_count", &[("n", &stages.len())]),
+    };
+    c.spawn(Node {
+        margin: UiRect::top(Val::Px(8.0)),
+        ..default()
+    })
+    .with_child(text(&line, Type::barlow(14.0, 600), tokens::SOFT));
 }
 
 #[cfg(test)]

@@ -362,9 +362,25 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                     let name = r.name.clone();
                     let pb = r.pb;
                     move |c: &mut ChildSpawner| {
-                        c.spawn(ellipsis_text(&name, Type::barlow(17.0, 600), tokens::ROW_NAME));
+                        // The name's box takes the cell's spare width, so its width never depends
+                        // on the text it shows: a box sized to its own shortened text shrank and
+                        // grew every frame, and the name flickered between whole and cut.
+                        c.spawn(ellipsis_text(&name, Type::barlow(17.0, 600), tokens::ROW_NAME))
+                            .insert(Node {
+                                flex_grow: 1.0,
+                                min_width: Val::Px(0.0),
+                                overflow: Overflow::clip_x(),
+                                ..default()
+                            });
                         if pb {
-                            c.spawn(text(crate::locale::text("select_your_pb_tag"), Type::LABEL, tokens::MUTED));
+                            c.spawn((
+                                text(crate::locale::text("select_your_pb_tag"), Type::LABEL, tokens::MUTED),
+                                TextLayout::no_wrap(),
+                                Node {
+                                    flex_shrink: 0.0,
+                                    ..default()
+                                },
+                            ));
                         }
                     }
                 })),

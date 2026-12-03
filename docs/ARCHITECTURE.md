@@ -96,7 +96,7 @@ saves, stats, replays, collections and imported packages each have their own fil
 The settings file is written once per edit, never per frame: a change updates memory
 (`settings::set_memory`), and the file is written when a slider is released, after 250 ms without a
 change, on close and on exit (`settings::flush`). `settings::update` writes at once for keys and
-flags outside the settings screen (F9/F10/F11, Ctrl+UI scale, the pause menu). A release-build
+flags outside the settings screen (F9/F11, Ctrl+UI scale, the pause menu's Options). A release-build
 profile of the change frame, headless, Windows 11, 2026-12-03 (idle frame 0.8 ms; `cargo test
 --release -p iwbtg-client --lib profile_settings_changes -- --ignored --nocapture`): Display +1 ms,
 Ratio +0.6, Window size +1.5 plus the whole-UI relayout the resize forces on the next frame (+40 to

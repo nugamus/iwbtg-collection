@@ -401,6 +401,10 @@ struct Root {
     art: Option<Handle<Image>>,
 }
 
+/// A page drawn with older key art, taken down once its replacement shows.
+#[derive(Component)]
+struct Stale;
+
 /// The camera the page draws on: UI only, over everything.
 #[derive(Component)]
 struct LoadingCamera;
@@ -439,7 +443,7 @@ fn show(
     shell: Option<Res<shell::Shell>>,
     window: Single<&Window, With<PrimaryWindow>>,
     mut ui_scale: ResMut<UiScale>,
-    mut roots: Query<(Entity, &Root, &mut Node)>,
+    mut roots: Query<(Entity, &Root, &mut Node, Has<Stale>)>,
     cameras: Query<Entity, With<LoadingCamera>>,
     backdrop: Res<Backdrop>,
 ) {
@@ -455,15 +459,19 @@ fn show(
         ui_scale.0 = scale;
     }
     let (w, h) = (Val::Px(win.x / scale), Val::Px(win.y / scale));
-    let mut current = false;
-    for (entity, root, mut node) in &mut roots {
+    let current = roots.iter().any(|(_, root, ..)| root.art == backdrop.art);
+    for (entity, root, mut node, stale) in &mut roots {
         if root.art == backdrop.art {
-            current = true;
             if (node.width, node.height) != (w, h) {
                 (node.width, node.height) = (w, h);
             }
-        } else {
+        } else if stale && current {
+            // The new page has been laid out and drawn: the old one can go.
             commands.entity(entity).despawn();
+        } else if !stale {
+            // Kept one more frame under the new page: taking it down at once left a frame with
+            // no page at all when the key art arrived (the card flickered).
+            commands.entity(entity).insert(Stale);
         }
     }
     if current {

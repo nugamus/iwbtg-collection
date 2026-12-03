@@ -36,10 +36,12 @@ const MAP_INDENT: f32 = 30.0;
 pub const SLIDE: f32 = 25.0;
 /// The first panel's top (under the toolbar, m5 A3).
 pub const TOP: f32 = 150.0 + super::UNDER_TOOLBAR;
-/// The list keeps the selection centred between [`TOP`] and the footer's top (1080 less the
-/// footer's 26 px margin and the 108 px player card). Under the toolbar the window keeps m4's
-/// height and runs that much further down, behind the footer, as m5 A3 draws it.
-pub const BOTTOM: f32 = 1080.0 - 134.0 + super::UNDER_TOOLBAR;
+/// The list keeps the selection centred between [`TOP`] and the footer bar's top
+/// (`footer::BAR`); its frame ends at the bar and fades into it, so no row shows behind the
+/// buttons.
+pub const BOTTOM: f32 = 1080.0 - super::footer::BAR;
+/// The last rows above the bar fade out over this many px.
+const FADE_BOTTOM: f32 = 18.0;
 /// Panels that scroll above [`TOP`] fade out over this many px.
 const FADE: f32 = 30.0;
 /// Room left of the panels for the slide, the shear and the shadows.
@@ -167,13 +169,14 @@ pub(super) struct Column;
 #[derive(Component)]
 pub(super) struct Frame;
 
-/// The veil over a game panel's art: darker on the left, where the title is.
+/// The veil over a game panel's art: a little darker on the left, where the title is; light
+/// enough that the art shows across the whole bar.
 fn veil(selected: bool) -> Veil {
     let ink = |a: f32| Color::srgba(8.0 / 255.0, 9.0 / 255.0, 14.0 / 255.0, a);
     if selected {
-        Veil::across(ink(0.82), ink(0.45), ink(0.0), 0.45)
+        Veil::across(ink(0.6), ink(0.2), ink(0.0), 0.45)
     } else {
-        Veil::across(ink(0.9), ink(0.6), ink(0.2), 0.45)
+        Veil::across(ink(0.72), ink(0.35), ink(0.1), 0.45)
     }
 }
 
@@ -289,7 +292,7 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(TOP - FADE),
-                bottom: Val::Px(0.0),
+                bottom: Val::Px(super::footer::BAR),
                 right: Val::Px(-(WIDTH - FROM_RIGHT)),
                 width: Val::Px(WIDTH + LEFT_ROOM),
                 overflow: Overflow::clip_y(),
@@ -297,7 +300,7 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             },
             FadeMask {
                 top: FADE,
-                bottom: 0.0,
+                bottom: FADE_BOTTOM,
             },
             UiOpacity(1.0),
             Tween::<Opacity>::at_rest(1.0, tokens::motion::PANEL, Ease::OutQuint),
