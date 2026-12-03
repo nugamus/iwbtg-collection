@@ -65,4 +65,4 @@ A matching profile prints `physics: <pack>`, or `<family> preset` without a pack
 - Both clauses appear when the game's profile and a room profile differ: `physics: custom (2 fields differ, 1 room profile differs)`.
 - A differing room profile that a room names makes the package custom even when the game's profile matches its pack, because the package mixes two profiles; a differing file no room names does not.
 
-`LoadReport::physics` carries the same value for a catalog or a game page: `PhysicsStanding::differs` for the game's profile and `PhysicsStanding::rooms` for the differing room profiles a room names; `is_custom()` is true when either is non-empty.
+`LoadReport::physics` carries the same value for a catalog or a game page: `PhysicsStanding::differs` for the game's profile and `PhysicsStanding::rooms` for the differing room profiles a room names; `is_custom()` is true when either is non-empty. `iwbtg pkg publish` stores that boolean in the catalog entry as `custom_physics` (#969).
