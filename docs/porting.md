@@ -23,7 +23,12 @@ without running the original. This page is for whoever does that work. Agents al
   own objects in the sim. Saves load and write as in the original. Nothing is cut.
 - **Time Attack cuts only what comes before gameplay.** It skips the title and the select
   screens, starts in the first play room with the globals those screens would set, starts the
-  timer on the first input and ends at the map's `end` trigger. It never touches saves.
+  timer on the first input and ends at the map's `end` trigger. It never touches saves. It keeps
+  everything the original allows during play: secrets, items, shortcuts and detours that only
+  waste time. It disables only what ends a run without finishing it or makes its timing unclear;
+  a warp back to an earlier stage is disabled unless it leads only to the stage the run goes to
+  next. Each difficulty is its own map (board). A long linear game splits every ~10 stages plus
+  each boss; other games split per area.
 
 A port is not done until Classic boots the original's own title and plays through to its
 ending. If the client cannot yet do something a menu needs, open a client issue and keep the
