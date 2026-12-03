@@ -1034,5 +1034,12 @@ mod tests {
             replay.header.start_mode,
             StartMode::FromSave(checkpoint.encode().unwrap())
         );
+        // #1263: the replay's checkpoint carries the same ruleset and profile ids.
+        let StartMode::FromSave(bytes) = &replay.header.start_mode else {
+            panic!("a run from a save records the checkpoint");
+        };
+        let stored = iwbtg_sim::save::Checkpoint::decode(bytes).unwrap();
+        assert_eq!(stored.ruleset, checkpoint.ruleset);
+        assert_eq!(stored.profile, checkpoint.profile);
     }
 }

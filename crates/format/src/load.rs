@@ -565,6 +565,19 @@ impl<'a> Loader<'a> {
             max_ticks: *self.m.max_ticks.get_ref(),
             runner: *self.m.runner.get_ref(),
             engine_rev: self.m.engine_rev().unwrap_or_default(),
+            declared_ruleset: self
+                .m
+                .ruleset
+                .as_ref()
+                .and_then(|r| crate::compat::Ruleset::parse(r.get_ref()).ok())
+                .map(|r| r.name_rev()),
+            declared_profile: self
+                .m
+                .compat
+                .as_ref()
+                .and_then(|c| c.get_ref().profile.as_ref())
+                .and_then(|p| crate::compat::Profile::parse(p.get_ref()).ok())
+                .map(|p| p.id()),
             float_model: match engine.and_then(|e| e.float_model) {
                 None | Some(crate::manifest::FloatModelName::F64) => FloatModel::F64,
             },
