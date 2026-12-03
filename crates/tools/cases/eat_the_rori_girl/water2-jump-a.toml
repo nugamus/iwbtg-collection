@@ -1,0 +1,58 @@
+# Written by hand for #1359 (research#281, a1-ground-jump). The game places no water2: the
+# recorder's --gml on frame 3 creates a 2-wide water2 column (x 320 and 352, y 224 + 32*i for
+# i 0..10) and places the kid at (336, 330) inside it. Its `global.music = 0` and `player.s = 1`
+# are dropped: the package declares no such global and room1 holds no killers.
+# Recorder: --object player --room room1 --at 2 --from 2
+source = "eat-the-rori-girl/water2-jump-a"
+kind = "diff"
+start = { room = "room_1", difficulty = 0 }
+at = 2
+first_frame = 3
+object = "kid"
+original_object = "player"
+dll_mode = "model"
+seed = 0
+setup = [
+  { frame = 3, create = "water", x = 320.0, y = 224.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 224.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 256.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 256.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 288.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 288.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 320.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 320.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 352.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 352.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 384.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 384.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 416.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 416.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 448.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 448.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 480.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 480.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 512.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 512.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 320.0, y = 544.0, params = { variant = 2 } },
+  { frame = 3, create = "water", x = 352.0, y = 544.0, params = { variant = 2 } },
+  { frame = 3, target = "kid", set = { x = 336.0, xprevious = 336.0, y = 330.0, yprevious = 330.0 } },
+]
+notes = [
+  "sndJump/sndDJump are the original's GM sound resource indices (6 and 7); the package's sound ids are path order, not GM indices, so no probe column reads them.",
+]
+
+[vars]
+"instance_number(player)" = "instance_number(kid)"
+
+[unprobed]
+"sndJump" = "the original's GM sound resource index; the package's sound ids are path order (no probe column)"
+"sndDJump" = "the original's GM sound resource index; the package's sound ids are path order (no probe column)"
+"place_meeting(x,y+1,water2)" = "no place_meeting probe column"
+"place_meeting(x,y+1,objwater)" = "no place_meeting probe column"
+"place_meeting(x,y+1,block)" = "no place_meeting probe column"
+"place_meeting(x,y+1,nanameblockL)" = "no place_meeting probe column"
+"place_meeting(x,y+2,nanameblockL)" = "no place_meeting probe column"
+"player.s" = "the original's god-mode flag; the package has no such variable (no probe column)"
+
+[rooms]
+"room_1" = "room1"

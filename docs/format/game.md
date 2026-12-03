@@ -66,6 +66,7 @@ url = "https://delicious-fruit.com/game/19483"
 permission = "community-assumed" # granted | community-assumed | pending | revoked
 permission_date = 2026-10-24     # when the status was last set
 permission_note = ""             # where the permission came from, or why it is pending
+release_date = 2013-07-14        # the original's release, for the asset origin credit
 
 [budget]
 ops_per_tick = 1_000_000         # script budget units per tick; hard cap 2_000_000
@@ -151,7 +152,7 @@ Field rules:
 | `start_room` | yes | First room. |
 | `tick_rate` | no | Default room speed, 50 if absent. |
 | `max_ticks` | yes | Upper bound for a replay. |
-| `object_order` | yes | Rank order of every kind placed or spawnable. An entry is a kind name or a selector `{ kind = "spike", dir = "up" }` that matches instances by their params, so originals that collapsed into one kind keep their original order (R2). An instance takes the first matching selector of its kind, else the plain entry. The research converter emits it from the original's object order. |
+| `object_order` | yes | Rank order of every kind placed or spawnable. An entry is a kind name or a selector `{ kind = "spike", dir = "up" }` that matches instances by their params, so originals that collapsed into one kind keep their original order (R2). A merged kind's directions are ordered with one selector each: `{ kind = "slope", shape = "rise_left" }` ranks the mirrored slope apart from plain `"slope"`, as the original's nanameblockR and nanameblockL do (COL-062). An instance takes the first matching selector of its kind, else the plain entry. The research converter emits it from the original's object order. |
 | `room_order` | no | GM room order for `room_goto_next` and `room_goto_previous`. Rooms not listed follow in path order. |
 | `[engine]` | no | `new_game_room`, `boot`, `uninit_reads_zero`, `float_model`, `first_runtime_id` (the GM8 instance id the first instance created at run time gets: the game file's last-instance-id + 1, above every `gm_id`; see [Rooms](rooms.md)), `roles` (engine role to kind: `world`, `kid`, `kid_flipped`, `kid_bullet`, `bow`, `blood`, `blood_emitter`, `game_over`, `playerface`, `death_sound`; `"none"` when the game never spawns one), `[engine.restart]` and `[engine.reset]` (restart and reset models, sim plan 4.3). |
 | `[defaults.<kind>]` | no | Default `sprite` and `mask` of a bare built-in kind, plus `variants` tables that match param values (`dir = "down"`) and give their own `sprite` or `mask`. |
@@ -159,6 +160,7 @@ Field rules:
 | `[source].url` | yes | Original game page. |
 | `[source].permission` | yes | `granted`, `community-assumed`, `pending` or `revoked`. A `revoked` package is never loaded, built or served. |
 | `[source].permission_date`, `permission_note` | no | Audit trail. |
+| `[source].release_date` | no | The original's release, a local date. Asset origin credit and the year ([game metadata](game-metadata.md#release-date)). |
 | `[budget].ops_per_tick` | no | Default 1,000,000, hard cap 2,000,000 ([0001](../decisions/0001-script-language.md#step-budget)). |
 | `[timing]` | yes | `start` and `end` triggers, and `stages` in order. Each stage ends at its trigger. |
 | `[[maps]]` | no | `id`, `name`, optional `difficulty`, `category`, `version`, optional `start`, `end`, `stages` that override `[timing]`, and optional `stripped_start` that overrides `[stripped].start`. See [Maps](#maps). |
@@ -184,6 +186,7 @@ Decision [0005](../decisions/0005-standard-mechanics.md) splits a package's beha
 - **`[[compat.deviation]]`** declares one difference the package keeps from the ruleset. Every entry has `id`, `value`, `why`, `impact` (`F1`, `F2` or `F3`), `evidence` and `issue`; a missing or empty provenance field is an error. The ids form a **closed catalogue** in `crates/format/src/compat.rs`: `save.position`, `jump.cancel`, `jump.air`, `jump.water_air`, `fall_cap.rule`, `flip.model`, `platform.take`, `ice.model`, `input.walk`, `input.vine_keys`, `vine.model`, `gravity.reapply`, `slope.mirror_contact` and `slope.downhill`. Each selects an existing enum value and no other field. An unknown id, a value of the wrong type, or a value outside the entry's set is an error.
 - **A declaration resolves to what the package already does** (both formats, until #1160's profile layer). The declared profile must name the physics preset's family, and each deviation must name the value the game's physics profile already resolves to (and no room profile may resolve it differently). Otherwise the loader errors with what the package resolves to. Because of that, `ruleset` and `[compat]` are removed before the `gameplay_hash` is computed: writing the explicit fields keeps the hash of the package without them. **The normalization stops there:** a declaration that changes behavior is a format-1 path and must enter `gameplay_hash` (user decision 2). Format 0 cannot hash one because it rejects it. Format 1 hashes `ruleset` and `[compat]` as written (they are no longer removed), so a later behavior-changing profile or deviation is a new board.
 - `iwbtg pkg check` prints the resolved values (`ruleset: gm8@0`, `profile: gm8/a1@1`, `deviation: save.position=xy_base100_bytes`).
+- **A save or replay checkpoint records the resolved `ruleset` and `profile` ids** (#1263), so the file names the behavior it was written under; loading one whose ids differ from the package's resolved values is refused with both named.
 
 ## Timing triggers
 

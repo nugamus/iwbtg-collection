@@ -20,6 +20,11 @@ fn library() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
+/// The scene's state from `ui-scenes.toml`: the data each builder applies.
+fn state(id: &str) -> crate::scene_state::State {
+    crate::scene_state::state(id).unwrap_or_else(|| panic!("{id} is not in ui-scenes.toml"))
+}
+
 /// One headless scene's registry entry: (id, test fn, builder).
 pub(crate) type SceneEntry = (&'static str, &'static str, fn() -> Scene);
 
@@ -97,6 +102,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_notice_storage,
         ),
         (
+            "notice.over-pause",
+            "testkit::scenes::notice_over_pause",
+            build_notice_over_pause,
+        ),
+        (
             "overlay.debug",
             "testkit::scenes::overlay_debug",
             build_overlay_debug,
@@ -106,13 +116,13 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "testkit::scenes::viewer_preview",
             build_viewer_preview,
         ),
-        ("scenes.menu", "testkit::scenes::scenes_menu", build_scenes_menu),
     ]
 }
 
 /// The main menu (`shell.menu`): the real menu over an empty library.
 pub(crate) fn build_shell_menu() -> Scene {
     init();
+    let state = state("shell.menu");
     let mut scene = Scene::empty(WINDOW);
     scene.id = "shell.menu";
     scene.min_nodes = 20;
@@ -122,9 +132,7 @@ pub(crate) fn build_shell_menu() -> Scene {
             trace_mode: false,
             start: AppScreen::Menu,
         },
-        crate::shell::menu::MenuPlugin {
-            preview: Some(crate::shell::menu::MenuPreview::Initial),
-        },
+        crate::shell::menu::MenuPlugin { preview: state.menu },
     ));
     scene
 }
@@ -158,7 +166,7 @@ pub(crate) fn build_settings_overlay() -> Scene {
     scene.id = "settings.overlay";
     scene.min_nodes = 200;
     let args = crate::settings_screen::SettingsScreenArgs {
-        settings_preview: Some(String::new()),
+        settings_preview: state("settings.overlay").settings,
         ..default()
     };
     crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
@@ -181,7 +189,7 @@ pub(crate) fn build_ui_route() -> Scene {
     let mut scene = Scene::empty(WINDOW);
     scene.id = "ui.route";
     scene.min_nodes = 20;
-    crate::ui::gallery::add(&mut scene.app, false, true);
+    crate::ui::gallery::add(&mut scene.app, false, state("ui.route").route);
     scene
 }
 
@@ -234,7 +242,11 @@ pub(crate) fn build_pause_continue() -> Scene {
         .resource_mut::<NextState<AppScreen>>()
         .set(AppScreen::Run);
     scene.update();
-    scene.app.world_mut().resource_mut::<Menu>().classic = true;
+    {
+        let mut menu = scene.app.world_mut().resource_mut::<Menu>();
+        menu.classic = true;
+        menu.selected = state("pause.continue").pause.unwrap_or_default();
+    }
     scene
         .app
         .world_mut()
@@ -250,8 +262,7 @@ pub(crate) fn build_loading_card() -> Scene {
     scene.expect_run_screen = Some(RunScreen::Loading);
     scene.app.add_plugins(crate::loading::LoadingPlugin {
         args: crate::loading::LoadingArgs {
-            loading_preview: true,
-            ..default()
+            loading_preview: state("loading.card").loading,
         },
         skip: false,
     });
@@ -266,18 +277,18 @@ pub(crate) fn build_results_pb() -> Scene {
     scene
         .app
         .add_plugins(crate::results::ResultsPlugin(crate::results::ResultsArgs {
-            results_preview: Some(crate::results::Scenario::Pb),
+            results_preview: state("results.pb").results,
             ..default()
         }));
     enter_run(&mut scene, RunScreen::Playing);
     scene
 }
 
-/// The HUD over a live run (`hud.run`): the screen plugin's layout, the game camera, the HUD
-/// columns and the backdrop key art, all headless (#1850).
-pub(crate) fn build_hud_run() -> Scene {
-    let mut scene = run_scene("hud.run", 15);
-    scene.expect_run_screen = Some(RunScreen::Playing);
+/// A live run's app up to (not including) entering it: the screen plugin's layout, the game
+/// camera and the HUD's columns and camera, all headless (#1850). The caller adds any screen that
+/// must start its run resources on entering the run, then calls [`enter_run`].
+fn hud_scene(id: &'static str, min_nodes: usize) -> Scene {
+    let mut scene = run_scene(id, min_nodes);
     scene.expect_dim = Some(dim::GAMEPLAY);
     // `screen::apply` sizes the game from the view the view plugin normally publishes, and puts
     // the game camera on that rectangle. `ArtPlugin` and the view plugin normally publish the
@@ -304,14 +315,46 @@ pub(crate) fn build_hud_run() -> Scene {
         .app
         .add_plugins((crate::screen::ScreenPlugin, crate::hud::HudPlugin));
     // The `clear.pkg` run is Classic, which draws only the game and the session panel; the
-    // manifest's `--hud-show session` turns that panel on (the default is off).
+    // manifest's `hud = "session"` turns that panel on (the default is off).
     scene
         .app
         .world_mut()
         .resource_mut::<crate::hud::Shown>()
         .0
-        .session = true;
+        .session = state(id).hud.as_deref() == Some("session");
+    scene
+}
+
+/// The HUD over a live run (`hud.run`).
+pub(crate) fn build_hud_run() -> Scene {
+    let mut scene = hud_scene("hud.run", 15);
+    scene.expect_run_screen = Some(RunScreen::Playing);
     enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
+
+/// A notice posted while the pause menu is open (`notice.over-pause`, #1843): the notice draws
+/// over the page, on a camera above the HUD's and the page's.
+pub(crate) fn build_notice_over_pause() -> Scene {
+    let mut scene = hud_scene("notice.over-pause", 100);
+    scene.expect_run_screen = Some(RunScreen::Paused);
+    scene.app.add_plugins(PausePlugin {
+        args: PauseArgs::default(),
+    });
+    crate::ui::notice::preview(
+        &mut scene.app,
+        crate::ui::notice::Kind::Storage,
+        "could not update the save file: Access is denied. (os error 5)",
+    );
+    enter_run(&mut scene, RunScreen::Playing);
+    // The run is Classic; open the page directly, as `--pause-preview` does.
+    scene.app.world_mut().resource_mut::<Menu>().classic = true;
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<RunScreen>>()
+        .set(RunScreen::Paused);
+    scene.update();
     scene
 }
 
@@ -324,7 +367,7 @@ pub(crate) fn build_card_preview() -> Scene {
     scene.expect_dim = Some(dim::SELECT);
     crate::card::preview::add(
         &mut scene.app,
-        crate::card::Variant::Footer,
+        state("card.preview").card.unwrap_or(crate::card::Variant::Footer),
         crate::card::preview::sample(),
     );
     scene
@@ -337,7 +380,7 @@ pub(crate) fn build_script_error() -> Scene {
     scene.expect_dim = Some(dim::LOADING);
     scene.app.add_plugins(crate::script_error::ScriptErrorPlugin(
         crate::script_error::ScriptErrorArgs {
-            script_error_preview: true,
+            script_error_preview: state("script-error.page").script_error,
         },
     ));
     enter_run(&mut scene, RunScreen::Playing);
@@ -350,7 +393,7 @@ pub(crate) fn build_settings_calibrate() -> Scene {
     scene.id = "settings.calibrate";
     scene.min_nodes = 80;
     let args = crate::settings_screen::SettingsScreenArgs {
-        calibrate_preview: true,
+        calibrate_preview: state("settings.calibrate").calibrate,
         ..default()
     };
     crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
@@ -359,15 +402,16 @@ pub(crate) fn build_settings_calibrate() -> Scene {
 
 /// Game select with the practice sheet open (`select.practice`, #1850).
 pub(crate) fn build_select_practice() -> Scene {
-    select_scene("select.practice", false, true)
+    select_scene("select.practice")
 }
 
 /// Game select with the mod select sheet open (`select.mod-select`).
 pub(crate) fn build_select_mod_select() -> Scene {
-    select_scene("select.mod-select", true, false)
+    select_scene("select.mod-select")
 }
 
-fn select_scene(id: &'static str, mod_select: bool, practice: bool) -> Scene {
+fn select_scene(id: &'static str) -> Scene {
+    let state = state(id);
     init();
     let mut scene = Scene::empty(WINDOW);
     scene.id = id;
@@ -382,7 +426,7 @@ fn select_scene(id: &'static str, mod_select: bool, practice: bool) -> Scene {
             trace_mode: false,
             start: AppScreen::Select,
         },
-        crate::shell::select::SelectPlugin(Some(library()), mod_select, practice, false),
+        crate::shell::select::SelectPlugin(Some(library()), state.mod_select, state.practice, false),
     ));
     scene
 }
@@ -397,7 +441,7 @@ pub(crate) fn build_updater_dialog() -> Scene {
     crate::updater::add(
         &mut scene.app,
         crate::updater::UpdaterArgs {
-            update_preview: Some(crate::updater::Preview::Dialog),
+            update_preview: state("updater.dialog").updater,
             ..default()
         },
         false,
@@ -413,7 +457,7 @@ pub(crate) fn build_updater_settings() -> Scene {
     crate::updater::add(
         &mut scene.app,
         crate::updater::UpdaterArgs {
-            updates_preview: true,
+            updates_preview: state("updater.settings").updates,
             ..default()
         },
         false,
@@ -429,7 +473,7 @@ pub(crate) fn build_session_finished() -> Scene {
     scene.expect_dim = Some(dim::RESULTS);
     scene.app.add_plugins(crate::session::SessionPlugin {
         args: crate::session::SessionArgs {
-            session_preview: Some(crate::session::Preview::Finished),
+            session_preview: state("session.finished").session,
         },
     });
     enter_run(&mut scene, RunScreen::Playing);
@@ -440,16 +484,6 @@ pub(crate) fn build_session_finished() -> Scene {
         }
     }
     scene.frames(5);
-    scene
-}
-
-/// The scene browser (`scenes.menu`, #1867): every manifest scene with its last shot status.
-pub(crate) fn build_scenes_menu() -> Scene {
-    init();
-    let mut scene = Scene::empty(WINDOW);
-    scene.id = "scenes.menu";
-    scene.min_nodes = 25;
-    crate::scene_browser::add(&mut scene.app);
     scene
 }
 
@@ -500,11 +534,12 @@ pub(crate) fn build_overlay_debug() -> Scene {
         });
         world.insert_resource(crate::input::Collector::new(crate::bindings::Bindings::default()));
     }
-    scene
-        .app
-        .add_plugins(crate::overlay::OverlayPlugin(crate::overlay::OverlayArgs {
-            overlay: true,
-        }));
+    scene.app.add_plugins(crate::overlay::OverlayPlugin {
+        args: crate::overlay::OverlayArgs {
+            overlay: state("overlay.debug").overlay,
+        },
+        developer: Default::default(),
+    });
     enter_run(&mut scene, RunScreen::Playing);
     scene
 }
@@ -525,7 +560,9 @@ fn checked(mut scene: Scene) -> Scene {
                 .and_then(|v| v.as_array())
             {
                 for pair in allow {
-                    let Some(parts) = pair.as_array() else { continue };
+                    let Some(parts) = pair.as_array() else {
+                        continue;
+                    };
                     scene.allow.overlap.push((
                         parts.first().and_then(|v| v.as_str()).unwrap_or("").to_owned(),
                         parts.get(1).and_then(|v| v.as_str()).unwrap_or("").to_owned(),
@@ -646,6 +683,40 @@ mod tests {
         checked(build_notice_storage()).finish();
     }
 
+    /// #1843: a notice posted while the pause menu is open draws over the page. The page has its
+    /// own camera, so the notice must render on a camera after it (or, on one camera, at a
+    /// higher `GlobalZIndex`); its stack alone is not enough.
+    #[test]
+    fn notice_over_pause() {
+        let mut scene = checked(build_notice_over_pause());
+        scene.settle();
+        let mut found = Vec::new();
+        {
+            let mut q = scene
+                .app
+                .world_mut()
+                .query::<(&GlobalZIndex, &bevy::ui::ComputedUiTargetCamera)>();
+            for (z, target) in q.iter(scene.app.world()) {
+                if matches!(z.0, 20 | 30) {
+                    found.push((z.0, target.get()));
+                }
+            }
+        }
+        let world = scene.app.world();
+        let layer = |z: i32| -> (isize, i32) {
+            let camera = found
+                .iter()
+                .find(|(global_z, _)| *global_z == z)
+                .and_then(|(_, camera)| *camera)
+                .unwrap_or_else(|| panic!("no root at GlobalZIndex {z}"));
+            let order = world.get::<Camera>(camera).expect("its camera").order;
+            (order, z)
+        };
+        // The pause page (20) and the notice stack (30) in that order: the notice is on top.
+        assert!(layer(30) > layer(20), "the notice is behind the pause page");
+        scene.finish();
+    }
+
     #[test]
     fn overlay_debug() {
         let mut scene = checked(build_overlay_debug());
@@ -659,30 +730,6 @@ mod tests {
             "the overlay's tick line"
         );
         scene.finish();
-    }
-
-    #[test]
-    fn scenes_menu() {
-        checked(build_scenes_menu()).finish();
-    }
-
-    /// Down then Enter opens the second manifest scene with exactly its flags.
-    #[test]
-    fn the_scene_browser_opens_the_selected_scene() {
-        let doc: toml::Table = include_str!("../../ui-scenes.toml")
-            .parse()
-            .expect("ui-scenes.toml parses");
-        let expected: Vec<String> = doc["scenes"][1]["args"]
-            .as_array()
-            .expect("a scene has args")
-            .iter()
-            .filter_map(|a| a.as_str().map(str::to_owned))
-            .collect();
-        let mut scene = build_scenes_menu();
-        scene.settle();
-        scene.press(KeyCode::ArrowDown);
-        scene.press(KeyCode::Enter);
-        assert_eq!(crate::scene_browser::chosen_for_tests(), Some(expected));
     }
 
     #[test]

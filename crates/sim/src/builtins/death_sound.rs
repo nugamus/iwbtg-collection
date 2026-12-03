@@ -160,7 +160,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
             if let Some(sound) = s.sound
                 && !sound::is_playing(ctx.w, ctx.def, sound, &ctx.rules.sound)
             {
-                sound::play(ctx, sound, false)?;
+                sound::play(ctx, sound, false, 0)?;
             }
         }
         EventKind::Step => {

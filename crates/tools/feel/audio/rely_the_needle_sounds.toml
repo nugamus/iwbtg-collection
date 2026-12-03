@@ -1,0 +1,60 @@
+# rely_the_needle's audible feedback (F2): the Kid's A1 sound roles and the looped BGM. The roles
+# are RTN-043's sound list with the spec rule that plays each (A1-042 jump, A1-043 double jump,
+# A1-046 shoot, A1-059 death); the BGM is the music script's `every_step_if_not_playing` loop
+# (RTN-043). The package places no vine, so the vine-kick role (A1-038) has no event here.
+id = "audio/rely_the_needle_sounds"
+impact = "F2"
+package = "rely_the_needle"
+start = { room = "room_1", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:RTN-043", "spec:A1-042", "spec:A1-043", "spec:A1-046", "spec:A1-059"]
+
+inputs = """
+frame 10: press jump
+frame 11: release jump
+frame 20: press jump
+frame 21: release jump
+frame 60: press shoot
+frame 61: release shoot
+frame 100: press suicide
+frame 101: release suicide
+frame 140: end
+"""
+
+# The room's `music` object starts `bgm` on the first Step (tick 0) and then keeps it playing.
+[[assert]]
+tick = 1
+sound = { event = "play", sound = "bgm", tick = 0 }
+
+# A grounded press plays the jump sound on the pressed step.
+[[assert]]
+tick = 11
+sound = { event = "play", sound = "jump", tick = 10 }
+
+# The air press plays the double jump sound.
+[[assert]]
+tick = 21
+kid_count = 1
+sound = { event = "play", sound = "d_jump", tick = 20 }
+
+# The shoot press creates a bullet and plays its sound.
+[[assert]]
+tick = 61
+kid_count = 1
+sound = { event = "play", sound = "shoot", tick = 60 }
+
+# Key Q kills: the death step plays the death sound and the Kid is gone.
+[[assert]]
+tick = 101
+kid_count = 0
+death = 1
+sound = { event = "play", sound = "death", tick = 100 }
+
+# Nothing else plays after the death.
+[[assert]]
+tick = 141
+status = "running"
+kid_count = 0
+death = 1

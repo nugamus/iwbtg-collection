@@ -8,6 +8,7 @@
 pub mod art;
 pub mod check;
 pub mod compat;
+pub mod developer;
 pub mod diag;
 pub mod engine_pack;
 pub mod files;
@@ -48,6 +49,7 @@ pub mod vars;
 pub mod verify;
 
 pub use check::check;
+pub use developer::{DeveloperMode, DeveloperSource, resolve};
 pub use diag::{Diagnostic, Severity, has_errors};
 pub use files::{LoadError, PackageFiles, content_hash_asset, content_hash_file};
 pub use load::{LoadMode, load_game};

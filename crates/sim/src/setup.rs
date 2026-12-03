@@ -5,14 +5,14 @@
 //! Applying one sets `World::setup_applied`, which is hashed, so a run that used setup can never
 //! match a clean verification. The server refuses to start when this feature is on.
 //!
-//! Setup assigns, and [`SetupAction::Destroy`] destroys instances (running their Destroy event,
-//! like GML `instance_destroy`); it creates no instance and reads no file. A value a setter
-//! rejects (non-finite, N15) or a field setup cannot write is a [`SimError`], and the caller
-//! halts the run there.
+//! Setup assigns, [`SetupAction::Destroy`] destroys instances (running their Destroy event, like
+//! GML `instance_destroy`) and [`SetupAction::Create`] spawns one (running its Create, like GML
+//! `instance_create`); it reads no file. A value a setter rejects (non-finite, N15) or a field
+//! setup cannot write is a [`SimError`], and the caller halts the run there.
 
 use std::sync::Arc;
 
-use crate::def::{GameDef, RoomId, SpriteId, VarId};
+use crate::def::{GameDef, Params, RoomId, SpriteId, VarId};
 use crate::error::SimError;
 use crate::kid::api::{self as kid_api, KidSetValue};
 use crate::num::{self, Real};
@@ -24,7 +24,7 @@ use crate::rules::RunnerRules;
 use crate::save::SaveSlot;
 use crate::script::{PreparedScripts, ScriptRuntime};
 use crate::sim::{Sim, SimOptions};
-use crate::world::{Ctx, Flow, InstId, Instance, Value, World};
+use crate::world::{Ctx, Flow, InstId, Instance, SpawnInit, Value, World};
 
 /// One setup action.
 #[derive(Clone, PartialEq, Debug)]
@@ -69,6 +69,20 @@ pub enum SetupAction {
         /// may be infinite.
         rect: [Real; 4],
     },
+    /// Create an instance of a kind at a position, a recorder `--gml` `instance_create(x, y,
+    /// obj)` (#1359). The params pick the kind the same way a script spawn and the loader do
+    /// ([`crate::script::inst::derived_spawn_kind`]): water with `variant = 2` gets the kind
+    /// whose classes include `water2`.
+    Create {
+        /// The kind name's `KindId`.
+        kind: crate::def::KindId,
+        /// The x.
+        x: Real,
+        /// The y.
+        y: Real,
+        /// Instance params (a variant selector, flags) applied before Create.
+        params: Params,
+    },
 }
 
 impl Sim {
@@ -87,12 +101,42 @@ impl Sim {
     /// Destroy events run now; the world transaction then removes them (at once under
     /// `standard`, at the end-of-tick sweep under `gm8`, #1174). A Destroy event that halts the
     /// sim or changes the room is an error.
+    ///
+    /// `Create` runs GML `instance_create`: the kind is picked from the name and params like a
+    /// script spawn's, and its Create runs now.
     pub fn apply_setup(&mut self, s: &SetupAction) -> Result<(), SimError> {
         self.world.setup_applied = true;
-        if let SetupAction::Destroy { target, rect } = s {
-            return self.destroy_in_rect(*target, *rect);
+        match s {
+            SetupAction::Destroy { target, rect } => self.destroy_in_rect(*target, *rect),
+            SetupAction::Create { kind, x, y, params } => self.create_kind(*kind, *x, *y, params),
+            _ => apply(&self.def, &self.rules, &mut self.world, s),
         }
-        apply(&self.def, &self.rules, &mut self.world, s)
+    }
+
+    /// [`SetupAction::Create`].
+    fn create_kind(
+        &mut self,
+        kind: crate::def::KindId,
+        x: Real,
+        y: Real,
+        params: &Params,
+    ) -> Result<(), SimError> {
+        let name = self.def.kind(kind).map_or("?", |k| k.name.as_str());
+        let kind = crate::script::inst::derived_spawn_kind(&self.def, name, kind, params)
+            .map_err(|e| SimError::unsupported(format!("setup create: {e}")))?;
+        let init = SpawnInit {
+            params: params.clone(),
+            ..SpawnInit::default()
+        };
+        let mut ctx = Ctx {
+            def: &self.def,
+            rules: &self.rules,
+            w: &mut self.world,
+            scripts: &self.scripts,
+            dll_mode: self.options.dll_mode,
+        };
+        ctx.spawn(kind, x, y, init)?;
+        Ok(())
     }
 
     /// [`SetupAction::Destroy`].
@@ -216,6 +260,9 @@ fn apply(def: &GameDef, rules: &RunnerRules, w: &mut World, s: &SetupAction) -> 
         SetupAction::SetSave { field, value } => set_save(def, w, *field, value),
         SetupAction::Destroy { .. } => Err(SimError::unsupported(
             "setup destroy before room entry: there are no instances yet",
+        )),
+        SetupAction::Create { .. } => Err(SimError::unsupported(
+            "setup create before room entry: the room has not started yet",
         )),
     }
 }
@@ -466,7 +513,7 @@ fn empty_slot() -> SaveSlot {
 mod tests {
     use super::*;
     use crate::def::testing::GameDefBuilder;
-    use crate::def::{Builtin, KindDef, RoomDef};
+    use crate::def::{Builtin, ClassMask, KindDef, KindVariant, ParamValue, Params, RoomDef};
     use crate::room::StartPoint;
     use crate::sound::DllMode;
 
@@ -539,6 +586,74 @@ mod tests {
             acted.world().globals.get(&VarId(0)),
             Some(&Value::Real(Real::ONE))
         );
+    }
+
+    /// A `create` with `variant = 2` takes the derived WATER2 kind, as a placed instance and a
+    /// script `instance_create` do (#1359, #701).
+    #[test]
+    fn create_spawns_the_kind_its_params_pick() {
+        let mut b = GameDefBuilder::new("setup-create");
+        let water = b.kind(KindDef::new("water", Builtin::Water));
+        let mut derived = KindDef::new("water[variant=2]", Builtin::Water);
+        derived.classes = ClassMask::WATER2;
+        derived.params = Params(
+            [("variant".to_owned(), ParamValue::Real(Real::new(2.0)))]
+                .into_iter()
+                .collect(),
+        );
+        let derived = b.kind(derived);
+        b.def_mut().variants.push(KindVariant {
+            kind: water,
+            when: vec![("variant".to_owned(), ParamValue::Real(Real::new(2.0)))],
+            variant: derived,
+        });
+        b.room(RoomDef::new("room_1", 800, 608));
+        let def = Arc::new(b.build().expect("def"));
+        let mut s = Sim {
+            def,
+            rules: RunnerRules::default(),
+            world: World::new(RoomId(0), 0),
+            options: SimOptions {
+                start: StartPoint::Room {
+                    room: RoomId(0),
+                    difficulty: 0,
+                },
+                seed: 0,
+                dll_mode: DllMode::Stub,
+                mode: crate::stripped::PlayMode::Original,
+                map: None,
+            },
+            scripts: ScriptRuntime::default(),
+            rows_done: false,
+        };
+        let params = Params(
+            [("variant".to_owned(), ParamValue::Real(Real::new(2.0)))]
+                .into_iter()
+                .collect(),
+        );
+        s.apply_setup(&SetupAction::Create {
+            kind: water,
+            x: Real::new(320.0),
+            y: Real::new(224.0),
+            params,
+        })
+        .expect("create");
+        assert!(s.world.setup_applied);
+        assert_eq!(s.world.count_of(ClassMask::WATER2), 1, "the WATER2 kind");
+        assert_eq!(
+            s.world.iter_alive().filter(|i| i.kind == derived).count(),
+            1,
+            "the derived kind, not the bare water kind"
+        );
+        // Before room entry there is no room to create in: an error, not a silent no-op.
+        let rules = s.rules.clone();
+        let create = SetupAction::Create {
+            kind: water,
+            x: Real::new(1.0),
+            y: Real::new(1.0),
+            params: Params::default(),
+        };
+        assert!(apply(&s.def, &rules, &mut s.world, &create).is_err());
     }
 
     #[test]

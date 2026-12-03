@@ -7,14 +7,9 @@ use std::path::PathBuf;
 use bevy::prelude::App;
 
 /// What the command line says before the window opens. Modules read flags that belong to other
-/// modules through it (`--screenshot` keeps stats, replays and imports off, for example), so
-/// `main.rs` does not have to hand each one over.
+/// modules through it, so `main.rs` does not have to hand each one over.
 #[derive(Debug, Default)]
 pub struct Startup {
-    /// A `--screenshot` check: no settings file, no stats, no replays, no saved imports.
-    pub isolated: bool,
-    /// `--screenshot`: the PNG to save after a few frames.
-    pub screenshot: Option<PathBuf>,
     /// The package on the command line, if any.
     pub package: Option<PathBuf>,
     /// `--select`: the folder the game select lists.
@@ -27,13 +22,8 @@ pub struct Startup {
     pub window: Option<(u32, u32)>,
     /// `--ratio`, parsed (after `screen::configure` checked it).
     pub ratio: Option<(u32, u32)>,
-}
-
-impl Startup {
-    /// Whether runs keep stats, replays and imported packages: a `--screenshot` check does not.
-    pub fn keep(&self) -> bool {
-        !self.isolated
-    }
+    /// Developer mode, resolved once at startup from the flag, the setting and the build (#1204).
+    pub developer: iwbtg_format::developer::DeveloperMode,
 }
 
 /// One client feature module: its command-line group and its plugin, from one registration item.
@@ -52,7 +42,7 @@ pub trait ClientModule {
         Ok(())
     }
 
-    /// Runs a mode that needs no game window (`--ui-gallery`, `--card-preview`,
+    /// Runs a mode that needs no game window (`--ui-gallery`,
     /// `--show-bindings`). `Some` ends startup with that result.
     fn standalone(_args: &Self::Args, _startup: &Startup) -> Option<Result<(), String>> {
         None
@@ -84,7 +74,7 @@ macro_rules! client_modules {
         struct Args {
             $(
                 #[command(flatten)]
-                $module: <$module::Registration as $crate::registration::ClientModule>::Args,
+                pub(crate) $module: <$module::Registration as $crate::registration::ClientModule>::Args,
             )*
         }
 

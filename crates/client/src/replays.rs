@@ -90,7 +90,7 @@ struct Recording {
 /// The replay recorder: the run being recorded and where replays go.
 #[derive(Resource)]
 pub struct Recorder {
-    /// `None`: this session keeps no replays (a `--screenshot` check, or no data area).
+    /// `None`: this session keeps no replays (an isolated test run, or no data area).
     store: Option<Store>,
     gameplay_hash: [u8; 32],
     mods: ModSet,
@@ -482,13 +482,13 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Records every run, with the loaded package's gameplay hash. `keep: false` (a `--screenshot`
-/// check) records nothing.
+/// Records every run, with the loaded package's gameplay hash. `keep: false` (an isolated test
+/// run) records nothing.
 pub struct ReplaysPlugin {
     pub keep: bool,
 }
 
-/// The replays' place in the module list (main.rs): their plugin. A `--screenshot` check records none.
+/// The replays' place in the module list (main.rs): their plugin. An isolated test run records none.
 pub struct Registration;
 
 impl crate::registration::ClientModule for Registration {
@@ -497,10 +497,10 @@ impl crate::registration::ClientModule for Registration {
     fn add(
         app: &mut bevy::prelude::App,
         _args: crate::registration::NoArgs,
-        startup: &crate::registration::Startup,
+        _startup: &crate::registration::Startup,
     ) {
         app.add_plugins(ReplaysPlugin {
-            keep: startup.keep(),
+            keep: true,
         });
     }
 }
@@ -1034,5 +1034,12 @@ mod tests {
             replay.header.start_mode,
             StartMode::FromSave(checkpoint.encode().unwrap())
         );
+        // #1263: the replay's checkpoint carries the same ruleset and profile ids.
+        let StartMode::FromSave(bytes) = &replay.header.start_mode else {
+            panic!("a run from a save records the checkpoint");
+        };
+        let stored = iwbtg_sim::save::Checkpoint::decode(bytes).unwrap();
+        assert_eq!(stored.ruleset, checkpoint.ruleset);
+        assert_eq!(stored.profile, checkpoint.profile);
     }
 }

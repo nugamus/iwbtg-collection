@@ -1,5 +1,7 @@
 # Feel baseline (#1167, #1168): every port contract's status on the package source it ran against.
 # Written by `cargo xtask test replay --bless`; names and statuses only. A skipped contract keeps its last entry.
+audio/kaenbyou_sounds OK
+audio/rely_the_needle_sounds OK
 checkpoint/eat_the_new_year_saved_globals OK
 collision/animus_boss_gate OK
 collision/eat_the_lemon_bullet_hazards OK
@@ -21,6 +23,7 @@ lifecycle/eat_the_lemon_title_advance OK
 lifecycle/eat_the_new_year_title_advance OK
 lifecycle/rely_the_needle_death_and_respawn OK
 lifecycle/rely_the_needle_reset_f2 OK
+lifecycle/rely_the_needle_room_entry_fade OK
 lifecycle/rely_the_needle_save_restart OK
 lifecycle/rely_the_needle_title_advance OK
 lifecycle/showdown_boss_whiteout_clear OK

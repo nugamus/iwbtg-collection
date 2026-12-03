@@ -22,7 +22,7 @@ use crate::trace_cmd::{ToolError, load_package};
 /// A package with errors prints them, writes nothing and returns `Ok(false)` (exit 1).
 pub fn publish_main(dir: &Path, catalog_dir: &Path, trace_mode: bool) -> Result<bool, ToolError> {
     let files = load_package(dir)?;
-    let (gameplay, content) = match pkg_cmd::hashes(&files, trace_mode) {
+    let (gameplay, content, physics) = match pkg_cmd::hashes(&files, trace_mode) {
         Ok(hashes) => hashes,
         Err(errors) => {
             for error in &errors {
@@ -78,6 +78,9 @@ pub fn publish_main(dir: &Path, catalog_dir: &Path, trace_mode: bool) -> Result<
         bytes.len() as u64,
         &gameplay,
         &content,
+        // The load that produced the hashes also produced the standing; an entry is only written
+        // for a package that loaded, so it is always there.
+        physics.is_some_and(|standing| standing.is_custom()),
         performance,
     );
     let catalog_path = catalog_dir.join("catalog.json");
@@ -121,6 +124,8 @@ struct Entry {
     size: u64,
     content_hash: String,
     gameplay_hash: String,
+    /// Whether the package's physics differ from its pack's preset (#969).
+    custom_physics: bool,
     creators: Vec<CreatorEntry>,
     source: SourceEntry,
     /// The measured class and peaks; absent when the package has no stored clear replay.
@@ -135,6 +140,7 @@ impl Entry {
         size: u64,
         gameplay: &str,
         content: &str,
+        custom_physics: bool,
         performance: Option<PerformanceEntry>,
     ) -> Self {
         let source = manifest.source.get_ref();
@@ -148,6 +154,7 @@ impl Entry {
             size,
             content_hash: content.to_owned(),
             gameplay_hash: gameplay.to_owned(),
+            custom_physics,
             creators: manifest
                 .creators
                 .get_ref()
@@ -307,6 +314,10 @@ mod tests {
                 entry["size"].as_u64().unwrap(),
                 std::fs::metadata(&path).unwrap().len()
             );
+            assert_eq!(
+                entry["custom_physics"], false,
+                "a package whose physics match its preset is not custom"
+            );
             assert!(
                 entry.get("performance").is_none(),
                 "the fixture has no stored replay, so no class is measured"
@@ -324,6 +335,16 @@ mod tests {
             before,
             "re-publishing the same package leaves the catalog byte-identical"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// `stripped`'s `physics.toml` matches its A1 preset, but `rooms/stage1.toml` names
+    /// `physics/fast.toml`, which changes `numbers.run_speed`: a medley is custom physics (#969).
+    #[test]
+    fn a_differing_room_profile_is_custom_physics() {
+        let root = scratch("custom-physics");
+        assert!(publish_main(&fixture("stripped"), &root, false).unwrap());
+        assert_eq!(catalog(&root)["files"][0]["custom_physics"], true);
         let _ = std::fs::remove_dir_all(&root);
     }
 

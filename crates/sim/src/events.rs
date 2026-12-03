@@ -175,16 +175,9 @@ pub enum Phase {
     GameStart,
 }
 
-/// Order of the three keyboard event kinds inside row 5 (R4, UNKNOWN U11).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum KeyEdge {
-    /// Keyboard (held).
-    Held,
-    /// Key Press.
-    Press,
-    /// Key Release.
-    Release,
-}
+/// One of the three keyboard event kinds ordered by `KeyEventOrder` inside row 5 (R4, U11
+/// UNKNOWN).
+pub use crate::rules::tick::KeyEdge;
 
 // ---- Order ----
 
@@ -246,11 +239,6 @@ pub fn draw_order(w: &World, filter: impl Fn(&Instance) -> bool) -> Vec<InstId> 
         .collect();
     keyed.sort_unstable();
     keyed.into_iter().map(|k| k.id).collect()
-}
-
-/// Keyboard event order inside row 5: held, press, release; actions in bit order (R4).
-pub fn key_event_order() -> [KeyEdge; 3] {
-    [KeyEdge::Held, KeyEdge::Press, KeyEdge::Release]
 }
 
 /// The event set of a kind that does not exist (never for a loaded game).
@@ -441,7 +429,7 @@ pub fn run_phase(ctx: &mut Ctx, phase: Phase) -> Flow {
 /// frame) and row 16 (`tick::run_tick_with` does both). `Draw` runs the Draw slot only; the view
 /// follow before it is `tick`'s. `RoomStart` here uses the dispatch order; room entry uses
 /// [`dispatch_each`] (see there).
-pub fn run_phase_with(ctx: &mut Ctx, phase: Phase, hooks: &Hooks) -> Flow {
+pub(crate) fn run_phase_with(ctx: &mut Ctx, phase: Phase, hooks: &Hooks) -> Flow {
     match phase {
         Phase::LatchInput | Phase::Mouse | Phase::TickEnd => Flow::Continue,
         Phase::CapturePrevious => capture_previous_phase(ctx, hooks),
@@ -536,8 +524,8 @@ fn alarm_phase(ctx: &mut Ctx) -> Flow {
     )
 }
 
-/// Row 5: per instance, held, then press, then release (`key_event_order`), actions in bit
-/// order (R4).
+/// Row 5: per instance, the kinds in `ctx.rules.tick.key_event_order`, actions in bit order
+/// (R4).
 fn keyboard_phase(ctx: &mut Ctx) -> Flow {
     walk(
         ctx,
@@ -548,7 +536,7 @@ fn keyboard_phase(ctx: &mut Ctx) -> Flow {
             (s.key_held & f.held) | (s.key_press & f.pressed) | (s.key_release & f.released) != 0
         },
         |c, id, ctl| {
-            for edge in key_event_order() {
+            for edge in c.rules.tick.key_event_order.0 {
                 for a in Action::ALL {
                     if !c.w.visible(id, false) {
                         return None;
@@ -756,7 +744,7 @@ pub fn collision_phase(ctx: &mut Ctx) -> Flow {
 ///   non-solid `other`, is re-checked under `CollideRules::recheck_nonsolid` (C7b) and runs at
 ///   the current position. The first direction of a pair follows its overlap test directly, so
 ///   it is not tested twice.
-pub fn collision_phase_with(ctx: &mut Ctx, hooks: &Hooks) -> Flow {
+pub(crate) fn collision_phase_with(ctx: &mut Ctx, hooks: &Hooks) -> Flow {
     // Instances that neither handle a collision nor match anyone's handler take part in no
     // event, so the walk leaves them out.
     let targeted = ctx

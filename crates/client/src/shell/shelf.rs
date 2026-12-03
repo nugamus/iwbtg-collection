@@ -39,7 +39,9 @@ use crate::ui::motion::{Ease, Height, OffsetX, Tween, Width};
 use crate::ui::shape::{Band, Shape, Side, Veil};
 use crate::ui::tokens;
 use crate::ui::toolbar::toolbar;
-use crate::ui::widgets::{ButtonKind, Chip, SearchField, button_with, chip, ranked_pill, search_field, text, text_leading};
+use crate::ui::widgets::{
+    ButtonKind, Chip, SearchField, button_with, chip, ranked_pill, search_field, text, text_leading,
+};
 
 /// The shelf's backdrop: a light dim and a little blur (`dim="0.22" blur="6"` of 40).
 const DIM: f32 = 0.22;
@@ -65,7 +67,7 @@ const ART_RADIUS: usize = 8;
 pub struct ShelfPlugin {
     pub library: Option<PathBuf>,
     /// Use this machine's stored state: list the imported library beside the folder and read
-    /// the games' saves for the `No stats yet` line. A `--screenshot` check keeps neither, so a
+    /// the games' saves for the `No stats yet` line. An isolated test run keeps neither, so a
     /// capture never depends on this machine's library or save files (#1286).
     pub keep: bool,
 }
@@ -206,11 +208,7 @@ struct AllFacts(Vec<Facts>);
 
 /// The games the search and chips leave, in library order.
 pub fn shown(lib: &Library, facts: &[Facts], state: &ShelfState) -> Vec<usize> {
-    let words: Vec<String> = state
-        .search
-        .split_whitespace()
-        .map(str::to_lowercase)
-        .collect();
+    let words: Vec<String> = state.search.split_whitespace().map(str::to_lowercase).collect();
     (0..lib.games.len())
         .filter(|&i| {
             let g = &lib.games[i];
@@ -284,7 +282,7 @@ fn enter(world: &mut World, folder: Option<&Path>, keep: bool) {
     }
     let empty = Book::default();
     // A save copied in from another install has no Classic stats yet: the shelf says so rather
-    // than calling the game new (#1743). A `--screenshot` check has no stats and reads no saves.
+    // than calling the game new (#1743). An isolated test run has no stats and reads no saves.
     let facts: Vec<Facts> = {
         let book = world
             .get_resource::<crate::stats::Stats>()
@@ -522,9 +520,9 @@ fn hero_block() -> impl Bundle {
                         crate::locale::text("shelf_furthest"),
                         crate::locale::text("shelf_last_session"),
                     ]
-                        .into_iter()
-                        .enumerate()
-                        .map(stat_column)
+                    .into_iter()
+                    .enumerate()
+                    .map(stat_column)
                 )),
             ),
         ],
@@ -616,7 +614,11 @@ fn progress_block() -> impl Bundle {
                     ..default()
                 },
                 children![
-                    text(crate::locale::text("route_progress"), Type::barlow(20.0, 700), tokens::INK),
+                    text(
+                        crate::locale::text("route_progress"),
+                        Type::barlow(20.0, 700),
+                        tokens::INK
+                    ),
                     (
                         text("", Type::barlow(14.0, 400), tokens::MUTED),
                         HeroText::LastPlayed
@@ -660,7 +662,11 @@ fn progress_block() -> impl Bundle {
                                     ..default()
                                 },
                                 children![
-                                    text(crate::locale::text("menu_play"), Type::barlow(23.0, 700), tokens::INK),
+                                    text(
+                                        crate::locale::text("menu_play"),
+                                        Type::barlow(23.0, 700),
+                                        tokens::INK
+                                    ),
                                     text(
                                         crate::locale::text("shelf_play_sub"),
                                         Type::barlow(14.0, 600),
@@ -680,7 +686,11 @@ fn progress_block() -> impl Bundle {
                             ButtonKind::Secondary,
                             64.0,
                             24.0,
-                            text(crate::locale::text("select_tab_details"), Type::barlow(17.0, 700), tokens::INK),
+                            text(
+                                crate::locale::text("select_tab_details"),
+                                Type::barlow(17.0, 700),
+                                tokens::INK,
+                            ),
                         ),
                         ShelfButton::Details,
                     ));
@@ -722,7 +732,11 @@ fn library_row(search: &str, played: bool, finished: bool) -> impl Bundle {
                     padding: UiRect::right(Val::Px(10.0)),
                     ..default()
                 },
-                children![text(crate::locale::text("shelf_library"), Type::barlow(20.0, 700), tokens::INK)],
+                children![text(
+                    crate::locale::text("shelf_library"),
+                    Type::barlow(20.0, 700),
+                    tokens::INK
+                )],
             ));
             c.spawn((
                 Node {
@@ -731,8 +745,14 @@ fn library_row(search: &str, played: bool, finished: bool) -> impl Bundle {
                 },
                 children![search_field(&placeholder, &search)],
             ));
-            c.spawn((chip(crate::locale::text("shelf_status_played"), played), ShelfButton::Played));
-            c.spawn((chip(crate::locale::text("shelf_status_finished"), finished), ShelfButton::Finished));
+            c.spawn((
+                chip(crate::locale::text("shelf_status_played"), played),
+                ShelfButton::Played,
+            ));
+            c.spawn((
+                chip(crate::locale::text("shelf_status_finished"), finished),
+                ShelfButton::Finished,
+            ));
         })),
     )
 }
@@ -774,7 +794,11 @@ fn footer(player: Card) -> impl Bundle {
                     ButtonKind::Secondary,
                     52.0,
                     24.0,
-                    text(crate::locale::text("select_tab_details"), Type::BUTTON, tokens::INK),
+                    text(
+                        crate::locale::text("select_tab_details"),
+                        Type::BUTTON,
+                        tokens::INK,
+                    ),
                 ),
                 ShelfButton::Details,
             ));
@@ -1250,7 +1274,11 @@ fn hero(
         };
         t.0 = style.set(s);
     }
-    let hue = game.creator.bytes().fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b))) % 360;
+    let hue = game
+        .creator
+        .bytes()
+        .fold(0u32, |h, b| h.wrapping_mul(31).wrapping_add(u32::from(b)))
+        % 360;
     for mut bg in &mut avatar {
         bg.0 = Color::hsl(hue as f32, 0.7, 0.52);
     }
@@ -1267,15 +1295,17 @@ fn progress_line(f: &Facts, sections: bool) -> String {
             crate::locale::text("shelf_not_started").to_owned()
         };
     }
-    let furthest = f
-        .furthest
-        .as_deref()
-        .map_or_else(String::new, |r| crate::locale::format("shelf_furthest_line", &[("room", &r)]));
+    let furthest = f.furthest.as_deref().map_or_else(String::new, |r| {
+        crate::locale::format("shelf_furthest_line", &[("room", &r)])
+    });
     let finished = match (f.finished, f.finished_at) {
         (0, _) => crate::locale::text("shelf_not_finished").to_owned(),
         (n, Some(at)) => crate::locale::format(
             "shelf_finished_on",
-            &[("times", &times(n).to_lowercase()), ("date", &crate::hud::leaderboard::date_short(at))],
+            &[
+                ("times", &times(n).to_lowercase()),
+                ("date", &crate::hud::leaderboard::date_short(at)),
+            ],
         ),
         (n, None) => crate::locale::format("shelf_finished_times", &[("times", &times(n).to_lowercase())]),
     };
@@ -1310,7 +1340,10 @@ fn hero_stats(f: &Facts, now: u64) -> [(String, String); 5] {
             clock(s.seconds),
             crate::locale::format(
                 "shelf_session_note",
-                &[("n", &crate::card::grouped(s.deaths)), ("ago", &crate::card::ago(s.ended_at, now))],
+                &[
+                    ("n", &crate::card::grouped(s.deaths)),
+                    ("ago", &crate::card::ago(s.ended_at, now)),
+                ],
             ),
         ),
         None => ("—".to_owned(), String::new()),
@@ -1387,7 +1420,10 @@ mod tests {
         // (foundation rule 3), so its children are left out of the comparison.
         let node_set = |world: &mut World| {
             let mut all = crate::ui::latency::node_set(world);
-            let slots: Vec<Entity> = world.query_filtered::<Entity, With<RouteSlot>>().iter(world).collect();
+            let slots: Vec<Entity> = world
+                .query_filtered::<Entity, With<RouteSlot>>()
+                .iter(world)
+                .collect();
             let mut stack = slots;
             while let Some(e) = stack.pop() {
                 if let Some(children) = world.get::<Children>(e) {
@@ -1419,11 +1455,7 @@ mod tests {
     fn the_arrows_walk_the_shelf_and_escape_goes_back() {
         let mut app = screen();
         let games = app.world().resource::<Library>().games.len();
-        let covers = app
-            .world_mut()
-            .query::<&Cover>()
-            .iter(app.world())
-            .count();
+        let covers = app.world_mut().query::<&Cover>().iter(app.world()).count();
         assert!(games > 2);
         assert_eq!(covers, games, "a cover per game");
         assert_eq!(app.world().resource::<ShelfState>().pick, 0);
@@ -1431,12 +1463,13 @@ mod tests {
         assert_eq!(app.world().resource::<ShelfState>().pick, 1);
         tap(&mut app, KeyCode::ArrowLeft);
         tap(&mut app, KeyCode::ArrowLeft);
-        assert_eq!(app.world().resource::<ShelfState>().pick, 0, "the shelf ends there");
-        tap(&mut app, KeyCode::Escape);
         assert_eq!(
-            *app.world().resource::<State<AppScreen>>().get(),
-            AppScreen::Menu
+            app.world().resource::<ShelfState>().pick,
+            0,
+            "the shelf ends there"
         );
+        tap(&mut app, KeyCode::Escape);
+        assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Menu);
     }
 
     /// Enter plays the picked game as it starts: the original game, not the stripped one.
@@ -1467,7 +1500,13 @@ mod tests {
                 ..ShelfState::default()
             },
         );
-        assert!(found.contains(&all[1]) && found.iter().all(|&i| lib.games[i].title.to_lowercase().contains(&word) || lib.games[i].creator.to_lowercase().contains(&word)));
+        assert!(
+            found.contains(&all[1])
+                && found
+                    .iter()
+                    .all(|&i| lib.games[i].title.to_lowercase().contains(&word)
+                        || lib.games[i].creator.to_lowercase().contains(&word))
+        );
         let played = shown(
             lib,
             &facts,

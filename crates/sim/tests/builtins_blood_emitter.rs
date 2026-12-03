@@ -13,7 +13,7 @@ use iwbtg_sim::rng::Rng;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::sound::DllMode;
-use iwbtg_sim::tick;
+use iwbtg_sim::test_support::tick;
 use iwbtg_sim::world::{Ctx, KindState, World};
 
 #[test]

@@ -14,7 +14,7 @@ fn create() {
 }
 
 fn room_start() {
-    play_music("theme");
+    play_music("theme", #{ from_tick: 0 });
 }
 
 fn room_end() {
@@ -90,6 +90,11 @@ fn step() {
     // Kind changes (#1534): change to the same kind with no events, so the run is unchanged.
     if t == 1.0 {
         this.instance_change("api", false);
+    }
+    // Bounce (#1535): the target form. The spike is far away, so nothing is blocked and the
+    // run is unchanged.
+    if t == 1.0 {
+        this.move_bounce("spike", false);
     }
     // Timelines (#1386): start one and stop it the same tick; no moment can run.
     if t == 1.0 {
@@ -208,6 +213,11 @@ fn alarm(n) {
             let flags = k.ladderud || k.ladderjump || k.flipped || k.on_slope_last || k.onVineL || k.onVineR;
             let nums = k.yflag + k.facing + k.walk_h + k.jump + k.jump2 + k.jump3;
             if flags && gm_lt(nums, -1e9) { emit("kid_fields"); }
+            // The kid action scripts (#1536): each is called on a tick without the edge its
+            // action runs on, so the call executes the host function and changes nothing.
+            if !input.pressed("jump") { player_jump(); }
+            if !input.released("jump") { player_vjump(); }
+            if !input.pressed("shoot") { player_shoot(); }
         }
         this.set_alarm(1, 30.0 + this.get_alarm(0) * 0.0);
     }

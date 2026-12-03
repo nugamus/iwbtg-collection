@@ -19,7 +19,7 @@ use super::budget::cost;
 use super::docs::Docs;
 use super::host::Shared;
 use crate::alarm;
-use crate::collide::bounce::{Against, move_bounce};
+use crate::collide::bounce::{Against, move_bounce, move_bounce_target};
 use crate::def::class::{kind_classes, kind_params, picks_other_kind};
 use crate::def::script::ValueModel;
 use crate::def::{ClassMask, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
@@ -220,7 +220,7 @@ fn scan_cost(s: &Shared, w: &World, what: &str) -> Res<()> {
     s.charge(cost(what).1.saturating_mul(scanned))
 }
 
-/// The kind a script spawn of `name` with `params` creates, chosen as the loader chooses a placed
+/// The kind a spawn of `name` with `params` creates, chosen as the loader chooses a placed
 /// instance's. First the `[defaults.<kind>]` variant the params match (`spike` with
 /// `dir: "down"` takes `spike[dir=down]` and its sprite and mask, `GameDef::variant_kind`, #701).
 /// Then classes and events (#694, #853): they come from the kind, as a GM instance's come from
@@ -228,9 +228,17 @@ fn scan_cost(s: &Shared, w: &World, what: &str) -> Res<()> {
 /// vine `side`, killer `destroy_outside_room`, ...) pick other classes or another event set than
 /// that kind's, the spawn takes the kind the loader derived from it with those values for a
 /// placed instance (#659). Without one the spawn is an error: a kind is never made at run time.
-fn spawn_kind(host: &super::host::Host, name: &str, params: &Params) -> Res<KindId> {
-    let k = host.def.variant_kind(kind_id(host, name)?, params);
-    let Some(kd) = host.def.kind(k) else {
+///
+/// Shared by a script's `instance_create` and a trace setup's `create` (#1359), so both pick the
+/// same kind: water with `variant = 2` gets the kind whose classes include `water2`.
+pub(crate) fn derived_spawn_kind(
+    def: &crate::def::GameDef,
+    name: &str,
+    kind: KindId,
+    params: &Params,
+) -> Result<KindId, String> {
+    let k = def.variant_kind(kind, params);
+    let Some(kd) = def.kind(k) else {
         return Ok(k);
     };
     let picked: Vec<(&str, &ParamValue)> = kind_params(kd.base)
@@ -252,12 +260,11 @@ fn spawn_kind(host: &super::host::Host, name: &str, params: &Params) -> Res<Kind
     if !picks_other_kind(kd, &merged, extra) {
         return Ok(k);
     }
-    let derived = host
-        .def
+    let derived = def
         .kinds
         .iter()
         .zip(0u32..)
-        .find(|(d, i)| d.params == merged && host.def.kind_covers(k, KindId(*i)));
+        .find(|(d, i)| d.params == merged && def.kind_covers(k, KindId(*i)));
     if let Some((_, i)) = derived {
         return Ok(KindId(i));
     }
@@ -266,9 +273,16 @@ fn spawn_kind(host: &super::host::Host, name: &str, params: &Params) -> Res<Kind
         .map(|(key, v)| format!("{key} = {}", show_param(v)))
         .collect::<Vec<_>>()
         .join(", ");
-    Err(runtime_error(format!(
-        "instance_create: `{name}` with {shown} picks other classes or events than the kind's, and no kind derived from `{name}` has them (classes and events come from the kind; place such an instance in a room or give the package an object with these params)"
-    )))
+    Err(format!(
+        "`{name}` with {shown} picks other classes or events than the kind's, and no kind derived from `{name}` has them (classes and events come from the kind; place such an instance in a room or give the package an object with these params)"
+    ))
+}
+
+/// A script spawn's kind: [`derived_spawn_kind`] after resolving the name.
+fn spawn_kind(host: &super::host::Host, name: &str, params: &Params) -> Res<KindId> {
+    let kind = kind_id(host, name)?;
+    derived_spawn_kind(&host.def, name, kind, params)
+        .map_err(|e| runtime_error(format!("instance_create: {e}")))
 }
 
 fn show_param(v: &ParamValue) -> String {
@@ -736,6 +750,20 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             });
         }
         let s = Rc::clone(shared);
+        docs.add(
+            "move_bounce",
+            "`i.move_bounce(target, precise)`: the Bounce action against a collision target: a role (`\"block\"`, `\"killer\"`), `\"all\"`, a kind (with the kinds derived from it) or an instance, as `place_meeting` takes. A sample point is blocked when the instance's mask there meets the target, so `\"all\"` is `move_bounce_all`; `move_bounce_solid` tests the solid flag instead. As the other two, only `hspeed` and `vspeed` change, never the position, and a literal target is checked at load.",
+        );
+        engine.register_fn(
+            "move_bounce",
+            move |i: &mut Inst, tgt: Dynamic, precise: bool| -> Res<()> {
+                let t = s.with_world(|_, host| super::collide::target(host, &tgt, "move_bounce"))??;
+                let i = *i;
+                s.with_ctx(|ctx| move_bounce_target(ctx, i.0, precise, t))?
+                    .map_err(sim_err)
+            },
+        );
+        let s = Rc::clone(shared);
         docs.add("instance_create", "Creates an instance of a kind at (`x`, `y`) and runs its Create event; an optional map sets its parameters and its `sprite_index` (a sprite id string, or `()`, applied before Create). Params that match a `[defaults.<kind>]` variant (`spike` with `dir: \"down\"`) take the variant's kind, with its sprite and mask, as a placed instance does. Params that pick a class or an event set (water `variant`, vine `side`, killer `bounce`, ...) take the kind the loader derived with those values; an error when there is none. Returns the handle.");
         engine.register_fn(
             "instance_create",
@@ -886,6 +914,44 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             })?;
             r.map_err(sim_err)
         });
+        // The kid action scripts (#1536): the same named action a profile's event list runs.
+        for (name, action, doc) in [
+            (
+                "player_jump",
+                kid::actions::common::CommonAction::Jump,
+                "Runs the profile's `jump` kid action (`playerJump`) on the kid, as its event list does.",
+            ),
+            (
+                "player_vjump",
+                kid::actions::common::CommonAction::Release,
+                "Runs the profile's `release` kid action (`playerVJump`) on the kid, as its event list does.",
+            ),
+            (
+                "player_shoot",
+                kid::actions::common::CommonAction::Shoot,
+                "Runs the profile's `shoot` kid action (`playerShoot`) on the kid, as its event list does.",
+            ),
+        ] {
+            let s = Rc::clone(shared);
+            docs.add(name, doc);
+            engine.register_fn(name, move || -> Res<()> {
+                let action = kid::KidAction::Common(action.clone());
+                let flow = s
+                    .with_ctx(|ctx| {
+                        let Some(k) = ctx.w.first_of(ClassMask::KID, &ctx.rules.tick) else {
+                            return Ok(crate::world::Flow::Continue);
+                        };
+                        kid::run_action(ctx, k, &action)
+                    })?
+                    .map_err(sim_err)?;
+                if flow.is_halt() {
+                    return Err(runtime_error(format!(
+                        "{name}: the sim halted while running the kid action"
+                    )));
+                }
+                Ok(())
+            });
+        }
     }
 }
 
@@ -1376,18 +1442,26 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     engine.register_fn("play_sound", move |name: ImmutableString| -> Res<()> {
         s.with_ctx(|ctx| {
             let id = sound_id(ctx.def, &name)?;
-            crate::sound::play(ctx, id, false).map_err(sim_err)
+            crate::sound::play(ctx, id, false, 0).map_err(sim_err)
         })?
     });
     let s = Rc::clone(shared);
     docs.add(
         "play_music",
-        "Plays a music track of the package in a loop; another playing music track stops or blocks it by the run's MULTIMEDIA rule. An unknown name is an error.",
+        "Plays a music track of the package in a loop; another playing music track stops or blocks it by the run's MULTIMEDIA rule. The options map takes `from_tick`, a whole, non-negative track tick to start and loop from (0; a known length wraps it). An unknown name, key or value is an error.",
     );
     engine.register_fn("play_music", move |name: ImmutableString| -> Res<()> {
         s.with_ctx(|ctx| {
             let id = sound_id(ctx.def, &name)?;
-            crate::sound::play(ctx, id, true).map_err(sim_err)
+            crate::sound::play(ctx, id, true, 0).map_err(sim_err)
+        })?
+    });
+    let s = Rc::clone(shared);
+    engine.register_fn("play_music", move |name: ImmutableString, opts: Map| -> Res<()> {
+        let from = from_tick(&opts)?;
+        s.with_ctx(|ctx| {
+            let id = sound_id(ctx.def, &name)?;
+            crate::sound::play(ctx, id, true, from).map_err(sim_err)
         })?
     });
     let s = Rc::clone(shared);
@@ -1424,6 +1498,30 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
             }));
         })
     });
+}
+
+/// `play_music`'s options: `from_tick`, a whole, non-negative track tick. Only that key is taken.
+fn from_tick(opts: &Map) -> Res<u32> {
+    if let Some(k) = opts.keys().find(|k| k.as_str() != "from_tick") {
+        return Err(runtime_error(format!(
+            "play_music: unknown option `{k}` (only `from_tick` is taken)"
+        )));
+    }
+    let v = opts
+        .get("from_tick")
+        .ok_or_else(|| runtime_error("play_music: the options take `from_tick`"))?;
+    let n = num(v, "play_music from_tick")?;
+    if !n.is_finite() || n < 0.0 || n.fract() != 0.0 {
+        return Err(runtime_error(format!(
+            "play_music: `from_tick` must be a whole, non-negative number, got {n}"
+        )));
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "checked non-negative and finite; the cast saturates"
+    )]
+    Ok(n as u32)
 }
 
 fn host_tick(host: &super::host::Host) -> crate::rules::TickRules {

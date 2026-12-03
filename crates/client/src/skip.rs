@@ -395,10 +395,7 @@ mod tests {
         }
 
         let id = map_key(&def.id, "main");
-        let (a, b) = (
-            skipped.book.map(&id).unwrap(),
-            watched.book.map(&id).unwrap(),
-        );
+        let (a, b) = (skipped.book.map(&id).unwrap(), watched.book.map(&id).unwrap());
         assert_eq!(a.played_ticks, frames.len() as u64, "every tick is play time");
         assert_eq!(a.played_ticks, b.played_ticks);
         assert_eq!(a.deaths, b.deaths);
@@ -490,15 +487,13 @@ mod tests {
                 target,
                 looping,
                 length_ticks: 0,
+                from_ticks: 0,
                 tick: 0,
             })
         };
         assert!(!lasts(&play(false)), "a one-shot sound");
         assert!(lasts(&play(true)), "music");
-        assert!(lasts(&OutputEvent::Sound(SoundOutput::Stop {
-            target,
-            tick: 0
-        })));
+        assert!(lasts(&OutputEvent::Sound(SoundOutput::Stop { target, tick: 0 })));
         assert!(lasts(&OutputEvent::Sound(SoundOutput::StopAll {
             adapter: false,
             tick: 0,

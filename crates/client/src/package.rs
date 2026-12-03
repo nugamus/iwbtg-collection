@@ -48,7 +48,7 @@ pub struct SpriteImage {
 pub struct PackageArgs {
     /// Package folder (a folder with a game.toml) or `.iwbz` file. Omit it to open the main menu
     /// on the folder beside the client; `--select` picks another folder. Not used with
-    /// `--ui-gallery`, `--card-preview`, `--controls`, `--bind` or `--show-bindings`.
+    /// `--ui-gallery`, `--controls`, `--bind` or `--show-bindings`.
     pub package: Option<std::path::PathBuf>,
     /// Load converter output: unmapped script kinds become inert.
     #[arg(long)]

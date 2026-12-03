@@ -1,6 +1,6 @@
 //! The settings file: one versioned TOML file that holds every player setting, kept through
-//! `storage.rs` (a file in the user's config folder natively, browser storage on the web) (docs/ARCHITECTURE.md). The client reads it at start and writes it
-//! when a setting changes; the settings screens of M6 only edit it.
+//! `storage.rs` (a file in the user's config folder natively, browser storage on the web) (docs/ARCHITECTURE.md). The client reads it at start and writes it when an edit stops (a slider
+//! release, 250 ms without a change, a close or an exit); the settings screens of M6 only edit it.
 //!
 //! Reading is forgiving: an unknown key, a wrong type or an out-of-range value is a warning on
 //! stderr and that entry keeps its default; the rest of the file still counts. Nothing here
@@ -79,6 +79,10 @@ pub struct Settings {
     pub integer_scale: bool,
     /// The debug overlay (F3) is shown. Off by default.
     pub overlay: bool,
+    /// Developer mode (`[developer] enabled`, #1204). `None` when the file has no key, so a `dev`
+    /// build keeps its build default; the F3 overlay and the Bevy Remote Protocol read the
+    /// resolved value, never this.
+    pub developer: Option<bool>,
     /// HUD side panel scale in percent, 75 to 150 (`hud::layout::UI_SCALE_RANGE`).
     pub ui_scale: u32,
     /// Backdrop blur in percent, 0 to [`MAX_BACKDROP_BLUR`] (`[` and `]`, later the settings slider).
@@ -197,6 +201,7 @@ impl Default for Settings {
             sound_volume: MAX_VOLUME,
             integer_scale: false,
             overlay: false,
+            developer: None,
             ui_scale: 100,
             backdrop_blur: DEFAULT_BACKDROP_BLUR,
             frame_limit: FrameLimit::Display,
@@ -376,6 +381,7 @@ impl Settings {
                 ("results", Value::Table(t)) => s.read_results(t, warnings),
                 ("accessibility", Value::Table(t)) => s.read_accessibility(t, warnings),
                 ("updates", Value::Table(t)) => s.read_updates(t, warnings),
+                ("developer", Value::Table(t)) => s.read_developer(t, warnings),
                 ("ghost", Value::Table(t)) => {
                     for (k, v) in t {
                         match (k.as_str(), v) {
@@ -391,7 +397,7 @@ impl Settings {
                 ("bindings", Value::Table(t)) => s.bindings = t.clone(),
                 (
                     "display" | "audio" | "hud" | "retry" | "practice" | "results" | "accessibility"
-                    | "updates" | "ghost" | "bindings",
+                    | "updates" | "developer" | "ghost" | "bindings",
                     _,
                 ) => {
                     warnings.push(format!("`[{key}]` must be a table, using defaults"));
@@ -544,6 +550,16 @@ impl Settings {
         }
     }
 
+    fn read_developer(&mut self, t: &Table, w: &mut Vec<String>) {
+        for (key, value) in t {
+            match (key.as_str(), value) {
+                ("enabled", Value::Boolean(b)) => self.developer = Some(*b),
+                ("enabled", _) => w.push("developer.enabled must be true or false".into()),
+                _ => w.push(format!("unknown entry `developer.{key}`, ignored")),
+            }
+        }
+    }
+
     fn read_hud(&mut self, t: &Table, w: &mut Vec<String>) {
         for (key, value) in t {
             match (key.as_str(), value) {
@@ -623,6 +639,11 @@ impl Settings {
         root.insert("results".into(), results.into());
         root.insert("accessibility".into(), accessibility.into());
         root.insert("updates".into(), updates.into());
+        if let Some(on) = self.developer {
+            let mut developer = Table::new();
+            developer.insert("enabled".into(), on.into());
+            root.insert("developer".into(), developer.into());
+        }
         let mut ghost = Table::new();
         ghost.insert("pick".into(), self.ghost.code().into());
         root.insert("ghost".into(), ghost.into());
@@ -657,7 +678,23 @@ pub fn read_from(store: &Store) -> Settings {
 
 /// Writes the settings to `store` (natively beside the file, then renamed).
 pub fn write_to(store: &Store, s: &Settings) -> Result<(), String> {
+    #[cfg(test)]
+    WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     store.write_text(FILE, &s.to_toml())
+}
+
+/// The writes made through [`write_to`] in this process: the regression test counts them (#1832).
+#[cfg(test)]
+static WRITES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(test)]
+pub fn writes() -> usize {
+    WRITES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub fn reset_writes() {
+    WRITES.store(0, std::sync::atomic::Ordering::Relaxed);
 }
 
 struct Slot {
@@ -674,7 +711,7 @@ fn store() -> std::sync::MutexGuard<'static, Option<Slot>> {
 }
 
 /// Reads the file once at start and keeps the result for [`get`] and [`update`]. `isolated`
-/// (a `--screenshot` check) neither reads nor writes the file: it starts from the defaults, so the
+/// (an isolated test run) neither reads nor writes the file: it starts from the defaults, so the
 /// picture does not depend on the machine, and its flags are not saved.
 pub fn load(isolated: bool) -> Settings {
     let backing = if isolated { None } else { Store::config() };
@@ -698,7 +735,19 @@ pub fn audio_offset_ms() -> u32 {
     store().as_ref().map_or(0, |s| s.current.audio_offset_ms)
 }
 
-/// This run neither reads nor writes the file (a `--screenshot` check, see [`load`]).
+/// Loads from a store of the caller's choice, for tests that count the file's writes (#1832).
+#[cfg(test)]
+pub fn load_at(backing: Store) -> Settings {
+    let current = read_from(&backing);
+    *store() = Some(Slot {
+        store: Some(backing),
+        current: current.clone(),
+        dirty: false,
+    });
+    current
+}
+
+/// This run neither reads nor writes the file (an isolated test run, see [`load`]).
 pub fn isolated() -> bool {
     store().as_ref().is_some_and(|s| s.store.is_none())
 }
@@ -707,7 +756,9 @@ pub fn isolated() -> bool {
 /// call this every frame and flush once when the pointer is released.
 pub fn set_memory(change: impl FnOnce(&mut Settings)) -> bool {
     let mut guard = store();
-    let Some(st) = guard.as_mut() else { return false };
+    let Some(st) = guard.as_mut() else {
+        return false;
+    };
     let mut next = st.current.clone();
     change(&mut next);
     if next == st.current {
@@ -1019,6 +1070,34 @@ channel = \"nightly\"
         .to_toml();
         assert!(text.contains("[updates]"), "{text}");
         assert_eq!(parse(&text).0.update_channel, UpdateChannel::Releases);
+    }
+
+    /// #1204: `[developer] enabled` is absent until the file says it, so a `dev` build keeps its
+    /// build default; a value writes back.
+    #[test]
+    fn developer_mode_is_unset_until_the_file_says_it() {
+        assert_eq!(parse("").0.developer, None);
+        let (s, w) = parse(
+            "[developer]
+enabled = true
+",
+        );
+        assert_eq!((s.developer, w.len()), (Some(true), 0));
+        let (s, w) = parse(
+            "[developer]
+enabled = \"yes\"
+",
+        );
+        assert_eq!((s.developer, w.len()), (None, 1), "{w:?}");
+        let text = Settings::default().to_toml();
+        assert!(!text.contains("developer"), "{text}");
+        let text = Settings {
+            developer: Some(false),
+            ..Settings::default()
+        }
+        .to_toml();
+        assert!(text.contains("[developer]"), "{text}");
+        assert_eq!(parse(&text).0.developer, Some(false));
     }
 
     #[test]

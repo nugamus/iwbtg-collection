@@ -1,9 +1,17 @@
-//! Particle systems' draws from the gameplay RNG (N10; docs/ARCHITECTURE.md).
+//! Particle systems' draws (N10; docs/ARCHITECTURE.md).
 //!
 //! The rules are CLONE_SPEC numbers, Confirmed (recorder), "Particle draw rules" (research#158,
 //! `traces/rely-the-needle-4-2/num-part-rng.md`). This module models only what the particle
 //! system draws: how many values, in which order, and the unit point a region draw gives. It
 //! keeps no particle positions, speeds or colors; drawing particles is the client's.
+//!
+//! - **RNG stream.** Under [`StreamLayout::Split`](crate::rules::rng::StreamLayout::Split)
+//!   (`standard`) every draw comes from the `effects` stream, so a particle burst or stream
+//!   cannot shift a later gameplay decision. Under
+//!   [`StreamLayout::Shared`](crate::rules::rng::StreamLayout::Shared) (`gm8`, every package
+//!   today) the draws stay on the one gameplay generator, in the recorder's order. The two
+//!   callers choose it: the Create build (in `builtins::particle_system`) and the per-tick
+//!   update (`tick::particle_update`).
 //!
 //! - **Slot.** [`Particles::update`] runs once per tick, after End Step and before Draw.
 //! - **Order.** Systems in creation order; inside a system, first the live particles (their step

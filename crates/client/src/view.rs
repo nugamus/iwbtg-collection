@@ -1,8 +1,8 @@
 //! The window: a camera on the room and one Bevy sprite per visible sim instance.
 
+use crate::time::{Duration, Instant};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
-use crate::time::{Duration, Instant};
 
 use bevy::app::RunFixedMainLoopSystems;
 use bevy::asset::RenderAssetUsages;
@@ -17,8 +17,6 @@ use iwbtg_sim::world::{InstId, SimStatus};
 mod hud;
 pub(crate) mod order;
 pub(crate) mod output;
-#[cfg(not(target_arch = "wasm32"))]
-mod shot_layout;
 pub(crate) mod transition;
 
 use crate::bindings::PadInput;
@@ -42,7 +40,7 @@ struct Prepared(PreparedScripts);
 struct RunStart {
     def: Arc<iwbtg_sim::def::GameDef>,
     options: SimOptions,
-    /// Every run draws a new random seed (`replays::fresh_seed`); a `--screenshot` check keeps 0.
+    /// Every run draws a new random seed (`replays::fresh_seed`).
     fresh_seed: bool,
 }
 
@@ -312,9 +310,6 @@ pub struct ViewArgs {
     /// default: the originals draw every step, so a blended frame shows positions the game never had.
     #[arg(long)]
     pub interpolate: bool,
-    /// Save a screenshot of the window to this PNG after a few frames and exit (for checks).
-    #[arg(long, value_name = "PNG")]
-    pub screenshot: Option<std::path::PathBuf>,
     /// Play Time Attack (the stripped, ranked mode): always a new game, never the save file
     /// (docs/decisions/0006-product.md, Two ways to play each game). The default is Classic.
     #[arg(long)]
@@ -332,7 +327,7 @@ impl crate::registration::ClientModule for Registration {
 #[derive(Resource, Clone, Copy)]
 struct RunConfig {
     ranked: bool,
-    /// Every run draws a new random seed (`replays::fresh_seed`); a `--screenshot` check keeps 0.
+    /// Every run draws a new random seed (`replays::fresh_seed`).
     fresh_seed: bool,
     interpolate: bool,
 }
@@ -418,7 +413,7 @@ pub(crate) fn new_run(
         // an explicit `start` (practice) wins over both ([`run_start`]).
         start: run_start(&def, mode, start),
         // Every run draws a random seed, as the originals do (docs/decisions/0006-product.md; the replay keeps
-        // it). A `--screenshot` check keeps seed 0, so it looks the same every time.
+        // it).
         seed: if config.fresh_seed {
             crate::replays::fresh_seed()
         } else {
@@ -432,12 +427,10 @@ pub(crate) fn new_run(
     // when the map is not there, let the unprepared constructor produce the error (it cannot
     // succeed without a map).
     if def.map_index(options.map.as_deref()).is_none() {
-        return Err(Sim::new_or_halted(Arc::clone(&def), options)
-            .err()
-            .map_or_else(
-                || "the game did not start: the map is missing".to_owned(),
-                |e| format!("the game did not start: {e}"),
-            ));
+        return Err(Sim::new_or_halted(Arc::clone(&def), options).err().map_or_else(
+            || "the game did not start: the map is missing".to_owned(),
+            |e| format!("the game did not start: {e}"),
+        ));
     }
     // Compile the scripts once and keep the artifact for the run, so a quick retry does not
     // compile them again (#1093B).
@@ -543,11 +536,6 @@ fn enter(world: &mut World) {
         ..default()
     });
     world.init_resource::<hud::SignText>();
-    // A `--hud-preview-sign` check raises the box at the run's start, as a sign that has just
-    // spoken leaves it, so the screenshot shows the latch rather than needing a real Up press.
-    if let Some(text) = crate::hud::sign_preview() {
-        world.resource_mut::<hud::SignText>().raise(text.to_owned());
-    }
     world.init_resource::<transition::Transition>();
     // The sim ticks at the game's rate on a fixed clock; frames only draw what the last tick
     // left. Slow motion (practice.rs) runs the first tick slow already; `follow_room_speed`
@@ -613,7 +601,7 @@ pub fn run_package(
 }
 
 /// The app [`run`] would run, built but not run: the window, the view's own plugin, the other
-/// modules' plugins, and the `--screenshot` capture. `run` is `build(...)?.run()`.
+/// modules' plugins. `run` is `build(...)?.run()`.
 pub(crate) fn build(
     first: Option<First>,
     args: ViewArgs,
@@ -623,21 +611,13 @@ pub(crate) fn build(
     let ViewArgs {
         fps: cap,
         interpolate,
-        screenshot,
         ranked,
     } = args;
-    // `--fps` for this run, else the settings' frame limit (#1664). A screenshot check keeps
-    // the old fixed 60 so its frame count means the same on every machine.
-    let cap = cap.unwrap_or_else(|| {
-        if screenshot.is_some() {
-            FrameCap::Fps(60)
-        } else {
-            FrameCap::from_setting(crate::settings::get().frame_limit)
-        }
-    });
+    // `--fps` for this run, else the settings' frame limit (#1664).
+    let cap = cap.unwrap_or_else(|| FrameCap::from_setting(crate::settings::get().frame_limit));
     let view = ViewPlugin {
         ranked,
-        fresh_seed: screenshot.is_none(),
+        fresh_seed: true,
         interpolate,
     };
     let mut app = App::new();
@@ -653,7 +633,10 @@ pub(crate) fn build(
             crate::shell::load_package(app.world_mut(), pkg, source).map_err(|e| e.to_string())?;
             first_title(app.world())
         }
-        None => (crate::shell::select::TITLE.to_owned(), crate::screen::DEFAULT_WINDOW),
+        None => (
+            crate::shell::select::TITLE.to_owned(),
+            crate::screen::DEFAULT_WINDOW,
+        ),
     };
     let clock = crate::startup_profile::start();
     app.add_plugins(
@@ -678,10 +661,6 @@ pub(crate) fn build(
     .add_systems(Last, (present_mode, limit_frames).chain());
     plugins(&mut app);
     crate::startup_profile::mark("bevy init", clock);
-    if let Some(path) = screenshot {
-        // `screen` pins the size when `--window` gives one (`ShotSize`).
-        add_screenshot(&mut app, path, None);
-    }
     Ok(app)
 }
 
@@ -694,11 +673,7 @@ fn first_title(world: &World) -> (String, (u32, u32)) {
 
 /// The game camera and the sprite images' place. The strips were decoded before the run opened
 /// (`RunSprites`); [`upload_textures`] moves them into `Assets<Image>` a chunk a frame.
-fn setup(
-    mut commands: Commands,
-    room: Res<RoomSize>,
-    mut sprites: ResMut<RunSprites>,
-) {
+fn setup(mut commands: Commands, room: Res<RoomSize>, mut sprites: ResMut<RunSprites>) {
     // The room always fits the window, whatever its size: letterboxed, never cropped.
     commands.spawn((
         Camera2d,
@@ -742,10 +717,7 @@ fn upload_textures(
     let Some(queue) = queue.as_deref_mut() else {
         return;
     };
-    let clock = queue
-        .profile
-        .as_ref()
-        .map(|_| crate::time::Instant::now());
+    let clock = queue.profile.as_ref().map(|_| crate::time::Instant::now());
     let mut bytes = 0usize;
     while queue.next < queue.sprites.len() {
         let i = queue.next;
@@ -988,7 +960,14 @@ pub(crate) fn tick(
     if step.status == SimStatus::Running {
         stats.ticks += 1;
         let output = &game.sim.world().output;
-        output::drain(output, &mut sign, &mut audio, &mut shake, Some(&mut transition), true);
+        output::drain(
+            output,
+            &mut sign,
+            &mut audio,
+            &mut shake,
+            Some(&mut transition),
+            true,
+        );
     }
 }
 
@@ -1224,124 +1203,11 @@ pub(crate) fn place_sprite(
     (frame_rect(frame, (w, h), strip), transform)
 }
 
-/// Where `--screenshot` writes.
-#[derive(Resource)]
-pub(crate) struct ScreenshotTo(pub(crate) std::path::PathBuf);
-
-/// The size in physical px a `--screenshot` picture must have (`--window`, or the gallery's
-/// `--ratio`). The window is held at it and a capture of another size is not saved (#861).
-#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) struct ShotSize(pub(crate) UVec2);
-
-/// Why the capture was not saved; the run then exits with an error.
-#[derive(Resource, Default)]
-struct ShotFailed(Option<String>);
-
-/// The time one frame of a `--screenshot` run advances the clocks by (#942).
-pub(crate) const SHOT_FRAME: Duration = Duration::from_nanos(1_000_000_000 / 60);
-
-/// Sets up a `--screenshot` run: the capture at frame 90, the exit at frame 150 and, with `size`,
-/// the window held at that size. Finish with [`shot_result`] on what `App::run` returns.
-///
-/// Every frame advances time by [`SHOT_FRAME`], not by the real frame time, so the fixed clock
-/// (the sim, the HUD timer, the paused timer) and the real-time animations (the loading cherry,
-/// tweens) stand at the same point at frame 90 on any build and machine (#942).
-pub(crate) fn add_screenshot(app: &mut App, path: std::path::PathBuf, size: Option<UVec2>) {
-    app.insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(SHOT_FRAME))
-        .insert_resource(ScreenshotTo(path))
-        .init_resource::<ShotFailed>()
-        .add_systems(Update, (hold_shot_size, take_screenshot).chain());
-    // The layout JSON for the `ui-shots` report, written just before the capture.
-    #[cfg(not(target_arch = "wasm32"))]
-    app.add_systems(Update, dump_layout.before(take_screenshot));
-    if let Some(size) = size {
-        app.insert_resource(ShotSize(size));
-    }
-}
-
-/// On frame 90, writes the settled UI layout to `IWBTG_SHOT_LAYOUT` when it is set (the visual
-/// lane's geometry evidence, #1834). Its own frame counter; registered to run before
-/// [`take_screenshot`], which takes the picture on the same frame.
-#[cfg(not(target_arch = "wasm32"))]
-fn dump_layout(world: &mut World, mut frame: Local<u32>) {
-    *frame += 1;
-    if *frame == 90 {
-        shot_layout::write(world);
-    }
-}
-
-/// The run's outcome: an error when the screenshot was not saved.
+/// The run's outcome.
 pub(crate) fn shot_result(exit: AppExit) -> Result<(), String> {
     match exit {
         AppExit::Success => Ok(()),
-        AppExit::Error(_) => Err("error: the screenshot was not saved".to_string()),
-    }
-}
-
-/// Keeps a `--screenshot` window at the size asked for. The window cannot be resized or
-/// maximized, and a size change from outside (a maximize from the OS or the desktop, a snap) is
-/// undone: on 2026-11-16 a maximized 800x608 check saved a 7680x2071 picture (#861).
-fn hold_shot_size(
-    size: Option<Res<ShotSize>>,
-    mut window: Query<&mut Window, With<bevy::window::PrimaryWindow>>,
-) {
-    let (Some(size), Ok(mut window)) = (size, window.single_mut()) else {
-        return;
-    };
-    if window.resizable || window.enabled_buttons.maximize {
-        window.resizable = false;
-        window.enabled_buttons.maximize = false;
-    }
-    if window.physical_size() != size.0 {
-        window.set_maximized(false);
-        window.resolution.set_physical_resolution(size.0.x, size.0.y);
-    }
-}
-
-/// `None` when a capture of `got` px may be saved, else why not.
-fn shot_size_problem(got: UVec2, want: Option<UVec2>) -> Option<String> {
-    let want = want?;
-    (got != want).then(|| {
-        format!(
-            "error: screenshot is {}x{} px, not the {}x{} asked for (was the window resized or maximized?); not saved",
-            got.x, got.y, want.x, want.y
-        )
-    })
-}
-
-/// Frame 90 asks for a screenshot (the overlay has counted a second by then); frame 150 exits (the file is written by then).
-fn take_screenshot(
-    mut commands: Commands,
-    to: Res<ScreenshotTo>,
-    size: Option<Res<ShotSize>>,
-    failed: Res<ShotFailed>,
-    mut frame: Local<u32>,
-    mut exit: MessageWriter<AppExit>,
-) {
-    use bevy::render::view::screenshot::{Screenshot, ScreenshotCaptured, save_to_disk};
-    *frame += 1;
-    if *frame == 90 {
-        let want = size.map(|s| s.0);
-        let mut save = save_to_disk(to.0.clone());
-        commands.spawn(Screenshot::primary_window()).observe(
-            move |shot: On<ScreenshotCaptured>, mut failed: ResMut<ShotFailed>| {
-                let got = shot.image.size();
-                match shot_size_problem(got, want) {
-                    None => save(shot),
-                    Some(e) => {
-                        eprintln!("{e}");
-                        failed.0 = Some(e);
-                    }
-                }
-            },
-        );
-    }
-    if *frame == 150 {
-        exit.write(if failed.0.is_some() {
-            AppExit::error()
-        } else {
-            AppExit::Success
-        });
+        AppExit::Error(_) => Err("the client exited with an error".to_string()),
     }
 }
 
@@ -1391,9 +1257,7 @@ mod tests {
         match &classic.start.options.start {
             // A save file may be installed (#1748); the room is the game's own start either way.
             iwbtg_sim::room::StartPoint::Room { room, difficulty }
-            | iwbtg_sim::room::StartPoint::RoomWithSave {
-                room, difficulty, ..
-            } => assert_eq!(
+            | iwbtg_sim::room::StartPoint::RoomWithSave { room, difficulty, .. } => assert_eq!(
                 (*room, *difficulty),
                 (first, 0),
                 "Classic opens the game's own first room"
@@ -1425,54 +1289,7 @@ mod tests {
     }
 
     #[test]
-    fn a_screenshot_run_advances_time_by_frames_not_by_the_wall_clock() {
-        use bevy::time::{TimePlugin, TimeUpdateStrategy};
-        let mut app = App::new();
-        app.add_plugins(TimePlugin);
-        add_screenshot(&mut app, "unused.png".into(), None);
-        let strategy = app.world().resource::<TimeUpdateStrategy>();
-        assert!(matches!(strategy, TimeUpdateStrategy::ManualDuration(d) if *d == SHOT_FRAME));
-        // However long a frame really takes, the fixed clock gets the same ticks: the first frame
-        // starts the clock, the other 89 at 1/60 s each are 1.483 s, 74 ticks at 50 Hz (#942).
-        app.insert_resource(Time::<Fixed>::from_hz(50.0));
-        #[derive(Resource, Default)]
-        struct Ticks(u32);
-        app.init_resource::<Ticks>()
-            .add_systems(FixedUpdate, |mut t: ResMut<Ticks>| t.0 += 1);
-        for _ in 0..90 {
-            app.update();
-            std::thread::sleep(Duration::from_micros(200));
-        }
-        assert_eq!(app.world().resource::<Ticks>().0, 74);
-    }
-
-    #[test]
-    fn a_capture_of_another_size_is_not_saved() {
-        let want = Some(UVec2::new(800, 608));
-        assert_eq!(shot_size_problem(UVec2::new(800, 608), want), None);
-        let e = shot_size_problem(UVec2::new(7680, 2071), want).unwrap();
-        assert!(e.contains("7680x2071") && e.contains("800x608"), "{e}");
-        // Without a size asked for, any capture is saved.
-        assert_eq!(shot_size_problem(UVec2::new(7680, 2071), None), None);
-    }
-
-    #[test]
-    fn a_screenshot_window_is_held_at_its_size() {
-        let mut app = App::new();
-        app.insert_resource(ShotSize(UVec2::new(800, 608)))
-            .add_systems(Update, hold_shot_size);
-        // As a maximize on a 7680x2160 monitor at 125% leaves it (#861).
-        let mut window = Window::default();
-        window.resolution.set_physical_resolution(7680, 2071);
-        let id = app.world_mut().spawn((window, bevy::window::PrimaryWindow)).id();
-        app.update();
-        let window = app.world().get::<Window>(id).unwrap();
-        assert_eq!(window.physical_size(), UVec2::new(800, 608));
-        assert!(!window.resizable && !window.enabled_buttons.maximize);
-    }
-
-    #[test]
-    fn the_run_fails_when_the_screenshot_was_not_saved() {
+    fn a_failed_run_exits_with_an_error() {
         assert_eq!(shot_result(AppExit::Success), Ok(()));
         assert!(shot_result(AppExit::error()).is_err());
     }

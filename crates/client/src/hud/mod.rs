@@ -48,18 +48,6 @@ fn parse_elements(s: &str) -> Result<Elements, String> {
 #[derive(Clone, Debug, PartialEq)]
 pub struct Elements(pub Vec<String>);
 
-/// `right,jump`: actions the input display draws as held (screenshot checks).
-fn parse_actions(s: &str) -> Result<u32, String> {
-    s.split(',')
-        .map(str::trim)
-        .filter(|n| !n.is_empty())
-        .try_fold(0, |bits, n| {
-            iwbtg_sim::input::Action::from_name(n)
-                .map(|a| bits | a.bit())
-                .ok_or_else(|| format!("`{n}` is not an action"))
-        })
-}
-
 fn parse_ui_scale(s: &str) -> Result<u32, String> {
     s.trim_end_matches('%')
         .parse()
@@ -68,7 +56,7 @@ fn parse_ui_scale(s: &str) -> Result<u32, String> {
         .ok_or_else(|| "the UI scale is a percentage from 75 to 150".to_string())
 }
 
-/// The HUD's command-line flags. All but the preview flags are saved in the settings file.
+/// The HUD's command-line flags; they are saved in the settings file.
 #[derive(clap::Args, Debug, Default)]
 pub struct HudArgs {
     /// Show these HUD elements (comma-separated): leaderboard, timer, deaths, stage,
@@ -78,19 +66,6 @@ pub struct HudArgs {
     /// Hide these HUD elements (the names of `--hud-show`).
     #[arg(long, value_name = "ELEMENTS", value_parser = parse_elements)]
     pub hud_hide: Option<Elements>,
-    /// Screenshot checks: draw these actions as held in the input display (`right,jump`).
-    #[arg(long, hide = true, value_name = "ACTIONS", value_parser = parse_actions)]
-    pub hud_preview_held: Option<u32>,
-    /// Screenshot checks: a sample leaderboard (local, pace, top, empty, frozen) with its time.
-    #[arg(long, hide = true, value_name = "SAMPLE")]
-    pub hud_preview_leaderboard: Option<leaderboard::Sample>,
-    /// Screenshot checks: start with the HUD hidden, as Shift+Tab leaves it.
-    #[arg(long, hide = true)]
-    pub hud_preview_hidden: bool,
-    /// Screenshot checks: raise this text in the sign box on the run's first tick, as a sign that
-    /// has just spoken leaves it (`view/hud.rs`, #459).
-    #[arg(long, hide = true, value_name = "TEXT")]
-    pub hud_preview_sign: Option<String>,
     /// Scale the side panels (never the game), 75 to 150 percent (Ctrl+= and Ctrl+- step by 5).
     #[arg(long, value_name = "PERCENT", value_parser = parse_ui_scale)]
     pub ui_scale: Option<u32>,
@@ -110,11 +85,7 @@ impl crate::registration::ClientModule for Registration {
         Ok(())
     }
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        _args: HudArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, _args: HudArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(HudPlugin);
     }
 }
@@ -134,24 +105,6 @@ pub fn configure(args: &HudArgs) {
             }
         }
     });
-    let _ = PREVIEW.set(run_info::Preview {
-        held: args.hud_preview_held.unwrap_or(0),
-        leaderboard: args.hud_preview_leaderboard,
-    });
-    let _ = START_HIDDEN.set(args.hud_preview_hidden);
-    let _ = SIGN_PREVIEW.set(args.hud_preview_sign.clone());
-}
-
-/// The preview flags, set once by [`configure`].
-static PREVIEW: std::sync::OnceLock<run_info::Preview> = std::sync::OnceLock::new();
-/// `--hud-preview-hidden`, set once by [`configure`].
-static START_HIDDEN: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
-/// `--hud-preview-sign`, set once by [`configure`].
-static SIGN_PREVIEW: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
-
-/// The text a `--hud-preview-sign` check raises in the view's sign box on the run's first tick.
-pub fn sign_preview() -> Option<&'static str> {
-    SIGN_PREVIEW.get().and_then(|s| s.as_deref())
 }
 
 /// Which HUD elements show (`[hud.show]`).
@@ -199,12 +152,12 @@ impl Plugin for HudPlugin {
         }
         let s = settings::get();
         app.insert_resource(HudOptions(Options {
-            shown: !START_HIDDEN.get().copied().unwrap_or(false),
+            shown: true,
             ui_scale: s.ui_scale as f32 / 100.0,
             integer: s.integer_scale,
         }))
         .insert_resource(Shown(s.hud_show))
-        .insert_resource(PREVIEW.get().copied().unwrap_or_default())
+        .init_resource::<run_info::Preview>()
         .init_resource::<HudLayout>()
         .init_resource::<Suspended>()
         .init_resource::<Paused>()
@@ -501,18 +454,12 @@ mod tests {
     }
 
     #[test]
-    fn element_and_action_lists_parse() {
+    fn element_lists_parse() {
         assert_eq!(
             parse_elements("input, Stage-Deaths"),
             Ok(Elements(vec!["input".to_string(), "stage_deaths".to_string()]))
         );
         assert!(parse_elements("splits").is_err());
-        use iwbtg_sim::input::Action;
-        assert_eq!(
-            parse_actions("right,jump"),
-            Ok(Action::Right.bit() | Action::Jump.bit())
-        );
-        assert!(parse_actions("fly").is_err());
     }
 
     #[test]
@@ -543,7 +490,12 @@ mod tests {
         app.init_resource::<ButtonInput<KeyCode>>()
             .insert_resource(options)
             .init_resource::<Suspended>()
-            .insert_resource(HudLayout(layout::compute(area, 1.0, Vec2::new(800.0, 608.0), options.0)))
+            .insert_resource(HudLayout(layout::compute(
+                area,
+                1.0,
+                Vec2::new(800.0, 608.0),
+                options.0,
+            )))
             .init_resource::<run_info::Look>()
             .init_resource::<leaderboard::Live>()
             .init_resource::<UiScale>()

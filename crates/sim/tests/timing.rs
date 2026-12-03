@@ -12,7 +12,7 @@ use iwbtg_sim::room::RoomRequest;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::sound::DllMode;
-use iwbtg_sim::tick::{self, Hooks};
+use iwbtg_sim::test_support::tick::{self, Hooks};
 use iwbtg_sim::timing::{self, Split, TimingDef, TimingTrigger};
 use iwbtg_sim::world::{Ctx, KindState, SpawnInit, World};
 

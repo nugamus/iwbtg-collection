@@ -1,0 +1,37 @@
+# Written by hand for #1359 (research#281, a1-ground-jump). The control run: the same kid
+# placement at (336, 330) but no water2 created, so the same presses happen in the air and give
+# the double jump. The recorder's `global.music = 0` and `player.s = 1` are dropped (the package
+# declares no such global; room1 holds no killers).
+# Recorder: --object player --room room1 --at 2 --from 2
+source = "eat-the-rori-girl/water2-jump-b"
+kind = "diff"
+open = "first differing frame 63, field gravity: the kid lands on the floor and the trace keeps 0.4; ours is 0 because the package sets no [gravity] block_landing_zeroes = false, so the A1 preset's true applies"
+start = { room = "room_1", difficulty = 0 }
+at = 2
+first_frame = 3
+object = "kid"
+original_object = "player"
+dll_mode = "model"
+seed = 0
+setup = [
+  { frame = 3, target = "kid", set = { x = 336.0, xprevious = 336.0, y = 330.0, yprevious = 330.0 } },
+]
+notes = [
+  "sndJump/sndDJump are the original's GM sound resource indices (6 and 7); the package's sound ids are path order, not GM indices, so no probe column reads them.",
+]
+
+[vars]
+"instance_number(player)" = "instance_number(kid)"
+
+[unprobed]
+"sndJump" = "the original's GM sound resource index; the package's sound ids are path order (no probe column)"
+"sndDJump" = "the original's GM sound resource index; the package's sound ids are path order (no probe column)"
+"place_meeting(x,y+1,water2)" = "no place_meeting probe column"
+"place_meeting(x,y+1,objwater)" = "no place_meeting probe column"
+"place_meeting(x,y+1,block)" = "no place_meeting probe column"
+"place_meeting(x,y+1,nanameblockL)" = "no place_meeting probe column"
+"place_meeting(x,y+2,nanameblockL)" = "no place_meeting probe column"
+"player.s" = "the original's god-mode flag; the package has no such variable (no probe column)"
+
+[rooms]
+"room_1" = "room1"

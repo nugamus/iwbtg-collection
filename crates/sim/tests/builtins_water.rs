@@ -5,7 +5,7 @@ use iwbtg_sim::builtins;
 use iwbtg_sim::def::{Builtin, ClassMask, Params};
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::input::InputFrame;
-use iwbtg_sim::tick;
+use iwbtg_sim::test_support::tick;
 use iwbtg_sim::world::{SpawnInit, World};
 
 use crate::builtins_playerface_water_support::*;
