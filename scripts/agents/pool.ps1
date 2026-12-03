@@ -60,14 +60,14 @@ $lastStatus = [datetime]::MinValue
 while (-not (Test-Path $Stop)) {
     # Refresh worktrees\logs\status.md every 2 minutes.
     if (((Get-Date) - $lastStatus).TotalMinutes -ge 2) { python -I $status *> $null; $lastStatus = Get-Date }
-    foreach ($done in @(Get-Job -Name 'pool-*' -State Completed) + @(Get-Job -Name 'pool-*' -State Failed)) {
+    foreach ($done in @(Get-Job -Name 'pool-*' | Where-Object { $_.State -in 'Completed', 'Failed', 'Stopped' })) {
         $out = (Receive-Job $done 2>&1 | Out-String).Trim()
         Write-PoolLog "finished $($done.Name): $($out -split "`n" | Select-String -Pattern '^\d' | Select-Object -Last 1)"
         Remove-Job $done
         $repo = $done.Name.Split('-')[1]
         & $Worker -Repo $repo -Cleanup *> $null
     }
-    if (@(Get-Job -Name 'pool-*' -State Running).Count -ge $Workers) { Start-Sleep -Seconds 30; continue }
+    if (@(Get-Job -Name 'pool-*' | Where-Object State -eq 'Running').Count -ge $Workers) { Start-Sleep -Seconds 30; continue }
     $next = Get-NextIssue $tried
     if (-not $next) { Start-Sleep -Seconds 600; continue }
     $tried += $next.Key
