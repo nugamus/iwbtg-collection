@@ -1,6 +1,6 @@
 name: Nightly
 # Public nightly alpha builds (#195). A nightly build of `main` for Windows and Linux, packaged
-# like `release.yml`: the client, `showcase.pkg` and the licence files in a zip per platform.
+# like `release.yml`: the client and the licence files in a zip per platform.
 #
 # The build always runs (schedule and `workflow_dispatch`) and uploads the zips as workflow
 # artifacts. Publishing is a separate, opt-in job: it creates the `nightly-<date>` prerelease only
@@ -98,7 +98,6 @@ jobs:
           else
             cp target/release/iwbtg-client "$stage/"
           fi
-          cp -R crates/client/showcase.pkg "$stage/"
           cargo about generate --locked -c docs/legal/about.toml --output-file "$stage/THIRD_PARTY_LICENSES" docs/legal/about.hbs
           cp NOTICE LICENSE "$stage/"
           cp docs/legal/licenses/*.txt "$stage/LICENSES/"
@@ -106,10 +105,9 @@ jobs:
           IWBTG Collection client (nightly)
           =================================
 
-          Run:  iwbtg-client showcase.pkg
+          Run:  iwbtg-client <game>.iwbz   (or with no argument: the main menu on this folder)
 
-          This is an unreleased nightly build of main. showcase.pkg is the bundled package. On
-          Linux the binary needs the usual windowing and audio libraries (Wayland or X11,
+          This is an unreleased nightly build of main. On Linux the binary needs the usual windowing and audio libraries (Wayland or X11,
           libxkbcommon, libxcursor, libxi, libxrandr, libudev, libasound); install your
           distribution's equivalents.
 

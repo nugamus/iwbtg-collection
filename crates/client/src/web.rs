@@ -4,7 +4,7 @@
 //! is absent.
 
 /// The `.iwbz` the page plays when it gives no `?package=`.
-pub const DEFAULT_PACKAGE: &str = "showcase.iwbz";
+pub const DEFAULT_PACKAGE: &str = "game.iwbz";
 
 /// What the page's query string asks for.
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -15,9 +15,9 @@ use crate::ui::backdrop::{Backdrop, dim};
 
 use super::{Scene, WINDOW, init};
 
-/// The folder the client lists as its library: the client package itself (`showcase.pkg`).
+/// The folder the client lists as its library: the test fixtures.
 fn library() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
 /// One headless scene's registry entry: (id, test fn, builder).

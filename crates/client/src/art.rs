@@ -570,21 +570,21 @@ mod tests {
     }
 
     /// Backgrounds and tile layers load through the shared store, as a room build reads them.
-    /// The showcase's first room has three background layers and two tile layers.
+    /// The rooms fixture's play room has three background layers and two tile layers.
     #[test]
     fn room_backgrounds_and_tiles_load_through_the_shared_store() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("showcase.pkg");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rooms.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
         let a = ArtFiles(pkg.files.clone());
         let b = ArtFiles(pkg.files.clone());
-        let art = load_room_art(&a.0, "courtyard").unwrap();
+        let art = load_room_art(&a.0, "stage").unwrap();
         assert_eq!(art.backgrounds.len(), 3);
         assert!(art.color.is_some());
-        let tiles = load_tiles(&a.0, "courtyard").unwrap();
+        let tiles = load_tiles(&a.0, "stage").unwrap();
         assert_eq!(tiles.len(), 2);
         assert!(!tiles[0].tiles.is_empty());
         // The same through the other run's handle, and distinct packages never share a store.
-        assert_eq!(tiles.len(), load_tiles(&b.0, "courtyard").unwrap().len());
+        assert_eq!(tiles.len(), load_tiles(&b.0, "stage").unwrap().len());
         let other = crate::package::open(
             &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg"),
             false,

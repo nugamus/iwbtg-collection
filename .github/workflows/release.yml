@@ -1,12 +1,11 @@
 name: Release
 # Tagged release builds for Windows and Linux (#71). A `v*` tag builds the client, packages it
-# with the showcase package and the licence files, and uploads both zips to that tag's GitHub
+# with the licence files, and uploads both zips to that tag's GitHub
 # release. `workflow_dispatch` runs the same builds and artifacts without creating a release, so
 # the workflow can be validated without publishing anything.
 #
-# The bundle ships the one package in this repository (`crates/client/showcase.pkg`). "Starter
-# games bundled" (five games, a user decision in #51) and the full all-ported-games build wait on
-# #51 and the ported packages; they are the remaining unchecked box on #71. No installer is built:
+# The public repository holds no game. The five starter games (#51, picked by an agent at release
+# time) come from the private games repository; that step is the remaining box on #71. No installer is built:
 # the artifact is a zip the user extracts and runs.
 on:
   push:
@@ -57,7 +56,6 @@ jobs:
           else
             cp target/release/iwbtg-client "$stage/"
           fi
-          cp -R crates/client/showcase.pkg "$stage/"
           cargo about generate --locked -c docs/legal/about.toml --output-file "$stage/THIRD_PARTY_LICENSES" docs/legal/about.hbs
           cp NOTICE LICENSE "$stage/"
           cp docs/legal/licenses/*.txt "$stage/LICENSES/"
@@ -65,9 +63,9 @@ jobs:
           IWBTG Collection client
           =======================
 
-          Run:  iwbtg-client showcase.pkg
+          Run:  iwbtg-client <game>.iwbz   (or with no argument: the main menu on this folder)
 
-          showcase.pkg is the bundled package. On Linux the binary needs the usual windowing and
+          On Linux the binary needs the usual windowing and
           audio libraries (Wayland or X11, libxkbcommon, libxcursor, libxi, libxrandr, libudev,
           libasound); install your distribution's equivalents.
 

@@ -124,7 +124,7 @@ sim, the format or the toolchain. Nightly: release builds and layer 4. Weekly: f
 
 ## Repositories
 
-- `client` (this one, public): code, the format reference, the showcase package.
+- `client` (this one, public): code, the format reference, test fixtures. No game.
 - `research` (private): specs of the originals, traces, the converter, the download and
   VirusTotal gate. Original games run only through its gate.
 - `games` (private): the ported packages, each as source plus a committed `.iwbz`.

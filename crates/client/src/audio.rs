@@ -1096,61 +1096,6 @@ mod tests {
         assert_eq!(s.offset(), Vec2::ZERO);
     }
 
-    #[test]
-    fn the_showcase_starts_its_night_loop_on_the_first_tick() {
-        // The F2 contract `sound/event_model` asserts exactly this shape.
-        use iwbtg_sim::def::SoundId;
-        use iwbtg_sim::input::InputFrame;
-        use iwbtg_sim::room::StartPoint;
-        use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
-
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("showcase.pkg");
-        let pkg = crate::package::open(&dir, false).unwrap();
-        let night = pkg
-            .def
-            .sounds
-            .iter()
-            .position(|s| s.name == "night")
-            .expect("showcase has the night track");
-        let night = SoundId(night as u32);
-        let mut sim = Sim::new(
-            pkg.def.clone(),
-            SimOptions {
-                start: StartPoint::NewGame { difficulty: 0 },
-                seed: 7,
-                dll_mode: DllMode::Model,
-                mode: iwbtg_sim::stripped::PlayMode::Original,
-                map: None,
-            },
-        )
-        .unwrap();
-        // The courtyard's music object runs `every_step_if_not_playing`, so its first Step
-        // (sim tick 0) stops every built-in sound and starts the loop.
-        sim.step(InputFrame::EMPTY);
-        let plays: Vec<SoundOutput> = sim
-            .world()
-            .output
-            .iter()
-            .filter_map(|e| match e {
-                OutputEvent::Sound(s @ SoundOutput::Play { .. }) => Some(s.clone()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            plays.iter().any(|e| matches!(
-                e,
-                SoundOutput::Play {
-                    target: SoundTarget::Builtin(s),
-                    looping: true,
-                    tick: 0,
-                    ..
-                } if *s == night
-            )),
-            "the night loop starts at tick 0: {plays:?}"
-        );
-    }
-
     /// Two runs of one package clone the same sound handles: the OGG bytes are copied once when
     /// the package opens, never per run.
     #[test]

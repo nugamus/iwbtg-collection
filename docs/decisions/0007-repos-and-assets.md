@@ -5,8 +5,9 @@ Status: items marked **owner** are owner-fixed; the rest is open.
 - **owner** Three repos: `client` (public since 2026-11-02), `research` and `games` (private;
   GitHub runs no Actions there, so their checks run locally).
 - **owner** Never commit original binaries, decompiled code or extracted assets to the public
-  repo. Exceptions: the credited Kid sprites in `crates/client/showcase.pkg` (games#34) and the
-  credited files in `crates/client/assets/ui/` (#1608). Add no more.
+  repo. The one exception: the credited files in `crates/client/assets/ui/` (#1608). Add no more.
+- **owner** The public repo holds no game of its own (the showcase package was removed on
+  2026-12-03). Behaviour comes from real games; tests use flat-colour fixtures.
 - **owner** Original games run on the owner's machine only through `research/tools/iwc/gate.py`,
   after VirusTotal found nothing; nothing in `archive/` or `extracted/` is executed directly.
 - Built `.iwbz` packages are committed in the games repo, one file per game.

@@ -33,7 +33,7 @@ port open. Never cut the menu or call the port finished.
 
 | Repository | Visibility | Holds |
 |---|---|---|
-| `iwbtg-collection` (this one) | Public | Client, format, CLI, server, docs. No originals and no game packages; the only game art is the credited Kid sprites in `crates/client/showcase.pkg` and the UI fruit in `crates/client/assets/ui/`. |
+| `iwbtg-collection` (this one) | Public | Client, format, CLI, server, docs. No originals and no game packages; the only game art is the credited UI fruit in `crates/client/assets/ui/`. |
 | `iwbtg-collection-games` | Private | One folder per game: `<game>/package/` (source), `<game>/<game>.iwbz` (built, committed), `<game>/PORT.md`. |
 | `iwbtg-collection-research` | Private | Specs, traces, the converter and the download gate. The ignored `archive/`, `extracted/` and `db/` hold the originals. |
 

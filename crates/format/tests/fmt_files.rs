@@ -23,7 +23,7 @@ fn roots() -> Vec<PathBuf> {
     let manifest = Path::new(env!("CARGO_MANIFEST_DIR"));
     vec![
         manifest.join("tests/valid"),
-        manifest.join("../client/showcase.pkg"),
+        manifest.join("../client/tests/fixtures"),
         manifest.join("../sim/tests/golden/one_room.pkg"),
         manifest.join("../../docs/format/examples"),
     ]

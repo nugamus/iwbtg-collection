@@ -63,7 +63,6 @@ jobs:
           stage="dist/$ARTIFACT"
           mkdir -p "$stage/LICENSES"
           cp target/release/iwbtg-client.exe "$stage/"
-          cp -R crates/client/showcase.pkg "$stage/"
           cargo about generate --locked -c docs/legal/about.toml --output-file "$stage/THIRD_PARTY_LICENSES" docs/legal/about.hbs
           cp NOTICE LICENSE "$stage/"
           cp docs/legal/licenses/*.txt "$stage/LICENSES/"
@@ -80,7 +79,7 @@ jobs:
 
           Or play one package directly (no update checks run in a run):
 
-            iwbtg-client.exe showcase.pkg
+            iwbtg-client.exe <game>.iwbz
 
           This is a development build of main, replaced after every green CI run. The client
           updates its own .exe from this release; saves, settings, stats and packages are never

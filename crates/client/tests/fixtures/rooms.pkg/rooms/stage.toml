@@ -1,0 +1,20 @@
+#:schema ../../../../../../docs/format/schema/v0/room.schema.json
+size = [800, 608]
+file_speed = 50
+views_enabled = false
+background_color = "#090b1e"
+backgrounds = [
+  { image = "sky", tile = [false, false] },
+  { image = "clouds", offset = [0, 200], speed = [-0.25, 0], tile = [true, false] },
+  { image = "hills", offset = [0, 388], tile = [true, false] },
+]
+instances = [
+  { kind = "kid_start", x = 64, y = 544 },
+  { kind = "block", x = 0, y = 576, run = [25, 1], step = [32, 32] },
+  { kind = "block", x = 0, y = 0, run = [25, 1], step = [32, 32] },
+  { kind = "block", x = 0, y = 32, run = [1, 17], step = [32, 32] },
+  { kind = "block", x = 768, y = 32, run = [1, 17], step = [32, 32] },
+  { kind = "block", x = 320, y = 480, run = [3, 1], step = [32, 32] },
+  { kind = "spike", x = 480, y = 544, run = [4, 1], step = [32, 32], dir = "up" },
+  { kind = "music", x = 0, y = 0, track = "theme" },
+]

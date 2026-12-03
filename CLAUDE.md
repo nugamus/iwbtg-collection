@@ -11,9 +11,9 @@ original games, the converter) and `../games` (private: the ported packages).
   test that counts; a sim change that moves a pinned hash needs `cargo xtask repin` and a reason.
 - One game's oddity goes into package data, a script or a profile, never a shared Rust switch.
 - Packages are readable text with sandboxed Rhai scripts. Input reaches the sim only as actions.
-- Never commit original binaries, decompiled code or extracted assets here. The only exceptions:
-  the credited Kid sprites in `crates/client/showcase.pkg` and the credited files in
-  `crates/client/assets/ui/`. Built `.iwbz` files belong in the games repo.
+- Never commit original binaries, decompiled code or extracted assets here. The only exception:
+  the credited files in `crates/client/assets/ui/`. This repo holds no game; test packages are
+  flat-colour fixtures in `crates/*/tests/`. Built `.iwbz` files belong in the games repo.
 - Start the client only with `--mute`. Never capture the screen: use the rendered UI tests or the
   BRP screenshot. A hook enforces both.
 - GitHub issues are the work queue. Work lands through a PR from a branch; `ci-ok` must be green.
@@ -30,7 +30,7 @@ cargo xtask test wasm             browser build in headless Chrome
 cargo xtask live [client args]    dev client with Bevy Remote Protocol on :15702 (bevy_brp MCP)
 cargo xtask repin | regen         re-pin sim hashes | rewrite schemas, script API docs, feel list
 cargo run -p iwbtg-tools -- pkg check|fmt|pack <package>
-cargo run -p iwbtg-client -- --mute crates/client/showcase.pkg
+cargo run -p iwbtg-client -- --mute ../games/<game>/<game>.iwbz
 ```
 
 Pick the smallest layer that proves the change. UI work: add or extend a scenario in

@@ -15,8 +15,8 @@ Build the bundle first (CLAUDE.md, The client in a browser and web.md, Measuring
 
 Examples:
 
-    # the packed showcase, as `CLAUDE.md` builds it
-    python -I crates/client/web/measure_startup.py --package showcase.iwbz
+    # a packed game copied into crates/client/web as game.iwbz
+    python -I crates/client/web/measure_startup.py --package game.iwbz
 
     # 400 generated 256x256 sprites, the content `shell::tests::startup_phases` uses
     python -I crates/client/web/measure_startup.py --synthetic 400 --size 256
@@ -168,8 +168,8 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--web-dir', type=pathlib.Path, default=ROOT / 'crates/client/web',
                         help='folder with index.html and pkg/ (default crates/client/web)')
-    parser.add_argument('--package', default='showcase.iwbz',
-                        help='package in --web-dir to play (default showcase.iwbz)')
+    parser.add_argument('--package', default='game.iwbz',
+                        help='package in --web-dir to play (default game.iwbz)')
     parser.add_argument('--synthetic', type=int, metavar='N',
                         help='instead pack N generated sprites and measure those')
     parser.add_argument('--size', type=int, default=256, help='synthetic sprite size (default 256)')

@@ -22,8 +22,8 @@ def reason(cmd):
 
 
 def test():
-    assert reason('cargo run -p iwbtg-client -- showcase.pkg')
-    assert not reason('cargo run -p iwbtg-client -- --mute showcase.pkg')
+    assert reason('cargo run -p iwbtg-client -- game.iwbz')
+    assert not reason('cargo run -p iwbtg-client -- --mute game.iwbz')
     assert reason('target/debug/iwbtg-client.exe --select x')
     assert not reason('IWBTG_MUTE=1 target/debug/iwbtg-client --select x')
     assert not reason('cargo build -p iwbtg-client && cargo xtask live')

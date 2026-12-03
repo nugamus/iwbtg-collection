@@ -19,7 +19,7 @@ all_sizes = [
 
 [[scenes]]
 id = "shell.menu"
-args = ["--select", "crates/client", "--menu-preview", "initial"]
+args = ["--select", "crates/client/tests/fixtures", "--menu-preview", "initial"]
 covers = [
     "crates/client/src/shell/mod.rs",
     "crates/client/src/shell/menu.rs",
@@ -28,19 +28,19 @@ test = "testkit::scenes::shell_menu"
 
 [[scenes]]
 id = "select.time-attack"
-args = ["--select", "crates/client", "--select-preview", "time-attack"]
+args = ["--select", "crates/client/tests/fixtures", "--select-preview", "time-attack"]
 covers = [
     "crates/client/src/shell/select.rs",
     "crates/client/src/shell/select/*.rs",
 ]
 test = "testkit::scenes::select_time_attack"
 allow.overlap = [
-    ["TextInput", "Search 1 games", "the placeholder sits under the empty editable line"],
+    ["TextInput", "Search ", "the placeholder sits under the empty editable line"],
 ]
 
 [[scenes]]
 id = "settings.overlay"
-args = ["--select", "crates/client", "--settings-preview="]
+args = ["--select", "crates/client/tests/fixtures", "--settings-preview="]
 covers = [
     "crates/client/src/settings_screen.rs",
     "crates/client/src/settings_screen/*.rs",
@@ -116,37 +116,37 @@ test = "testkit::scenes::script_error_page"
 
 [[scenes]]
 id = "settings.calibrate"
-args = ["--select", "crates/client", "--settings-preview=", "--calibrate-preview"]
+args = ["--select", "crates/client/tests/fixtures", "--settings-preview=", "--calibrate-preview"]
 covers = ["crates/client/src/settings_screen/calibrate.rs"]
 test = "testkit::scenes::settings_calibrate"
 
 [[scenes]]
 id = "select.practice"
-args = ["--select", "crates/client", "--practice-preview"]
+args = ["--select", "crates/client/tests/fixtures", "--practice-preview"]
 covers = ["crates/client/src/shell/select/practice.rs"]
 test = "testkit::scenes::select_practice"
 allow.overlap = [
-    ["TextInput", "Search 1 games", "the placeholder sits under the empty editable line"],
+    ["TextInput", "Search ", "the placeholder sits under the empty editable line"],
 ]
 
 [[scenes]]
 id = "select.mod-select"
-args = ["--select", "crates/client", "--mod-select-preview"]
+args = ["--select", "crates/client/tests/fixtures", "--mod-select-preview"]
 covers = ["crates/client/src/shell/select/mod_sheet.rs"]
 test = "testkit::scenes::select_mod_select"
 allow.overlap = [
-    ["TextInput", "Search 1 games", "the placeholder sits under the empty editable line"],
+    ["TextInput", "Search ", "the placeholder sits under the empty editable line"],
 ]
 
 [[scenes]]
 id = "updater.dialog"
-args = ["--select", "crates/client", "--update-preview", "dialog"]
+args = ["--select", "crates/client/tests/fixtures", "--update-preview", "dialog"]
 covers = ["crates/client/src/updater/*.rs"]
 test = "testkit::scenes::updater_dialog"
 
 [[scenes]]
 id = "updater.settings"
-args = ["--select", "crates/client", "--settings-preview=", "--updates-preview"]
+args = ["--select", "crates/client/tests/fixtures", "--settings-preview=", "--updates-preview"]
 covers = ["crates/client/src/updater/ui.rs"]
 test = "testkit::scenes::updater_settings"
 
@@ -158,7 +158,7 @@ test = "testkit::scenes::session_finished"
 
 [[scenes]]
 id = "notice.storage"
-args = ["--select", "crates/client", "--notice-preview", "storage"]
+args = ["--select", "crates/client/tests/fixtures", "--notice-preview", "storage"]
 covers = [
     "crates/client/src/ui/notice.rs",
     "crates/client/src/ui/notifications.rs",

@@ -1,0 +1,10 @@
+#:schema ../../../../../../docs/format/schema/v0/tiles.schema.json
+layers = [
+  { depth = 1000, tileset = "terrain", tiles = [
+    { x = 64, y = 544, src = [0, 32] },
+    { x = 96, y = 544, src = [32, 32] },
+  ] },
+  { depth = 10, tileset = "terrain", tiles = [
+    { x = 0, y = 160, src = [0, 0] },
+  ] },
+]

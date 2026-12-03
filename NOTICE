@@ -46,8 +46,4 @@ and its assets belong to its creators, who can have the game removed from the
 project, its builds and its download server. Game content in this repository is
 listed in that package's CREDITS.md; see docs/legal/licenses/LicenseRef-Game-Content.txt.
 
-The showcase package (crates/client/showcase.pkg) holds five sprites from a fangame,
-credited in its CREDITS.md: the Kid is the character and sprite of I Wanna Be The Guy
-by Kayin, as shipped in the IWBTG fangame engine, taken from waka's I wanna Little
-Trap conversion. They are here, few and credited, by the user's decision of
-2026-11-11. Their owners can have them removed.
+This repository holds no game. Its test packages are flat-colour fixtures made for it.

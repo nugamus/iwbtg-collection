@@ -1,0 +1,7 @@
+#:schema ../../../../../../docs/format/schema/v0/room.schema.json
+# The boot room: no gameplay instances, so a save can never name it.
+size = [800, 608]
+role = "boot"
+file_speed = 50
+views_enabled = false
+instances = []

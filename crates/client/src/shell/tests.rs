@@ -716,22 +716,6 @@ fn startup_phases() {
     );
     std::fs::remove_dir_all(&dir).ok();
 
-    // The same phases on the real showcase package, for a non-synthetic point of comparison.
-    let showcase = Path::new(env!("CARGO_MANIFEST_DIR")).join("showcase.pkg");
-    let started = Instant::now();
-    let pkg = crate::package::open(&showcase, false).unwrap();
-    let open = started.elapsed();
-    let started = Instant::now();
-    let sprites = crate::package::sprite_images(&pkg.files);
-    let decode = started.elapsed();
-    let started = Instant::now();
-    let _prepared = iwbtg_sim::sim::Sim::prepare(&pkg.def).unwrap();
-    let scripts = started.elapsed();
-    eprintln!(
-        "startup phases (showcase.pkg): open {open:?}, sprite decode {decode:?} ({} sprites), \
-         script prepare {scripts:?}",
-        sprites.iter().flatten().count()
-    );
 }
 
 /// A newer staged start replaces an older one; a stale result never commits.

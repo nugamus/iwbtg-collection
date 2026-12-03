@@ -164,14 +164,12 @@ jobs:
           wasm-opt -Oz crates/client/web/pkg/iwbtg-client_bg.wasm -o crates/client/web/pkg/opt.wasm
           mv crates/client/web/pkg/opt.wasm crates/client/web/pkg/iwbtg-client_bg.wasm
       - run: python3 -I crates/client/web/check_size.py crates/client/web/pkg/iwbtg-client_bg.wasm
-      - run: cargo run -q -p iwbtg-tools --locked -- pkg pack crates/client/showcase.pkg -o crates/client/web/showcase.iwbz
       - uses: actions/upload-artifact@v4
         with:
           name: web-bundle
           path: |
             crates/client/web/index.html
             crates/client/web/pkg
-            crates/client/web/showcase.iwbz
           retention-days: 7
       - name: Headless browser smoke test
         timeout-minutes: 8
