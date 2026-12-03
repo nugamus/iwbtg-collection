@@ -2,8 +2,9 @@
 
 use iwbtg_sim::def::{Params, RoomAction, RoomWhen};
 use iwbtg_sim::num::Real;
-use iwbtg_sim::room::{StartPoint, start_game_with};
+use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::test_support::start_game_with;
 use iwbtg_sim::world::{Value, World};
 
 use crate::room_support::*;

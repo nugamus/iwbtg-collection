@@ -23,7 +23,7 @@ use iwbtg_sim::events::{ProbeAct, ProbeLog, ProbeOn, ProbeState, ProbeStep, prob
 use iwbtg_sim::hash::state_hash;
 use iwbtg_sim::input::InputFrame;
 use iwbtg_sim::num::Real;
-use iwbtg_sim::tick::{self, EventRun, Hooks};
+use iwbtg_sim::test_support::tick::{self, EventRun, Hooks};
 use iwbtg_sim::world::{Ctx, Flow, InstId, SimStatus};
 
 use crate::support::{Fx, builder, p, tokens_of};

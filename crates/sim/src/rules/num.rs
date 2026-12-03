@@ -84,8 +84,8 @@ impl NumRules {
     /// decision 0005 does not settle stay the `gm8` ones: truthiness keeps `>= 0.5` until a trace
     /// settles the boundary, and the conversions, the `min`/`max` tie rule, the signed-zero rules
     /// and the float model have no standard contract yet. Where a feel contract needs a forgiving
-    /// boundary, the call site declares a [`crate::num::Tolerance`]; it is not a field here and a
-    /// package cannot set it.
+    /// boundary, the call site declares the bound; it is not a field here and a package cannot
+    /// set it.
     pub const fn standard() -> NumRules {
         NumRules {
             compare: CompareMode::Exact,

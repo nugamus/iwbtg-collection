@@ -25,6 +25,10 @@ schemars = { workspace = true, optional = true }
 wasm-bindgen-test = "0.3"
 
 [dev-dependencies]
+# Exposes `test_support` (the hook and room-host stand-ins the tests drive) for this crate's own
+# tests without putting it in the production surface. Same self-dependency trick as
+# `crates/format/Cargo.toml`'s `schema` feature.
+iwbtg-sim = { path = ".", features = ["test_support"] }
 # Allocation counting for the #1021 measurement harness (`tests/script_prep.rs`). Test-only;
 # `crates/sim/deny.toml` excludes dev dependencies from the sim's runtime graph.
 stats_alloc = "0.1"
@@ -42,6 +46,9 @@ schema = ["dep:schemars"]
 # Trace setup actions (docs/ARCHITECTURE.md; feature rules in
 # docs/ARCHITECTURE.md, Features). Never enabled in the server build.
 trace-setup = []
+# The test hooks, the recording room host and the `_with` entry points; off in every production
+# build (the sim's own tests turn it on through the dev-dependency above).
+test_support = []
 
 [lints]
 workspace = true

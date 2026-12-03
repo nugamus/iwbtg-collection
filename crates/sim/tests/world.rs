@@ -273,7 +273,7 @@ fn platform_hits(handlers: &[ClassMask]) -> (Vec<String>, InstId) {
     let pl = fx.probe(platform, 0.0, 0.0, p("P").style(ProbeLog::Silent));
     fx.touch(pl, true);
     let mut c = fx.ctx();
-    let flow = iwbtg_sim::events::collision_phase_with(&mut c, &HOOKS);
+    let flow = iwbtg_sim::test_support::collision_phase_with(&mut c, &HOOKS);
     assert_eq!(flow, Flow::Continue);
     (kid_collisions(&fx.log()), pl)
 }
@@ -431,7 +431,7 @@ fn t_ord_2(events: &[(&str, &[&str])], kids: &[&str], reverse: bool) -> Vec<(Str
     }
     let mut c = fx.ctx();
     assert_eq!(
-        iwbtg_sim::events::collision_phase_with(&mut c, &HOOKS),
+        iwbtg_sim::test_support::collision_phase_with(&mut c, &HOOKS),
         Flow::Continue
     );
     let name = |id: &str| {
@@ -585,7 +585,7 @@ fn r22_a_pair_with_an_instance_killed_earlier_in_the_phase_is_skipped() {
         }
         let mut c = fx.ctx();
         assert_eq!(
-            iwbtg_sim::events::collision_phase_with(&mut c, &HOOKS),
+            iwbtg_sim::test_support::collision_phase_with(&mut c, &HOOKS),
             Flow::Continue
         );
         let log = fx.log();
@@ -656,7 +656,7 @@ fn draw_is_pure_under_standard_and_mutable_under_gm8() {
             ProbeState::new("P", None).with(step(ProbeOn::Late, ProbeAct::SetGlobal(VarId(0), vr(1.0)))),
         );
         let mut c = fx.ctx();
-        let flow = iwbtg_sim::events::run_phase_with(&mut c, Phase::Draw, &HOOKS);
+        let flow = iwbtg_sim::test_support::run_phase_with(&mut c, Phase::Draw, &HOOKS);
         (flow, fx.w.globals.get(&VarId(0)).cloned(), fx.w.status.clone())
     };
     let (flow, value, status) = run(DrawRules::gm8());
@@ -693,7 +693,7 @@ fn draw_cannot_spawn_under_standard() {
         )),
     );
     let mut c = fx.ctx();
-    let flow = iwbtg_sim::events::run_phase_with(&mut c, Phase::Draw, &HOOKS);
+    let flow = iwbtg_sim::test_support::run_phase_with(&mut c, Phase::Draw, &HOOKS);
     assert_eq!(flow, Flow::Halt);
     assert!(matches!(
         fx.w.status,

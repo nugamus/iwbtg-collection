@@ -7,11 +7,12 @@ use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{Builtin, KindDef, ParamValue, RoomDef, RoomId, ScriptDef, ScriptId, VarId};
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
-use iwbtg_sim::room::{EngineHost, StartPoint, start_game_with};
+use iwbtg_sim::room::{EngineHost, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
 use iwbtg_sim::sound::DllMode;
+use iwbtg_sim::test_support::start_game_with;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
 const RES: VarId = VarId(0);

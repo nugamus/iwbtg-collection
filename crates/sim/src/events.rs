@@ -441,7 +441,7 @@ pub fn run_phase(ctx: &mut Ctx, phase: Phase) -> Flow {
 /// frame) and row 16 (`tick::run_tick_with` does both). `Draw` runs the Draw slot only; the view
 /// follow before it is `tick`'s. `RoomStart` here uses the dispatch order; room entry uses
 /// [`dispatch_each`] (see there).
-pub fn run_phase_with(ctx: &mut Ctx, phase: Phase, hooks: &Hooks) -> Flow {
+pub(crate) fn run_phase_with(ctx: &mut Ctx, phase: Phase, hooks: &Hooks) -> Flow {
     match phase {
         Phase::LatchInput | Phase::Mouse | Phase::TickEnd => Flow::Continue,
         Phase::CapturePrevious => capture_previous_phase(ctx, hooks),
@@ -756,7 +756,7 @@ pub fn collision_phase(ctx: &mut Ctx) -> Flow {
 ///   non-solid `other`, is re-checked under `CollideRules::recheck_nonsolid` (C7b) and runs at
 ///   the current position. The first direction of a pair follows its overlap test directly, so
 ///   it is not tested twice.
-pub fn collision_phase_with(ctx: &mut Ctx, hooks: &Hooks) -> Flow {
+pub(crate) fn collision_phase_with(ctx: &mut Ctx, hooks: &Hooks) -> Flow {
     // Instances that neither handle a collision nor match anyone's handler take part in no
     // event, so the walk leaves them out.
     let targeted = ctx

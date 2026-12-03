@@ -779,7 +779,8 @@ impl Checkpoint {
 
 /// The checkpoint layout before progress flags (#1384): read for a save or replay written by a
 /// build whose [`Checkpoint::FORMAT`] was 1, never written. Its bytes are the format 2 layout
-/// without the trailing flag set.
+/// without the trailing flag set. The client's compatibility fixtures construct one
+/// (`crates/client/src/savefile.rs`).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct CheckpointV1 {
     /// The stored format, 1.
@@ -848,7 +849,8 @@ impl CheckpointV1 {
 
 /// The checkpoint layout before saved globals (#1775): read for a save or replay written by a
 /// build whose [`Checkpoint::FORMAT`] was 2, never written. Its bytes are the format 3 layout
-/// without the trailing saved-globals map.
+/// without the trailing saved-globals map. The client's compatibility fixtures construct one
+/// (`crates/client/src/savefile.rs`).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct CheckpointV2 {
     /// The stored format, 2.
