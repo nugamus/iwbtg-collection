@@ -1,0 +1,41 @@
+# kaenbyou's audible feedback (F2): the Kid's sound roles, by the spec rule that plays each
+# (B-031 jump, B-032 double jump, B-028 shoot). The death sound is the engine's delayed
+# `death_sound` object (a music fade with `death_2`), not a `[sounds]` role, so it is not here.
+# The original's BPM/beat music system (objmiku) is unbuilt. rTraps places no vine, so the
+# vine-kick role (B-035/B-036) has no event in this room.
+id = "audio/kaenbyou_sounds"
+impact = "F2"
+package = "kaenbyou"
+start = { room = "traps", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["spec:B-028", "spec:B-031", "spec:B-032"]
+
+inputs = """
+frame 3: press shoot
+frame 4: release shoot
+frame 5: press jump
+frame 6: release jump
+frame 7: press jump
+frame 8: release jump
+frame 20: end
+"""
+
+# The shoot press creates a bullet and plays its sound.
+[[assert]]
+tick = 4
+kid_count = 1
+sound = { event = "play", sound = "shoot", tick = 3 }
+
+# A grounded press plays the jump sound on the pressed step.
+[[assert]]
+tick = 6
+kid_count = 1
+sound = { event = "play", sound = "jump", tick = 5 }
+
+# The air press plays the double jump sound.
+[[assert]]
+tick = 8
+kid_count = 1
+sound = { event = "play", sound = "d_jump", tick = 7 }
