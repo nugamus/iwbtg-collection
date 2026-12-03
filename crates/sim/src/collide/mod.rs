@@ -15,7 +15,7 @@ pub mod resolve;
 pub mod xform;
 
 pub use bbox::{PlacedMask, instance_box, place_at, place_origin, reported_box};
-pub use bounce::{move_bounce_all, move_bounce_solid};
+pub use bounce::{move_bounce_all, move_bounce_solid, move_bounce_target};
 pub use contact::{
     ContactFace, ContactMove, ContactStop, move_contact_solid, move_outside_solid, resolve_contact_move,
 };

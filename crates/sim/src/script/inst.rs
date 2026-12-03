@@ -19,7 +19,7 @@ use super::budget::cost;
 use super::docs::Docs;
 use super::host::Shared;
 use crate::alarm;
-use crate::collide::bounce::{Against, move_bounce};
+use crate::collide::bounce::{Against, move_bounce, move_bounce_target};
 use crate::def::class::{kind_classes, kind_params, picks_other_kind};
 use crate::def::script::ValueModel;
 use crate::def::{ClassMask, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
@@ -735,6 +735,20 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
                     .map_err(sim_err)
             });
         }
+        let s = Rc::clone(shared);
+        docs.add(
+            "move_bounce",
+            "`i.move_bounce(target, precise)`: the Bounce action against a collision target: a role (`\"block\"`, `\"killer\"`), `\"all\"`, a kind (with the kinds derived from it) or an instance, as `place_meeting` takes. A sample point is blocked when the instance's mask there meets the target, so `\"all\"` is `move_bounce_all`; `move_bounce_solid` tests the solid flag instead. As the other two, only `hspeed` and `vspeed` change, never the position, and a literal target is checked at load.",
+        );
+        engine.register_fn(
+            "move_bounce",
+            move |i: &mut Inst, tgt: Dynamic, precise: bool| -> Res<()> {
+                let t = s.with_world(|_, host| super::collide::target(host, &tgt, "move_bounce"))??;
+                let i = *i;
+                s.with_ctx(|ctx| move_bounce_target(ctx, i.0, precise, t))?
+                    .map_err(sim_err)
+            },
+        );
         let s = Rc::clone(shared);
         docs.add("instance_create", "Creates an instance of a kind at (`x`, `y`) and runs its Create event; an optional map sets its parameters and its `sprite_index` (a sprite id string, or `()`, applied before Create). Params that match a `[defaults.<kind>]` variant (`spike` with `dir: \"down\"`) take the variant's kind, with its sprite and mask, as a placed instance does. Params that pick a class or an event set (water `variant`, vine `side`, killer `bounce`, ...) take the kind the loader derived with those values; an error when there is none. Returns the handle.");
         engine.register_fn(
