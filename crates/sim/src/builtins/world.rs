@@ -43,7 +43,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, legacy, param_bool, param_enum, param_real, real,
+    state_mut, state_of,
 };
 use crate::def::{KindDef, ParamValue, Params, RestartTrigger, RoomRole};
 use crate::error::SimError;
@@ -57,78 +58,26 @@ use crate::world::{Ctx, Flow, InstId, KindState, World};
 const PAUSES: &[&str] = &["none", "deactivate"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "latch_cleared_by_world",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "pause",
-        ty: ParamType::Enum(PAUSES),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["keep-celebrating-for-xia"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "pause_delay",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "mute",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "timer_per_tick",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "timer_play_rooms_only",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "timer_needs_fps",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "timer_stops_on_clear",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "clear_triggers_to",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["poronkusema"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "clear_switches_on_room_end",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["go-the-spook-house"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    flag("latch_cleared_by_world"),
+    legacy(
+        enumerated("pause", PAUSES),
+        &["keep-celebrating-for-xia"],
+        None,
+        1269,
+    ),
+    real("pause_delay"),
+    flag("mute"),
+    real("timer_per_tick"),
+    flag("timer_play_rooms_only"),
+    flag("timer_needs_fps"),
+    flag("timer_stops_on_clear"),
+    legacy(real("clear_triggers_to"), &["poronkusema"], None, 1269),
+    legacy(
+        flag("clear_switches_on_room_end"),
+        &["go-the-spook-house"],
+        None,
+        1269,
+    ),
 ];
 
 /// The world's settings and pause state.

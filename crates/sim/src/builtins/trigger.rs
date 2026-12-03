@@ -28,8 +28,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error, param_kind,
-    param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, legacy, param_bool, param_enum,
+    param_error, param_kind, param_real, real, state_mut, state_of,
 };
 use crate::def::{KindDef, KindId, Params};
 use crate::error::SimError;
@@ -47,74 +47,26 @@ const MODELS: &[&str] = &[
 const ARRAYS: &[&str] = &["trigger", "stop"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "trg",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "model",
-        ty: ParamType::Enum(MODELS),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "need_key",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    real("trg"),
+    enumerated("model", MODELS),
+    real("need_key"),
     ParamSpec {
         name: "group",
         ty: ParamType::Kind,
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "array",
-        ty: ParamType::Enum(ARRAYS),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "reset",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    enumerated("array", ARRAYS),
+    flag("reset"),
     ParamSpec {
         name: "sound",
         ty: ParamType::Sound,
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "one_shot_destroy",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["showdown"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "sets_frame",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["showdown"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "size",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    legacy(flag("one_shot_destroy"), &["showdown"], None, 1269),
+    legacy(flag("sets_frame"), &["showdown"], None, 1269),
+    real("size"),
 ];
 
 /// How a trigger tells its traps (the trap's `trigger_model` uses the same words).

@@ -19,8 +19,8 @@ use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error, param_real,
-    state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, param_bool, param_enum, param_error, param_real,
+    real, state_mut, state_of,
 };
 use crate::collide::Target;
 use crate::collide::query::collision_line;
@@ -35,42 +35,12 @@ use crate::world::{Ctx, Flow, InstId, Value};
 const PATH_END: &[&str] = &["stop", "restart", "continue", "reverse"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "path",
-        ty: ParamType::Real,
-        required: true,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "speed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "scale",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "path_end",
-        ty: ParamType::Enum(PATH_END),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "start_on_touch",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "keep_moving_when_kid_absent",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    real("path").required(),
+    real("speed"),
+    real("scale"),
+    enumerated("path_end", PATH_END),
+    flag("start_on_touch"),
+    flag("keep_moving_when_kid_absent"),
 ];
 
 /// A path platform settings and state.

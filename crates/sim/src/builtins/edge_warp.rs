@@ -23,7 +23,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::warp::{KIDS, WarpState};
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_error, param_real, state_of};
+use super::{
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, legacy, param_enum, param_error, param_real,
+    real, state_of,
+};
 use crate::def::{KindDef, ParamValue, Params, RoomId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -43,29 +46,10 @@ const fn room(name: &'static str) -> ParamSpec {
 }
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["go-the-spook-house"],
-            values: None,
-            issue: 1268,
-        }),
-    },
+    legacy(enumerated("mode", MODES), &["go-the-spook-house"], None, 1268),
     room("room_to"),
-    ParamSpec {
-        name: "warp_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "warp_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    real("warp_x"),
+    real("warp_y"),
     ParamSpec {
         name: "left_room",
         ty: ParamType::Room,

@@ -39,8 +39,8 @@ use serde::{Deserialize, Serialize};
 
 use super::trigger::{self, MODEL_WORDS, Model};
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error, param_kind,
-    param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, legacy, param_bool, param_enum,
+    param_error, param_kind, param_real, real, state_mut, state_of,
 };
 use crate::alarm;
 use crate::collide::bbox::{instance_box, real_of};
@@ -55,45 +55,14 @@ const LAUNCH: &[&str] = &["velocity", "angle", "path", "move_to", "step_toward"]
 const STOPPER: &[&str] = &["none", "zero_speed", "flush"];
 const PATH_END: &[&str] = &["stop", "restart", "continue", "reverse"];
 
-const fn real(name: &'static str) -> ParamSpec {
-    ParamSpec {
-        name,
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    }
-}
-
-const fn flag(name: &'static str) -> ParamSpec {
-    ParamSpec {
-        name,
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    }
-}
-
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "trigger_id",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["go-the-spook-house"],
-            values: None,
-            issue: 1267,
-        }),
-    },
-    ParamSpec {
-        name: "trigger_model",
-        ty: ParamType::Enum(MODEL_WORDS),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["go-the-spook-house"],
-            values: None,
-            issue: 1267,
-        }),
-    },
+    legacy(real("trigger_id"), &["go-the-spook-house"], None, 1267),
+    legacy(
+        enumerated("trigger_model", MODEL_WORDS),
+        &["go-the-spook-house"],
+        None,
+        1267,
+    ),
     ParamSpec {
         name: "trigger_kind",
         ty: ParamType::Kind,
@@ -112,110 +81,27 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "launch",
-        ty: ParamType::Enum(LAUNCH),
-        required: false,
-        // `launch` is the general trap form; only `step_toward` is go-the-spook-house's
-        // switch-trap behaviour, so only that value carries the legacy warning (#1795).
-        legacy: Some(super::LegacyParam {
-            games: &["go-the-spook-house"],
-            values: Some(&["step_toward"]),
-            issue: 1267,
-        }),
-    },
-    ParamSpec {
-        name: "hspeed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["showdown"],
-            values: None,
-            issue: 1267,
-        }),
-    },
-    ParamSpec {
-        name: "vspeed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["showdown"],
-            values: None,
-            issue: 1267,
-        }),
-    },
+    legacy(
+        enumerated("launch", LAUNCH),
+        &["go-the-spook-house"],
+        Some(&["step_toward"]),
+        1267,
+    ),
+    legacy(real("hspeed"), &["showdown"], None, 1267),
+    legacy(real("vspeed"), &["showdown"], None, 1267),
     real("dir"),
     real("speed"),
     real("path"),
     real("path_speed"),
-    ParamSpec {
-        name: "path_end",
-        ty: ParamType::Enum(PATH_END),
-        required: false,
-        legacy: None,
-    },
+    enumerated("path_end", PATH_END),
     flag("path_absolute"),
     real("path_scale"),
-    ParamSpec {
-        name: "endx",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["little-runner"],
-            values: None,
-            issue: 1267,
-        }),
-    },
-    ParamSpec {
-        name: "endy",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["little-runner"],
-            values: None,
-            issue: 1267,
-        }),
-    },
-    ParamSpec {
-        name: "hspd",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["little-runner"],
-            values: None,
-            issue: 1267,
-        }),
-    },
-    ParamSpec {
-        name: "vspd",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["little-runner"],
-            values: None,
-            issue: 1267,
-        }),
-    },
-    ParamSpec {
-        name: "to_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["go-the-spook-house"],
-            values: None,
-            issue: 1267,
-        }),
-    },
-    ParamSpec {
-        name: "to_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["go-the-spook-house"],
-            values: None,
-            issue: 1267,
-        }),
-    },
+    legacy(real("endx"), &["little-runner"], None, 1267),
+    legacy(real("endy"), &["little-runner"], None, 1267),
+    legacy(real("hspd"), &["little-runner"], None, 1267),
+    legacy(real("vspd"), &["little-runner"], None, 1267),
+    legacy(real("to_x"), &["go-the-spook-house"], None, 1267),
+    legacy(real("to_y"), &["go-the-spook-house"], None, 1267),
     real("alm"),
     real("alm2"),
     real("alm3"),
@@ -225,24 +111,15 @@ const SPECS: &[ParamSpec] = &[
     real("h3"),
     real("v3"),
     flag("flag_guard"),
-    ParamSpec {
-        name: "stop_on_stopper",
-        ty: ParamType::Enum(STOPPER),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["get-the-rainbow-feather"],
-            values: None,
-            issue: 1267,
-        }),
-    },
+    legacy(
+        enumerated("stop_on_stopper", STOPPER),
+        &["get-the-rainbow-feather"],
+        None,
+        1267,
+    ),
     flag("depth_reveal"),
     flag("destroy_outside_room"),
-    ParamSpec {
-        name: "kind",
-        ty: ParamType::Enum(&["killer", "block", "cover", "other"]),
-        required: false,
-        legacy: None,
-    },
+    enumerated("kind", &["killer", "block", "cover", "other"]),
     ParamSpec {
         name: "sound",
         ty: ParamType::Sound,

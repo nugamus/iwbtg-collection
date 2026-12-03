@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
 use super::{
-    BuiltinOutput, BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_error, state_of,
+    BuiltinOutput, BuiltinState, ParamError, ParamSpec, ParamType, enumerated, param_enum, param_error,
+    state_of,
 };
 use crate::collide::Target;
 use crate::collide::query::place_meeting;
@@ -33,12 +34,7 @@ const SPECS: &[ParamSpec] = &[
         required: true,
         legacy: None,
     },
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: None,
-    },
+    enumerated("mode", MODES),
 ];
 
 /// A sign's settings.

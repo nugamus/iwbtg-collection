@@ -42,8 +42,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinOutput, BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error,
-    param_real, state_mut, state_of,
+    BuiltinOutput, BuiltinState, ParamError, ParamSpec, enumerated, flag, param_bool, param_enum,
+    param_error, param_real, real, state_mut, state_of,
 };
 use crate::alarm;
 use crate::def::{EngineKind, KindDef, ParamValue, Params};
@@ -59,60 +59,15 @@ use crate::world::{Ctx, Flow, InstId, SpawnInit};
 const MODES: &[&str] = &["random_dir", "angle_sweep", "particles"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "life",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "per_step",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "speed_max",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "chance",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "per_angle",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "flipped",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "destroyed_by_restart",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "outlives_stream",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    enumerated("mode", MODES),
+    real("life"),
+    real("per_step"),
+    real("speed_max"),
+    real("chance"),
+    real("per_angle"),
+    flag("flipped"),
+    flag("destroyed_by_restart"),
+    flag("outlives_stream"),
 ];
 
 /// How the emitter makes blood.

@@ -26,7 +26,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_real, state_mut, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_real, real, state_mut, state_of};
 use crate::alarm;
 use crate::def::{KindDef, ParamValue, Params, SoundId};
 use crate::error::SimError;
@@ -48,12 +48,7 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "start_volume",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    real("start_volume"),
 ];
 
 /// The fade floor: `now_vol` stops dropping once it is below this.

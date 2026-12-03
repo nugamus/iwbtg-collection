@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_real, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, flag, legacy, param_bool, param_real, real, state_of};
 use crate::collide::move_bounce_solid;
 use crate::def::{KindDef, ParamValue, Params};
 use crate::error::SimError;
@@ -23,72 +23,15 @@ use crate::num::{self, Real};
 use crate::world::{Ctx, Flow, InstId};
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "image_speed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["animus"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "hspeed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "vspeed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "scale",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["little-runner"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "visible",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "depth",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "destroy_outside_room",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "kill_outside_view",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "bounce",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["animus"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    legacy(real("image_speed"), &["animus"], None, 1269),
+    real("hspeed"),
+    real("vspeed"),
+    legacy(real("scale"), &["little-runner"], None, 1269),
+    flag("visible"),
+    real("depth"),
+    flag("destroy_outside_room"),
+    flag("kill_outside_view"),
+    legacy(flag("bounce"), &["animus"], None, 1269),
 ];
 
 /// A killer's per-instance settings.

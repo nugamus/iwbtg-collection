@@ -12,7 +12,9 @@
 //!
 //! Tested against the real sound model in `tests/builtins_music.rs`.
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error};
+use super::{
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, param_bool, param_enum, param_error,
+};
 use crate::def::{KindDef, ParamValue, Params, SoundId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -28,24 +30,9 @@ const SPECS: &[ParamSpec] = &[
         required: true,
         legacy: None,
     },
-    ParamSpec {
-        name: "loop",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "respects_music_off",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    flag("loop"),
+    enumerated("mode", MODES),
+    flag("respects_music_off"),
 ];
 
 /// A music instance's settings.

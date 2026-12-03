@@ -20,7 +20,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_of};
+use super::{
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, legacy, param_bool, param_enum,
+    param_real, real, state_of,
+};
 use crate::def::{ClassMask, EngineKind, KindDef, ParamValue, Params, RoomId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -36,60 +39,15 @@ const SPECS: &[ParamSpec] = &[
         required: true,
         legacy: None,
     },
-    ParamSpec {
-        name: "warp_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "warp_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "transition",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "transition_steps",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_collide",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "visible",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "zero_axis",
-        ty: ParamType::Enum(ZERO_AXIS),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "screen_shift",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "clear_rising",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    real("warp_x"),
+    real("warp_y"),
+    real("transition"),
+    real("transition_steps"),
+    flag("on_collide"),
+    flag("visible"),
+    enumerated("zero_axis", ZERO_AXIS),
+    real("screen_shift"),
+    flag("clear_rising"),
     ParamSpec {
         name: "gate_bosses",
         ty: ParamType::List(&ParamType::Real),
@@ -102,22 +60,13 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "gate_need",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "gate_closed",
-        ty: ParamType::Enum(GATE_CLOSED),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["keep-celebrating-for-xia"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    real("gate_need"),
+    legacy(
+        enumerated("gate_closed", GATE_CLOSED),
+        &["keep-celebrating-for-xia"],
+        None,
+        1269,
+    ),
 ];
 
 /// `gate_closed` values.

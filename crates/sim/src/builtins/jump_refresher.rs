@@ -12,7 +12,8 @@ use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_error, param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, enumerated, legacy, param_enum, param_error, param_real, real,
+    state_mut, state_of,
 };
 use crate::alarm;
 use crate::def::{KindDef, Params};
@@ -25,22 +26,8 @@ use crate::world::{Ctx, Flow, InstId};
 const TJUMP: &[&str] = &["none", "set", "clear"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "hide_ticks",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["showdown"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "tjump",
-        ty: ParamType::Enum(TJUMP),
-        required: false,
-        legacy: None,
-    },
+    legacy(real("hide_ticks"), &["showdown"], None, 1269),
+    enumerated("tjump", TJUMP),
 ];
 
 /// A refresher settings and state.
