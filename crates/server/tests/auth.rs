@@ -1,6 +1,8 @@
 //! Registration and password sign-in through the real router (#156; docs/ARCHITECTURE.md, Accounts
 //! and sign-in).
 
+use std::time::Duration;
+
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
@@ -10,7 +12,7 @@ use tower::ServiceExt;
 
 use iwbtg_server::db;
 
-use crate::support::TempDir;
+use crate::support::{TempDir, hash_slot};
 
 /// Exactly 15 characters: the documented floor without a breach list.
 const PASSWORD: &str = "fifteen chars!!";
@@ -26,6 +28,7 @@ async fn pool(tag: &str) -> (TempDir, SqlitePool) {
 
 /// Sends one request through the real router and returns the raw pieces.
 async fn send(pool: &SqlitePool, request: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let _hash_slot = hash_slot().await;
     let response = iwbtg_server::app(pool.clone(), None)
         .oneshot(request)
         .await
@@ -324,6 +327,26 @@ async fn a_wrong_password_and_an_unknown_account_get_the_same_401() {
     assert_eq!(wrong_body, unknown_body);
 }
 
+/// The request helpers take the shared hash gate, so a helper changed to bypass it fails here
+/// instead of flaking in a full parallel run (#1634).
+#[tokio::test]
+async fn a_sign_in_waits_for_the_hash_gate() {
+    let (_dir, pool) = pool("hash-gate").await;
+    register(&pool, "Queued", None, PASSWORD).await;
+
+    let slot = hash_slot().await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), sign_in(&pool, "Queued", PASSWORD))
+            .await
+            .is_err(),
+        "the sign-in did not wait for the hash gate"
+    );
+    drop(slot);
+
+    let (status, _) = sign_in(&pool, "Queued", PASSWORD).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
 #[tokio::test]
 async fn email_is_optional_and_missing_addresses_do_not_collide() {
     let (_dir, pool) = pool("no-email").await;
@@ -545,6 +568,7 @@ async fn a_form_error_re_renders_the_form_with_the_message() {
 
 /// Sends a request through an existing router, so limiter state survives across requests.
 async fn shared(router: &axum::Router, request: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let _hash_slot = hash_slot().await;
     let response = router.clone().oneshot(request).await.expect("router must answer");
     let status = response.status();
     let headers = response.headers().clone();

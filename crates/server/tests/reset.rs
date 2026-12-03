@@ -19,7 +19,7 @@ use tower::ServiceExt;
 use iwbtg_server::db;
 use iwbtg_server::mail::Mailer;
 
-use crate::support::TempDir;
+use crate::support::{TempDir, hash_slot};
 
 const OLD_PASSWORD: &str = "fifteen chars!!";
 const NEW_PASSWORD: &str = "sixteen chars!!!";
@@ -97,6 +97,7 @@ async fn fixture(tag: &str) -> Fixture {
 }
 
 async fn post(router: &Router, uri: &str, ip: &str, body: Value) -> (StatusCode, Value) {
+    let _hash_slot = hash_slot().await;
     let response = router
         .clone()
         .oneshot(
@@ -143,6 +144,7 @@ async fn form_post(
     fields: &[(&str, &str)],
     cookie: Option<&str>,
 ) -> (StatusCode, HeaderMap, String) {
+    let _hash_slot = hash_slot().await;
     let body = serde_urlencoded::to_string(fields).expect("a form body");
     let mut request = Request::post(uri)
         .header(header::CONTENT_TYPE, "application/x-www-form-urlencoded")
