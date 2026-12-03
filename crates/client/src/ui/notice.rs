@@ -13,16 +13,18 @@
 use std::collections::HashSet;
 use std::sync::Mutex;
 
+use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
 use bevy::text::LineBreak;
+use bevy::ui::UiTargetCamera;
 
 use super::fonts::Type;
 use super::icons::{Icon, icon};
 use super::motion::{Ease, OffsetX, OffsetY, Opacity, Tween};
 use super::shape::{Band, Shape, Side, UiOpacity};
 use super::tokens;
-use crate::locale;
 use super::widgets::text;
+use crate::locale;
 
 /// What a notice is about: its heading and whether it shows once per session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -107,9 +109,7 @@ impl Kind {
         match self {
             Kind::Storage => tokens::AMBER,
             Kind::Drop => tokens::BEHIND,
-            Kind::Library | Kind::Pad | Kind::Controls | Kind::Update | Kind::UpdateReady => {
-                tokens::RANKED
-            }
+            Kind::Library | Kind::Pad | Kind::Controls | Kind::Update | Kind::UpdateReady => tokens::RANKED,
             // Amber, like the Unranked pill: it warns that nothing will be kept.
             Kind::NoSaves => tokens::AMBER,
         }
@@ -266,7 +266,25 @@ fn show(
     }
 }
 
+/// The camera the notices draw on. Camera order decides compositing, so it must be above every
+/// screen's camera: the HUD's (10), the pause page's (15) and the loading, results and session
+/// pages' (20). A `GlobalZIndex` alone cannot lift a notice over another camera (#1843).
+#[derive(Component)]
+struct NoticeCamera;
+
 fn spawn_stack(commands: &mut Commands) -> Entity {
+    let camera = commands
+        .spawn((
+            Camera2d,
+            Camera {
+                order: 40,
+                clear_color: ClearColorConfig::None,
+                ..default()
+            },
+            RenderLayers::none(),
+            NoticeCamera,
+        ))
+        .id();
     commands
         .spawn((
             Node {
@@ -280,8 +298,9 @@ fn spawn_stack(commands: &mut Commands) -> Entity {
                 ..default()
             },
             Pickable::IGNORE,
-            // Over the HUD (10) and the pause overlay (20).
+            // Over every other node of its camera.
             GlobalZIndex(30),
+            UiTargetCamera(camera),
             Stack,
         ))
         .id()
@@ -349,7 +368,11 @@ fn notice(kind: Kind, message: &str, from_above: bool) -> impl Bundle + use<> {
                 children![icon(kind.icon(), 16.0, tone), text(kind.heading(), HEADING, tone)],
             ),
             (
-                text(&clip(&kind.body(message)), Type::barlow(14.0, 500), tokens::ROW_NAME),
+                text(
+                    &clip(&kind.body(message)),
+                    Type::barlow(14.0, 500),
+                    tokens::ROW_NAME
+                ),
                 TextLayout::linebreak(LineBreak::WordOrCharacter),
             ),
             (
@@ -407,7 +430,11 @@ fn age(
         notice.age += time.delta_secs();
         // The bar under the message runs down over the hold.
         let left = Val::Percent(100.0 * (1.0 - notice.age / HOLD).clamp(0.0, 1.0));
-        for bar in children.iter().filter_map(|c| kids.get(c).ok()).flat_map(|k| k.iter()) {
+        for bar in children
+            .iter()
+            .filter_map(|c| kids.get(c).ok())
+            .flat_map(|k| k.iter())
+        {
             if let Ok(mut node) = bars.get_mut(bar)
                 && node.width != left
             {

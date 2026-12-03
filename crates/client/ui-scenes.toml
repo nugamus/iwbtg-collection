@@ -166,6 +166,21 @@ covers = [
 test = "testkit::scenes::notice_storage"
 
 [[scenes]]
+id = "notice.over-pause"
+args = [
+    "crates/client/tests/fixtures/clear.pkg",
+    "--pause-preview",
+    "continue",
+    "--notice-preview",
+    "storage",
+]
+covers = [
+    "crates/client/src/ui/notice.rs",
+    "crates/client/src/pause.rs",
+]
+test = "testkit::scenes::notice_over_pause"
+
+[[scenes]]
 id = "overlay.debug"
 args = ["crates/client/tests/fixtures/clear.pkg", "--overlay"]
 covers = ["crates/client/src/overlay.rs"]
