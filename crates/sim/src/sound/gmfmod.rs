@@ -162,17 +162,25 @@ pub fn sound_set_group(ctx: &mut Ctx, sound: Real, grp: Real) -> Real {
     let (Some(g), Some(n)) = (group(grp), id(sound)) else {
         return Real::ZERO;
     };
+    let Some(i) = n.checked_sub(1).and_then(|i| usize::try_from(i).ok()) else {
+        return Real::ZERO;
+    };
     let st = &mut ctx.w.sound.gmfmod;
-    let slot = usize::try_from(n.saturating_sub(1))
-        .ok()
-        .and_then(|i| st.sounds.get_mut(i));
-    match (n, slot) {
-        (1.., Some(s)) => {
-            s.group = u8::try_from(g).unwrap_or(0);
-            Real::ONE
-        }
-        _ => Real::ZERO,
-    }
+    let Some(s) = st.sounds.get_mut(i) else {
+        return Real::ZERO;
+    };
+    s.group = u8::try_from(g).unwrap_or(0);
+    let group = s.group;
+    let tick = ctx.w.tick;
+    emit(
+        ctx,
+        SoundOutput::Group {
+            sound: n,
+            group,
+            tick,
+        },
+    );
+    Real::ONE
 }
 
 fn start(ctx: &mut Ctx, sound: Real, paused: bool, looping: bool) -> Real {

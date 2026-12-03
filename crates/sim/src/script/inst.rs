@@ -857,7 +857,9 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "emit",
-            "Queues a named signal for the client (a sound cue, a flash); at most 64 bytes.",
+            "The client plays the package sound with exactly this name once, at full volume (its \
+             sidecar `volume` is ignored), with no loop and no music sync; a name no sound has is \
+             silent. At most 64 bytes.",
         );
         engine.register_fn("emit", move |name: ImmutableString| -> Res<()> {
             if name.len() > 64 {
