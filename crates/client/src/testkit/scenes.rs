@@ -97,6 +97,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_notice_storage,
         ),
         (
+            "notice.over-pause",
+            "testkit::scenes::notice_over_pause",
+            build_notice_over_pause,
+        ),
+        (
             "overlay.debug",
             "testkit::scenes::overlay_debug",
             build_overlay_debug,
@@ -273,11 +278,11 @@ pub(crate) fn build_results_pb() -> Scene {
     scene
 }
 
-/// The HUD over a live run (`hud.run`): the screen plugin's layout, the game camera, the HUD
-/// columns and the backdrop key art, all headless (#1850).
-pub(crate) fn build_hud_run() -> Scene {
-    let mut scene = run_scene("hud.run", 15);
-    scene.expect_run_screen = Some(RunScreen::Playing);
+/// A live run's app up to (not including) entering it: the screen plugin's layout, the game
+/// camera and the HUD's columns and camera, all headless (#1850). The caller adds any screen that
+/// must start its run resources on entering the run, then calls [`enter_run`].
+fn hud_scene(id: &'static str, min_nodes: usize) -> Scene {
+    let mut scene = run_scene(id, min_nodes);
     scene.expect_dim = Some(dim::GAMEPLAY);
     // `screen::apply` sizes the game from the view the view plugin normally publishes, and puts
     // the game camera on that rectangle. `ArtPlugin` and the view plugin normally publish the
@@ -311,7 +316,39 @@ pub(crate) fn build_hud_run() -> Scene {
         .resource_mut::<crate::hud::Shown>()
         .0
         .session = true;
+    scene
+}
+
+/// The HUD over a live run (`hud.run`).
+pub(crate) fn build_hud_run() -> Scene {
+    let mut scene = hud_scene("hud.run", 15);
+    scene.expect_run_screen = Some(RunScreen::Playing);
     enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
+
+/// A notice posted while the pause menu is open (`notice.over-pause`, #1843): the notice draws
+/// over the page, on a camera above the HUD's and the page's.
+pub(crate) fn build_notice_over_pause() -> Scene {
+    let mut scene = hud_scene("notice.over-pause", 100);
+    scene.expect_run_screen = Some(RunScreen::Paused);
+    scene.app.add_plugins(PausePlugin {
+        args: PauseArgs::default(),
+    });
+    crate::ui::notice::preview(
+        &mut scene.app,
+        crate::ui::notice::Kind::Storage,
+        "could not update the save file: Access is denied. (os error 5)",
+    );
+    enter_run(&mut scene, RunScreen::Playing);
+    // The run is Classic; open the page directly, as `--pause-preview` does.
+    scene.app.world_mut().resource_mut::<Menu>().classic = true;
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<RunScreen>>()
+        .set(RunScreen::Paused);
+    scene.update();
     scene
 }
 
@@ -644,6 +681,40 @@ mod tests {
     #[test]
     fn notice_storage() {
         checked(build_notice_storage()).finish();
+    }
+
+    /// #1843: a notice posted while the pause menu is open draws over the page. The page has its
+    /// own camera, so the notice must render on a camera after it (or, on one camera, at a
+    /// higher `GlobalZIndex`); its stack alone is not enough.
+    #[test]
+    fn notice_over_pause() {
+        let mut scene = checked(build_notice_over_pause());
+        scene.settle();
+        let mut found = Vec::new();
+        {
+            let mut q = scene
+                .app
+                .world_mut()
+                .query::<(&GlobalZIndex, &bevy::ui::ComputedUiTargetCamera)>();
+            for (z, target) in q.iter(scene.app.world()) {
+                if matches!(z.0, 20 | 30) {
+                    found.push((z.0, target.get()));
+                }
+            }
+        }
+        let world = scene.app.world();
+        let layer = |z: i32| -> (isize, i32) {
+            let camera = found
+                .iter()
+                .find(|(global_z, _)| *global_z == z)
+                .and_then(|(_, camera)| *camera)
+                .unwrap_or_else(|| panic!("no root at GlobalZIndex {z}"));
+            let order = world.get::<Camera>(camera).expect("its camera").order;
+            (order, z)
+        };
+        // The pause page (20) and the notice stack (30) in that order: the notice is on top.
+        assert!(layer(30) > layer(20), "the notice is behind the pause page");
+        scene.finish();
     }
 
     #[test]
