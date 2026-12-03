@@ -28,7 +28,8 @@ use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, legacy, param_bool, param_enum, param_real, real,
+    state_mut, state_of,
 };
 use crate::alarm;
 use crate::collide::Target;
@@ -53,106 +54,25 @@ pub(crate) const POSITION: &[&str] = &[
 ];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "on_touch",
-        ty: ParamType::Enum(TOUCH),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_shot",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "once",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["little-trap"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "cooldown",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "min_difficulty_removed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "requires_gravity",
-        ty: ParamType::Enum(GRAVITY),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "requires_kid_depth0",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["machinary"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "requires_kid_in_room",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["keep-celebrating-for-xia"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "saved_position",
-        ty: ParamType::Enum(POSITION),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "fixed_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "fixed_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "self_destroy_alarm",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["little-runner"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "alarm_save",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "blink",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    enumerated("on_touch", TOUCH),
+    flag("on_shot"),
+    legacy(flag("once"), &["little-trap"], None, 1269),
+    real("cooldown"),
+    real("min_difficulty_removed"),
+    enumerated("requires_gravity", GRAVITY),
+    legacy(flag("requires_kid_depth0"), &["machinary"], None, 1269),
+    legacy(
+        flag("requires_kid_in_room"),
+        &["keep-celebrating-for-xia"],
+        None,
+        1269,
+    ),
+    enumerated("saved_position", POSITION),
+    real("fixed_x"),
+    real("fixed_y"),
+    legacy(real("self_destroy_alarm"), &["little-runner"], None, 1269),
+    real("alarm_save"),
+    flag("blink"),
 ];
 
 /// What the kid has to do at the save point.

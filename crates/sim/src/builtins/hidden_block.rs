@@ -14,7 +14,7 @@
 //! whether the kid stops in the same tick; research#48).
 
 use super::warp::KIDS;
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_real};
+use super::{BuiltinState, ParamError, ParamSpec, ParamType, flag, legacy, param_bool, param_real, real};
 use crate::collide::Target;
 use crate::collide::query::distance_to_object;
 use crate::def::{ClassMask, KindDef, ParamValue, Params};
@@ -24,58 +24,27 @@ use crate::num::{self, Real};
 use crate::world::{Ctx, Flow, InstId};
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "reveal_distance",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["keep-celebrating-for-xia"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    legacy(real("reveal_distance"), &["keep-celebrating-for-xia"], None, 1269),
     ParamSpec {
         name: "sound",
         ty: ParamType::Sound,
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "stops_bullets",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["wanna"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "destroy_when_no_kid",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "destroyed_by_bullet",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["keep-celebrating-for-xia"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "destroyed_by_blood",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["keep-celebrating-for-xia"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    legacy(flag("stops_bullets"), &["wanna"], None, 1269),
+    flag("destroy_when_no_kid"),
+    legacy(
+        flag("destroyed_by_bullet"),
+        &["keep-celebrating-for-xia"],
+        None,
+        1269,
+    ),
+    legacy(
+        flag("destroyed_by_blood"),
+        &["keep-celebrating-for-xia"],
+        None,
+        1269,
+    ),
 ];
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).
@@ -83,7 +52,7 @@ pub fn param_specs() -> &'static [ParamSpec] {
     SPECS
 }
 
-fn flag(params: &Params, name: &str) -> bool {
+fn params_flag(params: &Params, name: &str) -> bool {
     matches!(params.0.get(name), Some(ParamValue::Bool(true)))
 }
 
@@ -94,10 +63,10 @@ pub fn event_set(kind: &KindDef) -> EventSet {
         step: true,
         ..EventSet::default()
     };
-    if flag(&kind.params, "stops_bullets") || flag(&kind.params, "destroyed_by_bullet") {
+    if params_flag(&kind.params, "stops_bullets") || params_flag(&kind.params, "destroyed_by_bullet") {
         set.collisions.push(ClassMask::KID_BULLET);
     }
-    if flag(&kind.params, "destroyed_by_blood") {
+    if params_flag(&kind.params, "destroyed_by_blood") {
         set.collisions.push(ClassMask::BLOOD);
     }
     set
@@ -129,7 +98,10 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         EventKind::Step => step(ctx, me)?,
         EventKind::Collision { with, other } if with.intersects(ClassMask::KID_BULLET) => {
             let (stops, shot) = params_of(ctx, me).map_or((false, false), |p| {
-                (flag(p, "stops_bullets"), flag(p, "destroyed_by_bullet"))
+                (
+                    params_flag(p, "stops_bullets"),
+                    params_flag(p, "destroyed_by_bullet"),
+                )
             });
             if stops {
                 ctx.destroy(*other);
@@ -140,7 +112,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         }
         EventKind::Collision { with, .. } if with.intersects(ClassMask::BLOOD) => {
             let hidden = ctx.w.get(me).is_some_and(|i| !i.visible);
-            if hidden && params_of(ctx, me).is_some_and(|p| flag(p, "destroyed_by_blood")) {
+            if hidden && params_of(ctx, me).is_some_and(|p| params_flag(p, "destroyed_by_blood")) {
                 return Ok(ctx.destroy(me));
             }
         }

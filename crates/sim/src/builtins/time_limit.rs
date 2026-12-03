@@ -22,8 +22,8 @@ use serde::{Deserialize, Serialize};
 
 use super::warp::{KIDS, destroy_kid_and_bow, whole};
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_error, param_kind, param_real,
-    state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, param_enum, param_error, param_kind,
+    param_real, real, state_mut, state_of,
 };
 use crate::alarm;
 use crate::def::{KindDef, KindId, ParamValue, Params, RoomId};
@@ -38,54 +38,19 @@ const ROLES: &[&str] = &["timer", "start_zone"];
 const EXPIRES: &[&str] = &["kill", "shake", "nothing", "goto_room"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "role",
-        ty: ParamType::Enum(ROLES),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "hours",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "minutes",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "seconds",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_expire",
-        ty: ParamType::Enum(EXPIRES),
-        required: false,
-        legacy: None,
-    },
+    enumerated("role", ROLES),
+    real("hours"),
+    real("minutes"),
+    real("seconds"),
+    enumerated("on_expire", EXPIRES),
     ParamSpec {
         name: "room",
         ty: ParamType::Room,
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "warp_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "warp_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    real("warp_x"),
+    real("warp_y"),
     ParamSpec {
         name: "shake",
         ty: ParamType::Kind,

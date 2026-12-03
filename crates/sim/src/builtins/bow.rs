@@ -14,7 +14,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, enumerated, flag, param_bool, param_enum, state_of};
 use crate::def::{KindDef, Params, RoomRole};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -24,24 +24,9 @@ use crate::world::{Ctx, Flow, InstId};
 const FOLLOW: &[&str] = &["step", "begin_step", "end_step"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "follow",
-        ty: ParamType::Enum(FOLLOW),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "medium_only",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "destroy_in_select",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    enumerated("follow", FOLLOW),
+    flag("medium_only"),
+    flag("destroy_in_select"),
 ];
 
 /// The phase in which the bow copies the kid.

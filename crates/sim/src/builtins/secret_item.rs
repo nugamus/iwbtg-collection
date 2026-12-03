@@ -6,25 +6,15 @@
 //! does not) is the client's.
 
 use super::warp::KIDS;
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, flag_index, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, ParamType, flag_index, real, state_of};
 use crate::def::{KindDef, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
 use crate::world::{Ctx, Flow, InstId};
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "item_index",
-        ty: ParamType::Real,
-        required: true,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "sprite",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    real("item_index").required(),
+    real("sprite"),
     ParamSpec {
         name: "sound",
         ty: ParamType::Sound,

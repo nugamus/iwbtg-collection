@@ -17,7 +17,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_of};
+use super::{
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, legacy, param_bool, param_enum, param_real, real,
+    state_of,
+};
 use crate::def::{EngineKind, KindDef, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -28,56 +31,18 @@ const CREATES: &[&str] = &["player", "player_or_player2"];
 const SHIFT_AT: &[&str] = &["create", "room_start"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "offset_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "offset_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "flipped_offset_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "flipped_offset_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "creates",
-        ty: ParamType::Enum(CREATES),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["animus"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "grav_gated",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "shift_at",
-        ty: ParamType::Enum(SHIFT_AT),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["rely-the-needle-4-2"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    real("offset_x"),
+    real("offset_y"),
+    real("flipped_offset_x"),
+    real("flipped_offset_y"),
+    legacy(enumerated("creates", CREATES), &["animus"], None, 1269),
+    flag("grav_gated"),
+    legacy(
+        enumerated("shift_at", SHIFT_AT),
+        &["rely-the-needle-4-2"],
+        None,
+        1269,
+    ),
 ];
 
 /// A kid start's settings.

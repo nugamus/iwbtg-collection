@@ -7,26 +7,13 @@
 //! `boss_index` is 0 to 15, a bit of `MechGlobals::bosses`. The sprite and solidity are the
 //! loader's.
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, flag_index};
+use super::{BuiltinState, ParamError, ParamSpec, flag_index, real};
 use crate::def::{KindDef, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
 use crate::world::{Ctx, Flow, InstId};
 
-const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "boss_index",
-        ty: ParamType::Real,
-        required: true,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "sprite",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-];
+const SPECS: &[ParamSpec] = &[real("boss_index").required(), real("sprite")];
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).
 pub fn param_specs() -> &'static [ParamSpec] {

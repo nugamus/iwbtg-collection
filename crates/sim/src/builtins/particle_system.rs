@@ -27,7 +27,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, param_bool, param_enum, param_error,
+    state_mut, state_of,
 };
 use crate::def::{KindDef, ParamValue, Params, PartSystemDefId, RoomId};
 use crate::error::SimError;
@@ -45,12 +46,7 @@ const SPECS: &[ParamSpec] = &[
         required: true,
         legacy: None,
     },
-    ParamSpec {
-        name: "on_room_start",
-        ty: ParamType::Enum(LIFECYCLE),
-        required: false,
-        legacy: None,
-    },
+    enumerated("on_room_start", LIFECYCLE),
     ParamSpec {
         name: "on_room_start_except",
         ty: ParamType::List(&ParamType::Room),
@@ -61,24 +57,9 @@ const SPECS: &[ParamSpec] = &[
             issue: 1269,
         }),
     },
-    ParamSpec {
-        name: "on_room_start_destroys_instance",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_room_end",
-        ty: ParamType::Enum(LIFECYCLE),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_destroy",
-        ty: ParamType::Enum(LIFECYCLE),
-        required: false,
-        legacy: None,
-    },
+    flag("on_room_start_destroys_instance"),
+    enumerated("on_room_end", LIFECYCLE),
+    enumerated("on_destroy", LIFECYCLE),
 ];
 
 /// One of the lifecycle calls.

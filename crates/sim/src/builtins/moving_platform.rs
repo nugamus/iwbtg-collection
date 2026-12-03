@@ -36,7 +36,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, legacy, param_bool, param_enum, param_real, real,
+    state_mut, state_of,
 };
 use crate::collide::Target;
 use crate::collide::query::{collision_line, instance_place, place_free};
@@ -50,46 +51,12 @@ const CARRY: &[&str] = &["yuuutu", "showdown_split", "b_lines", "xia_grav"];
 const MARKER: &[&str] = &["both", "vertical", "none"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "hspeed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "vspeed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "bounce",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "start_on_touch",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "marker_reverse",
-        ty: ParamType::Enum(MARKER),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["animus"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "carry_rule",
-        ty: ParamType::Enum(CARRY),
-        required: false,
-        legacy: None,
-    },
+    real("hspeed"),
+    real("vspeed"),
+    flag("bounce"),
+    flag("start_on_touch"),
+    legacy(enumerated("marker_reverse", MARKER), &["animus"], None, 1269),
+    enumerated("carry_rule", CARRY),
 ];
 
 /// How the platform carries a kid.

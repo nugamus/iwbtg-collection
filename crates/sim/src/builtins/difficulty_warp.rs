@@ -13,7 +13,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::warp::{KIDS, destroy_kid_and_bow, emit_transition, whole};
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_real, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_real, real, state_of};
 use crate::def::{KindDef, ParamValue, Params, RoomId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -22,30 +22,15 @@ use crate::room::RoomRequest;
 use crate::world::{Ctx, Flow, InstId};
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "dif",
-        ty: ParamType::Real,
-        required: true,
-        legacy: None,
-    },
+    real("dif").required(),
     ParamSpec {
         name: "room_to",
         ty: ParamType::Room,
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "transition",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "transition_steps",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    real("transition"),
+    real("transition_steps"),
 ];
 
 /// A difficulty warp's settings.

@@ -5,7 +5,7 @@
 //! picks the class and `mask_columns` the mask strip, both applied at load; this file declares
 //! and checks the params.
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_enum};
+use super::{BuiltinState, ParamError, ParamSpec, enumerated, param_enum};
 use crate::def::{KindDef, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -13,13 +13,7 @@ use crate::world::{Ctx, Flow, InstId};
 
 const SIDES: &[&str] = &["left", "right"];
 
-const SPECS: &[ParamSpec] = &[ParamSpec {
-    name: "side",
-    ty: ParamType::Enum(SIDES),
-    required: true,
-
-    legacy: None,
-}];
+const SPECS: &[ParamSpec] = &[enumerated("side", SIDES).required()];
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).
 pub fn param_specs() -> &'static [ParamSpec] {

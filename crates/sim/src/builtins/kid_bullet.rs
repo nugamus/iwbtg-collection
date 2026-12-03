@@ -17,7 +17,9 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_real, state_mut, state_of};
+use super::{
+    BuiltinState, ParamError, ParamSpec, enumerated, param_enum, param_real, real, state_mut, state_of,
+};
 use crate::alarm;
 use crate::collide::Target;
 use crate::collide::query::{place_hits_ids, place_meeting};
@@ -29,20 +31,7 @@ use crate::world::{Ctx, Flow, InstId};
 
 const CHECKS: &[&str] = &["before_move", "collision_destroy", "stop_and_die"];
 
-const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "life",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "block_check",
-        ty: ParamType::Enum(CHECKS),
-        required: false,
-        legacy: None,
-    },
-];
+const SPECS: &[ParamSpec] = &[real("life"), enumerated("block_check", CHECKS)];
 
 /// How a block stops the bullet.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]

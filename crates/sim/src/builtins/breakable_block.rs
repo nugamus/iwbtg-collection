@@ -13,7 +13,8 @@ use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_error, param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, param_enum, param_error, param_real, real,
+    state_mut, state_of,
 };
 use crate::alarm;
 use crate::def::{ClassMask, KindDef, ParamValue, Params};
@@ -25,24 +26,9 @@ use crate::world::{Ctx, Flow, InstId};
 const BREAK_ON: &[&str] = &["shot", "touch_delay"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "break_on",
-        ty: ParamType::Enum(BREAK_ON),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "stages",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "stage_ticks",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    enumerated("break_on", BREAK_ON),
+    real("stages"),
+    real("stage_ticks"),
     ParamSpec {
         name: "sound",
         ty: ParamType::Sound,
