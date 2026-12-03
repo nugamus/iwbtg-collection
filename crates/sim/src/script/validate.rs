@@ -336,6 +336,8 @@ const ENGINE_FNS: &[&str] = &["Fn", "call", "curry", "is_def_fn", "is_def_var"];
 pub enum Names {
     /// A kind (`"@orb"`).
     Kind,
+    /// A kind, or failing that a room-file group tag (`script/inst.rs` resolves kind first).
+    KindOrGroup,
     /// A sound or music id.
     Sound,
     /// A room id.
@@ -358,9 +360,9 @@ pub const NAME_ARGS: &[(&str, usize, Names)] = &[
     ("instance_create", 0, Names::Kind),
     // The instance argument moves the kind name to index 1, as for path_start.
     ("instance_change", 1, Names::Kind),
-    ("instances", 0, Names::Kind),
-    ("count", 0, Names::Kind),
-    ("nearest", 0, Names::Kind),
+    ("instances", 0, Names::KindOrGroup),
+    ("count", 0, Names::KindOrGroup),
+    ("nearest", 0, Names::KindOrGroup),
     ("play_sound", 0, Names::Sound),
     ("play_music", 0, Names::Sound),
     ("room_goto", 0, Names::Room),
@@ -384,6 +386,9 @@ pub const NAME_ARGS: &[(&str, usize, Names)] = &[
 pub fn resolves(def: &GameDef, what: Names, name: &str) -> bool {
     match what {
         Names::Kind => def.kinds.iter().any(|k| k.name == name),
+        Names::KindOrGroup => {
+            def.kinds.iter().any(|k| k.name == name) || def.groups.iter().any(|g| g == name)
+        }
         Names::Sound => def.sounds.iter().any(|s| s.name == name),
         Names::Room => def.rooms.iter().any(|r| r.name == name),
         Names::Path => def.paths.iter().any(|p| p.name == name),
@@ -396,6 +401,7 @@ impl Names {
     fn noun(self) -> &'static str {
         match self {
             Names::Kind => "kind",
+            Names::KindOrGroup => "kind or group",
             Names::Sound => "sound",
             Names::Room => "room",
             Names::Path => "path",

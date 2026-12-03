@@ -23,7 +23,7 @@ use crate::collide::bounce::{Against, move_bounce, move_bounce_target};
 use crate::def::class::{kind_classes, kind_params, picks_other_kind};
 use crate::def::physics::FlipKind;
 use crate::def::script::ValueModel;
-use crate::def::{ClassMask, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
+use crate::def::{ClassMask, GroupId, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
 use crate::error::SimError;
 use crate::kid::{self, KidState, api::KillCause};
 use crate::num::Real;
@@ -182,25 +182,55 @@ fn kind_id(host: &super::host::Host, name: &str) -> Res<KindId> {
         .ok_or_else(|| runtime_error(format!("unknown kind `{name}`")))
 }
 
-/// The live instances of `kind`'s group, in the GM instance-list order (#1079, R21): depth
-/// largest first, then the order the instances entered the room, then id.
+/// What an instance query selects: a kind's **kind group** (the kind and every kind the loader
+/// derived from it) or a room-file **group** tag (`GameDef::groups`).
+#[derive(Clone, Copy)]
+enum Selector {
+    Kind(KindId),
+    Group(GroupId),
+}
+
+/// Resolves an `instances`/`count`/`nearest` name: a kind first, then a room-file group tag, so
+/// a name that is both selects the kind (group tags are per-room data).
+fn selector(host: &super::host::Host, name: &str) -> Res<Selector> {
+    if let Some(k) = host.kinds.get(name) {
+        return Ok(Selector::Kind(*k));
+    }
+    host.def
+        .groups
+        .iter()
+        .position(|g| g == name)
+        .and_then(|i| u32::try_from(i).ok())
+        .map(|i| Selector::Group(GroupId(i)))
+        .ok_or_else(|| runtime_error(format!("unknown kind or group `{name}`")))
+}
+
+/// The live instances `select` picks, in the GM instance-list order (#1079, R21): depth largest
+/// first, then the order the instances entered the room, then id.
 ///
-/// The **group** is the kind itself and every kind the loader derived from it
+/// The **kind group** is the kind itself and every kind the loader derived from it
 /// (`GameDef::kind_covers`: a `[defaults.<kind>]` variant or a placed instance whose params
-/// picked another class or event set), as a GM object index covers its children (#694). It is
-/// defined here once, so `instances`, `count` and `nearest` select the same set (#1388).
+/// picked another class or event set), as a GM object index covers its children (#694). The
+/// **room-file group** is every instance whose room file gives it that `group = "..."` tag. It
+/// is defined here once, so `instances`, `count` and `nearest` select the same set (#1388).
 /// Destroyed and deactivated instances are not members (R22; `dead_in_queries` is the gm8
 /// opt-in, which no package uses).
 fn group_members<'a>(
     w: &'a World,
     def: &crate::def::GameDef,
-    kind: KindId,
+    select: Selector,
     dead_in_queries: bool,
 ) -> Vec<&'a Instance> {
     let mut found: Vec<&Instance> = w
         .instances()
         .iter()
-        .filter(|x| World::visible_instance(x, dead_in_queries) && def.kind_covers(kind, x.kind))
+        .filter(|x| {
+            World::visible_instance(x, dead_in_queries)
+                && match select {
+                    Selector::Kind(kind) => def.kind_covers(kind, x.kind),
+                    Selector::Group(group) => x.group == Some(group),
+                }
+        })
         .collect();
     found.sort_by_key(|x| w.list_key(x));
     found
@@ -795,12 +825,12 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "instances",
-            "The live instances of a kind and of the kinds the loader derived from it (`water[variant=2]` is a `water`, as a GM object covers its children): the kind's group, as an array in the GM instance-list order (depth largest first, then room entry, then id; #1079), a snapshot at call time. `count` and `nearest` select the same group.",
+            "The live instances of a kind and of the kinds the loader derived from it (`water[variant=2]` is a `water`, as a GM object covers its children) — the kind's group — or, for a name that is no kind but a room-file group tag (`group = \"trap1\"`), every live instance the room file tags with it. A kind name wins over a group tag of the same name. An array in the GM instance-list order (depth largest first, then room entry, then id; #1079), a snapshot at call time. `count` and `nearest` select the same set.",
         );
-        engine.register_fn("instances", move |kind: ImmutableString| -> Res<Array> {
+        engine.register_fn("instances", move |what: ImmutableString| -> Res<Array> {
             s.with_world(|w, host| {
-                let k = kind_id(host, &kind)?;
-                let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
+                let sel = selector(host, &what)?;
+                let found = group_members(w, &host.def, sel, host.rules.tick.dead_in_queries);
                 s.charge(cost("instances").1.saturating_mul(found.len() as u64))?;
                 Ok(found.into_iter().map(|x| Dynamic::from(Inst(x.id))).collect())
             })?
@@ -808,12 +838,12 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "count",
-            "`count(kind)` is the number of live instances in the kind's group: the kind and the kinds the loader derived from it (`count(\"water\")` counts every `water` and `water[variant=2]`), as `instances(kind).len()`. Destroyed and deactivated instances do not count (R22). Costs one budget unit per stored instance scanned.",
+            "`count(kind_or_group)` is the number of live instances in the kind's group (the kind and the kinds the loader derived from it: `count(\"water\")` counts every `water` and `water[variant=2]`), or of a room-file group tag (`group = \"trap1\"`), as `instances(...).len()`. A kind name wins over a group tag of the same name. Destroyed and deactivated instances do not count (R22). Costs one budget unit per stored instance scanned.",
         );
-        engine.register_fn("count", move |kind: ImmutableString| -> Res<f64> {
+        engine.register_fn("count", move |what: ImmutableString| -> Res<f64> {
             s.with_world(|w, host| {
-                let k = kind_id(host, &kind)?;
-                let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
+                let sel = selector(host, &what)?;
+                let found = group_members(w, &host.def, sel, host.rules.tick.dead_in_queries);
                 scan_cost(&s, w, "count")?;
                 #[allow(clippy::cast_precision_loss, reason = "instance counts stay far below 2^53")]
                 Ok(found.len() as f64)
@@ -822,18 +852,18 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "nearest",
-            "`nearest(kind, x, y)` is the live instance of the kind's group (as `instances(kind)`) closest to the point (`x`, `y`) by straight-line distance between the point and the instance's position, or `()` when the group is empty. A tie goes to the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.",
+            "`nearest(kind_or_group, x, y)` is the live instance selected by the kind's group or a room-file group tag (`group = \"trap1\"`) — as `instances(...)` selects it — closest to the point (`x`, `y`) by straight-line distance between the point and the instance's position, or `()` when the set is empty. A kind name wins over a group tag of the same name; a tie goes to the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.",
         );
         engine.register_fn(
             "nearest",
-            move |kind: ImmutableString, x: Dynamic, y: Dynamic| -> Res<Dynamic> {
+            move |what: ImmutableString, x: Dynamic, y: Dynamic| -> Res<Dynamic> {
                 let (x, y) = (num(&x, "nearest")?, num(&y, "nearest")?);
                 if !x.is_finite() || !y.is_finite() {
                     return Err(runtime_error("nearest: `x` and `y` must be finite"));
                 }
                 s.with_world(|w, host| {
-                    let k = kind_id(host, &kind)?;
-                    let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
+                    let sel = selector(host, &what)?;
+                    let found = group_members(w, &host.def, sel, host.rules.tick.dead_in_queries);
                     scan_cost(&s, w, "nearest")?;
                     let mut best: Option<(f64, InstId)> = None;
                     for inst in found {
