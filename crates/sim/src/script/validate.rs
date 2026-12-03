@@ -255,6 +255,8 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     // The global and flag reads (#1384).
     "global_get",
     "flag",
+    // The current room id read (#1789).
+    "room",
 ];
 
 /// Instance properties that read as a real number.

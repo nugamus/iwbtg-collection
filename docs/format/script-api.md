@@ -203,6 +203,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `random(?) -> float` (can fail) (cost: 1): A float from 0 up to `x`, from the run's one RNG.
 - `random_range(?, ?) -> float` (can fail) (cost: 1): A float between `a` and `b`, from the run's one RNG.
 - `released(Input, string) -> bool` (can fail) (cost: 1): `input.released(action)`: true on the tick the action's key went up (GML `keyboard_check_released` on the action's keys). `action` is an action name (see `held`). Read only.
+- `room() -> string` (can fail) (cost: 1): The id of the current room, as the package names it (`"stage2"`), so a script can tell where it is running (#1789). It follows a room change at the next tick.
 - `room_goto(string) -> ()` (can fail) (cost: 1): Requests a change to the room with that id (`"stage2"`) once the current script returns; the rest of the tick does not run. An unknown room is an error.
 - `room_goto_next() -> ()` (can fail) (cost: 1): Requests a change to the next room in `room_order` once the current script returns; from the last room the change is an error.
 - `room_goto_previous() -> ()` (can fail) (cost: 1): Requests a change to the previous room in `room_order` once the current script returns; from the first room the change is an error.
