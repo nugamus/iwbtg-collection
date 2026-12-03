@@ -254,6 +254,12 @@ line = 9
 column = 11
 message = "physics profile `physics.toml` is not in the package"
 
+[release_date_with_time]
+file = "game.toml"
+line = 21
+column = 16
+message = "release_date must be a date without a time, for example 2026-10-24"
+
 [runner_wrong]
 file = "game.toml"
 line = 8
