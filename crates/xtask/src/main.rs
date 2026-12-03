@@ -5,6 +5,9 @@
 //!   research checkout) and fails when it is missing. Runs the trace sweep over the converter
 //!   packages, the feel contracts (public set, then the port set from `IWBTG_GAMES` and the
 //!   converter output) and the sim/tools tests that read research traces.
+//! - `fidelity [--bless]`: the trace cases on the hand-worked games-repo ports, with the
+//!   converter output covering ids that have no port (#1725). Needs `IWBTG_RESEARCH` (and its
+//!   `build/packages`) and `IWBTG_GAMES`; compares with `crates/tools/port-fidelity-baseline.txt`.
 //! - `test ui`: the client crate's tests, headless (no window, no renderer).
 //! - `test shots [--bless]`: every UI scene rendered offscreen in one process and compared with
 //!   its golden (`crates/client/src/testkit/shots.rs`); writes `target/uitest/index.html`.
@@ -25,6 +28,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
 const FIDELITY_BASELINE: &str = "crates/tools/fidelity-baseline.txt";
+/// The trace cases on the games-repo ports (#1725).
+const PORT_FIDELITY_BASELINE: &str = "crates/tools/port-fidelity-baseline.txt";
 /// Public feel contracts; the sim test compiles in the list in `FEEL_CONTRACTS_FILE`.
 const FEEL_PUBLIC: &str = "crates/sim/tests/feel";
 const FEEL_CONTRACTS_FILE: &str = "crates/sim/tests/feel/contracts.rs";
@@ -34,7 +39,7 @@ const FEEL_BASELINE: &str = "crates/tools/feel-baseline.txt";
 const DETERMINISM: &str = "crates/sim/tests/determinism.rs";
 const HASH_VECTORS: &str = "crates/sim/tests/hash_vectors.rs";
 
-const USAGE: &str = "usage: cargo xtask <test <sim|replay [--bless]|ui|shots [--bless]|wasm|all> | live [client args] | repin | regen>";
+const USAGE: &str = "usage: cargo xtask <test <sim|replay [--bless]|ui|shots [--bless]|wasm|all> | fidelity [--bless] | live [client args] | repin | regen>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -47,6 +52,7 @@ fn main() -> ExitCode {
         (Some("test"), Some("shots")) => test_shots(&root, bless),
         (Some("test"), Some("wasm")) => test_wasm(&root),
         (Some("test"), Some("all")) => test_all(&root),
+        (Some("fidelity"), _) => fidelity(&root, bless),
         (Some("live"), _) => live(&root, &args[1..]),
         (Some("repin"), _) => repin(&root),
         (Some("regen"), _) => regen(&root),
@@ -325,6 +331,46 @@ fn test_replay(root: &Path, bless: bool) -> Result<(), String> {
     } else {
         Err(failures.join("; "))
     }
+}
+
+/// The port fidelity layer: the trace cases on the games-repo ports, with the converter output
+/// covering package ids that have no port (#1725).
+fn fidelity(root: &Path, bless: bool) -> Result<(), String> {
+    let research = env_dir("IWBTG_RESEARCH", None)?.ok_or(
+        "fidelity needs IWBTG_RESEARCH (the research checkout, e.g. ../research) for the traces and the converter packages",
+    )?;
+    let converter = env_dir("IWBTG_RESEARCH", Some("build/packages"))?.expect("research is set");
+    let games = env_dir("IWBTG_GAMES", None)?
+        .ok_or("fidelity needs IWBTG_GAMES (the games checkout, e.g. ../games) for the ports")?;
+    run(
+        root,
+        "cargo",
+        &["build", "-q", "-p", "iwbtg-tools", "--bin", "iwbtg"],
+        &[],
+    )?;
+    let mut args = vec![
+        "trace",
+        "sweep",
+        "--packages",
+        &games,
+        "--converter-packages",
+        &converter,
+        "--cases",
+        "crates/tools/cases",
+        "--baseline",
+        PORT_FIDELITY_BASELINE,
+        "--research",
+        &research,
+    ];
+    if bless {
+        args.push("--bless");
+    }
+    if iwbtg(root, &args)? != 0 {
+        return Err(format!(
+            "fidelity: a case got worse than {PORT_FIDELITY_BASELINE}"
+        ));
+    }
+    Ok(())
 }
 
 /// One `iwbtg` CLI run; returns its exit code (0 OK, 1 failure or regression). A tool error

@@ -96,7 +96,9 @@ id is a load error with file, line and column.
 5. **Prove it against the original.** Recordings of the original (the owner plays short pieces in
    the research recorder) become trace cases in `crates/tools/cases/<game>/` and feel contracts in
    `crates/tools/feel/`. `IWBTG_RESEARCH=../research IWBTG_GAMES=../games cargo xtask test replay`
-   must stay green. Fix the sim, the package or the converter, never the trace.
+   must stay green, and `IWBTG_RESEARCH=../research IWBTG_GAMES=../games cargo xtask fidelity`
+   runs those cases on the port itself. Fix the sim, the package or the converter, never the
+   trace.
 6. **Record a full clear** in our port (the owner or a tester). `iwbtg replay verify
    <game>/package <replay>` must print `verified`.
 7. **Playtest.** The owner plays both modes. Every difference they see is fixed or written in

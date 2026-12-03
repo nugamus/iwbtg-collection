@@ -126,9 +126,14 @@ enum TraceCommand {
     /// Runs every case on every package folder (default `<research>/build/packages`) and prints a
     /// game x status matrix; with `--baseline`, exits 1 when a case got worse (#785).
     Sweep {
-        /// Folder of package folders (default: `<research>/build/packages`).
+        /// A games-repo root (`<id>/package` per game) or a folder of package folders (default:
+        /// `<research>/build/packages`).
         #[arg(long)]
         packages: Option<PathBuf>,
+        /// Converter output (`$IWBTG_RESEARCH/build/packages`); a package id in both keeps the
+        /// games row, and the converter covers ids with no port.
+        #[arg(long)]
+        converter_packages: Option<PathBuf>,
         /// Research repo (default: IWBTG_RESEARCH).
         #[arg(long)]
         research: Option<PathBuf>,
@@ -349,6 +354,7 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
         }
         Command::Trace(TraceCommand::Sweep {
             packages,
+            converter_packages,
             research,
             cases,
             baseline,
@@ -357,7 +363,14 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             let research = research_dir(research)?;
             let cases = cases_dir(cases)?;
             let packages = packages.unwrap_or_else(|| research.join("build/packages"));
-            sweep_cmd::main(&packages, &research, &cases, baseline.as_deref(), bless)
+            sweep_cmd::main(
+                &packages,
+                converter_packages.as_deref(),
+                &research,
+                &cases,
+                baseline.as_deref(),
+                bless,
+            )
         }
         Command::Trace(TraceCommand::Import {
             trace,
