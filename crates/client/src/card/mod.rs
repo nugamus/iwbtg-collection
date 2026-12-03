@@ -151,7 +151,15 @@ pub struct RunChange {
 impl Card {
     /// The card from the stats book: account totals, the collection out of `games_total`.
     pub fn from_book(book: &Book, name: &str, games_total: usize) -> Card {
-        let t = book.totals();
+        Card::from_totals(book.totals(), name, games_total)
+    }
+
+    /// The card for one mode (`ranked`: Time Attack, else Classic): what you did in it only.
+    pub fn from_book_mode(book: &Book, name: &str, games_total: usize, ranked: bool) -> Card {
+        Card::from_totals(book.mode_totals(ranked), name, games_total)
+    }
+
+    fn from_totals(t: crate::stats::Totals, name: &str, games_total: usize) -> Card {
         Card {
             name: name.to_owned(),
             games_cleared: t.games_cleared,

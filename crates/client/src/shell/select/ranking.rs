@@ -24,6 +24,8 @@ pub(super) const TOP: f32 = 566.0;
 /// A ranking row's height and the gap under it.
 const ROW_H: f32 = 48.0;
 const ROW_GAP: f32 = 6.0;
+/// The board's card reaches this far round the rows.
+const PAD: f32 = 12.0;
 /// The most rows the tab shows (the board keeps more).
 const MAX_ROWS: usize = 6;
 
@@ -62,6 +64,8 @@ pub enum Board {
     Empty,
     /// The Global scope, before the online boards.
     Offline,
+    /// Classic: the game as made, never ranked.
+    Classic,
 }
 
 /// The rows for `runs` (fastest first): at most [`MAX_ROWS`], your name on each.
@@ -127,13 +131,21 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
             part,
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(64.0),
+                left: Val::Px(64.0 - PAD),
                 top: Val::Px(TOP + 48.0),
-                right: Val::Px(super::list::FROM_RIGHT + 60.0),
-                max_width: Val::Px(850.0),
+                right: Val::Px(super::list::FROM_RIGHT + 60.0 - PAD),
+                max_width: Val::Px(850.0 + 2.0 * PAD),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(ROW_GAP),
+                padding: UiRect::all(Val::Px(PAD)),
                 ..default()
+            },
+            // A dark glass card under the board, so it reads over bright art.
+            crate::ui::shape::Shape {
+                shear: 0.0,
+                radius: 12.0,
+                ..crate::ui::shape::Shape::fill(tokens::dark(tokens::GROUND, 0.62))
+                    .with_ring(1.0, tokens::white(0.06))
             },
             UiTargetCamera(camera),
             DespawnOnExit(AppScreen::Select),
@@ -229,6 +241,7 @@ pub(super) fn follow(
     lib: Res<Library>,
     mods: Res<crate::mods::RunMods>,
     stats: Option<Res<crate::stats::Stats>>,
+    mode: Option<Res<crate::ui::mode::Mode>>,
     mut labels: Query<(&TabLabel, &mut TextColor, &mut crate::ui::shape::Ink)>,
     mut lines: Query<(&TabLine, &mut BackgroundColor)>,
     mut scope_label: Query<&mut Text, With<ScopeLabel>>,
@@ -258,6 +271,7 @@ pub(super) fn follow(
         }
     }
     let board = match *scope {
+        _ if super::is_classic(mode.as_deref()) => Board::Classic,
         Scope::Global => Board::Offline,
         Scope::Local => {
             let empty = crate::stats::Book::default();
@@ -290,6 +304,13 @@ pub(super) fn follow(
 /// The Ranking panel: the rows, or why there are none.
 fn panel(c: &mut ChildSpawner, board: &Board) {
     match board {
+        Board::Classic => {
+            c.spawn(text(
+                crate::locale::text("select_classic_unranked"),
+                Type::barlow(15.0, 500),
+                tokens::SOFT,
+            ));
+        }
         Board::Offline => {
             c.spawn(text(
                 crate::locale::text("select_global_later"),
@@ -305,6 +326,7 @@ fn panel(c: &mut ChildSpawner, board: &Board) {
             ));
         }
         Board::Rows(rows) => {
+            c.spawn(header());
             for r in rows {
                 c.spawn(row(r));
             }
@@ -312,15 +334,56 @@ fn panel(c: &mut ChildSpawner, board: &Board) {
     }
 }
 
-/// One ranking row: rank, avatar, name (and YOUR PB), time, deaths and date.
-fn row(r: &RankRow) -> impl Bundle + use<> {
-    let gold = r.rank == 1;
-    let fill = if gold {
-        tokens::over(tokens::GOLD, 0.16, tokens::GROUND)
-    } else {
-        tokens::white(0.05)
+/// The board's column names, over the rows' cells.
+fn header() -> impl Bundle {
+    let cell = |w: Option<f32>, key: &'static str, end: bool| {
+        (
+            Node {
+                width: w.map_or(Val::Auto, Val::Px),
+                flex_grow: if w.is_none() { 1.0 } else { 0.0 },
+                flex_shrink: 0.0,
+                justify_content: if end { JustifyContent::FlexEnd } else { JustifyContent::FlexStart },
+                ..default()
+            },
+            children![text(crate::locale::text(key), crate::ui::notice::HEADING, tokens::MUTED)],
+        )
     };
-    let rank_ink = if gold { tokens::GOLD } else { tokens::SOFT };
+    (
+        Node {
+            padding: UiRect::horizontal(Val::Px(18.0)),
+            column_gap: Val::Px(10.0),
+            margin: UiRect::bottom(Val::Px(2.0)),
+            ..default()
+        },
+        children![
+            cell(Some(108.0), "select_col_rank", false),
+            cell(None, "select_col_player", false),
+            cell(Some(130.0), "select_col_time", false),
+            cell(Some(90.0), "select_col_deaths", false),
+            cell(Some(70.0), "select_col_date", true),
+        ],
+    )
+}
+
+/// The medal colour of the top three ranks (gold, silver, bronze), others none.
+fn medal(rank: usize) -> Option<Color> {
+    match rank {
+        1 => Some(tokens::GOLD),
+        2 => Some(Color::srgb_u8(0xc9, 0xd1, 0xe0)),
+        3 => Some(Color::srgb_u8(0xe0, 0x9a, 0x62)),
+        _ => None,
+    }
+}
+
+/// One ranking row: rank, avatar, name (and YOUR PB), time, deaths and date. The top three carry
+/// their medal's colour on the rank and a band on the left edge.
+fn row(r: &RankRow) -> impl Bundle + use<> {
+    let medal = medal(r.rank);
+    let fill = match medal {
+        Some(m) if r.rank == 1 => tokens::over(m, 0.14, tokens::CARD_SOLID),
+        _ => tokens::over(Color::WHITE, 0.05, tokens::CARD_SOLID),
+    };
+    let rank_ink = medal.unwrap_or(tokens::SOFT);
     let initial = r
         .name
         .chars()
@@ -328,14 +391,27 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
         .map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect());
     let r = r.clone();
     (
-        crate::ui::widgets::sheared(ROW_H, 18.0, crate::ui::shape::Shape::fill(fill)),
+        crate::ui::widgets::sheared(
+            ROW_H,
+            18.0,
+            match medal {
+                Some(m) => crate::ui::shape::Shape::fill(fill).with_band(crate::ui::shape::Band {
+                    side: crate::ui::shape::Side::Left,
+                    width: 4.0,
+                    color: m,
+                    fade_to: 0.0,
+                }),
+                None => crate::ui::shape::Shape::fill(fill),
+            }
+            .with_ring(1.0, tokens::white(0.06)),
+        ),
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             let cell = |w: f32| Node {
                 width: Val::Px(w),
                 flex_shrink: 0.0,
                 ..default()
             };
-            c.spawn((cell(56.0), children![text(&format!("#{}", r.rank), Type::barlow(17.0, 700), rank_ink)]));
+            c.spawn((cell(56.0), children![text(&format!("#{}", r.rank), Type::condensed(22.0, 700).italic(), rank_ink)]));
             c.spawn((
                 Node {
                     width: Val::Px(30.0),
@@ -385,7 +461,7 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                     }
                 })),
             ));
-            c.spawn((cell(130.0), children![text(&r.time, Type::barlow(17.0, 700), tokens::INK)]));
+            c.spawn((cell(130.0), children![text(&r.time, Type::barlow(18.0, 700), tokens::INK)]));
             c.spawn((cell(90.0), children![text(&r.deaths, Type::barlow(15.0, 500), tokens::SOFT)]));
             c.spawn((
                 Node {

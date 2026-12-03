@@ -30,6 +30,8 @@ const STATS_TOP: f32 = 405.0;
 const STRIP_TOP: f32 = 486.0;
 /// A stage bar's height.
 const BAR_H: f32 = 22.0;
+/// The stats' and the strip's cards reach this far round their content.
+const CARD_PAD: f32 = 18.0;
 /// Up to this many stages the strip labels each bar; more draw as a compact histogram (bar height
 /// by deaths) with one summary line, so a long game never runs into the list.
 pub(super) const LABELLED_STAGES: usize = 12;
@@ -49,6 +51,8 @@ pub struct HeroData {
     pub ranked: bool,
     pub stats: Vec<(&'static str, String)>,
     pub stages: Vec<StageBar>,
+    /// Classic: the game as made (the Classic pill, its own numbers, no stage strip).
+    pub classic: bool,
 }
 
 /// One stage of the strip: its label and your deaths there.
@@ -126,7 +130,40 @@ impl HeroData {
                 (crate::locale::text("hero_world_record"), "—".to_owned()),
             ],
             stages,
+            classic: false,
         }
+    }
+
+    /// The left side in Classic: the game, as made, and what you did in it in Classic (the
+    /// stats book's Classic numbers, #1619): finished, deaths, time, the furthest room and when.
+    pub fn classic(game: &GameInfo, book: &crate::stats::Book) -> HeroData {
+        let g = book.game_mode(&game.id, false);
+        let mut d = HeroData::of(game, 0, None, None, false);
+        let now = crate::stats::now_seconds();
+        let none = || "—".to_owned();
+        d.map = crate::locale::text("mode_classic").to_owned();
+        d.stars = None;
+        d.classic = true;
+        d.stages = Vec::new();
+        d.stats = vec![
+            (
+                crate::locale::text("shelf_status_finished"),
+                match g.finishes {
+                    0 => crate::locale::text("shelf_not_yet").to_owned(),
+                    1 => crate::locale::text("shelf_once").to_owned(),
+                    2 => crate::locale::text("shelf_twice").to_owned(),
+                    n => crate::locale::format("shelf_times", &[("n", &n)]),
+                },
+            ),
+            (crate::locale::text("hero_your_deaths"), crate::card::grouped(g.deaths)),
+            (crate::locale::text("shelf_time_played"), super::super::shelf::clock(g.play_seconds)),
+            (crate::locale::text("shelf_furthest"), g.furthest.map_or_else(none, |f| f.room)),
+            (
+                crate::locale::text("hero_last_played"),
+                g.last_played.map_or_else(none, |t| crate::card::ago(t, now)),
+            ),
+        ];
+        d
     }
 }
 
@@ -144,18 +181,31 @@ pub(in crate::shell) enum HeroSlot {
 
 /// Spawns the left side's frame; [`follow`] fills it.
 pub(super) fn spawn(commands: &mut Commands, camera: Entity) {
-    let slot = |kind: HeroSlot, top: f32| {
+    // The stats and the stage strip sit on a dark glass card of their own, so they read over
+    // any art; the head reads on the wedge.
+    let slot = |kind: HeroSlot, top: f32, card: bool| {
+        let pad = if card { CARD_PAD } else { 0.0 };
         (
             kind,
             Node {
                 position_type: PositionType::Absolute,
-                left: Val::Px(LEFT),
-                top: Val::Px(top),
+                left: Val::Px(LEFT - pad),
+                top: Val::Px(top - if card { 12.0 } else { 0.0 }),
                 // Up to the list on a narrow page (#1692), the wedge's width on a wide one.
-                right: Val::Px(super::list::FROM_RIGHT + 60.0),
-                max_width: Val::Px(WEDGE_W - LEFT - 70.0),
+                right: Val::Px(super::list::FROM_RIGHT + 60.0 - pad),
+                max_width: Val::Px(WEDGE_W - LEFT - 70.0 + 2.0 * pad),
                 flex_direction: FlexDirection::Column,
+                padding: UiRect::axes(Val::Px(pad), Val::Px(if card { 12.0 } else { 0.0 })),
                 ..default()
+            },
+            if card {
+                Shape {
+                    shear: 0.0,
+                    radius: 12.0,
+                    ..Shape::fill(tokens::dark(tokens::GROUND, 0.62)).with_ring(1.0, tokens::white(0.06))
+                }
+            } else {
+                Shape::fill(Color::NONE)
             },
             UiTargetCamera(camera),
             DespawnOnExit(super::super::AppScreen::Select),
@@ -167,10 +217,10 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity) {
             position_type: PositionType::Absolute,
             left: Val::Px(-40.0),
             top: Val::Px(WEDGE_TOP),
-            // Its own width on a wide page; on a narrow one it ends where the list begins, so
-            // the art never runs under the list.
-            right: Val::Px(super::list::FROM_RIGHT + 20.0),
-            max_width: Val::Px(WEDGE_W + 40.0),
+            // From the window's left edge to just short of the search and the list, at every
+            // width: its slanted top corner (the shear, 0.2 of half its height) stays clear of
+            // them too.
+            right: Val::Px(super::list::FROM_RIGHT + 60.0),
             height: Val::Px(WEDGE_H),
             ..default()
         },
@@ -179,20 +229,20 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity) {
         UiTargetCamera(camera),
         DespawnOnExit(super::super::AppScreen::Select),
     ));
-    commands.spawn(slot(HeroSlot::Head, WEDGE_TOP + 32.0));
-    commands.spawn(slot(HeroSlot::Stats, STATS_TOP));
-    commands.spawn(slot(HeroSlot::Strip, STRIP_TOP));
+    commands.spawn(slot(HeroSlot::Head, WEDGE_TOP + 32.0, false));
+    commands.spawn(slot(HeroSlot::Stats, STATS_TOP, true));
+    commands.spawn(slot(HeroSlot::Strip, STRIP_TOP + 6.0, true));
 }
 
-/// The wedge: the art upright on the right, faded into the ground on the left, the accent line
-/// along its bottom fading out.
+/// The wedge: the art across its whole width, a little darker under the title on the left
+/// (osu!'s title wedge), the accent line along its bottom fading out.
 fn wedge_shape(art: Option<Handle<Image>>) -> Shape {
     let mut shape = Shape::fill(tokens::black(0.25))
         .with_veil(Veil::across(
-            tokens::GROUND.with_alpha(0.92),
-            tokens::GROUND.with_alpha(0.7),
-            tokens::GROUND.with_alpha(0.0),
-            0.5,
+            tokens::GROUND.with_alpha(0.72),
+            tokens::GROUND.with_alpha(0.35),
+            tokens::GROUND.with_alpha(0.05),
+            0.45,
         ))
         .with_band(Band {
             side: Side::Bottom,
@@ -216,6 +266,7 @@ pub(super) fn follow(
     mods: Res<crate::mods::RunMods>,
     speed: Res<crate::practice::SlowSpeed>,
     stats: Option<Res<crate::stats::Stats>>,
+    mode: Option<Res<crate::ui::mode::Mode>>,
     slots: Query<(Entity, &HeroSlot)>,
     mut wedge: Query<&mut Shape, With<Wedge>>,
     mut backdrop: ResMut<crate::ui::backdrop::Backdrop>,
@@ -246,20 +297,31 @@ pub(super) fn follow(
     });
     let map_name = game.maps.get(sel.map).map_or_else(String::new, |m| m.name.clone());
     let (ranked, _) = super::mod_sheet::header(mods.0, speed.0, &map_name);
-    let data = HeroData::of(game, sel.map, lib.records.get(sel.game), map_stats, ranked);
+    let data = if super::is_classic(mode.as_deref()) {
+        let empty = crate::stats::Book::default();
+        HeroData::classic(game, stats.as_ref().map_or(&empty, |s| &s.book))
+    } else {
+        HeroData::of(game, sel.map, lib.records.get(sel.game), map_stats, ranked)
+    };
     for (e, slot) in &slots {
         let d = data.clone();
         match slot {
             HeroSlot::Head => crate::ui::live::queue_refresh(&mut commands, e, head_key(&d), move |c, _| head(c, &d)),
             HeroSlot::Stats => crate::ui::live::queue_refresh(&mut commands, e, d.stats.clone(), |c, s| stats_row(c, s)),
-            HeroSlot::Strip => crate::ui::live::queue_refresh(&mut commands, e, d.stages.clone(), |c, s| strip(c, s)),
+            HeroSlot::Strip => crate::ui::live::queue_refresh(&mut commands, e, (d.stages.clone(), d.classic), |c, (s, classic)| {
+                if *classic {
+                    c.spawn(text(crate::locale::text("shelf_play_note"), Type::barlow(14.0, 500), tokens::SOFT));
+                } else {
+                    strip(c, s);
+                }
+            }),
         }
     }
 }
 
 /// What the head shows, as its key.
-fn head_key(d: &HeroData) -> (String, String, String, Option<u32>, bool) {
-    (d.title.clone(), d.by.clone(), d.map.clone(), d.stars.map(f32::to_bits), d.ranked)
+fn head_key(d: &HeroData) -> (String, String, String, Option<u32>, bool, bool) {
+    (d.title.clone(), d.by.clone(), d.map.clone(), d.stars.map(f32::to_bits), d.ranked, d.classic)
 }
 
 /// The pills, the title and the creator line; they slide in from the left on a new pick
@@ -287,7 +349,9 @@ fn head_parts(c: &mut ChildSpawner, d: &HeroData) {
         ..default()
     })
     .with_children(|row| {
-        if d.ranked {
+        if d.classic {
+            row.spawn(crate::ui::widgets::classic_pill());
+        } else if d.ranked {
             row.spawn(ranked_pill());
         } else {
             row.spawn(unranked_pill());

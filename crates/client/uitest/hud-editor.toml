@@ -1,0 +1,12 @@
+# The HUD editor turns the window into a run: the leaderboard and run info laid out around the
+# options. Down from the elements reaches the UI scale; Escape closes the editor only.
+scene = "settings.hud-editor"
+sizes = ["1920x1080", "1024x768"]
+steps = [
+  { expect = { text = "Customize the HUD" } },
+  { expect = { text = "40:02" } },
+  { audit = true },
+  { press = "Escape" },
+  { expect = { no_text = "Customize the HUD" } },
+  { expect = { text = "Language" } },
+]
