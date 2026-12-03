@@ -16,6 +16,7 @@ use iwbtg_sim::sound::{DllMode, SoundOutput, SoundTarget, is_playing};
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, World};
 
 const SONG: SoundId = SoundId(0);
+const PING: SoundId = SoundId(1);
 const LEN: u32 = 500;
 
 const SCRIPT: &str = r#"
@@ -29,6 +30,8 @@ fn user(n) {
     else if n == 5 { play_music("song", #{ from_tick: "x" }); }
     else if n == 6 { play_music("song", #{ from_tickt: 1 }); }
     else if n == 7 { stop_music(); }
+    else if n == 8 { play_sound("ping"); play_music("song"); }
+    else if n == 9 { stop_sounds(); }
 }
 "#;
 
@@ -91,6 +94,13 @@ fn game() -> Game {
         name: "song".into(),
         kind: SoundKind::Multimedia,
         length_ticks: LEN,
+        volume: Real::ONE,
+        pan: Real::ZERO,
+    });
+    def.sounds.push(SoundDef {
+        name: "ping".into(),
+        kind: SoundKind::Normal,
+        length_ticks: 30,
         volume: Real::ONE,
         pan: Real::ZERO,
     });
@@ -175,6 +185,31 @@ fn a_bad_from_tick_is_a_script_error() {
         assert!(g.sound_events().is_empty(), "{what} queued a play");
         assert!(!g.playing(), "{what} started the track");
     }
+}
+
+/// #1950: `stop_sounds` (GML `sound_stop_all`) ends every built-in copy, a one-shot and music,
+/// and queues one `StopAll` for the client.
+#[test]
+fn stop_sounds_ends_every_builtin_copy() {
+    let mut g = game();
+    let me = g.holder();
+    g.user(me, 8).expect("play_sound and play_music");
+    assert!(g.playing(), "music started");
+    assert!(is_playing(&g.w, &g.def, PING, &g.rules.sound), "one-shot started");
+    g.sound_events();
+    g.user(me, 9).expect("stop_sounds");
+    assert_eq!(
+        g.sound_events(),
+        vec![SoundOutput::StopAll {
+            adapter: false,
+            tick: 0,
+        }]
+    );
+    assert!(!g.playing(), "music stopped");
+    assert!(
+        !is_playing(&g.w, &g.def, PING, &g.rules.sound),
+        "one-shot stopped"
+    );
 }
 
 /// #1391: `stop_music` stops the multimedia copy.
