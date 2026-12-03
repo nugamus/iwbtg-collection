@@ -41,7 +41,7 @@ async fn fixture(tag: &str) -> Fixture {
         .await
         .expect("open and migrate the database");
     let public = iwbtg_server::app(pool.clone(), None);
-    let admin_id = register(&public, "203.0.113.90", "Admin").await;
+    let admin_id = register(&public, "203.0.113.90", "Root").await;
     let player_id = register(&public, "203.0.113.91", "Player").await;
 
     let state = iwbtg_server::app_state(pool.clone(), None, Mailer::disabled());
@@ -197,7 +197,7 @@ fn code_now() -> String {
 
 /// Signs in as the admin and unlocks the queue, returning the two cookies.
 async fn unlocked(fixture: &Fixture, ip: &str) -> (String, String) {
-    let session = sign_in(&fixture.public, ip, "Admin").await;
+    let session = sign_in(&fixture.public, ip, "Root").await;
     let (status, headers, html) = get(&fixture.admin, "/", &[(SESSION, &session)]).await;
     assert_eq!(status, StatusCode::OK);
     assert!(html.contains("Unlock the review queue"), "not the unlock form");
@@ -328,7 +328,7 @@ async fn a_non_admin_account_is_refused() {
 #[tokio::test]
 async fn the_admin_must_unlock_with_a_totp_code() {
     let fixture = fixture("admin-totp").await;
-    let session = sign_in(&fixture.public, "203.0.113.90", "Admin").await;
+    let session = sign_in(&fixture.public, "203.0.113.90", "Root").await;
 
     let (status, headers, html) = get(&fixture.admin, "/", &[(SESSION, &session)]).await;
     assert_eq!(status, StatusCode::OK);
@@ -532,7 +532,7 @@ async fn the_admin_listener_serves_its_own_sign_in() {
         &fixture.admin,
         "/login",
         &[("__Host-iwbtg_csrf", &csrf_cookie)],
-        &[("login", "Admin"), ("password", PASSWORD), ("csrf", &token)],
+        &[("login", "Root"), ("password", PASSWORD), ("csrf", &token)],
     )
     .await;
     assert_eq!(

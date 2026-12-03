@@ -1052,7 +1052,11 @@ fn validate_username(raw: &str) -> Result<(String, String), AuthError> {
     if username.contains("  ") {
         return Err(AuthError::BadRequest("username has doubled spaces"));
     }
-    Ok((username.to_owned(), canonical_username(username)))
+    let canonical = canonical_username(username);
+    if username_is_blocked(&canonical) {
+        return Err(AuthError::BadRequest("username is not allowed"));
+    }
+    Ok((username.to_owned(), canonical))
 }
 
 /// Lowercase and spaces as `_`; the unique form of a typed username.
@@ -1062,6 +1066,38 @@ fn canonical_username(username: &str) -> String {
         .map(|character| match character {
             ' ' => '_',
             other => other.to_ascii_lowercase(),
+        })
+        .collect()
+}
+
+/// Moderation's refusals, one term per line; `#` comments and blank lines are ignored (#1474).
+const USERNAME_BLOCKLIST: &str = include_str!("username_blocklist.txt");
+
+/// Whether a typed name's canonical form equals a listed term.
+fn username_is_blocked(canonical: &str) -> bool {
+    let key = normalize_username(canonical);
+    USERNAME_BLOCKLIST.lines().any(|line| {
+        let term = line.trim();
+        !term.is_empty() && !term.starts_with('#') && normalize_username(term) == key
+    })
+}
+
+/// The blocklist key: lowercase, common leet digits folded, letters and digits only, so `Admin`,
+/// `4dm1n` and `a_d_m_i_n` all compare equal. Exact equality; never a substring match.
+fn normalize_username(username: &str) -> String {
+    username
+        .chars()
+        .filter_map(|character| {
+            let folded = match character.to_ascii_lowercase() {
+                '0' => 'o',
+                '1' => 'i',
+                '3' => 'e',
+                '4' => 'a',
+                '5' => 's',
+                '7' => 't',
+                other => other,
+            };
+            folded.is_ascii_alphanumeric().then_some(folded)
         })
         .collect()
 }
@@ -1238,6 +1274,15 @@ mod tests {
         assert_eq!(canonical_username("Foo Bar"), "foo_bar");
         assert_eq!(canonical_username("foo_bar"), "foo_bar");
         assert_eq!(canonical_username("[Clan] Kid-1"), "[clan]_kid-1");
+    }
+
+    #[test]
+    fn the_blocklist_normaliser_folds_case_leet_and_separators() {
+        for typed in ["Admin", "4dm1n", "a_d_m_i_n"] {
+            assert_eq!(normalize_username(&canonical_username(typed)), "admin", "{typed}");
+            assert!(validate_username(typed).is_err(), "accepted {typed:?}");
+        }
+        assert!(validate_username("Player One").is_ok());
     }
 
     #[test]
