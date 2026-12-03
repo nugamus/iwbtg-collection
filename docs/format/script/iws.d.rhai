@@ -80,6 +80,8 @@ fn dcos(_: ?) -> float;
 
 fn degtorad(_: ?) -> float;
 
+fn delete_save() -> ();
+
 fn destroy(_: Instance) -> ();
 
 fn div(_: ?, _: ?) -> float;
@@ -286,6 +288,8 @@ fn lerp(_: ?, _: ?, _: ?) -> float;
 
 fn ln(_: ?) -> float;
 
+fn load_game() -> ();
+
 fn max(_: ?, _: ?) -> float;
 
 fn max(_: int, _: int) -> float;
@@ -361,6 +365,8 @@ fn room_restart() -> ();
 fn room_tick() -> float;
 
 fn round(_: ?) -> float;
+
+fn save_exists() -> bool;
 
 fn script_execute(_: string) -> ?;
 
