@@ -920,13 +920,20 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             docs.add(name, doc);
             engine.register_fn(name, move || -> Res<()> {
                 let action = kid::KidAction::Common(action.clone());
-                let r = s.with_ctx(|ctx| {
-                    let Some(k) = ctx.w.first_of(ClassMask::KID, &ctx.rules.tick) else {
-                        return Ok(crate::world::Flow::Continue);
-                    };
-                    kid::run_action(ctx, k, &action)
-                })?;
-                r.map(|_| ()).map_err(sim_err)
+                let flow = s
+                    .with_ctx(|ctx| {
+                        let Some(k) = ctx.w.first_of(ClassMask::KID, &ctx.rules.tick) else {
+                            return Ok(crate::world::Flow::Continue);
+                        };
+                        kid::run_action(ctx, k, &action)
+                    })?
+                    .map_err(sim_err)?;
+                if flow.is_halt() {
+                    return Err(runtime_error(format!(
+                        "{name}: the sim halted while running the kid action"
+                    )));
+                }
+                Ok(())
             });
         }
     }
