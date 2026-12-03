@@ -87,6 +87,18 @@ mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
 **Storage.** `storage.rs`: config and data files natively, `localStorage` on the web. Settings,
 saves, stats, replays, collections and imported packages each have their own file.
 
+The settings file is written once per edit, never per frame: a change updates memory
+(`settings::set_memory`), and the file is written when a slider is released, after 250 ms without a
+change, on close and on exit (`settings::flush`). `settings::update` writes at once for keys and
+flags outside the settings screen (F9/F10/F11, Ctrl+UI scale, the pause menu). A release-build
+profile of the change frame, headless, Windows 11, 2026-12-03 (idle frame 0.8 ms; `cargo test
+--release -p iwbtg-client --lib profile_settings_changes -- --ignored --nocapture`): Display +1 ms,
+Ratio +0.6, Window size +1.5 plus the whole-UI relayout the resize forces on the next frame (+40 to
++60), Frame limit +1, Integer scale +0.5, Backdrop blur +0.6, UI scale +0.5 in the overlay and +6 to
++9 for the HUD's panel rebuild, volumes +0.2 outside a run. The window mode and size calls reach
+the OS, and the blur reaches the GPU, after this frame; the walk over playing voices that the
+volumes do in a run is not in these numbers.
+
 **Web.** `web.rs` fetches a `.iwbz` named in the page URL and runs the same app;
 `crates/client/web/` holds the page, the size budget check and the headless smoke test.
 

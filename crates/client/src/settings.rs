@@ -1,6 +1,6 @@
 //! The settings file: one versioned TOML file that holds every player setting, kept through
-//! `storage.rs` (a file in the user's config folder natively, browser storage on the web) (docs/ARCHITECTURE.md). The client reads it at start and writes it
-//! when a setting changes; the settings screens of M6 only edit it.
+//! `storage.rs` (a file in the user's config folder natively, browser storage on the web) (docs/ARCHITECTURE.md). The client reads it at start and writes it when an edit stops (a slider
+//! release, 250 ms without a change, a close or an exit); the settings screens of M6 only edit it.
 //!
 //! Reading is forgiving: an unknown key, a wrong type or an out-of-range value is a warning on
 //! stderr and that entry keeps its default; the rest of the file still counts. Nothing here
@@ -657,7 +657,23 @@ pub fn read_from(store: &Store) -> Settings {
 
 /// Writes the settings to `store` (natively beside the file, then renamed).
 pub fn write_to(store: &Store, s: &Settings) -> Result<(), String> {
+    #[cfg(test)]
+    WRITES.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     store.write_text(FILE, &s.to_toml())
+}
+
+/// The writes made through [`write_to`] in this process: the regression test counts them (#1832).
+#[cfg(test)]
+static WRITES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+#[cfg(test)]
+pub fn writes() -> usize {
+    WRITES.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+#[cfg(test)]
+pub fn reset_writes() {
+    WRITES.store(0, std::sync::atomic::Ordering::Relaxed);
 }
 
 struct Slot {
@@ -690,6 +706,18 @@ pub fn load(isolated: bool) -> Settings {
 /// The current settings (the defaults before [`load`]).
 pub fn get() -> Settings {
     store().as_ref().map(|s| s.current.clone()).unwrap_or_default()
+}
+
+/// Loads from a store of the caller's choice, for tests that count the file's writes (#1832).
+#[cfg(test)]
+pub fn load_at(backing: Store) -> Settings {
+    let current = read_from(&backing);
+    *store() = Some(Slot {
+        store: Some(backing),
+        current: current.clone(),
+        dirty: false,
+    });
+    current
 }
 
 /// This run neither reads nor writes the file (a `--screenshot` check, see [`load`]).
