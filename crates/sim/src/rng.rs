@@ -107,9 +107,11 @@ impl Rng {
 /// stream explicitly, so a new draw cannot silently join the gameplay stream.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Stream {
-    /// The original's generator: gameplay decisions, and the particle update until #760.
+    /// The original's generator: gameplay decisions. Particles join it only under
+    /// [`StreamLayout::Shared`]; under `standard` they draw from `effects`.
     Gameplay,
-    /// Visual effects whose values a player does not act on: blood, blood emitters, playerface.
+    /// Visual effects whose values a player does not act on: blood, blood emitters, playerface,
+    /// and the particle update and Create draws under `standard`.
     Effects,
     /// The Draw slot's own draws (`standard`); no sim consumer today.
     Draw,
@@ -142,7 +144,7 @@ fn derive(seed: u32, salt: u64) -> u32 {
 pub struct RngStreams {
     /// Whether consumers share the gameplay generator or draw from their named stream.
     pub layout: StreamLayout,
-    /// The `effects` stream (`standard`): blood, blood emitters, playerface.
+    /// The `effects` stream (`standard`): blood, blood emitters, playerface, and particles.
     pub effects: Rng,
     /// The `draw` stream (`standard`): the Draw slot's own draws.
     pub draw: Rng,
@@ -175,8 +177,6 @@ impl crate::world::World {
     /// The generator `stream` draws from in this world. Under [`StreamLayout::Shared`] every
     /// stream is the gameplay generator ([`World::rng`](crate::world::World::rng)), which keeps
     /// the recorder's one-stream order; under [`StreamLayout::Split`] each stream has its own.
-    ///
-    /// Particles still call this with [`Stream::Gameplay`] until #760 moves them to `effects`.
     pub fn stream_mut(&mut self, stream: Stream) -> &mut Rng {
         match (self.streams.layout, stream) {
             (StreamLayout::Shared, _) | (StreamLayout::Split, Stream::Gameplay) => &mut self.rng,
