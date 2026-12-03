@@ -25,7 +25,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_of};
+use super::{
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, legacy, param_bool, param_enum, param_real, real,
+    state_of,
+};
 use crate::collide::Target;
 use crate::def::{KindDef, ParamValue, Params};
 use crate::error::SimError;
@@ -36,90 +39,18 @@ use crate::world::{Ctx, Flow, InstId};
 const MODES: &[&str] = &["screen_snap", "smooth_follow", "end_step_clamp"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "screen_w",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["poronkusema"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "screen_h",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["poronkusema"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "y_offset",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["machinary"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "on_step",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_room_start",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_room_end",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "h_div",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "v_div",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "border_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "border_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "tolerance",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    enumerated("mode", MODES),
+    legacy(real("screen_w"), &["poronkusema"], None, 1269),
+    legacy(real("screen_h"), &["poronkusema"], None, 1269),
+    legacy(real("y_offset"), &["machinary"], None, 1269),
+    flag("on_step"),
+    flag("on_room_start"),
+    flag("on_room_end"),
+    real("h_div"),
+    real("v_div"),
+    real("border_x"),
+    real("border_y"),
+    real("tolerance"),
 ];
 
 /// What the camera does.
@@ -171,7 +102,7 @@ fn mode_of(kind: &KindDef) -> Mode {
     }
 }
 
-fn flag(kind: &KindDef, name: &str, default: bool) -> bool {
+fn kind_flag(kind: &KindDef, name: &str, default: bool) -> bool {
     match kind.params.0.get(name) {
         Some(ParamValue::Bool(b)) => *b,
         _ => default,
@@ -183,9 +114,9 @@ pub fn event_set(kind: &KindDef) -> EventSet {
     let mut set = EventSet::default();
     match mode_of(kind) {
         Mode::ScreenSnap => {
-            set.step = flag(kind, "on_step", true);
-            set.room_start = flag(kind, "on_room_start", false);
-            set.room_end = flag(kind, "on_room_end", false);
+            set.step = kind_flag(kind, "on_step", true);
+            set.room_start = kind_flag(kind, "on_room_start", false);
+            set.room_end = kind_flag(kind, "on_room_end", false);
         }
         Mode::SmoothFollow => set.step = true,
         Mode::EndStepClamp => set.end_step = true,

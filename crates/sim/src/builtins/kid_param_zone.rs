@@ -11,7 +11,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_error, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, enumerated, param_enum, param_error, real, state_of};
 use crate::def::{ClassMask, KindDef, ParamValue, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -30,48 +30,13 @@ const NUMBERS: [&str; 6] = [
 ];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "run_speed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "max_vspeed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "max_fall_speed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "jump",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "jump2",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "jump3",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "target",
-        ty: ParamType::Enum(TARGETS),
-        required: false,
-        legacy: None,
-    },
+    real("run_speed"),
+    real("max_vspeed"),
+    real("max_fall_speed"),
+    real("jump"),
+    real("jump2"),
+    real("jump3"),
+    enumerated("target", TARGETS),
 ];
 
 /// A zone numbers and target.

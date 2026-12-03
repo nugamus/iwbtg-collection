@@ -15,7 +15,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, flag, param_bool, state_of};
 use crate::collide::Target;
 use crate::collide::query::place_meeting;
 use crate::def::{ClassMask, KindDef, ParamValue, Params};
@@ -25,20 +25,7 @@ use crate::num::{self, Real};
 use crate::rng::Stream;
 use crate::world::{Ctx, Flow, InstId};
 
-const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "flipped",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "sticks",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-];
+const SPECS: &[ParamSpec] = &[flag("flipped"), flag("sticks")];
 
 /// A blood drop's settings.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]

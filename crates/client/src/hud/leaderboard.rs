@@ -114,8 +114,8 @@ pub fn fmt_delta(delta: i64, rate: u32) -> String {
 
 /// The locale keys of the month names, January first.
 const MONTH_KEYS: [&str; 12] = [
-    "month_1", "month_2", "month_3", "month_4", "month_5", "month_6", "month_7", "month_8",
-    "month_9", "month_10", "month_11", "month_12",
+    "month_1", "month_2", "month_3", "month_4", "month_5", "month_6", "month_7", "month_8", "month_9",
+    "month_10", "month_11", "month_12",
 ];
 
 /// The translated month name for a 1-based month.
@@ -182,7 +182,7 @@ pub fn short_date(date: &str) -> &str {
     date.rsplit_once(' ').map_or(date, |(day_month, _)| day_month)
 }
 
-/// Sample boards for screenshot checks (`--hud-preview-leaderboard`), from the artboards'
+/// Sample boards for the HUD scenes, from the artboards'
 /// sample data (`Leaderboard.dc.html`, scenario `local`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
 pub enum Sample {
@@ -270,7 +270,7 @@ pub struct Live {
     /// The run info stage last seen, to spot a stage clear.
     stage: u32,
     pub flash: Option<Flash>,
-    /// The panel is the results' frozen one (results, #41; `--hud-preview-leaderboard frozen`).
+    /// The panel is the results' frozen one (results, #41; the `hud.run` sample).
     pub frozen: bool,
 }
 
@@ -733,7 +733,11 @@ fn your_row(g: &Geometry, place: usize, fixed: Option<String>, node: Node) -> im
                 return;
             }
             c.spawn(text_column()).with_children(|c| {
-                let name = locale::text(if frozen { "leaderboard_this_run" } else { "leaderboard_now" });
+                let name = locale::text(if frozen {
+                    "leaderboard_this_run"
+                } else {
+                    "leaderboard_now"
+                });
                 c.spawn(ellipsis_text(name, STYLES.name_you, tokens::INK));
                 lines(c);
             });
@@ -901,10 +905,7 @@ pub fn animate(
         let want = if mini {
             delta
         } else {
-            locale::format(
-                "leaderboard_vs",
-                &[("delta", &delta), ("place", &flash.pace.vs)],
-            )
+            locale::format("leaderboard_vs", &[("delta", &delta), ("place", &flash.pace.vs)])
         };
         let color = if flash.pace.delta < 0 {
             tokens::AHEAD

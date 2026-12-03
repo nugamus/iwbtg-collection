@@ -37,7 +37,7 @@ pub enum Flow {
     AbortTick,
     /// The sim halted (`World::status` is `Halted`, set by [`Ctx::halt`]). Stop at once: no
     /// further events, no destroy sweep, no room change, no `tick += 1`; the world stays frozen
-    /// where it stopped (docs/ARCHITECTURE.md). `tick::run_tick` returns as soon as a phase gives `Halt`.
+    /// where it stopped (docs/ARCHITECTURE.md). A tick returns as soon as a phase gives `Halt`.
     Halt,
 }
 

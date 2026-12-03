@@ -14,6 +14,7 @@ use iwbtg_sim::stripped::PlayMode;
 use super::layout::Density;
 use crate::art::ArtFiles;
 use crate::input::Collector;
+use crate::locale;
 use crate::mods::RunMods;
 use crate::settings::HudShow;
 use crate::stats::fmt_ticks;
@@ -25,7 +26,6 @@ use crate::ui::shape::{Ink, Shape};
 use crate::ui::tokens;
 use crate::ui::widgets::{sheared, text};
 use crate::view::Game;
-use crate::locale;
 
 /// The input display's arrows: 26 px each, 18 px apart when there is room.
 const ARROW: f32 = 26.0;
@@ -135,8 +135,7 @@ impl StageDeaths {
     }
 }
 
-/// For screenshot checks: keys drawn as held, as a run would show them (`--hud-preview-held`),
-/// and a sample leaderboard with its time on the timer (`--hud-preview-leaderboard`).
+/// Sample data a scene can draw in the run info: keys held, and a leaderboard with its time.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct Preview {
     pub held: u32,
@@ -467,9 +466,16 @@ fn mod_row(unranked_pill: bool, mods: ModSet, auto_retry: bool) -> impl Bundle {
             }
             // Auto-retry is not a mod: its mark is outlined, not filled (m5 D8).
             if auto_retry {
-                let mut pill = sheared(24.0, 8.0, Shape::fill(Color::NONE).with_ring(1.5, tokens::white(0.5)));
+                let mut pill = sheared(
+                    24.0,
+                    8.0,
+                    Shape::fill(Color::NONE).with_ring(1.5, tokens::white(0.5)),
+                );
                 pill.0.min_width = Val::Px(38.0);
-                c.spawn((pill, children![text(locale::text("pill_auto_retry"), code, tokens::INK)]));
+                c.spawn((
+                    pill,
+                    children![text(locale::text("pill_auto_retry"), code, tokens::INK)],
+                ));
             }
         })),
     )
@@ -524,7 +530,10 @@ fn stats(show: HudShow, stack: bool, value: f32) -> impl Bundle {
         },
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             if show.deaths {
-                c.spawn(stat(locale::text("hud_deaths"), vec![(Field::Deaths, "0", tokens::INK)]));
+                c.spawn(stat(
+                    locale::text("hud_deaths"),
+                    vec![(Field::Deaths, "0", tokens::INK)],
+                ));
             }
             if show.stage {
                 c.spawn(stat(
@@ -536,7 +545,10 @@ fn stats(show: HudShow, stack: bool, value: f32) -> impl Bundle {
                 ));
             }
             if show.stage_deaths {
-                c.spawn(stat(locale::text("hud_this_stage"), vec![(Field::StageDeaths, "0", tokens::INK)]));
+                c.spawn(stat(
+                    locale::text("hud_this_stage"),
+                    vec![(Field::StageDeaths, "0", tokens::INK)],
+                ));
             }
         })),
     )

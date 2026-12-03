@@ -9,6 +9,7 @@ use iwbtg_sim::def::{
 };
 use iwbtg_sim::input::{Action, InputFrame};
 use iwbtg_sim::kid::actions::common::CommonAction;
+use iwbtg_sim::kid::actions::slope::SlopeAction;
 use iwbtg_sim::kid::api::{self, KillCause};
 use iwbtg_sim::kid::{self, KidAction, presets};
 use iwbtg_sim::num::Real;
@@ -31,6 +32,7 @@ struct Kinds {
     kid: KindId,
     block: KindId,
     vine_l: KindId,
+    slope: KindId,
 }
 
 fn game(with_sounds: bool) -> (GameDef, Kinds) {
@@ -50,6 +52,10 @@ fn game(with_sounds: bool) -> (GameDef, Kinds) {
     v.sprite = Some(tile);
     v.classes = ClassMask::VINE_L;
     let vine_l = b.kind(v);
+    let mut sl = KindDef::new("slope", Builtin::Inert);
+    sl.sprite = Some(tile);
+    sl.classes = ClassMask::SLOPE;
+    let slope = b.kind(sl);
     let mut bu = KindDef::new("bullet", Builtin::Inert);
     bu.classes = ClassMask::KID_BULLET;
     let bullet = b.kind(bu);
@@ -66,6 +72,8 @@ fn game(with_sounds: bool) -> (GameDef, Kinds) {
         p.sounds.death = Some(DEATH);
     }
     p.death.order = vec![DeathStep::Sound, DeathStep::DestroyKid];
+    // The A1 games with slopes (fairy-tale, rori) probe 2 px below the kid (physics.toml `[slope]`).
+    p.slope.jump_probe = r(2.0);
     b.physics(p);
     let mut def = b.build().expect("game builds");
     let sd = |name: &str| SoundDef {
@@ -76,7 +84,15 @@ fn game(with_sounds: bool) -> (GameDef, Kinds) {
         pan: Real::ZERO,
     };
     def.sounds = vec![sd("jump"), sd("djump"), sd("shoot"), sd("vine"), sd("death")];
-    (def, Kinds { kid, block, vine_l })
+    (
+        def,
+        Kinds {
+            kid,
+            block,
+            vine_l,
+            slope,
+        },
+    )
 }
 
 fn with_kid<T>(with_sounds: bool, f: impl FnOnce(&mut Ctx, InstId, &Kinds) -> T) -> T {
@@ -131,6 +147,26 @@ fn a_ground_jump_plays_the_jump_sound_and_an_air_jump_the_double_jump_sound() {
         run(ctx, kid, CommonAction::Jump);
         assert!(playing(ctx, DJUMP));
         assert!(!playing(ctx, JUMP));
+    });
+}
+
+/// A1-175: on a slope the press runs the ground jump's block branch and then the slope rule, so
+/// `sndJump` starts two copies, not one (traces/help-the-fairy-tale/ground-jump.md frame 30).
+#[test]
+fn a_slope_jump_press_plays_the_jump_sound_twice() {
+    with_kid(true, |ctx, kid, k| {
+        // A block for the normal jump's ground test and a slope for the slope rule, both 1 px
+        // below so the ground probe (y+1) and the slope probe (y+2) both hit.
+        ctx.spawn(k.block, r(90.0), r(109.0), SpawnInit::default())
+            .unwrap();
+        ctx.spawn(k.slope, r(90.0), r(109.0), SpawnInit::default())
+            .unwrap();
+        press(ctx, &[Action::Jump], &[Action::Jump]);
+        run(ctx, kid, CommonAction::Jump);
+        assert!(playing(ctx, JUMP), "the block branch plays sndJump");
+        kid::run_action(ctx, kid, &KidAction::Slope(SlopeAction::SlopeJump)).expect("slope jump");
+        let copies = ctx.w.sound.copies.iter().filter(|c| c.sound == JUMP).count();
+        assert_eq!(copies, 2, "the slope rule plays sndJump a second time");
     });
 }
 

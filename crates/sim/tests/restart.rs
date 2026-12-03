@@ -232,7 +232,7 @@ fn f2_stops_all_sounds_before_game_restart() {
     let mut w = World::new(g.play, 1);
     let any = spawn(&g, &mut w, g.kid, 0.0, 0.0);
     with(&g, &mut w, |c| {
-        iwbtg_sim::sound::play(c, SoundId(0), true).unwrap();
+        iwbtg_sim::sound::play(c, SoundId(0), true, 0).unwrap();
     });
     assert_eq!(w.sound.copies.len(), 1);
     with(&g, &mut w, |c| run_reset(c, any).unwrap());
@@ -260,7 +260,7 @@ fn game_reset_keeps_sounds_until_its_script_is_traced() {
     let mut w = World::new(g.play, 1);
     let any = spawn(&g, &mut w, g.kid, 0.0, 0.0);
     with(&g, &mut w, |c| {
-        iwbtg_sim::sound::play(c, SoundId(0), true).unwrap();
+        iwbtg_sim::sound::play(c, SoundId(0), true, 0).unwrap();
     });
     with(&g, &mut w, |c| run_reset(c, any).unwrap());
     assert_eq!(

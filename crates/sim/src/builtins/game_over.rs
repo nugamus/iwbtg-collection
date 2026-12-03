@@ -14,7 +14,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_real, state_mut, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, flag, param_bool, param_real, real, state_mut, state_of};
 use crate::alarm;
 use crate::def::{KindDef, Params};
 use crate::error::SimError;
@@ -23,30 +23,10 @@ use crate::num::{self, Real};
 use crate::world::{Ctx, Flow, InstId, KindState, World};
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "offset_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "offset_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "view_relative",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "delay",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    real("offset_x"),
+    real("offset_y"),
+    flag("view_relative"),
+    real("delay"),
 ];
 
 /// A GAMEOVER's settings and fade state.

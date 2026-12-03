@@ -14,7 +14,7 @@ fn create() {
 }
 
 fn room_start() {
-    play_music("theme");
+    play_music("theme", #{ from_tick: 0 });
 }
 
 fn room_end() {
@@ -215,6 +215,11 @@ fn alarm(n) {
             if flags && gm_lt(nums, -1e9) { emit("kid_fields"); }
             // The gravity knob (#1390): unreachable (the fields are finite), so the run is unchanged.
             if gm_lt(nums, -1e9) { set_kid_gravity("up"); }
+            // The kid action scripts (#1536): each is called on a tick without the edge its
+            // action runs on, so the call executes the host function and changes nothing.
+            if !input.pressed("jump") { player_jump(); }
+            if !input.released("jump") { player_vjump(); }
+            if !input.pressed("shoot") { player_shoot(); }
         }
         this.set_alarm(1, 30.0 + this.get_alarm(0) * 0.0);
     }

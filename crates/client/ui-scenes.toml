@@ -1,9 +1,14 @@
-# UI scenes: the one list both lanes run (umbrella #1834, PR 2).
+# UI scenes: the one list both lanes run (umbrella #1834).
 #
-# Each scene names an existing CLI flag set (never a per-screen test mode), the source it
-# protects, and the Rust test that asserts it headlessly. `cargo xtask test shots` renders
-# every scene at every size; the test in `crates/client/src/testkit/scenes.rs` reads the same
-# file and fails when a scene and its builder/test drift apart.
+# Each scene names the state it shows as data (never a per-screen CLI flag), the source it
+# protects, and the Rust test that asserts it headlessly. `cargo xtask test shots` renders every
+# scene at every size; the web page's `?scene=<id>` opens it in a browser; the test in
+# `crates/client/src/testkit/scenes.rs` reads the same file and fails when a scene and its
+# builder/test drift apart.
+#
+# `state` is read by `crate::scene_state`: the testkit builders and the web page apply the same
+# values. `start` picks the screen (menu, select, gallery, card or run); `package` says the scene
+# needs the game the page fetches.
 
 [defaults]
 sizes = ["1920x1080", "960x540"]
@@ -19,7 +24,7 @@ all_sizes = [
 
 [[scenes]]
 id = "shell.menu"
-args = ["--select", "crates/client/tests/fixtures", "--menu-preview", "initial"]
+state = { start = "menu", library = true, menu = "initial" }
 covers = [
     "crates/client/src/shell/mod.rs",
     "crates/client/src/shell/menu.rs",
@@ -28,7 +33,7 @@ test = "testkit::scenes::shell_menu"
 
 [[scenes]]
 id = "select.time-attack"
-args = ["--select", "crates/client/tests/fixtures", "--select-preview", "time-attack"]
+state = { start = "select", library = true, select = "time_attack" }
 covers = [
     "crates/client/src/shell/select.rs",
     "crates/client/src/shell/select/*.rs",
@@ -40,7 +45,7 @@ allow.overlap = [
 
 [[scenes]]
 id = "settings.overlay"
-args = ["--select", "crates/client/tests/fixtures", "--settings-preview="]
+state = { start = "menu", library = true, settings = "" }
 covers = [
     "crates/client/src/settings_screen.rs",
     "crates/client/src/settings_screen/*.rs",
@@ -49,11 +54,7 @@ test = "testkit::scenes::settings_overlay"
 
 [[scenes]]
 id = "hud.run"
-args = [
-    "crates/client/tests/fixtures/clear.pkg",
-    "--hud-show",
-    "session",
-]
+state = { start = "run", package = true, hud = "session" }
 covers = [
     "crates/client/src/hud/*.rs",
     "crates/client/src/view/hud.rs",
@@ -62,17 +63,13 @@ test = "testkit::scenes::hud_run"
 
 [[scenes]]
 id = "results.pb"
-args = ["crates/client/tests/fixtures/clear.pkg", "--results-preview", "pb"]
+state = { start = "run", package = true, results = "pb" }
 covers = ["crates/client/src/results/*.rs"]
 test = "testkit::scenes::results_pb"
 
 [[scenes]]
 id = "pause.continue"
-args = [
-    "crates/client/tests/fixtures/clear.pkg",
-    "--pause-preview",
-    "continue",
-]
+state = { start = "run", package = true, pause = "continue" }
 covers = [
     "crates/client/src/pause.rs",
     "crates/client/src/pause/*.rs",
@@ -81,13 +78,13 @@ test = "testkit::scenes::pause_continue"
 
 [[scenes]]
 id = "loading.card"
-args = ["crates/client/tests/fixtures/clear.pkg", "--loading-preview"]
+state = { start = "run", package = true, loading = true }
 covers = ["crates/client/src/loading/*.rs"]
 test = "testkit::scenes::loading_card"
 
 [[scenes]]
 id = "ui.gallery"
-args = ["--ui-gallery"]
+state = { start = "gallery" }
 covers = [
     "crates/client/src/ui/mod.rs",
     "crates/client/src/ui/gallery.rs",
@@ -96,13 +93,13 @@ test = "testkit::scenes::ui_gallery"
 
 [[scenes]]
 id = "ui.route"
-args = ["--route-preview"]
+state = { start = "gallery", route = true }
 covers = ["crates/client/src/ui/route.rs"]
 test = "testkit::scenes::ui_route"
 
 [[scenes]]
 id = "card.preview"
-args = ["--card-preview", "footer"]
+state = { start = "card", card = "footer" }
 covers = [
     "crates/client/src/card/*.rs",
 ]
@@ -110,19 +107,19 @@ test = "testkit::scenes::card_preview"
 
 [[scenes]]
 id = "script-error.page"
-args = ["crates/client/tests/fixtures/clear.pkg", "--script-error-preview"]
+state = { start = "run", package = true, script_error = true }
 covers = ["crates/client/src/script_error/*.rs"]
 test = "testkit::scenes::script_error_page"
 
 [[scenes]]
 id = "settings.calibrate"
-args = ["--select", "crates/client/tests/fixtures", "--settings-preview=", "--calibrate-preview"]
+state = { start = "menu", library = true, calibrate = true }
 covers = ["crates/client/src/settings_screen/calibrate.rs"]
 test = "testkit::scenes::settings_calibrate"
 
 [[scenes]]
 id = "select.practice"
-args = ["--select", "crates/client/tests/fixtures", "--practice-preview"]
+state = { start = "select", library = true, practice = true }
 covers = ["crates/client/src/shell/select/practice.rs"]
 test = "testkit::scenes::select_practice"
 allow.overlap = [
@@ -131,7 +128,7 @@ allow.overlap = [
 
 [[scenes]]
 id = "select.mod-select"
-args = ["--select", "crates/client/tests/fixtures", "--mod-select-preview"]
+state = { start = "select", library = true, mod_select = true }
 covers = ["crates/client/src/shell/select/mod_sheet.rs"]
 test = "testkit::scenes::select_mod_select"
 allow.overlap = [
@@ -140,25 +137,25 @@ allow.overlap = [
 
 [[scenes]]
 id = "updater.dialog"
-args = ["--select", "crates/client/tests/fixtures", "--update-preview", "dialog"]
+state = { start = "menu", library = true, updater = "dialog" }
 covers = ["crates/client/src/updater/*.rs"]
 test = "testkit::scenes::updater_dialog"
 
 [[scenes]]
 id = "updater.settings"
-args = ["--select", "crates/client/tests/fixtures", "--settings-preview=", "--updates-preview"]
+state = { start = "menu", library = true, settings = "", updates = true }
 covers = ["crates/client/src/updater/ui.rs"]
 test = "testkit::scenes::updater_settings"
 
 [[scenes]]
 id = "session.finished"
-args = ["crates/client/tests/fixtures/clear.pkg", "--session-preview", "finished"]
+state = { start = "run", package = true, session = "finished" }
 covers = ["crates/client/src/session/*.rs"]
 test = "testkit::scenes::session_finished"
 
 [[scenes]]
 id = "notice.storage"
-args = ["--select", "crates/client/tests/fixtures", "--notice-preview", "storage"]
+state = { start = "menu", library = true, notice = "storage" }
 covers = [
     "crates/client/src/ui/notice.rs",
     "crates/client/src/ui/notifications.rs",
@@ -167,13 +164,7 @@ test = "testkit::scenes::notice_storage"
 
 [[scenes]]
 id = "notice.over-pause"
-args = [
-    "crates/client/tests/fixtures/clear.pkg",
-    "--pause-preview",
-    "continue",
-    "--notice-preview",
-    "storage",
-]
+state = { start = "run", package = true, pause = "continue", notice = "storage", hud = "session" }
 covers = [
     "crates/client/src/ui/notice.rs",
     "crates/client/src/pause.rs",
@@ -182,18 +173,12 @@ test = "testkit::scenes::notice_over_pause"
 
 [[scenes]]
 id = "overlay.debug"
-args = ["crates/client/tests/fixtures/clear.pkg", "--overlay"]
+state = { start = "run", package = true, overlay = true }
 covers = ["crates/client/src/overlay.rs"]
 test = "testkit::scenes::overlay_debug"
 
 [[scenes]]
 id = "viewer.preview"
-args = ["crates/client/tests/fixtures/clear.pkg", "--viewer-preview", "50"]
+state = { start = "run", package = true, viewer = 50 }
 covers = ["crates/client/src/viewer.rs"]
 test = "testkit::scenes::viewer_preview"
-
-[[scenes]]
-id = "scenes.menu"
-args = ["--scenes"]
-covers = ["crates/client/src/scene_browser.rs"]
-test = "testkit::scenes::scenes_menu"

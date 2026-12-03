@@ -1,0 +1,35 @@
+# Written by hand for #1359 (research#281, a1-ground-jump). The control run: the recorder's
+# --gml on frame 3 destroys every water2 before the same killer destroy and kid placement, so the
+# same presses happen in the air and give the double jump.
+# Recorder: --object player --room rStage12 --at 2 --from 2
+source = "help-the-fairy-tale/water2-jump-b"
+kind = "diff"
+start = { room = "stage12", difficulty = 0 }
+at = 2
+first_frame = 3
+object = "kid"
+original_object = "player"
+dll_mode = "model"
+seed = 0
+setup = [
+  { frame = 3, destroy = "class:water2", rect = [-inf, -inf, inf, inf] },
+  { frame = 3, destroy = "class:killer", rect = [1900, 800, 2100, 1250] },
+  { frame = 3, target = "kid", set = { x = 1999.0, xprevious = 1999.0, y = 960.0, yprevious = 960.0 } },
+]
+notes = [
+  "sndJump/sndDJump are the original's GM sound resource indices (6 and 7); the package's sound ids are path order, not GM indices, so no probe column reads them.",
+]
+
+[vars]
+"instance_number(player)" = "instance_number(kid)"
+"instance_number(water2)" = "instance_number(class:water2)"
+
+[unprobed]
+"instance_number(playerKiller)" = "the original's playerKiller object tree counts 164; two of its children load as unmapped inert kinds with no killer class, so class:killer counts 162 (no probe column matches the object tree)"
+"sndJump" = "the original's GM sound resource index; the package's sound ids are path order (no probe column)"
+"sndDJump" = "the original's GM sound resource index; the package's sound ids are path order (no probe column)"
+"place_meeting(x,y+1,water2)" = "no place_meeting probe column"
+"place_meeting(x,y+1,block)" = "no place_meeting probe column"
+
+[rooms]
+"stage12" = "rStage12"

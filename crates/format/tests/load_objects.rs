@@ -602,6 +602,44 @@ counts_as = [\"slope_wall\"]
     assert_eq!(rank("@yane_m[scale_x=1]"), rank("slope") + 1);
 }
 
+/// COL-062: a merged kind's directions are ranked by `object_order` selectors, so a derived kind
+/// takes the selector's rank, not the plain entry's, whatever the room row order (#1349).
+#[test]
+fn slope_shapes_rank_by_object_order_selector() {
+    let order = ORDER.replace(
+        "\"playerface\",",
+        "\"playerface\", { kind = \"slope\", shape = \"rise_left\" }, \"slope\",",
+    );
+    // The rise slope (plain kind) is placed first, the mirrored one (`shape = "rise_left"`) later.
+    let instances = concat!(
+        "  { kind = \"slope\", x = 100, y = 100 },
+",
+        "  { kind = \"slope\", x = 132, y = 100, shape = \"rise_left\" },
+",
+    );
+    let files = package(|f| {
+        set(f, "game.toml", manifest(&order, "").into_bytes());
+        let stage = STAGE1.replace(
+            "  { kind = \"warp\", x = 768, y = 512, room_to = \"title\" },\n",
+            &format!(
+                "  {{ kind = \"warp\", x = 768, y = 512, room_to = \"title\" }},
+{instances}"
+            ),
+        );
+        set(f, "rooms/stage1.toml", stage.into_bytes());
+    });
+    let (def, _) = load_ok(&files, STRICT);
+    let rise = placed(&def, "stage1", "slope");
+    let mirror = placed(&def, "stage1", "slope[shape=rise_left]");
+    assert_eq!((rise.len(), mirror.len()), (1, 1));
+    assert!(
+        mirror[0].rank < rise[0].rank,
+        "the selector rank {} is below plain slope's {}",
+        mirror[0].rank,
+        rise[0].rank
+    );
+}
+
 /// #853: params that pick the event set (`builtins::event_set_params`) on a placed instance give
 /// it that event set through a derived kind, as the class-picking params do; a value that keeps
 /// the kind's event set keeps the kind.
@@ -1514,4 +1552,39 @@ timeline = \"b\"
     )
     .unwrap_err();
     assert!(format!("{e:?}").contains("`timeline` must be a string"));
+}
+
+/// The bare `bow` built-in is persistent by default (ROOM-017), so the Medium ribbon survives a
+/// room change; only the kid and the bow are.
+#[test]
+fn bare_bow_is_persistent_by_default() {
+    let (def, _) = load_ok(&package(|_| {}), STRICT);
+    assert!(kind_named(&def, "bow").1.persistent);
+    assert!(!kind_named(&def, "save").1.persistent);
+}
+
+/// An object file's `persistent = false` still overrides the bow's default, and an object base
+/// `kid` keeps the kid's persistent default.
+#[test]
+fn an_object_file_can_unset_the_bows_persistent_default() {
+    let (def, _) = load_ok(
+        &package(|f| {
+            let text = manifest(ORDER, "").replace(
+                "\"bow\", \"playerface\"",
+                "\"bow\", \"@bow_plain\", \"@kid_plain\", \"playerface\"",
+            );
+            set(f, "game.toml", text);
+            f.push((
+                "objects/bow_plain.toml".into(),
+                b"base = \"bow\"\npersistent = false\n".to_vec(),
+            ));
+            f.push((
+                "objects/kid_plain.toml".into(),
+                b"base = \"kid\"\nsprite = \"kid\"\nmask = \"kid_mask\"\n".to_vec(),
+            ));
+        }),
+        STRICT,
+    );
+    assert!(!kind_named(&def, "@bow_plain").1.persistent);
+    assert!(kind_named(&def, "@kid_plain").1.persistent);
 }

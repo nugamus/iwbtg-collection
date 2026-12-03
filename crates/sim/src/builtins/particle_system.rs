@@ -27,12 +27,14 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, param_bool, param_enum, param_error,
+    state_mut, state_of,
 };
 use crate::def::{KindDef, ParamValue, Params, PartSystemDefId, RoomId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
 use crate::particles::PartSystemId;
+use crate::rules::rng::StreamLayout;
 use crate::world::{Ctx, Flow, InstId};
 
 const LIFECYCLE: &[&str] = &["none", "clear", "destroy_emitters", "destroy"];
@@ -44,12 +46,7 @@ const SPECS: &[ParamSpec] = &[
         required: true,
         legacy: None,
     },
-    ParamSpec {
-        name: "on_room_start",
-        ty: ParamType::Enum(LIFECYCLE),
-        required: false,
-        legacy: None,
-    },
+    enumerated("on_room_start", LIFECYCLE),
     ParamSpec {
         name: "on_room_start_except",
         ty: ParamType::List(&ParamType::Room),
@@ -60,24 +57,9 @@ const SPECS: &[ParamSpec] = &[
             issue: 1269,
         }),
     },
-    ParamSpec {
-        name: "on_room_start_destroys_instance",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_room_end",
-        ty: ParamType::Enum(LIFECYCLE),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "on_destroy",
-        ty: ParamType::Enum(LIFECYCLE),
-        required: false,
-        legacy: None,
-    },
+    flag("on_room_start_destroys_instance"),
+    enumerated("on_room_end", LIFECYCLE),
+    enumerated("on_destroy", LIFECYCLE),
 ];
 
 /// One of the lifecycle calls.
@@ -213,7 +195,12 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
                         SimError::invariant(format!("particle system definition {} does not exist", d.0))
                     })?;
                 let w = &mut *ctx.w;
-                let sys = w.particles.build(&mut w.rng, def)?;
+                // Effects draw from their own stream under `standard` (issue #1288).
+                let source = match w.streams.layout {
+                    StreamLayout::Shared => &mut w.rng,
+                    StreamLayout::Split => &mut w.streams.effects,
+                };
+                let sys = w.particles.build(source, def)?;
                 // For the client only; never read here and not hashed (#866).
                 w.particle_defs.insert(sys, *d);
                 built.push(sys);

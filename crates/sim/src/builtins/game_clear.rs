@@ -13,7 +13,8 @@
 use super::save::{POSITION, model_of};
 use super::warp::KIDS;
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error, param_real, state_of,
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, param_bool, param_enum, param_error, param_real,
+    real, state_of,
 };
 use crate::def::{KindDef, Params};
 use crate::error::SimError;
@@ -22,30 +23,10 @@ use crate::num::Real;
 use crate::world::{Ctx, Flow, InstId};
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "save_with_position",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "saved_position",
-        ty: ParamType::Enum(POSITION),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "fixed_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "fixed_y",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    flag("save_with_position"),
+    enumerated("saved_position", POSITION),
+    real("fixed_x"),
+    real("fixed_y"),
 ];
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).

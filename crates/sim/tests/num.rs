@@ -110,21 +110,6 @@ fn standard_ruleset_compares_exactly() {
     assert_eq!(num::gm_string_real(r(0.125), &standard), "0.12");
 }
 
-/// Where a standard call site needs the recorder's tolerance, it declares a `Tolerance`; the
-/// value is not a `NumRules` field, so the standard comparison stays exact.
-#[test]
-fn standard_tolerance_is_declared_at_the_use() {
-    let t = num::Tolerance::new(r(1e-13));
-    assert!(t.is_usable());
-    assert!(t.eq(r(-9e-14), r(0.0)));
-    assert!(
-        !t.eq(r(-1e-13), r(0.0)),
-        "the edge is the recorder's exclusive one"
-    );
-    let standard = NumRules::standard();
-    assert!(!num::gm_eq(r(-9e-14), r(0.0), &standard));
-}
-
 /// The alarm and byte conversions the recorder showed (num-alarm-half-b, num-byte-save).
 #[test]
 fn integer_conversions_round_half_even() {

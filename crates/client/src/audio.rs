@@ -1,14 +1,14 @@
 //! Sound and music: plays the sim's `SoundOutput` events, and the script cues `emit` and `shake`.
 //! The sim decides what plays and for how long (its sound model); this only makes the noise.
-//! The audio offset delays playback only, never the sim (docs/porting.md, Controls and audio).
-//! `--mute`, `IWBTG_MUTE=1` and every `--screenshot` run play nothing; the volumes come from the
+//! The audio offset delays playback only, never the sim.
+//! `--mute`, `IWBTG_MUTE=1` and every isolated test run play nothing; the volumes come from the
 //! settings file. In a browser the sound waits for the first key or click ([`unlock`]).
 
 pub mod unlock;
 
+use crate::time::{Duration, Instant};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
-use crate::time::{Duration, Instant};
 
 use bevy::audio::{
     AudioPlayer, AudioSink, AudioSinkPlayback, AudioSource, GlobalVolume, PlaybackMode, PlaybackSettings,
@@ -37,7 +37,7 @@ pub struct AudioArgs {
     #[arg(long, value_name = "MS", value_parser = clap::value_parser!(u32).range(0..=i64::from(MAX_OFFSET_MS)))]
     pub audio_offset: Option<u32>,
     /// Play no sound or music at all, for this run only (not saved). The `IWBTG_MUTE=1`
-    /// environment variable does the same, and a `--screenshot` run is always silent.
+    /// environment variable does the same, and an isolated test run is always silent.
     #[arg(long)]
     pub mute: bool,
     /// Overall volume in percent (0 to 100). Saved in the settings file (`[audio]
@@ -65,11 +65,7 @@ impl crate::registration::ClientModule for Registration {
         Ok(())
     }
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        _args: AudioArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, _args: AudioArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(AUDIO.get().expect("audio prepare ran").clone());
     }
 }
@@ -79,7 +75,7 @@ impl crate::registration::ClientModule for Registration {
 pub const MUTE_ENV: &str = "IWBTG_MUTE";
 
 /// Whether a run is silent: `--mute`, the [`MUTE_ENV`] variable (its value, if set), or an
-/// isolated `--screenshot` check.
+/// an isolated test run.
 pub fn is_muted(flag: bool, env: Option<&str>, isolated: bool) -> bool {
     flag || isolated || env.is_some_and(|v| !v.trim().is_empty() && v.trim() != "0")
 }
@@ -131,7 +127,7 @@ fn is_music(def: &GameDef, sound: SoundId, looping: bool) -> bool {
 pub struct AudioPlugin {
     offset_ms: u32,
     levels: Levels,
-    /// `--mute`, `IWBTG_MUTE` or a `--screenshot` run: silent whatever the volumes say.
+    /// `--mute`, `IWBTG_MUTE` or an isolated test run: silent whatever the volumes say.
     muted: bool,
     /// The sound waits for the first key or click: always in a browser (unless silent),
     /// natively only under `--audio-locked`.
@@ -140,7 +136,7 @@ pub struct AudioPlugin {
 
 impl AudioPlugin {
     /// `--audio-offset` and `--volume`, when given, are saved first; the plugin uses the saved
-    /// values. `--mute`, `IWBTG_MUTE` and a `--screenshot` run silence it.
+    /// values. `--mute`, `IWBTG_MUTE` and an isolated test run silence it.
     pub fn new(args: &AudioArgs) -> AudioPlugin {
         if let Some(ms) = args.audio_offset {
             crate::settings::update(|s| s.audio_offset_ms = ms);
@@ -191,8 +187,10 @@ impl Plugin for AudioPlugin {
             // Belt and braces: nothing else may make a sound either.
             app.insert_resource(GlobalVolume::from(Volume::SILENT));
         }
-        let (offset_ms, levels, muted) = (self.offset_ms, self.levels, self.muted);
-        shell::run_resource(app, move |_| Queue::new(offset_ms));
+        let (levels, muted) = (self.levels, self.muted);
+        // The setting may have changed since the plugin was built (the calibration page): the
+        // queue starts from the value saved now.
+        shell::run_resource(app, |_| Queue::new(crate::settings::audio_offset_ms()));
         shell::run_resource(app, move |w| {
             let mut sounds = Sounds::new(&w.resource::<LoadedPackage>().pkg, levels);
             sounds.muted = muted;
@@ -242,6 +240,8 @@ pub enum Cmd {
         looping: bool,
         /// The sound's length in ticks from the sim event (0 = unknown), for music sync.
         length_ticks: u32,
+        /// The track tick the voice starts from and loops from (0 for the start).
+        from_ticks: u32,
         volume: f32,
         speed: f32,
     },
@@ -271,6 +271,8 @@ pub struct Mixer {
     loaded: Table<SoundId>,
     volume: Table<f32>,
     speed: Table<f32>,
+    /// The GMFMODSimple group of each DLL sound (`FMODSoundSetGroup`); 0 is master only.
+    group: Table<u8>,
 }
 
 /// A few values by target. `SoundTarget` has no `Hash`, and a game holds only a handful.
@@ -324,6 +326,41 @@ fn linear(target: SoundTarget, value: f64) -> f32 {
 }
 
 impl Mixer {
+    /// The group a GMFMODSimple sound plays in (0 is master only).
+    fn group_of(&self, sound: u32) -> u8 {
+        self.group.get(&SoundTarget::FmodSound(sound)).unwrap_or(0)
+    }
+
+    /// A whole GMFMOD group's gain or pitch: the master group's times its own (0 is master).
+    fn group_factor(&self, table: &Table<f32>, sound: u32) -> f32 {
+        let group = self.group_of(sound);
+        let master = table.get(&SoundTarget::FmodGroup(0)).unwrap_or(1.0);
+        let own = if group == 0 {
+            1.0
+        } else {
+            table.get(&SoundTarget::FmodGroup(group)).unwrap_or(1.0)
+        };
+        master * own
+    }
+
+    /// A voice's gain: the volume last set for it (or `default`), times its group's.
+    fn voice_gain(&self, target: SoundTarget, default: f32) -> f32 {
+        let own = self.volume.get(&target).unwrap_or(default);
+        match target {
+            SoundTarget::FmodInstance { sound, .. } => own * self.group_factor(&self.volume, sound),
+            _ => own,
+        }
+    }
+
+    /// A voice's pitch: the speed last set for it (or `default`), times its group's.
+    fn voice_speed(&self, target: SoundTarget, default: f32) -> f32 {
+        let own = self.speed.get(&target).unwrap_or(default);
+        match target {
+            SoundTarget::FmodInstance { sound, .. } => own * self.group_factor(&self.speed, sound),
+            _ => own,
+        }
+    }
+
     pub fn handle(&mut self, def: &GameDef, cue: &Cue) -> Vec<Cmd> {
         match cue {
             Cue::Emit(name) => def
@@ -336,6 +373,7 @@ impl Mixer {
                     looping: false,
                     // A script `emit` is a one-shot; it never carries music sync.
                     length_ticks: 0,
+                    from_ticks: 0,
                     volume: 1.0,
                     speed: 1.0,
                 })
@@ -357,6 +395,7 @@ impl Mixer {
                 target,
                 looping,
                 length_ticks,
+                from_ticks,
                 ..
             } => {
                 let sound = match target {
@@ -365,6 +404,14 @@ impl Mixer {
                     t => self.loaded.get(&source_key(*t)),
                 };
                 let Some(sound) = sound else { return vec![] };
+                // A built-in sound starts at the volume its package gives it.
+                let default_volume = match target {
+                    SoundTarget::Builtin(_) => def
+                        .sounds
+                        .get(sound.0 as usize)
+                        .map_or(1.0, |d| d.volume.get() as f32),
+                    _ => 1.0,
+                };
                 vec![Cmd::Start {
                     target: *target,
                     sound,
@@ -372,20 +419,18 @@ impl Mixer {
                     // The sim sends the duration with the event; the client never reads it back
                     // out of the package's sound table.
                     length_ticks: *length_ticks,
-                    volume: self.volume.get(target).unwrap_or_else(|| {
-                        // A built-in sound starts at the volume its package gives it.
-                        def.sounds
-                            .get(sound.0 as usize)
-                            .map_or(1.0, |d| d.volume.get() as f32)
-                    }),
-                    speed: self.speed.get(target).unwrap_or(1.0),
+                    from_ticks: *from_ticks,
+                    volume: self.voice_gain(*target, default_volume),
+                    speed: self.voice_speed(*target, 1.0),
                 }]
+            }
+            SoundOutput::Group { sound, group, .. } => {
+                self.group.insert(SoundTarget::FmodSound(*sound), *group);
+                vec![]
             }
             SoundOutput::Stop { target, .. } => vec![Cmd::Stop(*target)],
             SoundOutput::StopAll { adapter, .. } => vec![Cmd::StopAll { adapter: *adapter }],
-            SoundOutput::Pause {
-                target, paused, ..
-            } => vec![Cmd::Pause {
+            SoundOutput::Pause { target, paused, .. } => vec![Cmd::Pause {
                 target: *target,
                 paused: *paused,
             }],
@@ -447,6 +492,11 @@ impl Queue {
             pending: VecDeque::new(),
             offset: Duration::from_millis(u64::from(offset_ms.min(MAX_OFFSET_MS))),
         }
+    }
+
+    /// Changes the delay for cues pushed from now on (the calibration page saves a new value).
+    pub fn set_offset(&mut self, offset_ms: u32) {
+        self.offset = Duration::from_millis(u64::from(offset_ms.min(MAX_OFFSET_MS)));
     }
 
     pub fn push(&mut self, now: Instant, output: &[OutputEvent]) {
@@ -576,11 +626,11 @@ pub struct MusicSync {
 
 impl MusicSync {
     /// A tune that starts now, at `tick` (counting the fraction of the tick the clock is into),
-    /// `length` seconds long.
-    pub fn new(tick: f64, speed: f64, length: f64) -> MusicSync {
+    /// `pos` seconds into its loop, `length` seconds long.
+    pub fn new(tick: f64, pos: f64, speed: f64, length: f64) -> MusicSync {
         MusicSync {
             anchor_tick: tick,
-            anchor_pos: 0.0,
+            anchor_pos: pos,
             speed,
             paused: false,
             length,
@@ -645,6 +695,29 @@ fn is_adapter(t: SoundTarget) -> bool {
     !matches!(t, SoundTarget::Builtin(_))
 }
 
+/// Whether a command for `target` reaches the voice playing `voice`: a GMFMOD group reaches
+/// every instance in it (group 0 is master, which reaches all), anything else only its own target.
+fn reaches(mixer: &Mixer, target: SoundTarget, voice: SoundTarget) -> bool {
+    match target {
+        SoundTarget::FmodGroup(g) => matches!(
+            voice,
+            SoundTarget::FmodInstance { sound, .. } if g == 0 || mixer.group_of(sound) == g
+        ),
+        t => voice == t,
+    }
+}
+
+/// Whether a stop of `target` ends the voice playing `voice`: a group its instances, a sound its
+/// instances, anything else only the same target.
+fn stops(mixer: &Mixer, target: SoundTarget, voice: SoundTarget) -> bool {
+    match target {
+        SoundTarget::FmodSound(s) => {
+            voice == target || matches!(voice, SoundTarget::FmodInstance { sound, .. } if s == sound)
+        }
+        t => reaches(mixer, t, voice),
+    }
+}
+
 /// A voice as `play` changes it: its sound voice once Bevy has made one, its tune position, and
 /// its settings (all a held tune has, `unlock::Held`).
 type VoiceParts = (
@@ -679,6 +752,8 @@ pub fn play(
     let clock = clock.map_or(1.0, |c| c.0 as f32);
     // The tick count with the part of the next tick the fixed clock is already into.
     let now_tick = game.sim.world().tick as f64 + f64::from(fixed.overstep_fraction());
+    // A calibration saved during this session changes the delay from now on.
+    queue.set_offset(crate::settings::audio_offset_ms());
     for cue in queue.due(Instant::now()) {
         for cmd in sounds.mixer.handle(def, &cue) {
             match cmd {
@@ -687,6 +762,7 @@ pub fn play(
                     sound,
                     looping,
                     length_ticks,
+                    from_ticks,
                     volume,
                     speed,
                 } => {
@@ -717,8 +793,11 @@ pub fn play(
                         }
                     };
                     // A looping tune with a known length follows the tick clock. The length comes
-                    // with the sim's event, not from the package's sound table.
+                    // with the sim's event, not from the package's sound table. The start offset
+                    // is the track tick a `play_music` call asked for, which Loop repeats each
+                    // turn.
                     let length = f64::from(length_ticks) / tick_rate;
+                    let start = f64::from(from_ticks) / tick_rate;
                     let settings = PlaybackSettings {
                         mode: if looping {
                             PlaybackMode::Loop
@@ -727,6 +806,7 @@ pub fn play(
                         },
                         volume: Volume::Linear(volume * gain),
                         speed: speed * clock,
+                        start_position: (from_ticks > 0).then(|| Duration::from_secs_f64(start)),
                         ..default()
                     };
                     let mut voice = if mode == unlock::Start::Hold {
@@ -739,17 +819,20 @@ pub fn play(
                             RUN_ONLY,
                         ))
                     } else {
-                        commands.spawn((AudioPlayer::new(handle), settings, Voice(target, gain, music), RUN_ONLY))
+                        commands.spawn((
+                            AudioPlayer::new(handle),
+                            settings,
+                            Voice(target, gain, music),
+                            RUN_ONLY,
+                        ))
                     };
                     if looping && length > 0.0 {
-                        voice.insert(MusicSync::new(now_tick, f64::from(speed), length));
+                        voice.insert(MusicSync::new(now_tick, start, f64::from(speed), length));
                     }
                 }
                 Cmd::Stop(t) => {
                     for (e, v, _, _, _) in &voices {
-                        if v.0 == t
-                            || matches!((t, v.0), (SoundTarget::FmodSound(s), SoundTarget::FmodInstance { sound, .. }) if s == sound)
-                        {
+                        if stops(&sounds.mixer, t, v.0) {
                             commands.entity(e).despawn();
                         }
                     }
@@ -777,11 +860,12 @@ pub fn play(
                         }
                     }
                 }
-                Cmd::Volume { target, volume } => {
+                Cmd::Volume { target, .. } => {
                     for (_, v, sink, _, settings) in &mut voices {
-                        if v.0 != target {
+                        if !reaches(&sounds.mixer, target, v.0) {
                             continue;
                         }
+                        let volume = sounds.mixer.voice_gain(v.0, 1.0);
                         if let Some(mut sink) = sink {
                             sink.set_volume(Volume::Linear(volume * v.1));
                         } else if let Some(mut settings) = settings {
@@ -789,11 +873,12 @@ pub fn play(
                         }
                     }
                 }
-                Cmd::Speed { target, speed } => {
+                Cmd::Speed { target, .. } => {
                     for (entity, v, sink, sync, settings) in &mut voices {
-                        if v.0 != target {
+                        if !reaches(&sounds.mixer, target, v.0) {
                             continue;
                         }
+                        let speed = sounds.mixer.voice_speed(v.0, 1.0);
                         if let Some(mut sync) = sync {
                             sync.set_speed(now_tick, tick_rate, f64::from(speed));
                         }
@@ -965,11 +1050,33 @@ mod tests {
         );
     }
 
+    /// The calibration page's new value reaches the queue already in use: cues pushed after it
+    /// are held by the new delay, no new queue.
+    #[test]
+    fn a_new_offset_moves_cues_pushed_later_without_a_new_queue() {
+        let mut q = Queue::new(0);
+        let t0 = Instant::now();
+        let cue = || {
+            out(SoundOutput::StopAll {
+                adapter: false,
+                tick: 0,
+            })
+        };
+        q.push(t0, &cue());
+        assert_eq!(q.due(t0 + Duration::from_millis(10)).len(), 1);
+        q.set_offset(200);
+        q.push(t0, &cue());
+        assert!(q.due(t0 + Duration::from_millis(150)).is_empty());
+        assert_eq!(q.due(t0 + Duration::from_millis(200)).len(), 1);
+        q.set_offset(9999);
+        assert_eq!(q.offset, Duration::from_millis(u64::from(MAX_OFFSET_MS)));
+    }
+
     #[test]
     fn mute_comes_from_the_flag_the_environment_or_a_screenshot_run() {
         assert!(!is_muted(false, None, false));
         assert!(is_muted(true, None, false));
-        assert!(is_muted(false, None, true), "a --screenshot run is silent");
+        assert!(is_muted(false, None, true), "an isolated test run is silent");
         assert!(is_muted(false, Some("1"), false));
         assert!(is_muted(false, Some("yes"), false));
         assert!(!is_muted(false, Some("0"), false));
@@ -1007,6 +1114,87 @@ mod tests {
         assert_eq!(linear(SoundTarget::FmodGroup(1), -1.0), 0.0);
     }
 
+    /// A group's volume and pitch scale only its own voices (group 0 is master: all of them), and
+    /// a group stop ends only that group's voices. The instance's own volume still applies.
+    #[test]
+    fn group_volume_pitch_and_stop_reach_only_that_groups_voices() {
+        use iwbtg_sim::def::RoomDef;
+        use iwbtg_sim::def::testing::GameDefBuilder;
+        let mut b = GameDefBuilder::new("audio-groups");
+        let room = b.room(RoomDef::new("r", 800, 608));
+        b.start_room(room);
+        let def = b.build().expect("a def");
+        let mut mixer = Mixer::default();
+        // The DLL loaded two sounds; sound 1 joins group 1, sound 2 stays in master only.
+        mixer.loaded.insert(SoundTarget::FmodSound(1), SoundId(0));
+        mixer.loaded.insert(SoundTarget::FmodSound(2), SoundId(0));
+        mixer.handle(
+            &def,
+            &Cue::Sound(SoundOutput::Group {
+                sound: 1,
+                group: 1,
+                tick: 0,
+            }),
+        );
+        let one = SoundTarget::FmodInstance {
+            instance: 7,
+            sound: 1,
+        };
+        let two = SoundTarget::FmodInstance {
+            instance: 8,
+            sound: 2,
+        };
+        for target in [one, two] {
+            let cmds = mixer.handle(
+                &def,
+                &Cue::Sound(SoundOutput::Play {
+                    target,
+                    looping: true,
+                    length_ticks: 100,
+                    from_ticks: 0,
+                    tick: 0,
+                }),
+            );
+            assert!(matches!(cmds.as_slice(), [Cmd::Start { .. }]), "{cmds:?}");
+        }
+        let set = |mixer: &mut Mixer, target, value: f64| {
+            mixer.handle(
+                &def,
+                &Cue::Sound(SoundOutput::Volume {
+                    target,
+                    value: Real::new(value),
+                    tick: 0,
+                }),
+            );
+        };
+        set(&mut mixer, SoundTarget::FmodGroup(1), 0.5);
+        mixer.handle(
+            &def,
+            &Cue::Sound(SoundOutput::Pitch {
+                target: SoundTarget::FmodGroup(1),
+                value: Real::new(2.0),
+                tick: 0,
+            }),
+        );
+        assert!((mixer.voice_gain(one, 1.0) - 0.5).abs() < 1e-6);
+        assert!((mixer.voice_speed(one, 1.0) - 2.0).abs() < 1e-6);
+        assert_eq!(mixer.voice_gain(two, 1.0), 1.0, "another group is untouched");
+        assert_eq!(mixer.voice_speed(two, 1.0), 1.0);
+        // The master group scales every DLL voice, on top of its own group.
+        set(&mut mixer, SoundTarget::FmodGroup(0), 0.5);
+        assert!((mixer.voice_gain(one, 1.0) - 0.25).abs() < 1e-6);
+        assert!((mixer.voice_gain(two, 1.0) - 0.5).abs() < 1e-6);
+        // The instance's own volume still applies.
+        set(&mut mixer, one, 0.5);
+        assert!((mixer.voice_gain(one, 1.0) - 0.125).abs() < 1e-6);
+        // A group stop reaches only its own voices; master reaches all.
+        assert!(stops(&mixer, SoundTarget::FmodGroup(1), one));
+        assert!(!stops(&mixer, SoundTarget::FmodGroup(1), two));
+        assert!(stops(&mixer, SoundTarget::FmodGroup(0), two));
+        assert!(stops(&mixer, SoundTarget::FmodSound(2), two));
+        assert!(stops(&mixer, two, two));
+    }
+
     #[test]
     fn a_play_takes_its_duration_from_the_sim_event() {
         use iwbtg_sim::def::RoomDef;
@@ -1022,11 +1210,19 @@ mod tests {
                 target: SoundTarget::Builtin(SoundId(0)),
                 looping: true,
                 length_ticks: 250,
+                from_ticks: 100,
                 tick: 9,
             }),
         );
         assert!(
-            matches!(cmds.as_slice(), [Cmd::Start { length_ticks: 250, .. }]),
+            matches!(
+                cmds.as_slice(),
+                [Cmd::Start {
+                    length_ticks: 250,
+                    from_ticks: 100,
+                    ..
+                }]
+            ),
             "{cmds:?}"
         );
     }
@@ -1034,9 +1230,19 @@ mod tests {
     const RATE: f64 = 50.0;
 
     #[test]
+    fn a_tune_with_a_start_offset_is_expected_there() {
+        // `play_music(#{ from_tick: 100 })` on a 50 Hz track starts the voice 2 s in, and the
+        // tick clock expects it there on the tick it starts and again after a whole loop.
+        let start = 100.0 / RATE;
+        let m = MusicSync::new(500.0, start, 1.0, 10.0);
+        assert!((m.expected(500.0, RATE) - 2.0).abs() < 1e-9);
+        assert!((m.expected(500.0 + 10.0 * RATE, RATE) - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn a_tune_on_the_beat_is_left_alone() {
         // A 10 s loop started at tick 100; at tick 400 (6 s in) the sink reads 6.01 s.
-        let mut m = MusicSync::new(100.0, 1.0, 10.0);
+        let mut m = MusicSync::new(100.0, 0.0, 1.0, 10.0);
         assert!((m.expected(400.0, RATE) - 6.0).abs() < 1e-9);
         assert_eq!(m.correction(400.0, RATE, 6.01), None);
         // One tick (20 ms) of drift is fine, and so are two ticks.
@@ -1048,7 +1254,7 @@ mod tests {
     fn a_lag_spike_is_seeked_back_to_the_tick_clock() {
         // The sim stalled for 0.5 s while the sound device kept playing: the tick clock is at
         // 6.0 s, the sink at 6.5 s.
-        let mut m = MusicSync::new(100.0, 1.0, 10.0);
+        let mut m = MusicSync::new(100.0, 0.0, 1.0, 10.0);
         let to = m.correction(400.0, RATE, 6.5).expect("seeks");
         assert!((to - 6.0).abs() < 1e-9);
         // It is left alone right after (the seek takes a moment to show).
@@ -1060,16 +1266,16 @@ mod tests {
     #[test]
     fn the_drift_is_measured_round_the_loop() {
         // Expected 0.01 s into the loop, the sink 0.01 s before the end of the last one: 20 ms off.
-        let mut m = MusicSync::new(0.0, 1.0, 10.0);
+        let mut m = MusicSync::new(0.0, 0.0, 1.0, 10.0);
         assert_eq!(m.correction(500.5, RATE, 9.99), None);
         // The other way round: expected 9.99, sink 0.01.
-        let mut m = MusicSync::new(0.0, 1.0, 10.0);
+        let mut m = MusicSync::new(0.0, 0.0, 1.0, 10.0);
         assert_eq!(m.correction(499.5, RATE, 0.0), None);
     }
 
     #[test]
     fn pitch_speeds_the_expected_position_and_a_pause_holds_it() {
-        let mut m = MusicSync::new(0.0, 1.0, 100.0);
+        let mut m = MusicSync::new(0.0, 0.0, 1.0, 100.0);
         // 2 s at normal speed, then double speed for 2 s of ticks: 2 + 4 = 6 s.
         m.set_speed(100.0, RATE, 2.0);
         assert!((m.expected(200.0, RATE) - 6.0).abs() < 1e-9);

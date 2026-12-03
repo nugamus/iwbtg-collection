@@ -1,6 +1,6 @@
 # `bow`
 
-The Medium-mode ribbon, persistent and cosmetic. It copies the first kid's position, scales and alpha (`kid::api::bow_snapshot`) in its `follow` phase; the 1-tick lag the traces show comes from dispatch order. With no kid it keeps its place. Source: `crates/sim/src/builtins/bow.rs`.
+The Medium-mode ribbon, persistent and cosmetic. The bare built-in is persistent by default (ROOM-017); an object file may still set `persistent = false`. It copies the first kid's position, scales and alpha (`kid::api::bow_snapshot`) in its `follow` phase; the 1-tick lag the traces show comes from dispatch order. With no kid it keeps its place. Source: `crates/sim/src/builtins/bow.rs`.
 
 | Param | Type | Default | Meaning |
 |---|---|---|---|

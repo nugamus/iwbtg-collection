@@ -36,8 +36,8 @@ const MIN_DESIGN_WIDTH: f32 = 1000.0;
 /// The screen's command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct ScriptErrorArgs {
-    /// Screenshot checks: open the script error screen at once with a sample error.
-    #[arg(long, hide = true)]
+    /// The `script-error.page` scene: open the screen at once with a sample error.
+    #[arg(skip)]
     pub script_error_preview: bool,
 }
 
@@ -47,11 +47,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = ScriptErrorArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: ScriptErrorArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: ScriptErrorArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(ScriptErrorPlugin(args));
     }
 }
@@ -134,7 +130,7 @@ impl Report {
         }
     }
 
-    /// The sample `--script-error-preview` shows: the `script_error.pkg` fixture's error.
+    /// The sample the `script-error.page` scene shows: the `script_error.pkg` fixture's error.
     pub fn sample() -> Report {
         Report::new(&SimError::Script {
             message: "scripts/boss.rhai: Array index 3 out of bounds: only 2 elements in array \
@@ -157,7 +153,7 @@ fn position(text: &str) -> Option<(usize, usize, u32, u32)> {
 #[derive(Resource, Default)]
 pub struct Stopped {
     report: Option<Report>,
-    /// `--script-error-preview`: open with the sample on the first frame of play.
+    /// The `script-error.page` scene: open with the sample on the first frame of play.
     preview: bool,
     picked: Option<Action>,
 }
@@ -233,11 +229,7 @@ fn open(game: NonSend<Game>, mut stopped: ResMut<Stopped>, mut next: ResMut<Next
 }
 
 /// A click (or Enter on a focused button) picks its action; nothing on game select (#1467).
-fn on_activate(
-    activate: On<Activate>,
-    actions: Query<&Action>,
-    stopped: Option<ResMut<Stopped>>,
-) {
+fn on_activate(activate: On<Activate>, actions: Query<&Action>, stopped: Option<ResMut<Stopped>>) {
     if let Some(mut stopped) = stopped
         && let Ok(action) = actions.get(activate.entity)
         && stopped.report.is_some()

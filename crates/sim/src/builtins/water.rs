@@ -43,7 +43,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_of};
+use super::{
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, legacy, param_bool, param_enum, param_real, real,
+    state_of,
+};
 use crate::def::{ClassMask, KindDef, ParamValue, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -59,114 +62,20 @@ const AIR_SPEED: &[&str] = &["fixed_7", "kid_jump2"];
 const AREA: [&str; 4] = ["area_left", "area_right", "area_top", "area_bottom"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "angle_step",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["showdown"],
-            values: None,
-            issue: 1268,
-        }),
-    },
-    ParamSpec {
-        name: "destroy_outside_room",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "cur_jumps",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["kaenbyou"],
-            values: None,
-            issue: 1268,
-        }),
-    },
-    ParamSpec {
-        name: "release_same_tick",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "area_left",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["eat-the-new-year"],
-            values: None,
-            issue: 1268,
-        }),
-    },
-    ParamSpec {
-        name: "area_right",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["eat-the-new-year"],
-            values: None,
-            issue: 1268,
-        }),
-    },
-    ParamSpec {
-        name: "area_top",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["eat-the-new-year"],
-            values: None,
-            issue: 1268,
-        }),
-    },
-    ParamSpec {
-        name: "area_bottom",
-        ty: ParamType::Real,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["eat-the-new-year"],
-            values: None,
-            issue: 1268,
-        }),
-    },
-    ParamSpec {
-        name: "variant",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "fall_cap",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "refresh",
-        ty: ParamType::Enum(REFRESH),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "ground_jump",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "air_jump",
-        ty: ParamType::Enum(AIR_JUMP),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "air_jump_speed",
-        ty: ParamType::Enum(AIR_SPEED),
-        required: false,
-        legacy: None,
-    },
+    legacy(real("angle_step"), &["showdown"], None, 1268),
+    flag("destroy_outside_room"),
+    legacy(real("cur_jumps"), &["kaenbyou"], None, 1268),
+    flag("release_same_tick"),
+    legacy(real("area_left"), &["eat-the-new-year"], None, 1268),
+    legacy(real("area_right"), &["eat-the-new-year"], None, 1268),
+    legacy(real("area_top"), &["eat-the-new-year"], None, 1268),
+    legacy(real("area_bottom"), &["eat-the-new-year"], None, 1268),
+    real("variant"),
+    real("fall_cap"),
+    enumerated("refresh", REFRESH),
+    flag("ground_jump"),
+    enumerated("air_jump", AIR_JUMP),
+    enumerated("air_jump_speed", AIR_SPEED),
 ];
 
 /// A water's settings.

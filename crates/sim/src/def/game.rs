@@ -34,6 +34,12 @@ pub struct GameDef {
     pub runner: Runner,
     /// Built-in behavior revision the package was verified against.
     pub engine_rev: u16,
+    /// The `ruleset` the manifest declared, canonicalized (`gm8@0`); `None` when it wrote none.
+    /// A checkpoint records it instead of inferring `gm8@<engine_rev>` (#1263).
+    pub declared_ruleset: Option<String>,
+    /// The `[compat] profile` the manifest declared, canonicalized (`gm8/a1@1`); `None` when it
+    /// wrote none. A checkpoint records it instead of inferring the room's family bundle (#1263).
+    pub declared_profile: Option<String>,
     /// Runner FPU model, from `game.toml [engine]` (N3); copied into `NumRules::float_model`.
     pub float_model: FloatModel,
     /// GM "treat uninitialized variables as 0" (19 games on, keep-celebrating-for-xia off).

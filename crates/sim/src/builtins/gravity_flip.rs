@@ -15,7 +15,8 @@
 //! clears `frozen2` and the activation. The arrow's sound is the client's.
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, ParamValue, param_enum, param_error, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, ParamValue, enumerated, legacy, param_enum, param_error,
+    state_mut, state_of,
 };
 use crate::alarm;
 use crate::def::{ClassMask, KindDef, Params};
@@ -29,22 +30,8 @@ const DIRECTIONS: &[&str] = &["up", "down"];
 const TRANSITIONS: &[&str] = &["swap_object", "yflag_with_view_rotation", "grav_sign"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "direction",
-        ty: ParamType::Enum(DIRECTIONS),
-        required: true,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "transition",
-        ty: ParamType::Enum(TRANSITIONS),
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["kaenbyou"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    enumerated("direction", DIRECTIONS).required(),
+    legacy(enumerated("transition", TRANSITIONS), &["kaenbyou"], None, 1269),
     ParamSpec {
         name: "sound",
         ty: ParamType::Sound,

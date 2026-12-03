@@ -1,0 +1,35 @@
+# Written by hand for #1359 (research#281, a1-ground-jump). The game places no slopes: the
+# recorder's --gml on frame 3 destroys the killers near the spot, creates a nanameblockL at
+# (1760, 1088) on the floor and drops the kid onto it at (1776, 1060).
+# Recorder: --object player --room rStage4 --at 2 --from 2
+source = "help-the-fairy-tale/slope-jump-a"
+kind = "diff"
+open = "first differing frame 13, field gravity: the trace keeps 0.4 on the slope; ours is 0 after the block landing because the package sets no [gravity] block_landing_zeroes = false, so the A1 preset's true applies"
+start = { room = "stage4", difficulty = 0 }
+at = 2
+first_frame = 3
+object = "kid"
+original_object = "player"
+dll_mode = "model"
+seed = 0
+setup = [
+  { frame = 3, destroy = "class:killer", rect = [1650, 950, 1900, 1150] },
+  { frame = 3, create = "slope", x = 1760.0, y = 1088.0 },
+  { frame = 3, target = "kid", set = { x = 1776.0, xprevious = 1776.0, y = 1060.0, yprevious = 1060.0 } },
+]
+notes = [
+  "sndJump/sndDJump are the original's GM sound resource indices (6 and 7); the package's sound ids are path order, not GM indices, so no probe column reads them. The slope press plays sndJump twice (block branch then slope rule, A1-175); kid_sounds.rs asserts it.",
+]
+
+[vars]
+"instance_number(player)" = "instance_number(kid)"
+
+[unprobed]
+"sndJump" = "the original's GM sound resource index; the package's sound ids are path order (no probe column)"
+"sndDJump" = "the original's GM sound resource index; the package's sound ids are path order (no probe column)"
+"place_meeting(x,y+1,block)" = "no place_meeting probe column"
+"place_meeting(x,y+1,nanameblockL)" = "no place_meeting probe column"
+"place_meeting(x,y+2,nanameblockL)" = "no place_meeting probe column"
+
+[rooms]
+"stage4" = "rStage4"

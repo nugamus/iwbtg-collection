@@ -19,7 +19,7 @@
 //! row carries the accent's mark (#705).
 //!
 //! [`Summary`] is everything the page shows, built from the stats book ([`Summary::new`]) or from
-//! the artboards' sample (`--results-preview`, [`sample`]); `page.rs` draws it.
+//! the artboards' sample ([`sample`], the `results.*` scenes); `page.rs` draws it.
 
 mod page;
 mod room;
@@ -61,8 +61,9 @@ pub const HOLD_TO_RETRY: f32 = 0.5;
 /// The key held to retry.
 pub const RETRY_KEY: KeyCode = KeyCode::KeyR;
 
-/// The artboards' two states.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+/// The artboards' two states (`results.*` scenes' state).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Scenario {
     /// `Results169`, `Results43`: a new PB.
     Pb,
@@ -73,15 +74,12 @@ pub enum Scenario {
 /// The results' command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct ResultsArgs {
-    /// Screenshot checks: open the results at once with the artboards' sample run (pb or slower).
-    #[arg(long, hide = true, value_name = "SCENARIO")]
+    /// The `results.*` scenes: open the results at once with the artboards' sample run.
+    #[arg(skip)]
     pub results_preview: Option<Scenario>,
     /// Show where you died in a stage on the results page (true or false; saved in the settings).
     #[arg(long, value_name = "BOOL")]
     pub results_heatmap: Option<bool>,
-    /// Screenshot checks: open the results scrolled down to Where the time went.
-    #[arg(long, hide = true)]
-    pub results_where: bool,
 }
 
 /// The results screen's place in the module list (main.rs): its flags and plugin.
@@ -618,8 +616,6 @@ pub struct Results {
     selected: Option<usize>,
     /// Scrolled down to Where the time went (`time.rs`).
     below: bool,
-    /// `--results-where`: open scrolled down.
-    start_below: bool,
 }
 
 impl Results {
@@ -642,7 +638,7 @@ pub(crate) fn reset(world: &mut World) {
     }
 }
 
-/// Opens the page with the artboards' sample on the next frame of play, as `--results-preview`
+/// Opens the page with the artboards' sample on the next frame of play, as the `results.*` scenes do
 /// does at once (a clear without playing one).
 #[cfg(test)]
 pub(crate) fn preview_next(world: &mut World, scenario: Scenario) {
@@ -657,12 +653,7 @@ impl Plugin for ResultsPlugin {
             crate::settings::update(|s| s.results_heatmap = on);
         }
         let preview = self.0.results_preview;
-        let start_below = self.0.results_where;
-        shell::run_resource(app, move |_| Results {
-            preview,
-            start_below,
-            ..default()
-        });
+        shell::run_resource(app, move |_| Results { preview, ..default() });
         shell::run_resource(app, |_| room::Pictures::default());
         let on_page = in_state(RunScreen::Results);
         // The wheel scrolls the page; tests and headless runs have no input plugin to add it.
@@ -805,7 +796,7 @@ fn show_summary(results: &mut Results, summary: Summary) {
     results.held = 0.0;
     results.hovered = None;
     results.selected = None;
-    results.below = results.start_below && results.summary.as_ref().is_some_and(Summary::has_where);
+    results.below = false;
 }
 
 /// The pointer over a splits row shows that stage's heatmap; leaving it goes back to the clicked

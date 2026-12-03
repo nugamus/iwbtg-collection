@@ -104,7 +104,7 @@ jobs:
           tool: cargo-nextest
       - run: cargo nextest run --workspace --locked --no-fail-fast
 
-  # wasm32 aborts on panic; the sim and the format must run there bit-identically.
+  # wasm32 aborts on panic; the sim and the whole format suite run there bit-identically.
   wasm32-wasip1:
     needs: scope
     if: needs.scope.outputs.full == 'true'
@@ -122,7 +122,7 @@ jobs:
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: bytecodealliance/actions/wasmtime/setup@v1
       - run: cargo test -p iwbtg-sim --target wasm32-wasip1 --locked
-      - run: cargo test -p iwbtg-format --lib --test fixtures --target wasm32-wasip1 --locked
+      - run: cargo test -p iwbtg-format --target wasm32-wasip1 --locked
 
   wasm32-unknown-unknown:
     needs: scope

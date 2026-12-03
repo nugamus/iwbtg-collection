@@ -179,62 +179,10 @@ impl Builtin {
         Builtin::Inert,
     ];
 
-    /// The package-format name (`base = "..."`, `object_order` entries).
-    pub const fn name(self) -> &'static str {
-        match self {
-            Builtin::World => "world",
-            Builtin::Kid => "kid",
-            Builtin::KidBullet => "kid_bullet",
-            Builtin::Blood => "blood",
-            Builtin::BloodEmitter => "blood_emitter",
-            Builtin::GameOver => "game_over",
-            Builtin::Bow => "bow",
-            Builtin::Playerface => "playerface",
-            Builtin::KidStart => "kid_start",
-            Builtin::Block => "block",
-            Builtin::Spike => "spike",
-            Builtin::Killer => "killer",
-            Builtin::Save => "save",
-            Builtin::Warp => "warp",
-            Builtin::DifficultyWarp => "difficulty_warp",
-            Builtin::Camera => "camera",
-            Builtin::Platform => "platform",
-            Builtin::MovingPlatform => "moving_platform",
-            Builtin::Water => "water",
-            Builtin::Vine => "vine",
-            Builtin::FakeBlock => "fake_block",
-            Builtin::HiddenBlock => "hidden_block",
-            Builtin::Trigger => "trigger",
-            Builtin::Trap => "trap",
-            Builtin::DropPlatform => "drop_platform",
-            Builtin::GravityFlip => "gravity_flip",
-            Builtin::EdgeWarp => "edge_warp",
-            Builtin::BulletBlocker => "bullet_blocker",
-            Builtin::Slope => "slope",
-            Builtin::Music => "music",
-            Builtin::DeathSound => "death_sound",
-            Builtin::BossGate => "boss_gate",
-            Builtin::BossItem => "boss_item",
-            Builtin::SecretItem => "secret_item",
-            Builtin::ItemViewer => "item_viewer",
-            Builtin::GameClear => "game_clear",
-            Builtin::JumpRefresher => "jump_refresher",
-            Builtin::Spring => "spring",
-            Builtin::Conveyor => "conveyor",
-            Builtin::KidParamZone => "kid_param_zone",
-            Builtin::BreakableBlock => "breakable_block",
-            Builtin::TrapStopper => "trap_stopper",
-            Builtin::Orbit => "orbit",
-            Builtin::PathPlatform => "path_platform",
-            Builtin::TimeLimit => "time_limit",
-            Builtin::Sign => "sign",
-            Builtin::Ladder => "ladder",
-            Builtin::Decor => "decor",
-            Builtin::ParticleSystem => "particle_system",
-            Builtin::Scripted => "scripted",
-            Builtin::Probe => "probe",
-            Builtin::Inert => "inert",
-        }
+    /// The package-format name (`base = "..."`, `object_order` entries); the one table
+    /// (`def::traits`) holds it.
+    pub fn name(self) -> &'static str {
+        crate::def::traits::traits(self).name
     }
 
     /// The native behaviour this kind belongs to (decision 0005; [`crate::def::traits`]):

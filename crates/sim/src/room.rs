@@ -48,8 +48,8 @@
 //! [`Phase::GameStart`] and [`Phase::RoomStart`], dispatched by this module one event at a time
 //! on an order it computes, not by `events::run_phase`: `events::run_phase(ctx, phase)` takes no
 //! order, and the Confirmed (recorder) Room Start order (own instances, then carried ones) and
-//! the Room End switch need one. The loop is [`RoomHost::run_phase`]'s with a nested-request
-//! capture after each event (#1256), so this module calls [`RoomHost::dispatch`] directly.
+//! the Room End switch need one. The loop captures a nested request after each event (#1256), so
+//! this module calls [`RoomHost::dispatch`] directly.
 //! `events::run_phase` therefore never sees these three phases, and a per-phase hook for these
 //! steps (the `--stages` sampler) belongs in the dispatch loop here. Unlike R8
 //! in the tick, `Flow::AbortTick` does not stop the sequence here (R23: the sequence always
@@ -74,6 +74,13 @@ use crate::view::{View, ViewPort};
 use crate::world::{
     Ctx, EngineGlobals, Flow, InstId, Instance, SimStatus, SpawnInit, Value, World, assign_bare, set_element,
 };
+
+#[cfg(not(any(test, feature = "test_support")))]
+pub(crate) mod host;
+#[cfg(any(test, feature = "test_support"))]
+pub mod host;
+
+use self::host::RoomHost;
 
 /// How many destroyed instance ids a [`RoomRequest::GotoAfterRemovals`] carries (#670).
 ///
@@ -218,59 +225,6 @@ pub enum RoomOutput {
     GameEnded,
 }
 
-/// The event and spawn layer the room sequence runs on. [`EngineHost`] is the real one; tests
-/// use a recording host.
-pub trait RoomHost {
-    /// The instances a phase visits, in dispatch order (`events::dispatch_order`, R2).
-    fn dispatch_order(&mut self, w: &World, filter: &dyn Fn(&Instance) -> bool) -> Vec<InstId>;
-
-    /// Runs one event on one instance (`events::dispatch`).
-    fn dispatch(&mut self, ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Flow;
-
-    /// Runs one phase of the room sequence ([`Phase::RoomEnd`], [`Phase::GameStart`] or
-    /// [`Phase::RoomStart`]) on `order`, the snapshot taken when the step begins: each instance
-    /// that still exists at its turn gets the phase's event. `Halt` stops at once; `AbortTick`
-    /// does not stop the phase (R23). Any other phase is an invariant break.
-    ///
-    /// The room transaction runs the same loop itself ([`RoomHost::dispatch`] per id) so it can
-    /// capture a nested request after each event (#1256); this method is the equivalent phase
-    /// entry point for a host that drives a phase outside the transaction.
-    fn run_phase(&mut self, ctx: &mut Ctx, phase: Phase, order: &[InstId]) -> Flow {
-        let ev = match phase {
-            Phase::RoomEnd => EventKind::RoomEnd,
-            Phase::GameStart => EventKind::GameStart,
-            Phase::RoomStart => EventKind::RoomStart,
-            _ => {
-                return ctx.halt(SimError::invariant(format!(
-                    "{phase:?} is not a room sequence phase"
-                )));
-            }
-        };
-        for &id in order {
-            if !ctx.w.exists(id) {
-                continue;
-            }
-            if self.dispatch(ctx, id, &ev) == Flow::Halt {
-                return Flow::Halt;
-            }
-        }
-        Flow::Continue
-    }
-
-    /// Creates an instance and runs its Create unless `init.run_create` is off (`Ctx::spawn`).
-    fn spawn(
-        &mut self,
-        ctx: &mut Ctx,
-        kind: KindId,
-        x: Real,
-        y: Real,
-        init: SpawnInit,
-    ) -> Result<InstId, SimError>;
-
-    /// Loads a save slot: creates the kid at the saved spot (`save::load_into`).
-    fn load_save(&mut self, ctx: &mut Ctx, slot: &SaveSlot) -> Result<InstId, SimError>;
-}
-
 /// The real event and spawn layer.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct EngineHost;
@@ -331,8 +285,8 @@ pub fn perform_change(ctx: &mut Ctx, req: RoomRequest) -> Result<(), SimError> {
     perform_change_with(ctx, req, &mut EngineHost)
 }
 
-/// [`start_game`] on an explicit host.
-pub fn start_game_with<H: RoomHost + ?Sized>(
+/// [`start_game`] on an explicit host (the tests' recording host).
+pub(crate) fn start_game_with<H: RoomHost + ?Sized>(
     ctx: &mut Ctx,
     start: &StartPoint,
     host: &mut H,
@@ -341,8 +295,8 @@ pub fn start_game_with<H: RoomHost + ?Sized>(
     halt_on_err(ctx, result)
 }
 
-/// [`perform_change`] on an explicit host.
-pub fn perform_change_with<H: RoomHost + ?Sized>(
+/// [`perform_change`] on an explicit host (the tests' recording host).
+pub(crate) fn perform_change_with<H: RoomHost + ?Sized>(
     ctx: &mut Ctx,
     req: RoomRequest,
     host: &mut H,
@@ -1139,7 +1093,7 @@ fn run_action<H: RoomHost + ?Sized>(
                 }
             }
         }
-        RoomAction::PlaySound { sound, looping } => crate::sound::play(ctx, *sound, *looping)?,
+        RoomAction::PlaySound { sound, looping } => crate::sound::play(ctx, *sound, *looping, 0)?,
         RoomAction::StopSound { sound } => crate::sound::stop(ctx, *sound),
         RoomAction::When { when, action } => {
             if holds(ctx, when) {

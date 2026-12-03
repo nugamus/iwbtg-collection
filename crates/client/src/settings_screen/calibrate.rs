@@ -93,7 +93,7 @@ pub struct Calibrate {
     start: Option<f64>,
     /// Each tap's distance to the nearest beat, ms (negative: early), the last [`KEEP`].
     pub taps: Vec<f32>,
-    /// `--calibrate-preview`: sample taps, no clock.
+    /// The `settings.calibrate` scene: sample taps, no clock.
     preview: bool,
 }
 
@@ -134,7 +134,11 @@ pub fn median(taps: &[f32]) -> Option<(f32, f32)> {
     let mut v = taps.to_vec();
     v.sort_by(f32::total_cmp);
     let n = v.len();
-    let m = if n % 2 == 1 { v[n / 2] } else { (v[n / 2 - 1] + v[n / 2]) / 2.0 };
+    let m = if n % 2 == 1 {
+        v[n / 2]
+    } else {
+        (v[n / 2 - 1] + v[n / 2]) / 2.0
+    };
     let (lo, hi) = (v[n / 4], v[(3 * n / 4).min(n - 1)]);
     Some((m, (hi - lo) / 2.0))
 }
@@ -178,7 +182,9 @@ pub fn plugin(app: &mut App, preview: bool) {
     if preview {
         state.open = true;
         state.preview = true;
-        state.taps = vec![31.0, 22.0, 27.0, 35.0, 18.0, 29.0, 26.0, 24.0, 33.0, 27.0, 20.0, 30.0, 28.0, 25.0, 36.0, 23.0];
+        state.taps = vec![
+            31.0, 22.0, 27.0, 35.0, 18.0, 29.0, 26.0, 24.0, 33.0, 27.0, 20.0, 30.0, 28.0, 25.0, 36.0, 23.0,
+        ];
     }
     if app.is_plugin_added::<bevy::audio::AudioPlugin>() {
         app.add_audio_source::<ClickTrack>();
@@ -308,7 +314,11 @@ fn page(fruit: Handle<Image>) -> impl Bundle {
                     margin: UiRect::top(Val::Px(10.0)),
                     ..default()
                 },
-                children![text(locale::text("calibrate_how"), Type::barlow(18.0, 400), tokens::SOFT)],
+                children![text(
+                    locale::text("calibrate_how"),
+                    Type::barlow(18.0, 400),
+                    tokens::SOFT
+                )],
             ),
             // The ring and the fruit.
             (
@@ -485,12 +495,10 @@ fn page(fruit: Handle<Image>) -> impl Bundle {
                             (text("", note, tokens::MUTED), Line::NowNote),
                         ],
                     ),
-                    (
-                        Node {
-                            flex_grow: 1.0,
-                            ..default()
-                        },
-                    ),
+                    (Node {
+                        flex_grow: 1.0,
+                        ..default()
+                    },),
                     (
                         button_with(
                             ButtonKind::Primary,
@@ -505,7 +513,11 @@ fn page(fruit: Handle<Image>) -> impl Bundle {
                             ButtonKind::Secondary,
                             56.0,
                             22.0,
-                            text(locale::text("calibrate_again"), Type::barlow(17.0, 700), tokens::INK),
+                            text(
+                                locale::text("calibrate_again"),
+                                Type::barlow(17.0, 700),
+                                tokens::INK
+                            ),
                         ),
                         Press::Again,
                     ),
@@ -517,7 +529,11 @@ fn page(fruit: Handle<Image>) -> impl Bundle {
                     margin: UiRect::top(Val::Px(30.0)),
                     ..default()
                 },
-                children![text(locale::text("calibrate_note"), Type::barlow(15.0, 400), tokens::MUTED)],
+                children![text(
+                    locale::text("calibrate_note"),
+                    Type::barlow(15.0, 400),
+                    tokens::MUTED
+                )],
             ),
             (
                 Node {
@@ -557,7 +573,10 @@ fn looks(
         return;
     }
     // The beat as the picture sees it.
-    let since = cal.start.map_or(BEAT_SECONDS * 5.2, |s| time.elapsed_secs_f64() - s).max(0.0);
+    let since = cal
+        .start
+        .map_or(BEAT_SECONDS * 5.2, |s| time.elapsed_secs_f64() - s)
+        .max(0.0);
     let phase = (since / BEAT_SECONDS).fract() as f32;
     let beat = (since / BEAT_SECONDS) as usize % 8;
     for (mut t, mut border) in &mut ring {
@@ -656,14 +675,19 @@ mod tests {
         assert_eq!(nearest_beat_ms(0.0), 0.0);
         assert!((nearest_beat_ms(1.027) - 27.0).abs() < 0.01);
         assert!((nearest_beat_ms(0.98) + 20.0).abs() < 0.01);
-        assert!((nearest_beat_ms(10.26) + 240.0).abs() < 0.01, "260 ms after is 240 before the next");
+        assert!(
+            (nearest_beat_ms(10.26) + 240.0).abs() < 0.01,
+            "260 ms after is 240 before the next"
+        );
     }
 
     /// The median of the artboard's sixteen taps is 27 ms late, and that is the suggestion; early
     /// taps suggest nothing; the suggestion stays in the setting's range.
     #[test]
     fn the_suggestion_is_the_median_of_late_taps() {
-        let taps = [31.0, 22.0, 27.0, 35.0, 18.0, 29.0, 26.0, 24.0, 33.0, 27.0, 20.0, 30.0, 28.0, 25.0, 36.0, 23.0];
+        let taps = [
+            31.0, 22.0, 27.0, 35.0, 18.0, 29.0, 26.0, 24.0, 33.0, 27.0, 20.0, 30.0, 28.0, 25.0, 36.0, 23.0,
+        ];
         let (m, spread) = median(&taps).unwrap();
         assert_eq!(m, 27.0);
         assert!(spread > 0.0 && spread < 10.0, "{spread}");

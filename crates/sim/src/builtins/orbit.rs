@@ -22,8 +22,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error, param_kind,
-    param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, param_bool, param_enum, param_error,
+    param_kind, param_real, real, state_mut, state_of,
 };
 use crate::def::{KindDef, KindId, ParamValue, Params};
 use crate::error::SimError;
@@ -35,33 +35,14 @@ use crate::world::{Ctx, Flow, InstId, SpawnInit};
 const MODES: &[&str] = &["self", "spawner"];
 const UNITS: &[&str] = &["degrees", "radians"];
 
-const fn real(name: &'static str) -> ParamSpec {
-    ParamSpec {
-        name,
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    }
-}
-
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: None,
-    },
+    enumerated("mode", MODES),
     real("center_x"),
     real("center_y"),
     real("radius"),
     real("angle"),
     real("speed"),
-    ParamSpec {
-        name: "unit",
-        ty: ParamType::Enum(UNITS),
-        required: false,
-        legacy: None,
-    },
+    enumerated("unit", UNITS),
     real("count"),
     ParamSpec {
         name: "child",
@@ -69,18 +50,8 @@ const SPECS: &[ParamSpec] = &[
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "keep_spawner",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "destroy_outside_room",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    flag("keep_spawner"),
+    flag("destroy_outside_room"),
 ];
 
 /// An orbit settings and state.

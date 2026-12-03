@@ -6,7 +6,7 @@
 //! class (`slope` or `slope_mirror`) at load (`def::class::param_classes`); the mask is the
 //! sprite's. This file declares and checks the params.
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_real};
+use super::{BuiltinState, ParamError, ParamSpec, enumerated, param_enum, param_real, real};
 use crate::def::{KindDef, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -14,20 +14,7 @@ use crate::world::{Ctx, Flow, InstId};
 
 const SHAPES: &[&str] = &["rise_right", "rise_left", "precise_sprite"];
 
-const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "shape",
-        ty: ParamType::Enum(SHAPES),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "scale_x",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-];
+const SPECS: &[ParamSpec] = &[enumerated("shape", SHAPES), real("scale_x")];
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).
 pub fn param_specs() -> &'static [ParamSpec] {

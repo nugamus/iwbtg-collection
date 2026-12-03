@@ -65,7 +65,7 @@ impl Rig {
     }
 
     fn play(&mut self, s: SoundId, looping: bool) {
-        self.with(|c| sound::play(c, s, looping).unwrap());
+        self.with(|c| sound::play(c, s, looping, 0).unwrap());
     }
 
     fn playing(&self, s: SoundId) -> bool {
@@ -152,12 +152,14 @@ fn an_unknown_length_one_shot_plays_until_stopped() {
                 target: SoundTarget::Builtin(fx),
                 looping: false,
                 length_ticks: 0,
+                from_ticks: 0,
                 tick: 3,
             },
             SoundOutput::Play {
                 target: SoundTarget::Builtin(bgm),
                 looping: false,
                 length_ticks: 0,
+                from_ticks: 0,
                 tick: 3,
             },
         ]
@@ -262,7 +264,7 @@ fn isplaying_latency_s1_delays_the_start_only() {
 fn unknown_sound_is_an_error_and_not_playing() {
     let mut g = rig(DllMode::Model);
     let bad = SoundId(99);
-    assert!(g.with(|c| sound::play(c, bad, false)).is_err());
+    assert!(g.with(|c| sound::play(c, bad, false, 0)).is_err());
     assert!(!g.playing(bad));
 }
 
@@ -313,6 +315,7 @@ fn play_events_carry_the_call_tick_and_the_sound_length() {
             target: SoundTarget::Builtin(FX),
             looping: false,
             length_ticks: 10,
+            from_ticks: 0,
             tick: 7,
         }]
     );
@@ -325,6 +328,7 @@ fn play_events_carry_the_call_tick_and_the_sound_length() {
             target: SoundTarget::Builtin(BGM),
             looping: true,
             length_ticks: 100,
+            from_ticks: 0,
             tick: 12,
         }]
     );
@@ -474,6 +478,14 @@ fn gmfmod_ids_groups_and_exact_getters() {
     );
     assert_eq!(g.with(|c| gmfmod::sound_play(c, r(9.0), false)), Real::ZERO);
     g.with(|c| gmfmod::sound_set_group(c, s1, r(1.0)));
+    assert!(
+        g.sound_events().contains(&SoundOutput::Group {
+            sound: 1,
+            group: 1,
+            tick: 0
+        }),
+        "the client is told which group the sound joined"
+    );
     let music = g.with(|c| gmfmod::sound_loop(c, s1, false));
     let fx = g.with(|c| gmfmod::sound_play(c, s2, false));
     assert_eq!((music.get(), fx.get()), (1.0, 2.0));
@@ -496,8 +508,33 @@ fn gmfmod_ids_groups_and_exact_getters() {
         Real::ZERO,
         "bad group"
     );
+    // The client hears the group changes as events.
+    let events = g.sound_events();
+    assert!(
+        events.contains(&SoundOutput::Volume {
+            target: SoundTarget::FmodGroup(1),
+            value: r(v),
+            tick: 0,
+        }),
+        "{events:?}"
+    );
+    assert!(
+        events.contains(&SoundOutput::Pitch {
+            target: SoundTarget::FmodGroup(1),
+            value: r(p),
+            tick: 0,
+        }),
+        "{events:?}"
+    );
     // A group stop ends the group's instances only.
     g.with(|c| gmfmod::group_stop(c, r(1.0)));
+    assert_eq!(
+        g.sound_events(),
+        vec![SoundOutput::Stop {
+            target: SoundTarget::FmodGroup(1),
+            tick: 0,
+        }]
+    );
     assert_eq!(g.with(|c| gmfmod::instance_is_playing(c, music)), Real::ZERO);
     assert_eq!(g.with(|c| gmfmod::instance_is_playing(c, fx)), Real::ONE);
     // One-shot ends after its length; update is a no-op.

@@ -28,8 +28,8 @@
 //! (`assets/ui/cherry.png`). The game's own P-key pause is sim input and stays the game's
 //! (docs/ARCHITECTURE.md, Pause menu).
 
-mod options;
 mod blur;
+mod options;
 mod page;
 
 use bevy::audio::AudioSink;
@@ -46,13 +46,13 @@ use iwbtg_sim::world::SimStatus;
 use crate::bindings::{Bindings, PadInput};
 use crate::hud::{Paused, Suspended};
 use crate::input::{Collector, key_code};
+use crate::locale;
 use crate::package::{SpriteImage, decode_png};
 use crate::shell::RunScreen;
 use crate::ui::fonts::Type;
 use crate::ui::motion::{OffsetX, Tween};
 use crate::ui::shape::Shape;
 use crate::view::Game;
-use crate::locale;
 
 /// The key that opens and closes the menu. The game's `menu` action has no keyboard default
 /// (`Bindings::default` drops Escape, #758), so Escape never reaches the sim unless the player
@@ -63,7 +63,8 @@ pub const PAUSE_KEY: KeyCode = KeyCode::Escape;
 pub const PAUSE_PAD: PadInput = PadInput::Start;
 
 /// The menu's items, top to bottom.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Item {
     #[default]
     Continue,
@@ -153,6 +154,7 @@ impl Item {
 }
 
 /// `continue`, `retry`, `restart` or `quit`.
+#[cfg(test)]
 fn parse_item(s: &str) -> Result<Item, String> {
     match s.to_ascii_lowercase().as_str() {
         "continue" => Ok(Item::Continue),
@@ -165,12 +167,11 @@ fn parse_item(s: &str) -> Result<Item, String> {
     }
 }
 
-/// The pause menu's command-line flags (main.rs flattens each module's group, #530).
+/// The pause menu's scene state (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct PauseArgs {
-    /// Screenshot checks: open the pause menu at once with this item selected (continue, retry,
-    /// restart, practice, options (its view open) or quit).
-    #[arg(long, hide = true, value_name = "ITEM", value_parser = parse_item)]
+    /// The `pause.*` scene: open the menu at [`PREVIEW_TICK`] with this item selected.
+    #[arg(skip)]
     pub pause_preview: Option<Item>,
 }
 
@@ -180,11 +181,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = PauseArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: PauseArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: PauseArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(PausePlugin { args });
     }
 }
@@ -200,7 +197,7 @@ pub struct Menu {
     pub pauses: Vec<(u64, u64)>,
     /// The voices this menu held, resumed on close.
     held: Vec<Entity>,
-    /// `--pause-preview`: open at [`PREVIEW_TICK`] with this item selected.
+    /// The `pause.*` scenes: open at [`PREVIEW_TICK`] with this item selected.
     preview: Option<Item>,
     /// The run is Classic (set when the menu opens): its items, card and accent.
     pub classic: bool,
@@ -257,7 +254,7 @@ pub(crate) struct Fruit(pub(crate) Handle<Image>);
 pub(crate) const FRUIT: UVec2 = UVec2::new(21, 24);
 /// The selector shows each frame this long (`pb-cherry 640ms steps(2)`).
 const FRUIT_FRAME_SECONDS: f32 = 0.32;
-/// `--pause-preview` opens the menu at this sim tick, once the timer has run a little.
+/// The `pause.*` scenes open the menu at this sim tick, once the timer has run a little.
 const PREVIEW_TICK: u64 = 25;
 
 pub struct PausePlugin {
@@ -508,7 +505,12 @@ fn run_seconds(game: &Game) -> f64 {
 
 /// The Options view's keys and pad: Up and Down move, Left and Right step a slider or flip a
 /// switch, Enter (A) flips a switch, Escape (B) goes back to the items, Start closes the menu.
-fn options_input(menu: &mut Menu, keys: &ButtonInput<KeyCode>, collector: Option<&Collector>, pad_pressed: &[PadInput]) {
+fn options_input(
+    menu: &mut Menu,
+    keys: &ButtonInput<KeyCode>,
+    collector: Option<&Collector>,
+    pad_pressed: &[PadInput],
+) {
     use options::Adjust;
     for &input in pad_pressed {
         menu.pad = true;
@@ -538,13 +540,18 @@ fn options_input(menu: &mut Menu, keys: &ButtonInput<KeyCode>, collector: Option
                 menu.options = false;
                 return;
             }
-            (KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space, _) | (_, Some(Action::Jump | Action::Accept)) => {
+            (KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space, _)
+            | (_, Some(Action::Jump | Action::Accept)) => {
                 menu.adjust = Some(Adjust::Step(menu.opt, 0));
             }
             (KeyCode::ArrowUp, _) | (_, Some(Action::Up)) => menu.opt = menu.opt.step(-1),
             (KeyCode::ArrowDown, _) | (_, Some(Action::Down)) => menu.opt = menu.opt.step(1),
-            (KeyCode::ArrowLeft, _) | (_, Some(Action::Left)) => menu.adjust = Some(Adjust::Step(menu.opt, -1)),
-            (KeyCode::ArrowRight, _) | (_, Some(Action::Right)) => menu.adjust = Some(Adjust::Step(menu.opt, 1)),
+            (KeyCode::ArrowLeft, _) | (_, Some(Action::Left)) => {
+                menu.adjust = Some(Adjust::Step(menu.opt, -1))
+            }
+            (KeyCode::ArrowRight, _) | (_, Some(Action::Right)) => {
+                menu.adjust = Some(Adjust::Step(menu.opt, 1))
+            }
             _ => {}
         }
     }
@@ -693,7 +700,10 @@ fn act(world: &mut World) {
 /// game and map, from [`practice_start`]. The ranked run ends as a window close would end it: its
 /// replay is written unfinished and nothing reaches the boards.
 fn practice_here(world: &mut World) {
-    let Some(path) = world.get_resource::<crate::shell::LoadedPackage>().map(|l| l.path.clone()) else {
+    let Some(path) = world
+        .get_resource::<crate::shell::LoadedPackage>()
+        .map(|l| l.path.clone())
+    else {
         return;
     };
     let (map, start) = {
@@ -826,7 +836,9 @@ fn route(
     let sections = (0..segments)
         .map(|i| Section {
             name: crate::results::bar_label(&name(i)).to_owned(),
-            weight: pb.map_or(1.0, |p| (p[i] - if i == 0 { 0 } else { p[i - 1] }) as f32).max(1.0),
+            weight: pb
+                .map_or(1.0, |p| (p[i] - if i == 0 { 0 } else { p[i - 1] }) as f32)
+                .max(1.0),
             landmark: false,
             delta: pb.and_then(|p| splits.get(i).map(|s| seconds(*s as i64 - p[i] as i64))),
             deaths: 0,
@@ -847,13 +859,22 @@ fn route(
         ),
     };
     let line = Route {
-        reading: if pb.is_some() { Reading::Splits } else { Reading::Progress },
+        reading: if pb.is_some() {
+            Reading::Splits
+        } else {
+            Reading::Progress
+        },
         sections,
         reached,
         finished: false,
         current: true,
         accent: crate::ui::tokens::ACCENT,
-        label: locale::text(if pb.is_some() { "route_splits" } else { "route_progress" }).to_owned(),
+        label: locale::text(if pb.is_some() {
+            "route_splits"
+        } else {
+            "route_progress"
+        })
+        .to_owned(),
         summary,
     };
     (Some(line), here)
@@ -868,13 +889,14 @@ fn signed_time(delta: i64, rate: u32) -> String {
 /// `+46.1` / `−21.6`: a delta in ticks as signed seconds, one decimal.
 fn signed_seconds(delta: i64, rate: u32) -> String {
     let sign = if delta < 0 { "−" } else { "+" };
-    format!("{sign}{:.1}", delta.unsigned_abs() as f64 / f64::from(rate.max(1)))
+    format!(
+        "{sign}{:.1}",
+        delta.unsigned_abs() as f64 / f64::from(rate.max(1))
+    )
 }
 
 fn card(world: &mut World) -> page::Card {
-    let classic = world
-        .get_resource::<Menu>()
-        .is_some_and(|m| m.classic);
+    let classic = world.get_resource::<Menu>().is_some_and(|m| m.classic);
     let game = world.non_send::<Game>();
     let sim = &game.sim;
     let def = sim.def();
@@ -911,7 +933,9 @@ fn card(world: &mut World) -> page::Card {
         .map_or(iwbtg_sim::mods::ModSet::NONE, |m| m.0);
     let stats = world.get_resource::<crate::stats::Stats>();
     let session = stats.and_then(|s| s.open_session());
-    let game_mode = stats.map(|s| s.book.game_mode(&def.id, !classic)).unwrap_or_default();
+    let game_mode = stats
+        .map(|s| s.book.game_mode(&def.id, !classic))
+        .unwrap_or_default();
     let rooms: Vec<(String, u32)> = session
         .map(|s| {
             s.deaths_by_room()
@@ -957,12 +981,20 @@ fn card(world: &mut World) -> page::Card {
         let (line, here) = route(segments, splits, pb_run.map(|r| r.splits.as_slice()), rate);
         route_line = line;
         if let Some((delta, after)) = here {
-            delta_ink = Some(if delta < 0 { crate::ui::tokens::AHEAD } else { crate::ui::tokens::BEHIND });
+            delta_ink = Some(if delta < 0 {
+                crate::ui::tokens::AHEAD
+            } else {
+                crate::ui::tokens::BEHIND
+            });
             vs_pb = Some((
                 locale::text("pause_vs_pb_here").to_owned(),
                 signed_time(delta, rate),
                 locale::format(
-                    if delta < 0 { "pause_ahead_after" } else { "pause_behind_after" },
+                    if delta < 0 {
+                        "pause_ahead_after"
+                    } else {
+                        "pause_behind_after"
+                    },
                     &[("stage", &after)],
                 ),
             ));
@@ -1311,10 +1343,7 @@ fn looks(
     }
     if !menu.classic {
         let rate = game.sim.def().tick_rate.max(1);
-        let t = crate::stats::fmt_ticks(
-            game.sim.ranked_ticks().saturating_add(menu.paused_ticks()),
-            rate,
-        );
+        let t = crate::stats::fmt_ticks(game.sim.ranked_ticks().saturating_add(menu.paused_ticks()), rate);
         let line = locale::format("pause_timer_running", &[("time", &t)]);
         for mut text in &mut statuses {
             if text.0 != line {
@@ -1410,10 +1439,17 @@ mod tests {
         assert_eq!(Item::Continue.step(-1, false), Item::Quit);
         assert_eq!(Item::Quit.step(1, false), Item::Continue);
         assert_eq!(Item::RetryFromSave.step(1, false), Item::RestartRun);
-        assert_eq!(Item::RetryFromSave.step(1, true), Item::Options, "Classic has no Restart run");
+        assert_eq!(
+            Item::RetryFromSave.step(1, true),
+            Item::Options,
+            "Classic has no Restart run"
+        );
         assert_eq!(Item::RestartRun.step(1, false), Item::Practice);
         assert_eq!(Item::Practice.step(1, false), Item::Options);
-        assert!(!Item::list(true).contains(&Item::Practice), "Classic has no Practice this stage");
+        assert!(
+            !Item::list(true).contains(&Item::Practice),
+            "Classic has no Practice this stage"
+        );
         assert_eq!(parse_item("practice"), Ok(Item::Practice));
         assert_eq!(parse_item("options"), Ok(Item::Options));
         assert_eq!(parse_item("Restart"), Ok(Item::RestartRun));
@@ -1514,7 +1550,11 @@ mod tests {
         choose(&mut menu, Item::Quit, HoldSource::Key(KeyCode::Enter), false);
         assert_eq!(menu.picked.take(), Some(Item::Quit), "a short run picks at once");
         choose(&mut menu, Item::Continue, HoldSource::Key(KeyCode::Enter), true);
-        assert_eq!(menu.picked.take(), Some(Item::Continue), "only destructive items wait");
+        assert_eq!(
+            menu.picked.take(),
+            Some(Item::Continue),
+            "only destructive items wait"
+        );
         let mut app = App::new();
         app.insert_resource(Time::<()>::default());
         app.init_resource::<ButtonInput<KeyCode>>();
@@ -1523,7 +1563,9 @@ mod tests {
         choose(&mut menu, Item::RestartRun, HoldSource::Key(KeyCode::Enter), true);
         assert!(menu.picked.is_none() && menu.hold.is_some());
         app.insert_resource(menu);
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::Enter);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::Enter);
         let step = |app: &mut App, secs: f32| {
             app.world_mut()
                 .resource_mut::<Time>()
@@ -1537,7 +1579,9 @@ mod tests {
         let mut menu = Menu::default();
         choose(&mut menu, Item::Quit, HoldSource::Key(KeyCode::Enter), true);
         app.insert_resource(menu);
-        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().release(KeyCode::Enter);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::Enter);
         step(&mut app, 0.7);
         let menu = app.world().resource::<Menu>();
         assert!(menu.picked.is_none() && menu.hold.is_none(), "let go: nothing");
@@ -1762,7 +1806,13 @@ mod tests {
         world.run_system_once(draw).unwrap();
         let built = crate::ui::latency::node_set(&mut world);
         assert!(built.len() > 10, "the page is open");
-        for item in [Item::RetryFromSave, Item::RestartRun, Item::Options, Item::Quit, Item::Continue] {
+        for item in [
+            Item::RetryFromSave,
+            Item::RestartRun,
+            Item::Options,
+            Item::Quit,
+            Item::Continue,
+        ] {
             world.resource_mut::<Menu>().selected = item;
             world.run_system_once(draw).unwrap();
             assert_eq!(crate::ui::latency::node_set(&mut world), built, "{item:?}");
@@ -1777,11 +1827,19 @@ mod tests {
 
         world.resource_mut::<Menu>().pad = true;
         world.run_system_once(draw).unwrap();
-        assert_ne!(crate::ui::latency::node_set(&mut world), built, "the device rebuilds it");
+        assert_ne!(
+            crate::ui::latency::node_set(&mut world),
+            built,
+            "the device rebuilds it"
+        );
         let pad = crate::ui::latency::node_set(&mut world);
         world.get_mut::<Window>(window).unwrap().resolution = WindowResolution::new(1440, 1080);
         world.run_system_once(draw).unwrap();
-        assert_ne!(crate::ui::latency::node_set(&mut world), pad, "a new board rebuilds it");
+        assert_ne!(
+            crate::ui::latency::node_set(&mut world),
+            pad,
+            "a new board rebuilds it"
+        );
     }
 
     /// Options opens its view in place (#1654): the arrows move and step there, Escape goes back
@@ -1821,16 +1879,26 @@ mod tests {
         };
         world.resource_mut::<Menu>().selected = Item::Options;
         press(&mut world, KeyCode::Enter);
-        assert!(world.resource::<Menu>().options, "Enter on Options opens the view");
+        assert!(
+            world.resource::<Menu>().options,
+            "Enter on Options opens the view"
+        );
         assert!(world.resource::<Menu>().picked.is_none(), "the menu stays open");
         press(&mut world, KeyCode::ArrowDown);
         assert_eq!(world.resource::<Menu>().opt, Opt::Sounds);
         press(&mut world, KeyCode::ArrowRight);
-        assert_eq!(world.resource::<Menu>().adjust, Some(Adjust::Step(Opt::Sounds, 1)));
+        assert_eq!(
+            world.resource::<Menu>().adjust,
+            Some(Adjust::Step(Opt::Sounds, 1))
+        );
         world.resource_mut::<Menu>().adjust = None;
         world.run_system_once(draw).unwrap();
         world.run_system_once(options::looks).unwrap();
-        assert_eq!(crate::ui::latency::node_set(&mut world), built, "the view shows in place");
+        assert_eq!(
+            crate::ui::latency::node_set(&mut world),
+            built,
+            "the view shows in place"
+        );
         let shown = |world: &mut World| {
             world
                 .query_filtered::<&Node, With<options::Panel>>()
@@ -1841,7 +1909,10 @@ mod tests {
         assert_eq!(shown(&mut world), Display::Flex);
         press(&mut world, KeyCode::Escape);
         assert!(!world.resource::<Menu>().options, "Escape goes back to the items");
-        assert!(world.resource::<Menu>().picked.is_none(), "and does not close the menu");
+        assert!(
+            world.resource::<Menu>().picked.is_none(),
+            "and does not close the menu"
+        );
         world.run_system_once(options::looks).unwrap();
         assert_eq!(shown(&mut world), Display::None);
         assert_eq!(screen(&world), RunScreen::Paused);
@@ -1889,7 +1960,12 @@ mod tests {
         let mut w = game.sim.world().clone();
         w.save = None;
         w.timing.stages_done = 0;
-        assert_eq!(practice_start(def, &w), StartPoint::NewGame { difficulty: w.engine.run.difficulty });
+        assert_eq!(
+            practice_start(def, &w),
+            StartPoint::NewGame {
+                difficulty: w.engine.run.difficulty
+            }
+        );
         w.timing.stages_done = 1;
         let goal = def.rooms.iter().position(|r| r.name == "goal").unwrap();
         match practice_start(def, &w) {
@@ -1914,7 +1990,10 @@ mod tests {
             flags: Default::default(),
             saved_globals: Default::default(),
         });
-        assert!(matches!(practice_start(def, &w), StartPoint::FromSave(_)), "the save wins");
+        assert!(
+            matches!(practice_start(def, &w), StartPoint::FromSave(_)),
+            "the save wins"
+        );
     }
 
     /// Picking Practice this stage stages an unranked practice run of the same game from its

@@ -11,8 +11,8 @@ use bevy::ui_widgets::{Activate, Button};
 use super::fonts::Type;
 use super::icons::icon;
 use super::notice::Kind;
-use super::toolbar::ToolbarButton;
 use super::tokens;
+use super::toolbar::ToolbarButton;
 use super::widgets::text;
 use crate::locale;
 
@@ -60,7 +60,7 @@ const WIDTH: f32 = 460.0;
 /// `#10121a`.
 const PANEL: Color = Color::srgb_u8(0x10, 0x12, 0x1a);
 
-/// `--notice-preview list`: the list opens once the first notices are in.
+/// The `notice.*` scenes: the list opens once the first notices are in.
 static OPEN_AT_START: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 
 /// Opens the list when the first notices arrive (the screenshot preview).
@@ -69,7 +69,8 @@ pub fn open_at_start() {
 }
 
 fn preview(mut list: ResMut<Notifications>) {
-    if !list.items.is_empty() && OPEN_AT_START.swap(false, std::sync::atomic::Ordering::Relaxed) && !list.open {
+    if !list.items.is_empty() && OPEN_AT_START.swap(false, std::sync::atomic::Ordering::Relaxed) && !list.open
+    {
         list.toggle();
     }
 }
@@ -173,7 +174,11 @@ fn badge(
                         },
                         BackgroundColor(tokens::ACCENT),
                         Pickable::IGNORE,
-                        children![text(&n.min(99).to_string(), Type::barlow(11.0, 700), Color::WHITE)],
+                        children![text(
+                            &n.min(99).to_string(),
+                            Type::barlow(11.0, 700),
+                            Color::WHITE
+                        )],
                     ))
                     .id();
                 commands.entity(bell).add_child(b);
@@ -247,7 +252,13 @@ fn draw(mut commands: Commands, list: Res<Notifications>, roots: Query<(Entity, 
                     ..default()
                 },
                 BackgroundColor(PANEL),
-                BoxShadow::new(tokens::black(0.5), Val::Px(-20.0), Val::ZERO, Val::ZERO, Val::Px(60.0)),
+                BoxShadow::new(
+                    tokens::black(0.5),
+                    Val::Px(-20.0),
+                    Val::ZERO,
+                    Val::ZERO,
+                    Val::Px(60.0),
+                ),
             ))
             .with_children(|c| {
                 c.spawn(Node {
@@ -256,13 +267,21 @@ fn draw(mut commands: Commands, list: Res<Notifications>, roots: Query<(Entity, 
                     ..default()
                 })
                 .with_children(|c| {
-                    c.spawn(text(locale::text("notif_title"), Type::barlow(24.0, 700), tokens::INK));
+                    c.spawn(text(
+                        locale::text("notif_title"),
+                        Type::barlow(24.0, 700),
+                        tokens::INK,
+                    ));
                     if !items.is_empty() {
                         c.spawn((
                             Button,
                             Hit::ClearAll,
                             Node::default(),
-                            children![text(locale::text("notif_clear_all"), Type::barlow(14.0, 700), tokens::MUTED)],
+                            children![text(
+                                locale::text("notif_clear_all"),
+                                Type::barlow(14.0, 700),
+                                tokens::MUTED
+                            )],
                         ));
                     }
                 });
@@ -272,7 +291,11 @@ fn draw(mut commands: Commands, list: Res<Notifications>, roots: Query<(Entity, 
                             padding: UiRect::top(Val::Px(10.0)),
                             ..default()
                         },
-                        children![text(locale::text("notif_empty"), Type::barlow(15.0, 400), tokens::MUTED)],
+                        children![text(
+                            locale::text("notif_empty"),
+                            Type::barlow(15.0, 400),
+                            tokens::MUTED
+                        )],
                     ));
                     return;
                 }
@@ -311,7 +334,8 @@ fn row(c: &mut ChildSpawner, item: &Item) {
             Hit::Open(item.kind),
             BorderColor::all(tone.with_alpha(0.6)),
         ));
-        row.entry::<Node>().and_modify(|mut n| n.border = UiRect::all(Val::Px(1.0)));
+        row.entry::<Node>()
+            .and_modify(|mut n| n.border = UiRect::all(Val::Px(1.0)));
     }
     row.with_children(|c| {
         c.spawn((

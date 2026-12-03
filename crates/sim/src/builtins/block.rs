@@ -16,7 +16,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_kind, param_real, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, legacy, param_bool, param_enum,
+    param_kind, param_real, real, state_of,
 };
 use crate::def::{KindDef, KindId, ParamValue, Params};
 use crate::error::SimError;
@@ -35,62 +36,19 @@ const MASKS: &[&str] = &[
 ];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "mask",
-        ty: ParamType::Enum(MASKS),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "visible",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "depth",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "solid",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "kid_collides",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["rely-the-needle-4-2"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "blood_sticks",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "slip",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "visual_spawns_collider",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["rely-the-needle-4-2"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    enumerated("mask", MASKS),
+    flag("visible"),
+    real("depth"),
+    flag("solid"),
+    legacy(flag("kid_collides"), &["rely-the-needle-4-2"], None, 1269),
+    flag("blood_sticks"),
+    real("slip"),
+    legacy(
+        flag("visual_spawns_collider"),
+        &["rely-the-needle-4-2"],
+        None,
+        1269,
+    ),
     ParamSpec {
         name: "collider",
         ty: ParamType::Kind,
@@ -101,16 +59,7 @@ const SPECS: &[ParamSpec] = &[
             issue: 1269,
         }),
     },
-    ParamSpec {
-        name: "proximity_frame",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["eat-the-lemon"],
-            values: None,
-            issue: 1269,
-        }),
-    },
+    legacy(flag("proximity_frame"), &["eat-the-lemon"], None, 1269),
 ];
 
 /// A block's per-instance settings.

@@ -8,31 +8,21 @@
 //! `global.boss[boss_index]` and destroys it (the sound is the client's).
 
 use super::warp::KIDS;
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, flag_index, param_kind, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, ParamType, flag_index, param_kind, real, state_of};
 use crate::def::{KindDef, KindId, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
 use crate::world::{Ctx, Flow, InstId};
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "boss_index",
-        ty: ParamType::Real,
-        required: true,
-        legacy: None,
-    },
+    real("boss_index").required(),
     ParamSpec {
         name: "watched_object",
         ty: ParamType::Kind,
         required: false,
         legacy: None,
     },
-    ParamSpec {
-        name: "sprite",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    real("sprite"),
     ParamSpec {
         name: "sound",
         ty: ParamType::Sound,

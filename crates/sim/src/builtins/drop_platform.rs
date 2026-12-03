@@ -20,7 +20,8 @@
 use serde::{Deserialize, Serialize};
 
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, param_bool, param_enum, param_real, real,
+    state_mut, state_of,
 };
 use crate::collide::Target;
 use crate::collide::query::place_meeting;
@@ -32,26 +33,7 @@ use crate::world::{Ctx, Flow, InstId};
 
 const MODES: &[&str] = &["fall", "rise", "rise_kae"];
 
-const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "speed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "solid",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-];
+const SPECS: &[ParamSpec] = &[enumerated("mode", MODES), real("speed"), flag("solid")];
 
 /// What the platform does.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]

@@ -255,8 +255,8 @@ fn the_death_step_creates_the_object_and_the_retry_releases_it() {
 fn without_a_music_param_it_fades_the_music_playing_at_create() {
     run(|ctx, _, ds| {
         // The looping music plays first; a one-shot effect after it is not music.
-        sound::play(ctx, MUSIC, true).expect("music");
-        sound::play(ctx, DEATH, false).expect("effect");
+        sound::play(ctx, MUSIC, true, 0).expect("music");
+        sound::play(ctx, DEATH, false, 0).expect("effect");
         let mut p = Params::default();
         p.0.insert("sound".into(), ParamValue::Sound(DEATH));
         let id = ctx

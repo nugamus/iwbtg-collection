@@ -6,10 +6,11 @@ use iwbtg_sim::def::NameId;
 use iwbtg_sim::def::RoomId;
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
-use iwbtg_sim::room::{RoomRequest, StartPoint, start_game_with};
+use iwbtg_sim::room::{RoomRequest, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::save::{Checkpoint, RoomKey};
 use iwbtg_sim::stripped::{PlayMode, RankedStart};
+use iwbtg_sim::test_support::start_game_with;
 use iwbtg_sim::world::{Flow, SimStatus, Value, World};
 
 use crate::room_support::*;

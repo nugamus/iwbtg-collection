@@ -9,7 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_real, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, enumerated, param_enum, param_real, real, state_of};
 use crate::collide::Target;
 use crate::collide::query::instance_place;
 use crate::def::{Builtin, KindDef, KindId, ParamValue, Params};
@@ -19,20 +19,7 @@ use crate::world::{Ctx, Flow, InstId};
 
 const MODES: &[&str] = &["stop", "destroy"];
 
-const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "size",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-];
+const SPECS: &[ParamSpec] = &[enumerated("mode", MODES), real("size")];
 
 /// A stopper settings.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]

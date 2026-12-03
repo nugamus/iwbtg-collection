@@ -24,8 +24,8 @@ use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
 use super::{
-    BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error, param_real,
-    state_mut, state_of,
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, legacy, param_bool, param_enum,
+    param_error, param_real, real, state_mut, state_of,
 };
 use crate::collide::Target;
 use crate::collide::query::distance_to_object;
@@ -38,52 +38,18 @@ use crate::world::{Ctx, Flow, InstId};
 const VANISH: &[&str] = &["touch", "approach", "group_fade", "tile_delete", "never"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "solid",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "visible",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "vanish_on",
-        ty: ParamType::Enum(VANISH),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "approach_distance",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "blood_solid_when_no_kid",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["deride-kotaro-from-aslant"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "stops_bullets",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "reverses_platforms",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    flag("solid"),
+    flag("visible"),
+    enumerated("vanish_on", VANISH),
+    real("approach_distance"),
+    legacy(
+        flag("blood_solid_when_no_kid"),
+        &["deride-kotaro-from-aslant"],
+        None,
+        1269,
+    ),
+    flag("stops_bullets"),
+    flag("reverses_platforms"),
     ParamSpec {
         name: "sound",
         ty: ParamType::Sound,
@@ -127,7 +93,7 @@ pub fn param_specs() -> &'static [ParamSpec] {
     SPECS
 }
 
-fn flag(kind: &KindDef, name: &str) -> bool {
+fn kind_flag(kind: &KindDef, name: &str) -> bool {
     matches!(kind.params.0.get(name), Some(ParamValue::Bool(true)))
 }
 
@@ -141,7 +107,7 @@ pub fn event_set(kind: &KindDef) -> EventSet {
     {
         set.collisions.push(KIDS);
     }
-    if flag(kind, "stops_bullets") {
+    if kind_flag(kind, "stops_bullets") {
         set.collisions.push(ClassMask::KID_BULLET);
     }
     set

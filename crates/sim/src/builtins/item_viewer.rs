@@ -5,7 +5,9 @@
 //! (`kind = "boss"`) or `global.item[index]` (`kind = "item"`) is set (KAE bossItemViewer, JUN
 //! itemview5, LR, RBF). Set in Create and in every Step.
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, flag_index, param_enum, param_error, state_of};
+use super::{
+    BuiltinState, ParamError, ParamSpec, enumerated, flag_index, param_enum, param_error, real, state_of,
+};
 use crate::def::{KindDef, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -14,24 +16,9 @@ use crate::world::{Ctx, Flow, InstId};
 const KINDS: &[&str] = &["boss", "item"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "kind",
-        ty: ParamType::Enum(KINDS),
-        required: true,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "index",
-        ty: ParamType::Real,
-        required: true,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "sprite",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
+    enumerated("kind", KINDS).required(),
+    real("index").required(),
+    real("sprite"),
 ];
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).

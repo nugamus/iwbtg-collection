@@ -95,6 +95,10 @@ pub const STATE_FNS: &[&str] = &[
     "emit",
     "kill_kid",
     "set_kid_gravity",
+    // They run the kid's jump, release and shoot actions (#1536).
+    "player_jump",
+    "player_vjump",
+    "player_shoot",
     "room_goto",
     "room_goto_next",
     "room_goto_previous",

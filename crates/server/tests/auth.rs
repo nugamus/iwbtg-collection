@@ -4,6 +4,7 @@
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
 use tower::ServiceExt;
 
@@ -272,6 +273,28 @@ async fn usernames_follow_the_documented_rules() {
     assert_eq!(body["username"], "Trimmed Name");
 }
 
+/// The data-file blocklist refuses a name in any spelling; both register paths share the gate.
+#[tokio::test]
+async fn blocked_usernames_are_rejected_on_register() {
+    let (_dir, pool) = pool("blocklist").await;
+
+    for blocked in ["Admin", "4dm1n", "a_d_m_i_n"] {
+        let (status, body) = register(&pool, blocked, None, PASSWORD).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "accepted {blocked:?}");
+        assert_eq!(body["error"], "username is not allowed", "for {blocked:?}");
+    }
+
+    // A non-ASCII lookalike never reaches the blocklist: the charset rule refuses it first.
+    let (status, body) = register(&pool, "Аdmin", None, PASSWORD).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().is_some());
+
+    // A name that normalises differently is created as typed.
+    let (status, body) = register(&pool, "Player One", None, PASSWORD).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["username"], "Player One");
+}
+
 #[tokio::test]
 async fn passwords_need_fifteen_characters_and_are_capped() {
     let (_dir, pool) = pool("passwords").await;
@@ -535,6 +558,215 @@ async fn shared(router: &axum::Router, request: Request<Body>) -> (StatusCode, H
 async fn shared_status(router: &axum::Router, request: Request<Body>) -> (StatusCode, HeaderMap) {
     let (status, headers, _) = shared(router, request).await;
     (status, headers)
+}
+
+/// The `Set-Cookie` that clears the session: an empty value with `Max-Age=0`.
+fn assert_clearing_session_cookie(headers: &HeaderMap) {
+    let raw = headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find(|value| value.starts_with("__Host-iwbtg_session="))
+        .expect("a clearing session cookie");
+    assert!(raw.starts_with("__Host-iwbtg_session=;"), "{raw}");
+    for attribute in ["Path=/", "HttpOnly", "Secure", "SameSite=Lax", "Max-Age=0"] {
+        assert!(raw.contains(attribute), "missing {attribute}: {raw}");
+    }
+}
+
+/// The token no longer opens a protected endpoint; `Session` answers before the body is read.
+async fn assert_revoked(pool: &SqlitePool, token: &str) {
+    let request = Request::post("/submissions")
+        .header(header::COOKIE, format!("__Host-iwbtg_session={token}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, _) = send(pool, request).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// A sign-out deletes the presented session and tells the client to drop the cookie. Repeat and
+/// unknown tokens are still `204`, and no row is created (#1491).
+#[tokio::test]
+async fn logout_deletes_the_session_and_expires_the_cookie() {
+    let (_dir, pool) = pool("logout").await;
+    register(&pool, "Foo Bar", None, PASSWORD).await;
+
+    let (_, first_headers, _) = json_post(
+        &pool,
+        "/auth/login",
+        json!({ "login": "Foo Bar", "password": PASSWORD }),
+    )
+    .await;
+    let first = set_cookie(&first_headers, "__Host-iwbtg_session").expect("a session cookie");
+    let (_, second_headers, _) = json_post(
+        &pool,
+        "/auth/login",
+        json!({ "login": "Foo Bar", "password": PASSWORD }),
+    )
+    .await;
+    let second = set_cookie(&second_headers, "__Host-iwbtg_session").expect("a second session cookie");
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 2);
+
+    // The cookie token.
+    let request = Request::post("/auth/logout")
+        .header(header::COOKIE, format!("__Host-iwbtg_session={first}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, headers, _) = send(&pool, request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_clearing_session_cookie(&headers);
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 1);
+    assert_revoked(&pool, &first).await;
+
+    // The bearer token.
+    let request = Request::post("/auth/logout")
+        .header(header::AUTHORIZATION, format!("Bearer {second}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, headers, _) = send(&pool, request).await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_clearing_session_cookie(&headers);
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 0);
+    assert_revoked(&pool, &second).await;
+
+    // A repeat and an unknown token are both success, and add no row.
+    for token in [first.as_str(), "no such token"] {
+        let request = Request::post("/auth/logout")
+            .header(header::COOKIE, format!("__Host-iwbtg_session={token}"))
+            .body(Body::empty())
+            .unwrap();
+        let (status, headers, _) = send(&pool, request).await;
+        assert_eq!(status, StatusCode::NO_CONTENT);
+        assert_clearing_session_cookie(&headers);
+    }
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 0);
+}
+
+/// The web form needs the double-submit pair before it deletes anything (#1491).
+#[tokio::test]
+async fn a_form_logout_needs_the_csrf_pair() {
+    let (_dir, pool) = pool("form-logout").await;
+    register(&pool, "Foo Bar", None, PASSWORD).await;
+    let (_, login_headers, _) = json_post(
+        &pool,
+        "/auth/login",
+        json!({ "login": "Foo Bar", "password": PASSWORD }),
+    )
+    .await;
+    let session = set_cookie(&login_headers, "__Host-iwbtg_session").expect("a session cookie");
+
+    let (_, _headers, html) = get_page(&pool, "/login").await;
+    let csrf = hidden_csrf(&html);
+    let both = format!("__Host-iwbtg_session={session}; __Host-iwbtg_csrf={csrf}");
+
+    // No CSRF cookie: the session stays.
+    let (status, _, _) = form_post(
+        &pool,
+        "/logout",
+        &[("csrf", &csrf)],
+        Some(&format!("__Host-iwbtg_session={session}")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 1);
+
+    // A cookie, but a different hidden token: still nothing happens.
+    let (status, _, html) = form_post(&pool, "/logout", &[("csrf", "00")], Some(&both)).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(html.contains("form expired"));
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 1);
+
+    // The pair deletes the row and clears the cookie.
+    let (status, headers, html) = form_post(&pool, "/logout", &[("csrf", &csrf)], Some(&both)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(html.contains("Signed out."), "{html}");
+    assert_clearing_session_cookie(&headers);
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 0);
+}
+
+/// An expired token is rejected, and the lookup purges it; a live one still works (#1491).
+#[tokio::test]
+async fn an_expired_session_is_rejected_and_purged_on_lookup() {
+    let (_dir, pool) = pool("expired").await;
+    register(&pool, "Foo Bar", None, PASSWORD).await;
+    let (_, headers, _) = json_post(
+        &pool,
+        "/auth/login",
+        json!({ "login": "Foo Bar", "password": PASSWORD }),
+    )
+    .await;
+    let live = set_cookie(&headers, "__Host-iwbtg_session").expect("a session cookie");
+
+    let account_id: i64 = sqlx::query_scalar("SELECT id FROM accounts")
+        .fetch_one(&pool)
+        .await
+        .expect("read the account id");
+    let expired = "expired-session-token";
+    sqlx::query(
+        "INSERT INTO sessions (id, account_id, token_hash, expires_at)
+         VALUES ('expired', ?1, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 minute'))",
+    )
+    .bind(account_id)
+    .bind(Sha256::digest(expired.as_bytes()).to_vec())
+    .execute(&pool)
+    .await
+    .expect("insert an expired session");
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 2);
+
+    // Rejected, and its row is gone; the live session is untouched.
+    assert_revoked(&pool, expired).await;
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 1);
+
+    // The live token still authenticates: an empty body is a bad replay, not a missing session.
+    let request = Request::post("/submissions")
+        .header(header::COOKIE, format!("__Host-iwbtg_session={live}"))
+        .body(Body::empty())
+        .unwrap();
+    let (status, _, _) = send(&pool, request).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+/// Opening the database removes rows that expired while the server was down (#1491).
+#[tokio::test]
+async fn startup_purges_expired_sessions_only() {
+    let dir = TempDir::new("startup-purge");
+    let path = dir.path().join("iwbtg.db");
+    let pool = db::connect(&path).await.expect("open and migrate the database");
+    register(&pool, "Foo Bar", None, PASSWORD).await;
+    let (_, headers, _) = json_post(
+        &pool,
+        "/auth/login",
+        json!({ "login": "Foo Bar", "password": PASSWORD }),
+    )
+    .await;
+    set_cookie(&headers, "__Host-iwbtg_session").expect("a session cookie");
+
+    let account_id: i64 = sqlx::query_scalar("SELECT id FROM accounts")
+        .fetch_one(&pool)
+        .await
+        .expect("read the account id");
+    sqlx::query(
+        "INSERT INTO sessions (id, account_id, token_hash, expires_at)
+         VALUES ('expired', ?1, ?2, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 minute'))",
+    )
+    .bind(account_id)
+    .bind(Sha256::digest(b"expired-session-token").to_vec())
+    .execute(&pool)
+    .await
+    .expect("insert an expired session");
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 2);
+
+    pool.close().await;
+    let pool = db::connect(&path).await.expect("reopen the database");
+    assert_eq!(count(&pool, "SELECT COUNT(*) FROM sessions").await, 1);
+    let expired_rows: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM sessions
+         WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    )
+    .fetch_one(&pool)
+    .await
+    .expect("count the expired rows");
+    assert_eq!(expired_rows, 0);
 }
 
 fn login_request(ip: &str, forwarded: Option<&str>, login: &str) -> Request<Body> {

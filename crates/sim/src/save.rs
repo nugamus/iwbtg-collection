@@ -493,10 +493,14 @@ pub struct RoomKey(pub String);
 pub struct RulesetId(pub String);
 
 impl RulesetId {
-    /// The ruleset this build reads `def` as. Through format 0 every package is `gm8` at its
-    /// `engine_rev` (decision 0005); format 1 writes `ruleset@N` explicitly (#1160).
+    /// The ruleset this build reads `def` as: the manifest's explicit `ruleset`, else `gm8` at
+    /// the package's `engine_rev` (decision 0005; #1160, #1263).
     pub fn of(def: &GameDef) -> RulesetId {
-        RulesetId(format!("gm8@{}", def.engine_rev))
+        RulesetId(
+            def.declared_ruleset
+                .clone()
+                .unwrap_or_else(|| format!("gm8@{}", def.engine_rev)),
+        )
     }
 }
 
@@ -506,9 +510,14 @@ impl RulesetId {
 pub struct ProfileId(pub String);
 
 impl ProfileId {
-    /// The profile of `room`: its physics family at version 1.
+    /// The profile of `room`: the manifest's explicit `[compat] profile`, else its physics family
+    /// at version 1 (#1160, #1263).
     pub fn for_room(def: &GameDef, room: RoomId) -> ProfileId {
-        ProfileId(format!("gm8/{}@1", family_name(def.physics_in(room).preset)))
+        ProfileId(
+            def.declared_profile
+                .clone()
+                .unwrap_or_else(|| format!("gm8/{}@1", family_name(def.physics_in(room).preset))),
+        )
     }
 }
 
@@ -611,6 +620,22 @@ pub enum CheckpointError {
     /// The room name is not in this package.
     #[error("the saved room `{0}` is not in this version of the game")]
     NoRoom(String),
+    /// The checkpoint's ruleset is not the package's resolved one.
+    #[error("the checkpoint was saved under ruleset `{found}`, this package plays `{expected}`")]
+    Ruleset {
+        /// The ruleset the checkpoint recorded.
+        found: String,
+        /// The ruleset the package resolves to.
+        expected: String,
+    },
+    /// The checkpoint's profile is not the package's resolved one.
+    #[error("the checkpoint was saved under profile `{found}`, this package plays `{expected}`")]
+    Profile {
+        /// The profile the checkpoint recorded.
+        found: String,
+        /// The profile the package resolves to.
+        expected: String,
+    },
     /// The room exists but is not gameplay.
     #[error("the saved room `{0}` is not gameplay")]
     NotPlay(String),
@@ -687,14 +712,28 @@ impl Checkpoint {
 
     /// Resolves the checkpoint to the runtime slot. The named room must still exist and be
     /// gameplay, and the save point — when the checkpoint recorded one — must still resolve to
-    /// the same placed instance. `ruleset`, `profile` and `precision` are provenance and do not
-    /// change the stored position.
+    /// the same placed instance. `ruleset` and `profile` must be the package's resolved ids
+    /// (#1263); `precision` is provenance and does not change the stored position.
     ///
     /// Runs [`Checkpoint::validate`] first: the client reads the checkpoint inside its envelope
     /// (never through [`Checkpoint::decode`]), so this is where its disk path and the replay's
     /// `FromSave` path agree on the format (#1325).
     pub fn to_slot(&self, def: &GameDef) -> Result<SaveSlot, CheckpointError> {
         let room = self.room(def)?;
+        let ruleset = RulesetId::of(def);
+        if self.ruleset != ruleset {
+            return Err(CheckpointError::Ruleset {
+                found: self.ruleset.0.clone(),
+                expected: ruleset.0,
+            });
+        }
+        let profile = ProfileId::for_room(def, room);
+        if self.profile != profile {
+            return Err(CheckpointError::Profile {
+                found: self.profile.0.clone(),
+                expected: profile.0,
+            });
+        }
         if let Some(point) = &self.point {
             resolve_point(def, room, point)?;
         }
@@ -779,7 +818,8 @@ impl Checkpoint {
 
 /// The checkpoint layout before progress flags (#1384): read for a save or replay written by a
 /// build whose [`Checkpoint::FORMAT`] was 1, never written. Its bytes are the format 2 layout
-/// without the trailing flag set.
+/// without the trailing flag set. The client's compatibility fixtures construct one
+/// (`crates/client/src/savefile.rs`).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct CheckpointV1 {
     /// The stored format, 1.
@@ -848,7 +888,8 @@ impl CheckpointV1 {
 
 /// The checkpoint layout before saved globals (#1775): read for a save or replay written by a
 /// build whose [`Checkpoint::FORMAT`] was 2, never written. Its bytes are the format 3 layout
-/// without the trailing saved-globals map.
+/// without the trailing saved-globals map. The client's compatibility fixtures construct one
+/// (`crates/client/src/savefile.rs`).
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct CheckpointV2 {
     /// The stored format, 2.

@@ -12,7 +12,9 @@
 //!
 //! Tested against the real sound model in `tests/builtins_music.rs`.
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_error};
+use super::{
+    BuiltinState, ParamError, ParamSpec, ParamType, enumerated, flag, param_bool, param_enum, param_error,
+};
 use crate::def::{KindDef, ParamValue, Params, SoundId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -28,24 +30,9 @@ const SPECS: &[ParamSpec] = &[
         required: true,
         legacy: None,
     },
-    ParamSpec {
-        name: "loop",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "mode",
-        ty: ParamType::Enum(MODES),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "respects_music_off",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    flag("loop"),
+    enumerated("mode", MODES),
+    flag("respects_music_off"),
 ];
 
 /// A music instance's settings.
@@ -103,10 +90,10 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         return Ok(Flow::Continue);
     }
     match ev {
-        EventKind::Create if !s.every_step => sound::play(ctx, s.track, s.looping)?,
+        EventKind::Create if !s.every_step => sound::play(ctx, s.track, s.looping, 0)?,
         EventKind::Step if s.every_step && !sound::is_playing(ctx.w, ctx.def, s.track, &ctx.rules.sound) => {
             sound::stop_all(ctx);
-            sound::play(ctx, s.track, s.looping)?;
+            sound::play(ctx, s.track, s.looping, 0)?;
         }
         _ => {}
     }

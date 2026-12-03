@@ -284,7 +284,18 @@ pub fn plan_upgrade(files: &PackageFiles, trace_mode: bool) -> Result<UpgradePla
         lines.push("the upgraded package does not load; nothing was written (please file a bug)".to_owned());
         return Err(lines);
     };
-    if after.def.as_ref() != Some(def) {
+    // The explicit `ruleset` and `[compat] profile` the upgrade writes are provenance, not
+    // behavior (#1263), so the game comparison ignores them.
+    let same_game = after.def.as_ref().is_some_and(|after| {
+        let mut after = after.clone();
+        let mut before = def.clone();
+        after.declared_ruleset = None;
+        after.declared_profile = None;
+        before.declared_ruleset = None;
+        before.declared_profile = None;
+        after == before
+    });
+    if !same_game {
         return Err(vec![
             "the upgraded package would play differently; nothing was written (please file a bug)".to_owned(),
         ]);

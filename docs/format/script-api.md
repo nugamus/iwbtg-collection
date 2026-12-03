@@ -132,7 +132,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `destroy(Instance) -> ()` (can fail) (cost: 1): Destroys an instance now; its Destroy event runs first.
 - `div(?, ?) -> float` (can fail) (cost: 1): GML `a div b`: integer division truncated toward zero; a zero divisor is an error.
 - `dsin(?) -> float` (can fail) (cost: 1): Sine of an angle in degrees.
-- `emit(string) -> ()` (can fail) (cost: 1): Queues a named signal for the client (a sound cue, a flash); at most 64 bytes.
+- `emit(string) -> ()` (can fail) (cost: 1): The client plays the package sound with exactly this name once, at full volume (its sidecar `volume` is ignored), with no loop and no music sync; a name no sound has is silent. At most 64 bytes.
 - `exists(Instance) -> bool` (cost: 1): Whether the instance handle still refers to a live instance.
 - `exp(?) -> float` (can fail) (cost: 1): e to the power `x` (software libm).
 - `find(string) -> ?` (can fail) (cost: 1 + 1 per instance scanned): `find(name)` is the live instance whose room-file `name` is that string, or `()` when the current room has none (the name is read, not checked at load: it belongs to a room). When several instances share the name, the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.
@@ -187,8 +187,12 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `path_start(Instance, string, ?, string, ?) -> ()` (can fail) (cost: 1): `i.path_start(path, speed, endaction, absolute)`: starts following a package path, replacing any running one. `path` is the path id; `endaction` is `"stop"`, `"restart"`, `"continue"` or `"reverse"`; `absolute` places the instance at the path's own points, else the path is relative to the instance's current position. The run advances in automatic motion from the next tick. A non-finite speed is an error.
 - `place_free(Instance, ?, ?) -> bool` (can fail) (cost: 1): `place_free(i, x, y)`: GML `place_free`. Whether `i`'s collision mask placed at (`x`, `y`) meets no solid instance. Changes nothing.
 - `place_meeting(Instance, ?, ?, ?) -> bool` (can fail) (cost: 1): `place_meeting(i, x, y, target)`: GML `place_meeting`. Whether `i`'s collision mask placed at (`x`, `y`) overlaps an instance of `target` other than `i`. The target is a role (`"block"`, `"killer"`), `"all"`, a kind (with the kinds derived from it) or an instance; a role wins over a kind of the same name. Destroyed and deactivated instances and empty masks are never met. Changes nothing.
-- `play_music(string) -> ()` (can fail) (cost: 1): Plays a music track of the package in a loop; another playing music track stops or blocks it by the run's MULTIMEDIA rule. An unknown name is an error.
+- `play_music(string) -> ()` (can fail) (cost: 1): Plays a music track of the package in a loop; another playing music track stops or blocks it by the run's MULTIMEDIA rule. The options map takes `from_tick`, a whole, non-negative track tick to start and loop from (0; a known length wraps it). An unknown name, key or value is an error.
+- `play_music(string, map) -> ()` (can fail) (cost: 1): Plays a music track of the package in a loop; another playing music track stops or blocks it by the run's MULTIMEDIA rule. The options map takes `from_tick`, a whole, non-negative track tick to start and loop from (0; a known length wraps it). An unknown name, key or value is an error.
 - `play_sound(string) -> ()` (can fail) (cost: 1): Plays a sound of the package once; `engine:<pack>/<id>` names a bundled pack sound. An unknown name is an error.
+- `player_jump() -> ()` (can fail) (cost: 1): Runs the profile's `jump` kid action (`playerJump`) on the kid, as its event list does.
+- `player_shoot() -> ()` (can fail) (cost: 1): Runs the profile's `shoot` kid action (`playerShoot`) on the kid, as its event list does.
+- `player_vjump() -> ()` (can fail) (cost: 1): Runs the profile's `release` kid action (`playerVJump`) on the kid, as its event list does.
 - `point_direction(?, ?, ?, ?) -> float` (can fail) (cost: 1): Direction in degrees from (`x1`, `y1`) to (`x2`, `y2`), as GML.
 - `point_distance(?, ?, ?, ?) -> float` (can fail) (cost: 1): Distance between (`x1`, `y1`) and (`x2`, `y2`).
 - `pop(VarArray) -> ?` (can fail) (cost: 1): `a.pop()`: removes and returns the last element of a stored array, or `()` when it is empty. `this.pattern.pop()` writes the shorter array back through the variable; a local copy must be assigned back.

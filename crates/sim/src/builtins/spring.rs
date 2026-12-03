@@ -9,7 +9,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::warp::KIDS;
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_real, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, enumerated, param_enum, param_real, real, state_of};
 use crate::def::{KindDef, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -19,20 +19,7 @@ use crate::world::{Ctx, Flow, InstId};
 
 const DJUMP: &[&str] = &["keep", "set", "clear"];
 
-const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "speed",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "djump",
-        ty: ParamType::Enum(DJUMP),
-        required: false,
-        legacy: None,
-    },
-];
+const SPECS: &[ParamSpec] = &[real("speed"), enumerated("djump", DJUMP)];
 
 /// A spring settings.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]

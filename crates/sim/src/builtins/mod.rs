@@ -1,8 +1,8 @@
 //! Built-in kinds other than the kid (docs/ARCHITECTURE.md).
 //!
 //! One file per built-in, documented in `docs/format/builtins/<kind>.md`. Each file has the same
-//! four entry points (`param_specs`, `event_set`, `init_state`, `on_event`); this file routes
-//! every built-in to them.
+//! four entry points (`param_specs`, `event_set`, `init_state`, `on_event`); the trait table
+//! (`def::traits`) registers them, so this file only re-exports the table's lookups.
 
 pub mod state;
 
@@ -200,6 +200,55 @@ impl LegacyParam {
     }
 }
 
+impl ParamSpec {
+    /// The param is required (the default is optional).
+    pub(crate) const fn required(mut self) -> Self {
+        self.required = true;
+        self
+    }
+}
+
+/// A flag param (`visible`, `solid`, ...).
+pub(crate) const fn flag(name: &'static str) -> ParamSpec {
+    ParamSpec {
+        name,
+        ty: ParamType::Bool,
+        required: false,
+        legacy: None,
+    }
+}
+
+/// A number param. Its range, when the kind has one, is checked by the kind's `init_state`.
+pub(crate) const fn real(name: &'static str) -> ParamSpec {
+    ParamSpec {
+        name,
+        ty: ParamType::Real,
+        required: false,
+        legacy: None,
+    }
+}
+
+/// An enum param (`mode`, `variant`, ...).
+pub(crate) const fn enumerated(name: &'static str, words: &'static [&'static str]) -> ParamSpec {
+    ParamSpec {
+        name,
+        ty: ParamType::Enum(words),
+        required: false,
+        legacy: None,
+    }
+}
+
+/// A move param's legacy marker (#1076, #1375).
+pub(crate) const fn legacy(
+    mut spec: ParamSpec,
+    games: &'static [&'static str],
+    values: Option<&'static [&'static str]>,
+    issue: u16,
+) -> ParamSpec {
+    spec.legacy = Some(LegacyParam { games, values, issue });
+    spec
+}
+
 /// Whether a snake_case package id names the survey game `slug`.
 fn package_in_game(package_id: &str, slug: &str) -> bool {
     let underscored = slug.replace('-', "_");
@@ -331,62 +380,11 @@ fn base_of(ctx: &Ctx, me: InstId) -> Result<Builtin, SimError> {
     Ok(kind.base)
 }
 
-/// Runs one event on a built-in instance, in the built-in's own file (`match` on [`Builtin`]).
+/// Runs one event on a built-in instance, in the built-in's own file (the one table,
+/// `def::traits`).
 pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimError> {
-    match base_of(ctx, me)? {
-        Builtin::World => world::on_event(ctx, me, ev),
-        Builtin::KidStart => kid_start::on_event(ctx, me, ev),
-        Builtin::Block => block::on_event(ctx, me, ev),
-        Builtin::Spike => spike::on_event(ctx, me, ev),
-        Builtin::Killer => killer::on_event(ctx, me, ev),
-        Builtin::KidBullet => kid_bullet::on_event(ctx, me, ev),
-        Builtin::Blood => blood::on_event(ctx, me, ev),
-        Builtin::BloodEmitter => blood_emitter::on_event(ctx, me, ev),
-        Builtin::GameOver => game_over::on_event(ctx, me, ev),
-        Builtin::Bow => bow::on_event(ctx, me, ev),
-        Builtin::Save => save::on_event(ctx, me, ev),
-        Builtin::Warp => warp::on_event(ctx, me, ev),
-        Builtin::DifficultyWarp => difficulty_warp::on_event(ctx, me, ev),
-        Builtin::Camera => camera::on_event(ctx, me, ev),
-        Builtin::Platform => platform::on_event(ctx, me, ev),
-        Builtin::Playerface => playerface::on_event(ctx, me, ev),
-        Builtin::MovingPlatform => moving_platform::on_event(ctx, me, ev),
-        Builtin::Water => water::on_event(ctx, me, ev),
-        Builtin::Vine => vine::on_event(ctx, me, ev),
-        Builtin::FakeBlock => fake_block::on_event(ctx, me, ev),
-        Builtin::HiddenBlock => hidden_block::on_event(ctx, me, ev),
-        Builtin::Trigger => trigger::on_event(ctx, me, ev),
-        Builtin::Trap => trap::on_event(ctx, me, ev),
-        Builtin::DropPlatform => drop_platform::on_event(ctx, me, ev),
-        Builtin::GravityFlip => gravity_flip::on_event(ctx, me, ev),
-        Builtin::EdgeWarp => edge_warp::on_event(ctx, me, ev),
-        Builtin::BulletBlocker => bullet_blocker::on_event(ctx, me, ev),
-        Builtin::Slope => slope::on_event(ctx, me, ev),
-        Builtin::Music => music::on_event(ctx, me, ev),
-        Builtin::DeathSound => death_sound::on_event(ctx, me, ev),
-        Builtin::BossGate => boss_gate::on_event(ctx, me, ev),
-        Builtin::BossItem => boss_item::on_event(ctx, me, ev),
-        Builtin::SecretItem => secret_item::on_event(ctx, me, ev),
-        Builtin::ItemViewer => item_viewer::on_event(ctx, me, ev),
-        Builtin::GameClear => game_clear::on_event(ctx, me, ev),
-        Builtin::JumpRefresher => jump_refresher::on_event(ctx, me, ev),
-        Builtin::Spring => spring::on_event(ctx, me, ev),
-        Builtin::Conveyor => conveyor::on_event(ctx, me, ev),
-        Builtin::KidParamZone => kid_param_zone::on_event(ctx, me, ev),
-        Builtin::BreakableBlock => breakable_block::on_event(ctx, me, ev),
-        Builtin::TrapStopper => trap_stopper::on_event(ctx, me, ev),
-        Builtin::Orbit => orbit::on_event(ctx, me, ev),
-        Builtin::PathPlatform => path_platform::on_event(ctx, me, ev),
-        Builtin::TimeLimit => time_limit::on_event(ctx, me, ev),
-        Builtin::Sign => sign::on_event(ctx, me, ev),
-        Builtin::Ladder => ladder::on_event(ctx, me, ev),
-        Builtin::Decor => decor::on_event(ctx, me, ev),
-        Builtin::ParticleSystem => particle_system::on_event(ctx, me, ev),
-        Builtin::Scripted => scripted::on_event(ctx, me, ev),
-        Builtin::Kid => crate::kid::on_event(ctx, me, ev),
-        Builtin::Probe => crate::events::probe_on_event(ctx, me, ev),
-        Builtin::Inert => Ok(Flow::Continue),
-    }
+    let base = base_of(ctx, me)?;
+    (crate::def::traits::traits(base).on_event)(ctx, me, ev)
 }
 
 /// What a kind with this base handles. The kid's set depends on the physics profile, so the
@@ -409,113 +407,11 @@ pub fn event_set_params(b: Builtin) -> &'static [&'static str] {
 
 /// The params a built-in accepts. The kid takes none (its settings are the physics profile).
 pub fn param_specs(b: Builtin) -> &'static [ParamSpec] {
-    match b {
-        Builtin::World => world::param_specs(),
-        Builtin::KidStart => kid_start::param_specs(),
-        Builtin::Block => block::param_specs(),
-        Builtin::Spike => spike::param_specs(),
-        Builtin::Killer => killer::param_specs(),
-        Builtin::KidBullet => kid_bullet::param_specs(),
-        Builtin::Blood => blood::param_specs(),
-        Builtin::BloodEmitter => blood_emitter::param_specs(),
-        Builtin::GameOver => game_over::param_specs(),
-        Builtin::Bow => bow::param_specs(),
-        Builtin::Save => save::param_specs(),
-        Builtin::Warp => warp::param_specs(),
-        Builtin::DifficultyWarp => difficulty_warp::param_specs(),
-        Builtin::Camera => camera::param_specs(),
-        Builtin::Platform => platform::param_specs(),
-        Builtin::Playerface => playerface::param_specs(),
-        Builtin::MovingPlatform => moving_platform::param_specs(),
-        Builtin::Water => water::param_specs(),
-        Builtin::Vine => vine::param_specs(),
-        Builtin::FakeBlock => fake_block::param_specs(),
-        Builtin::HiddenBlock => hidden_block::param_specs(),
-        Builtin::Trigger => trigger::param_specs(),
-        Builtin::Trap => trap::param_specs(),
-        Builtin::DropPlatform => drop_platform::param_specs(),
-        Builtin::GravityFlip => gravity_flip::param_specs(),
-        Builtin::EdgeWarp => edge_warp::param_specs(),
-        Builtin::BulletBlocker => bullet_blocker::param_specs(),
-        Builtin::Slope => slope::param_specs(),
-        Builtin::Music => music::param_specs(),
-        Builtin::DeathSound => death_sound::param_specs(),
-        Builtin::BossGate => boss_gate::param_specs(),
-        Builtin::BossItem => boss_item::param_specs(),
-        Builtin::SecretItem => secret_item::param_specs(),
-        Builtin::ItemViewer => item_viewer::param_specs(),
-        Builtin::GameClear => game_clear::param_specs(),
-        Builtin::JumpRefresher => jump_refresher::param_specs(),
-        Builtin::Spring => spring::param_specs(),
-        Builtin::Conveyor => conveyor::param_specs(),
-        Builtin::KidParamZone => kid_param_zone::param_specs(),
-        Builtin::BreakableBlock => breakable_block::param_specs(),
-        Builtin::TrapStopper => trap_stopper::param_specs(),
-        Builtin::Orbit => orbit::param_specs(),
-        Builtin::PathPlatform => path_platform::param_specs(),
-        Builtin::TimeLimit => time_limit::param_specs(),
-        Builtin::Sign => sign::param_specs(),
-        Builtin::Ladder => ladder::param_specs(),
-        Builtin::Decor => decor::param_specs(),
-        Builtin::ParticleSystem => particle_system::param_specs(),
-        Builtin::Scripted => scripted::param_specs(),
-        Builtin::Kid | Builtin::Probe | Builtin::Inert => &[],
-    }
+    (crate::def::traits::traits(b).params)()
 }
 
 /// The initial state of a new built-in instance from its params. The kid's state is
 /// `KindState::Kid`, so `Kid` gives `Stateless` here, as do `Probe` and `Inert`.
 pub fn init_state(b: Builtin, params: &Params) -> Result<BuiltinState, ParamError> {
-    match b {
-        Builtin::World => world::init_state(params),
-        Builtin::KidStart => kid_start::init_state(params),
-        Builtin::Block => block::init_state(params),
-        Builtin::Spike => spike::init_state(params),
-        Builtin::Killer => killer::init_state(params),
-        Builtin::KidBullet => kid_bullet::init_state(params),
-        Builtin::Blood => blood::init_state(params),
-        Builtin::BloodEmitter => blood_emitter::init_state(params),
-        Builtin::GameOver => game_over::init_state(params),
-        Builtin::Bow => bow::init_state(params),
-        Builtin::Save => save::init_state(params),
-        Builtin::Warp => warp::init_state(params),
-        Builtin::DifficultyWarp => difficulty_warp::init_state(params),
-        Builtin::Camera => camera::init_state(params),
-        Builtin::Platform => platform::init_state(params),
-        Builtin::Playerface => playerface::init_state(params),
-        Builtin::MovingPlatform => moving_platform::init_state(params),
-        Builtin::Water => water::init_state(params),
-        Builtin::Vine => vine::init_state(params),
-        Builtin::FakeBlock => fake_block::init_state(params),
-        Builtin::HiddenBlock => hidden_block::init_state(params),
-        Builtin::Trigger => trigger::init_state(params),
-        Builtin::Trap => trap::init_state(params),
-        Builtin::DropPlatform => drop_platform::init_state(params),
-        Builtin::GravityFlip => gravity_flip::init_state(params),
-        Builtin::EdgeWarp => edge_warp::init_state(params),
-        Builtin::BulletBlocker => bullet_blocker::init_state(params),
-        Builtin::Slope => slope::init_state(params),
-        Builtin::Music => music::init_state(params),
-        Builtin::DeathSound => death_sound::init_state(params),
-        Builtin::BossGate => boss_gate::init_state(params),
-        Builtin::BossItem => boss_item::init_state(params),
-        Builtin::SecretItem => secret_item::init_state(params),
-        Builtin::ItemViewer => item_viewer::init_state(params),
-        Builtin::GameClear => game_clear::init_state(params),
-        Builtin::JumpRefresher => jump_refresher::init_state(params),
-        Builtin::Spring => spring::init_state(params),
-        Builtin::Conveyor => conveyor::init_state(params),
-        Builtin::KidParamZone => kid_param_zone::init_state(params),
-        Builtin::BreakableBlock => breakable_block::init_state(params),
-        Builtin::TrapStopper => trap_stopper::init_state(params),
-        Builtin::Orbit => orbit::init_state(params),
-        Builtin::PathPlatform => path_platform::init_state(params),
-        Builtin::TimeLimit => time_limit::init_state(params),
-        Builtin::Sign => sign::init_state(params),
-        Builtin::Ladder => ladder::init_state(params),
-        Builtin::Decor => decor::init_state(params),
-        Builtin::ParticleSystem => particle_system::init_state(params),
-        Builtin::Scripted => scripted::init_state(params),
-        Builtin::Kid | Builtin::Probe | Builtin::Inert => Ok(BuiltinState::Stateless),
-    }
+    (crate::def::traits::traits(b).init)(params)
 }

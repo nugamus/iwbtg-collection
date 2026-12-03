@@ -14,7 +14,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, param_enum, param_real, state_of};
+use super::{
+    BuiltinState, ParamError, ParamSpec, enumerated, flag, legacy, param_bool, param_enum, param_real, real,
+    state_of,
+};
 use crate::def::{ClassMask, KindDef, ParamValue, Params};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
@@ -24,46 +27,12 @@ use crate::world::{Ctx, Flow, InstId};
 const DIRS: &[&str] = &["up", "down", "left", "right"];
 
 const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "dir",
-        ty: ParamType::Enum(DIRS),
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "size",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "depth",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "visible",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "destroys_bullets",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: Some(super::LegacyParam {
-            games: &["eat-the-new-year"],
-            values: None,
-            issue: 1269,
-        }),
-    },
-    ParamSpec {
-        name: "auto_rotate",
-        ty: ParamType::Bool,
-        required: false,
-        legacy: None,
-    },
+    enumerated("dir", DIRS),
+    real("size"),
+    real("depth"),
+    flag("visible"),
+    legacy(flag("destroys_bullets"), &["eat-the-new-year"], None, 1269),
+    flag("auto_rotate"),
 ];
 
 /// A spike's per-instance settings.

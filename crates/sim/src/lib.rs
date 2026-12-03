@@ -51,7 +51,7 @@ pub mod setup;
 pub mod sim;
 pub mod sound;
 pub mod stripped;
-pub mod tick;
+mod tick;
 pub mod timeline;
 pub mod timing;
 pub mod view;
@@ -63,6 +63,12 @@ pub use room::StartPoint;
 pub use rules::{Runner, RunnerRules};
 pub use sim::{Sim, SimOptions, StepResult};
 pub use world::{Ctx, SimStatus, World};
+
+/// Stand-ins the tests drive the pipeline with: [`tick`]'s hook set, the recording room host and
+/// the `_with` phase entry points. Compiled only for this crate's tests (`cargo build` without
+/// the `test_support` feature does not expose it).
+#[cfg(any(test, feature = "test_support"))]
+pub mod test_support;
 
 /// Changes whenever a sim change could alter any outcome, including any Rhai upgrade and any
 /// state-hash encoding change (`HASH_LAYOUT`) (architecture "Versions").

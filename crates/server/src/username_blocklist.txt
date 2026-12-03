@@ -1,0 +1,7 @@
+# Registration blocklist (#1474): one term per line. Matching is exact after
+# lowercasing, folding common leet digits and dropping separators, so `Admin`,
+# `4dm1n` and `a_d_m_i_n` all match `admin`. Moderation extends this file; a
+# change needs a rebuild, not a code change.
+admin
+moderator
+iwbtg

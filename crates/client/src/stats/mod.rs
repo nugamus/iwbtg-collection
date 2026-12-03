@@ -616,12 +616,12 @@ fn clear_line(ticks: u64, deaths: u32, rate: u32, rec: &Recorded) -> String {
     )
 }
 
-/// Adds the local stats. `keep: false` (a `--screenshot` check) reads and writes nothing.
+/// Adds the local stats. `keep: false` (an isolated test run) reads and writes nothing.
 pub struct StatsPlugin {
     pub keep: bool,
 }
 
-/// The stats' place in the module list (main.rs): their plugin. A `--screenshot` check keeps none.
+/// The stats' place in the module list (main.rs): their plugin. An isolated test run keeps none.
 pub struct Registration;
 
 impl crate::registration::ClientModule for Registration {
@@ -630,10 +630,10 @@ impl crate::registration::ClientModule for Registration {
     fn add(
         app: &mut bevy::prelude::App,
         _args: crate::registration::NoArgs,
-        startup: &crate::registration::Startup,
+        _startup: &crate::registration::Startup,
     ) {
         app.add_plugins(StatsPlugin {
-            keep: startup.keep(),
+            keep: true,
         });
     }
 }

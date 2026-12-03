@@ -17,9 +17,9 @@
 //! suspended. Keys: Space play/pause, Left/Right 5 s (Shift 30 s), Home/End, `,`/`.` speed,
 //! Escape close; a click on the progress bar scrubs there.
 //!
-//! `--viewer-preview` (hidden) is the screenshot check: it records a short run of the loaded
-//! package, stores it like any replay, opens it and seeks to the middle, so `--screenshot` shows
-//! a real saved replay being watched.
+//! The `viewer.preview` scene records a short run of the loaded package, stores it like any
+//! replay, opens it and seeks to the middle, so the picture shows a real saved replay being
+//! watched.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -71,7 +71,7 @@ pub const SEEK: u64 = 250;
 pub const SEEK_LONG: u64 = 1500;
 /// The most ticks one frame advances, so a stalled frame cannot run the sim for seconds.
 pub const MAX_STEPS_PER_FRAME: u64 = 240;
-/// Ticks the `--viewer-preview` run records before opening the viewer at the middle.
+/// Ticks the `viewer.preview` run records before opening the viewer at the middle.
 pub const PREVIEW_TICKS: u64 = 520;
 
 /// What the viewer shows and the pending input it has collected. `Send`: the sim itself is in
@@ -235,15 +235,9 @@ impl ViewerSim {
 /// The viewer's command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct ViewerArgs {
-    /// Screenshot checks: store a short run of this package, open it in the viewer and scrub to
-    /// this percent of it (default 50).
-    #[arg(
-        long,
-        hide = true,
-        value_name = "PERCENT",
-        num_args = 0..=1,
-        default_missing_value = "50"
-    )]
+    /// The `viewer.preview` scene: store a short run of this package, open it in the viewer and
+    /// scrub to this percent of it.
+    #[arg(skip)]
     pub viewer_preview: Option<u8>,
 }
 
@@ -870,7 +864,7 @@ fn sync_ui(
     }
 }
 
-/// The `--viewer-preview` state: 0 wants the results screen, 1 opens the stored replay there and
+/// The `viewer.preview` state: 0 wants the results screen, 1 opens the stored replay there and
 /// scrubs to `percent` of it.
 #[derive(Resource)]
 struct Preview {
@@ -878,7 +872,7 @@ struct Preview {
     percent: u8,
 }
 
-/// `--viewer-preview`: go to the results screen (whose `OnEnter` hides the game), then store a
+/// `viewer.preview`: go to the results screen (whose `OnEnter` hides the game), then store a
 /// short run of the loaded package, open it and scrub to its middle.
 fn preview(world: &mut World) {
     let Some(stage) = world.get_resource::<Preview>().map(|p| p.stage) else {
@@ -905,7 +899,7 @@ fn preview(world: &mut World) {
 }
 
 /// Records [`PREVIEW_TICKS`] ticks of the loaded package (right held, jump tapped) into
-/// `replays/<id>/viewer-preview.iwbr` and returns its name, so a `--screenshot` check opens a
+/// `replays/<id>/viewer-preview.iwbr` and returns its name, so an isolated test run opens a
 /// real stored replay. This is the screenshot check's own run, never a player's: the hidden flag
 /// is only passed by checks.
 fn preview_replay(world: &mut World) -> Option<String> {

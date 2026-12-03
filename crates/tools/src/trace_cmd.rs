@@ -16,7 +16,7 @@ use std::sync::Arc;
 
 use iwbtg_format::tracemap::{TRACE_MAP_PATH, TraceMap, load_trace_map};
 use iwbtg_format::{LoadMode, PackageFiles, load_game};
-use iwbtg_sim::def::{ClassMask, GameDef, KindId, NameId, RoomId};
+use iwbtg_sim::def::{ClassMask, GameDef, KindId, NameId, ParamValue, Params, RoomId};
 use iwbtg_sim::input::{InputFrame, parse_key_inputs, trace_key_map};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::probe::{self, Column, EngineVar, Probe, ProbeTarget, registry};
@@ -185,6 +185,20 @@ pub fn resolve_case(
                 }),
                 Err(e) => errors.push(format!("setup {}: {e}", i + 1)),
             },
+            SetupWhat::Create { kind, x, y, params } => match kind_named(def, kind) {
+                Some(k) => actions.push(SetupAction::Create {
+                    kind: k,
+                    x: Real::from_bits(*x),
+                    y: Real::from_bits(*y),
+                    params: Params(
+                        params
+                            .iter()
+                            .map(|(name, v)| (name.clone(), param_value(v)))
+                            .collect(),
+                    ),
+                }),
+                None => errors.push(format!("setup {}: no kind {kind:?}", i + 1)),
+            },
         }
         if s.frame < case.at {
             pre_entry.extend(actions);
@@ -350,6 +364,15 @@ fn value(v: &CaseValue) -> Value {
     match v {
         CaseValue::Real(bits) => Value::Real(Real::from_bits(*bits)),
         CaseValue::Str(s) => Value::Str(s.clone()),
+    }
+}
+
+/// A setup `create` param as the loader stores one: a real or a string (a TOML flag became the
+/// GML real 1 or 0 when the case was parsed).
+fn param_value(v: &CaseValue) -> ParamValue {
+    match v {
+        CaseValue::Real(bits) => ParamValue::Real(Real::from_bits(*bits)),
+        CaseValue::Str(s) => ParamValue::Str(s.clone()),
     }
 }
 

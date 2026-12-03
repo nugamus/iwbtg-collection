@@ -24,8 +24,8 @@ use crate::ui::motion::{Ease, OffsetY, Opacity, Tween};
 use crate::ui::shape::{Shape, UiOpacity, Veil};
 use crate::ui::tokens;
 use crate::ui::widgets::{
-    ButtonKind, Chip, ModCard, ModOption, SearchField, Switch, button_with, chip, mod_card, mod_card_off, pill, rich,
-    selected_mod_pill, switch, text,
+    ButtonKind, Chip, ModCard, ModOption, SearchField, Switch, button_with, chip, mod_card, mod_card_off,
+    pill, rich, selected_mod_pill, switch, text,
 };
 
 /// Where the sheet's top edge sits on the 1080 px page, and so how far it slides.
@@ -59,7 +59,7 @@ pub(super) struct Chosen;
 pub(super) struct Card(pub(super) Mod);
 
 impl Sheet {
-    /// Opens the sheet over `mods` (`--mod-select-preview`).
+    /// Opens the sheet over `mods` (`select.mod-select` scene).
     pub fn open_with(&mut self, mods: ModSet) {
         set_open(self, mods, true);
     }
@@ -245,7 +245,11 @@ fn spawn_header(p: &mut ChildSpawnerCommands) {
                 ..default()
             },
             children![
-                text(crate::locale::text("select_mods"), Type::condensed(54.0, 700).italic(), tokens::INK),
+                text(
+                    crate::locale::text("select_mods"),
+                    Type::condensed(54.0, 700).italic(),
+                    tokens::INK
+                ),
                 text(
                     crate::locale::text("mods_note"),
                     Type::barlow(16.0, 400),
@@ -309,7 +313,11 @@ fn spawn_columns(p: &mut ChildSpawnerCommands, set: ModSet, slow_speed: u8) {
                     ));
                     head.spawn(text(kind_name(kind), CAPS, tokens::INK));
                     if kind == ModKind::Practice {
-                        head.spawn(text(crate::locale::text("mods_never_ranked"), Type::barlow(13.0, 600), tokens::AMBER));
+                        head.spawn(text(
+                            crate::locale::text("mods_never_ranked"),
+                            Type::barlow(13.0, 600),
+                            tokens::AMBER,
+                        ));
                     }
                 });
                 for d in MODS.iter().filter(|d| d.kind == kind) {
@@ -317,7 +325,12 @@ fn spawn_columns(p: &mut ChildSpawnerCommands, set: ModSet, slow_speed: u8) {
                 }
                 // Mirror shows faded until it is built (#1574).
                 if kind == ModKind::Challenge {
-                    c.spawn(mod_card_off("MR", "Mirror", "The rooms flipped left to right.", Some(crate::locale::text("mods_coming_later"))));
+                    c.spawn(mod_card_off(
+                        "MR",
+                        "Mirror",
+                        "The rooms flipped left to right.",
+                        Some(crate::locale::text("mods_coming_later")),
+                    ));
                 }
             });
         }
@@ -326,7 +339,12 @@ fn spawn_columns(p: &mut ChildSpawnerCommands, set: ModSet, slow_speed: u8) {
 
 fn spawn_card(c: &mut ChildSpawnerCommands, d: &ModDef, color: Color, on: bool, slow_speed: u8) {
     if !BUILT.contains(&d.id) {
-        c.spawn(mod_card_off(d.code, d.name, crate::locale::text("mods_not_built"), None));
+        c.spawn(mod_card_off(
+            d.code,
+            d.name,
+            crate::locale::text("mods_not_built"),
+            None,
+        ));
         return;
     }
     let options: Vec<(String, bool)> = if d.id == Mod::SlowMotion {
@@ -381,7 +399,11 @@ fn spawn_footer(p: &mut ChildSpawnerCommands, auto_retry: bool) {
             SheetButton::Back,
         ));
         f.spawn((
-            switch(crate::locale::text("mods_auto_retry"), crate::locale::text("mods_auto_retry_hint"), auto_retry),
+            switch(
+                crate::locale::text("mods_auto_retry"),
+                crate::locale::text("mods_auto_retry_hint"),
+                auto_retry,
+            ),
             AutoRetry,
         ));
         ghost_switch(f, crate::settings::get().ghost);
@@ -405,7 +427,11 @@ fn spawn_footer(p: &mut ChildSpawnerCommands, auto_retry: bool) {
                 ButtonKind::Secondary,
                 52.0,
                 22.0,
-                text(crate::locale::text("mods_deselect_all"), Type::BUTTON, tokens::INK),
+                text(
+                    crate::locale::text("mods_deselect_all"),
+                    Type::BUTTON,
+                    tokens::INK,
+                ),
             ),
             SheetButton::Deselect,
         ));
@@ -447,8 +473,16 @@ fn ghost_switch(f: &mut ChildSpawnerCommands, picked: crate::settings::Ghost) {
                 ..default()
             },
             children![
-                text(crate::locale::text("mods_ghost"), Type::barlow(15.0, 700), tokens::INK),
-                text(crate::locale::text("mods_ghost_hint"), Type::barlow(12.0, 400), tokens::MUTED),
+                text(
+                    crate::locale::text("mods_ghost"),
+                    Type::barlow(15.0, 700),
+                    tokens::INK
+                ),
+                text(
+                    crate::locale::text("mods_ghost_hint"),
+                    Type::barlow(12.0, 400),
+                    tokens::MUTED
+                ),
             ],
         ));
         for (ghost, label) in [
@@ -641,7 +675,11 @@ pub(super) fn follow(
                     16.0,
                 ));
                 s.spawn(rich(vec![
-                    (crate::locale::text("mods_counts_for").to_owned(), soft, tokens::SOFT),
+                    (
+                        crate::locale::text("mods_counts_for").to_owned(),
+                        soft,
+                        tokens::SOFT,
+                    ),
                     (line.clone(), Type::barlow(14.0, 700), Color::WHITE),
                 ]));
             } else {
@@ -664,7 +702,11 @@ pub(super) fn follow(
         crate::ui::live::queue_refresh(&mut commands, e, set, |c, set| {
             c.spawn(text(crate::locale::text("mods_selected"), CAPS, tokens::MUTED));
             if *set == ModSet::NONE {
-                c.spawn(text(crate::locale::text("mods_none"), Type::barlow(15.0, 600), tokens::MUTED));
+                c.spawn(text(
+                    crate::locale::text("mods_none"),
+                    Type::barlow(15.0, 600),
+                    tokens::MUTED,
+                ));
             }
             for d in set.iter() {
                 c.spawn(selected_mod_pill(d.code, kind_color(d.kind)));
@@ -694,7 +736,10 @@ mod tests {
         assert_eq!(header(ModSet::NONE, 75, "Hard"), (true, "Hard · no mods".into()));
         assert_eq!(header(set("SD,NB"), 75, "Hard"), (true, "Hard + SD + NB".into()));
         let (ranked, why) = header(set("HB"), 75, "Hard");
-        assert!(!ranked && why.starts_with("Hitboxes"), "a practice aid (#554): {why}");
+        assert!(
+            !ranked && why.starts_with("Hitboxes"),
+            "a practice aid (#554): {why}"
+        );
         assert_eq!(header(set("FL"), 75, "Hard"), (true, "Hard + FL".into()));
         let (ranked, why) = header(set("SD,SL"), 50, "Hard");
         assert!(!ranked);

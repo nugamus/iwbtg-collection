@@ -5,7 +5,7 @@
 //! bulletBlocker) it does nothing while it overlaps a kid.
 
 use super::warp::KIDS;
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_bool, state_of};
+use super::{BuiltinState, ParamError, ParamSpec, flag, legacy, param_bool, state_of};
 use crate::collide::Target;
 use crate::collide::query::place_meeting;
 use crate::def::{ClassMask, KindDef, Params};
@@ -13,17 +13,12 @@ use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
 use crate::world::{Ctx, Flow, InstId};
 
-const SPECS: &[ParamSpec] = &[ParamSpec {
-    name: "except_when_overlapping_kid",
-    ty: ParamType::Bool,
-    required: false,
-
-    legacy: Some(super::LegacyParam {
-        games: &["wanna"],
-        values: None,
-        issue: 1269,
-    }),
-}];
+const SPECS: &[ParamSpec] = &[legacy(
+    flag("except_when_overlapping_kid"),
+    &["wanna"],
+    None,
+    1269,
+)];
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).
 pub fn param_specs() -> &'static [ParamSpec] {

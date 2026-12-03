@@ -113,12 +113,7 @@ fn card(commands: &mut Commands, width: f32) -> (Entity, Entity) {
 
 /// Spawns the B10 dialog for a verified build. `expanded` shows every "What's new" title the
 /// manifest carries (up to a legible cap); `preview` is a screenshot check that must not install.
-pub(super) fn spawn_dialog(
-    commands: &mut Commands,
-    ready: &ReadyUpdate,
-    expanded: bool,
-    preview: bool,
-) {
+pub(super) fn spawn_dialog(commands: &mut Commands, ready: &ReadyUpdate, expanded: bool, preview: bool) {
     let root = overlay(commands, UpdateDialog);
     let (card, body) = card(commands, 700.0);
     commands.entity(root).add_child(card);
@@ -132,11 +127,7 @@ pub(super) fn spawn_dialog(
         .cloned()
         .collect();
     let count = ready.build.prs.len();
-    let build = format!(
-        "Built {} from {}.",
-        ready.build.date,
-        short(&ready.build.commit)
-    );
+    let build = format!("Built {} from {}.", ready.build.date, short(&ready.build.commit));
 
     commands.entity(body).with_children(|body| {
         body.spawn(text(&title, Type::barlow(30.0, 700), tokens::INK));
@@ -199,7 +190,7 @@ pub(super) fn spawn_dialog(
         ));
         if preview {
             body.spawn(text(
-                "Preview: this screenshot check installs nothing.",
+                "Preview: nothing is installed.",
                 Type::barlow(13.0, 600),
                 tokens::AMBER,
             ));

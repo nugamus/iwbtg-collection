@@ -8,26 +8,13 @@
 //! event). `width` sets the mask width and `parent_kind` the classes, both at load; the sim
 //! reads neither, this file only declares and checks the params.
 
-use super::{BuiltinState, ParamError, ParamSpec, ParamType, param_enum, param_real};
+use super::{BuiltinState, ParamError, ParamSpec, enumerated, param_enum, param_real, real};
 use crate::def::{KindDef, Params};
 use crate::events::EventSet;
 
 const PARENTS: &[&str] = &["block", "solidblock"];
 
-const SPECS: &[ParamSpec] = &[
-    ParamSpec {
-        name: "width",
-        ty: ParamType::Real,
-        required: false,
-        legacy: None,
-    },
-    ParamSpec {
-        name: "parent_kind",
-        ty: ParamType::Enum(PARENTS),
-        required: false,
-        legacy: None,
-    },
-];
+const SPECS: &[ParamSpec] = &[real("width"), enumerated("parent_kind", PARENTS)];
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).
 pub fn param_specs() -> &'static [ParamSpec] {
