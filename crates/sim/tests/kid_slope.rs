@@ -2,7 +2,7 @@
 //! reads only overlaps, so a rectangle stands in for the precise mask). The kid's box is x-5..x+5,
 //! y-12..y+8 (origin (5, 12), 11 x 21).
 
-use iwbtg_sim::def::physics::{BlockSlopeStep, Downhill, MirrorContact};
+use iwbtg_sim::def::physics::{BlockSlopeStep, Downhill, KidCollision, MirrorContact};
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{Builtin, ClassMask, GameDef, KidFamily, KindDef, KindId, PhysicsProfile, RoomDef};
 use iwbtg_sim::input::{Action, InputFrame};
@@ -14,7 +14,7 @@ use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::sound::DllMode;
-use iwbtg_sim::world::{Ctx, InstId, KindState, SpawnInit, World};
+use iwbtg_sim::world::{Ctx, Flow, InstId, KindState, SpawnInit, World};
 
 fn r(v: f64) -> Real {
     Real::new(v)
@@ -45,13 +45,20 @@ fn game(tweak: impl FnOnce(&mut PhysicsProfile)) -> (GameDef, Kinds) {
     let slope = solid("slope", ClassMask::SLOPE, &mut b);
     let mirror = solid("mirror", ClassMask::SLOPE_MIRROR, &mut b);
     let floor = solid("floor", ClassMask::BLOCK, &mut b);
+    // The rainbow's object_order ranks nanameblockR (the mirror) before nanameblockL (the rise),
+    // whatever the instance ids (a1-slope-b, COL-062).
+    b.order(&[kid, mirror, slope, floor]);
     let room = b.room(RoomDef::new("r", 800, 608));
     b.start_room(room);
     let mut p = presets::defaults(KidFamily::A1);
     tweak(&mut p);
     b.physics(p);
+    let mut def = b.build().expect("game builds");
+    // The loader wires the kid's events from its profile; the pair test needs its handlers to
+    // reach the collision phase.
+    def.kinds[kid.index().expect("kid")].events = kid::event_set(&def.physics);
     (
-        b.build().expect("game builds"),
+        def,
         Kinds {
             kid,
             slope,
@@ -117,6 +124,34 @@ fn collide(ctx: &mut Ctx, kid: InstId, other: InstId, run: SlopeRun) {
 
 fn rainbow(p: &mut PhysicsProfile) {
     p.slope.block_step = BlockSlopeStep::FreeSpot;
+    // Rainbow's physics.toml runs block_slope_step for both slope directions.
+    for with in [ClassMask::SLOPE, ClassMask::SLOPE_MIRROR] {
+        p.events.collisions.push(KidCollision {
+            with,
+            run: KidCollisionRun::Slope(SlopeRun::BlockSlopeStep),
+        });
+    }
+}
+
+#[test]
+fn pair_order_uses_rank_not_id_at_a_peak() {
+    // a1-slope-b f52-94 (COL-062): at the peak of nanameblockR and nanameblockL the kid walking
+    // right contacts and does not step up. The rise slope is spawned first, so its id is lower;
+    // the mirror must still run first by its lower object_order rank. Id order alone would let
+    // the rise's right hit step up.
+    with_kid(rainbow, |ctx, kid, k| {
+        let rise = put(ctx, k.slope, 110.0, 106.0);
+        let mirror = put(ctx, k.mirror, 110.0, 106.0);
+        assert!(rise.0 < mirror.0, "the rise slope has the lower id");
+        speeds(ctx, kid, 6.0, 0.0);
+        // The Motion phase moved the kid into the peak; the collision phase puts it back at the
+        // previous position before its handler runs.
+        let kid_m = &mut ctx.w.get_mut(kid).unwrap().m;
+        kid_m.capture_previous();
+        kid_m.set_x(r(106.0)).unwrap();
+        assert_eq!(iwbtg_sim::events::collision_phase(ctx), Flow::Continue);
+        assert_eq!(at(ctx, kid), (104.0, 100.0, 0.0), "contact only, no step up");
+    });
 }
 
 #[test]

@@ -602,6 +602,44 @@ counts_as = [\"slope_wall\"]
     assert_eq!(rank("@yane_m[scale_x=1]"), rank("slope") + 1);
 }
 
+/// COL-062: a merged kind's directions are ranked by `object_order` selectors, so a derived kind
+/// takes the selector's rank, not the plain entry's, whatever the room row order (#1349).
+#[test]
+fn slope_shapes_rank_by_object_order_selector() {
+    let order = ORDER.replace(
+        "\"playerface\",",
+        "\"playerface\", { kind = \"slope\", shape = \"rise_left\" }, \"slope\",",
+    );
+    // The rise slope (plain kind) is placed first, the mirrored one (`shape = "rise_left"`) later.
+    let instances = concat!(
+        "  { kind = \"slope\", x = 100, y = 100 },
+",
+        "  { kind = \"slope\", x = 132, y = 100, shape = \"rise_left\" },
+",
+    );
+    let files = package(|f| {
+        set(f, "game.toml", manifest(&order, "").into_bytes());
+        let stage = STAGE1.replace(
+            "  { kind = \"warp\", x = 768, y = 512, room_to = \"title\" },\n",
+            &format!(
+                "  {{ kind = \"warp\", x = 768, y = 512, room_to = \"title\" }},
+{instances}"
+            ),
+        );
+        set(f, "rooms/stage1.toml", stage.into_bytes());
+    });
+    let (def, _) = load_ok(&files, STRICT);
+    let rise = placed(&def, "stage1", "slope");
+    let mirror = placed(&def, "stage1", "slope[shape=rise_left]");
+    assert_eq!((rise.len(), mirror.len()), (1, 1));
+    assert!(
+        mirror[0].rank < rise[0].rank,
+        "the selector rank {} is below plain slope's {}",
+        mirror[0].rank,
+        rise[0].rank
+    );
+}
+
 /// #853: params that pick the event set (`builtins::event_set_params`) on a placed instance give
 /// it that event set through a derived kind, as the class-picking params do; a value that keeps
 /// the kind's event set keeps the kind.
