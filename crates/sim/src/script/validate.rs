@@ -109,6 +109,8 @@ pub const STATE_FNS: &[&str] = &[
     "play_sound",
     "play_music",
     "stop_music",
+    // It ends every built-in sound copy (GML `sound_stop_all`, #1950).
+    "stop_sounds",
     "shake",
     // The draw queue methods of a `draw(d)` event are effects for the client this tick (#1385),
     // so they are not allowed to short-circuit.

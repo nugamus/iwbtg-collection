@@ -19,6 +19,7 @@ fn room_start() {
 
 fn room_end() {
     stop_music();
+    stop_sounds();
 }
 
 fn begin_step() {

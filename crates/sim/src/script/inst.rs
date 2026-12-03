@@ -1530,8 +1530,9 @@ fn sound_id(def: &crate::def::GameDef, name: &str) -> Res<crate::def::SoundId> {
         .ok_or_else(|| runtime_error(format!("unknown sound `{name}`")))
 }
 
-/// `play_sound`, `play_music`, `stop_music` and `shake` (#402). Sounds go through the same
-/// `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying` agree.
+/// `play_sound`, `play_music`, `stop_music`, `stop_sounds` and `shake` (#402, #1950). Sounds go
+/// through the same `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying`
+/// agree.
 fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     let s = Rc::clone(shared);
     docs.add(
@@ -1571,6 +1572,14 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
                 crate::sound::stop(ctx, id);
             }
         })
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "stop_sounds",
+        "Stops every sound the built-in runner is playing, music included (GML `sound_stop_all`); a DLL-adapter sound is not touched.",
+    );
+    engine.register_fn("stop_sounds", move || -> Res<()> {
+        s.with_ctx(crate::sound::stop_all)
     });
     let s = Rc::clone(shared);
     docs.add(
