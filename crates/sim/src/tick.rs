@@ -119,9 +119,14 @@ impl Hooks {
     };
 }
 
-/// Runs one tick (rows 0-16) and returns the splits it recorded. An error halts the sim. When a
-/// phase returns `Flow::Halt` (the world is already `Halted`), the tick stops there: no sweep,
-/// no room change, no `tick += 1`. Uses [`Hooks::ENGINE`]; see [`run_tick_with`].
+/// Runs one tick (rows 0-16) and returns the splits it recorded; the test entry point behind
+/// [`Hooks`]. An error halts the sim. When a phase returns `Flow::Halt` (the world is already
+/// `Halted`), the tick stops there: no sweep, no room change, no `tick += 1`. Uses
+/// [`Hooks::ENGINE`]; see [`run_tick_with`].
+#[cfg_attr(
+    not(any(test, feature = "test_support")),
+    allow(dead_code, reason = "reached only through test_support")
+)]
 pub fn run_tick(ctx: &mut Ctx, input: InputFrame) -> Result<Vec<Split>, SimError> {
     run_tick_with(ctx, input, &Hooks::ENGINE)
 }
@@ -131,6 +136,10 @@ pub fn run_tick(ctx: &mut Ctx, input: InputFrame) -> Result<Vec<Split>, SimError
 /// A room request applies `TickRules::room_request` (R8): under `AbortTick` the rest of rows
 /// 2-13 is skipped and the tick goes on at row 14. Row 15 resets `room_tick` to 0 after a room
 /// change; otherwise row 16 counts it up.
+#[cfg_attr(
+    not(any(test, feature = "test_support")),
+    allow(dead_code, reason = "reached only through test_support")
+)]
 pub fn run_tick_with(ctx: &mut Ctx, input: InputFrame, hooks: &Hooks) -> Result<Vec<Split>, SimError> {
     debug_assert!(
         ctx.rules.tick.timing.all_ticks(),
@@ -301,6 +310,10 @@ pub fn second_ticks(def: &GameDef, rules: &TickRules, w: &World) -> Real {
 
 /// GML `fps` (R28, Design): the game's tick rate, never a measured frame rate; 0 during the
 /// warm-up `TickRules::fps_zero_ticks` (the recorder's first 51 frames; see [`fps_reads_zero`]).
+#[cfg_attr(
+    not(any(test, feature = "test_support")),
+    allow(dead_code, reason = "reached only through test_support")
+)]
 pub fn real_time_fps(def: &GameDef, rules: &TickRules, w: &World) -> Real {
     if fps_reads_zero(rules, w) {
         Real::new(0.0)
@@ -309,14 +322,12 @@ pub fn real_time_fps(def: &GameDef, rules: &TickRules, w: &World) -> Real {
     }
 }
 
-/// Whether GML `fps` reads 0 on this tick: `World::tick` (the ticks run before this one) is
-/// below `TickRules::fps_zero_ticks`. Always false in normal play (the default 0).
-pub fn fps_reads_zero(rules: &TickRules, w: &World) -> bool {
-    w.tick < rules.fps_zero_ticks
-}
-
 /// GML `current_time` and other millisecond clocks (R28, Design): `tick * 1000 / tick_rate`,
 /// rounded down, from the run's tick count, never a clock.
+#[cfg_attr(
+    not(any(test, feature = "test_support")),
+    allow(dead_code, reason = "reached only through test_support")
+)]
 pub fn real_time_ms(w: &World, def: &GameDef) -> Result<Real, SimError> {
     let rate = u64::from(def.tick_rate);
     let ms = w
@@ -326,4 +337,10 @@ pub fn real_time_ms(w: &World, def: &GameDef) -> Result<Real, SimError> {
         .ok_or_else(|| SimError::overflow("current_time"))?;
     // Exact below 2^53 ms (285,000 years of ticks).
     Ok(Real::new(ms as f64))
+}
+
+/// Whether GML `fps` reads 0 on this tick: `World::tick` (the ticks run before this one) is
+/// below `TickRules::fps_zero_ticks`. Always false in normal play (the default 0).
+pub fn fps_reads_zero(rules: &TickRules, w: &World) -> bool {
+    w.tick < rules.fps_zero_ticks
 }

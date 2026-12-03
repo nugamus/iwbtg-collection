@@ -30,8 +30,8 @@
 //!
 //! Exact is not a mode with a hidden tolerance: where the `standard` ruleset needs a forgiving
 //! boundary (a collision contact, a trigger boundary, a save alignment), the call site declares
-//! the bound explicitly as a [`crate::num::Tolerance`]. `gm8` keeps the epsilon above; a package
-//! selects a ruleset and cannot supply a tolerance (decision 0005).
+//! the bound explicitly. `gm8` keeps the epsilon above; a package selects a ruleset and cannot
+//! supply a tolerance (decision 0005).
 
 use super::Real;
 use crate::rules::NumRules;

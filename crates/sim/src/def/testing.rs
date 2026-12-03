@@ -1,4 +1,5 @@
-//! Hand-built game definitions for tests and golden rooms (docs/ARCHITECTURE.md).
+//! Hand-built game definitions for tests and golden rooms (docs/ARCHITECTURE.md). Not test-only:
+//! `iwbtg-tools import` builds its names-only definition with it at run time.
 //!
 //! No IO, so tests on every target
 //! (wasm32 included) can use it.

@@ -22,7 +22,7 @@ use iwbtg_sim::room::RoomRequest;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::sound::DllMode;
-use iwbtg_sim::tick::{self, EventRun, Hooks};
+use iwbtg_sim::test_support::tick::{self, EventRun, Hooks};
 use iwbtg_sim::world::{Ctx, Flow, InstId, KindState, SpawnInit, Value, World};
 
 /// The probe log global.
