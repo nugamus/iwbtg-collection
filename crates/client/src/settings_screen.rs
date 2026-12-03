@@ -4,10 +4,11 @@
 //! closes it.
 //!
 //! Left: one icon per section; a click jumps to it. The panel: the title, the search (typing
-//! filters the rows at once; Backspace deletes) and the rows by section. Every change applies and
-//! saves at once (`settings::update`); there is no Apply button. Keys: Up and Down walk the rows,
-//! Left and Right change the value (or move along a row of choices), Enter or Space toggles or
-//! presses, Tab jumps a section. The mouse clicks a control; the wheel scrolls.
+//! filters the rows at once; Backspace deletes) and the rows by section. Every change applies at
+//! once and is in memory; the file is written when the edit stops (`settings::flush` after 250 ms
+//! without a change, on a slider's release, on close and on exit), and there is no Apply button.
+//! Keys: Up and Down walk the rows, Left and Right change the value (or move along a row of
+//! choices), Enter or Space toggles or presses, Tab jumps a section. The mouse clicks a control; the wheel scrolls.
 //!
 //! General ends with the updater's two rows (#1606, #1675; native only, the browser has no
 //! updater): the channel, and Updates with the running build, the last check and a button that
@@ -1982,5 +1983,149 @@ mod tests {
         press(&mut app, KeyCode::Escape);
         assert_eq!(app.world().resource::<Overlay>().menu, None);
         assert!(app.world().resource::<Overlay>().open, "Escape closes the menu first");
+    }
+
+    /// Twenty drag frames change the value in memory and write nothing; the release writes once.
+    /// A close and an exit write a pending change at once (#1832).
+    #[test]
+    fn a_drag_writes_once() {
+        let dir = std::env::temp_dir().join(format!("iwbtg-settings-writes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let store = || crate::storage::Store::at(dir.clone());
+        settings::load_at(store());
+        settings::set_memory(|s| s.master_volume = 50);
+        settings::flush();
+        settings::reset_writes();
+
+        let mut world = World::new();
+        world.insert_resource(Overlay::default());
+        for frame in 0..20 {
+            world.resource_mut::<Overlay>().frac = Some((Id::Master, frame as f32 / 20.0));
+            act(&mut world);
+            assert_eq!(settings::writes(), 0, "drag frame {frame} writes nothing");
+        }
+        assert_ne!(settings::get().master_volume, 50, "the drag moved the slider");
+
+        // The idle timer runs out: the twenty drag frames reach the file once.
+        let mut idle = App::new();
+        idle.insert_resource(Overlay {
+            changed_at: Some(std::time::Instant::now() - SAVE_AFTER),
+            ..default()
+        })
+        .add_systems(Update, save_later);
+        idle.update();
+        assert_eq!(settings::writes(), 1, "the idle flush writes once");
+        assert_eq!(
+            settings::read_from(&store()).master_volume,
+            settings::get().master_volume,
+            "the drag's last value is the one written"
+        );
+        idle.update();
+        assert_eq!(settings::writes(), 1, "a second idle flush writes nothing");
+
+        // A click on the dim closes the overlay and writes the change still in memory.
+        settings::set_memory(|s| s.master_volume = 42);
+        settings::reset_writes();
+        world.resource_mut::<Overlay>().open = true;
+        world.add_observer(on_activate);
+        let close = world.spawn(Hit::Close).id();
+        world.trigger(Activate { entity: close });
+        assert_eq!(settings::writes(), 1, "close writes the pending change");
+        assert!(!world.resource::<Overlay>().open);
+
+        // Exiting writes it too.
+        settings::set_memory(|s| s.master_volume = 24);
+        settings::reset_writes();
+        let mut app = App::new();
+        app.add_message::<AppExit>().add_systems(Update, flush_on_exit);
+        app.world_mut().write_message(AppExit::Success);
+        app.update();
+        assert_eq!(settings::writes(), 1, "exit writes the pending change");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Prints the main-thread cost of each setting's change frame, on the real settings overlay
+    /// and the real run HUD (#1832). Not a pass/fail test: run it on a release build and read the
+    /// table:
+    ///
+    /// `cargo test --release -p iwbtg-client --lib profile_settings_changes -- --ignored --nocapture`
+    ///
+    /// The window-mode and window-size calls reach the OS, and the backdrop blur reaches the GPU,
+    /// after this frame; those are not in these numbers (docs/ARCHITECTURE.md).
+    #[test]
+    #[ignore = "release-build timing profile of a settings change (#1832)"]
+    fn profile_settings_changes() {
+        use std::time::Instant;
+        let time = |scene: &mut crate::testkit::Scene| {
+            let at = Instant::now();
+            scene.update();
+            at.elapsed().as_secs_f64() * 1000.0
+        };
+        let median = |mut v: Vec<f64>| {
+            v.sort_by(|a, b| a.partial_cmp(b).unwrap_or(std::cmp::Ordering::Equal));
+            v[v.len() / 2]
+        };
+        let mut scene = crate::testkit::scenes::build_settings_overlay();
+        scene.settle();
+        scene.frames(20);
+        let idle = median((0..20).map(|_| time(&mut scene)).collect());
+        println!(
+            "settings change profile (debug_assertions {}, idle frame {idle:.2} ms)",
+            cfg!(debug_assertions)
+        );
+        for (id, step, chip) in [
+            (Id::Display, 0, Some(1)),
+            (Id::Ratio, 0, Some(2)),
+            (Id::WindowSize, 0, Some(2)),
+            (Id::FrameLimit, 0, Some(3)),
+            (Id::IntegerScale, 0, None),
+            (Id::BackdropBlur, -1, None),
+            (Id::UiScale, -1, None),
+            (Id::Master, -1, None),
+            (Id::Music, -1, None),
+            (Id::Sounds, -1, None),
+        ] {
+            let shown = rows(&settings::get(), "");
+            let Some(i) = shown.iter().position(|r| r.id == id) else {
+                continue;
+            };
+            {
+                let mut o = scene.app.world_mut().resource_mut::<Overlay>();
+                o.focus = i;
+                o.pending = Some((id, step, chip));
+            }
+            let change = time(&mut scene);
+            let after: Vec<f64> = (0..3).map(|_| time(&mut scene)).collect();
+            println!(
+                "  {id:?}: change frame {change:.2} ms (+{:.2} over idle), next {:.2} {:.2} {:.2} ms",
+                change - idle,
+                after[0],
+                after[1],
+                after[2]
+            );
+        }
+
+        // The HUD's own relayout and panel rebuild, which `apply_live` starts on the next frame.
+        let mut hud = crate::testkit::scenes::build_hud_run();
+        hud.settle();
+        let idle = median((0..20).map(|_| time(&mut hud)).collect());
+        println!("run HUD profile (idle frame {idle:.2} ms)");
+        for (id, scale) in [(Id::UiScale, 150), (Id::UiScale, 80), (Id::IntegerScale, 100)] {
+            settings::set_memory(|s| {
+                s.ui_scale = scale;
+                s.integer_scale = id == Id::IntegerScale;
+            });
+            let s = settings::get();
+            apply_live(hud.app.world_mut(), &s, id);
+            let change = time(&mut hud);
+            let after: Vec<f64> = (0..3).map(|_| time(&mut hud)).collect();
+            println!(
+                "  {id:?} at {scale}%: change frame {change:.2} ms (+{:.2} over idle), next {:.2} {:.2} {:.2} ms",
+                change - idle,
+                after[0],
+                after[1],
+                after[2]
+            );
+        }
     }
 }
