@@ -10,6 +10,7 @@
   When nothing is left it checks again every 10 minutes, because workers file new issues.
   Stop it by creating IWBTG Collection\worktrees\logs\pool.stop (running workers finish first).
   Tried issues: worktrees\logs\pool-tried.txt. Log: worktrees\logs\pool.log.
+  Progress: worktrees\logs\status.md (refreshed every 2 minutes by status.py).
 
 .EXAMPLE
   scripts\agents\pool.ps1 -Workers 10 -Exclude (Get-Content ..\.rework\code-batch-ids.txt)
@@ -54,7 +55,11 @@ function Get-NextIssue($tried) {
 
 $tried = @(if (Test-Path $TriedFile) { Get-Content $TriedFile })
 Write-PoolLog "pool start: $Workers workers, repos $($Repos -join ','), cargo jobs $CargoJobs"
+$status = Join-Path $PSScriptRoot 'status.py'
+$lastStatus = [datetime]::MinValue
 while (-not (Test-Path $Stop)) {
+    # Refresh worktrees\logs\status.md every 2 minutes.
+    if (((Get-Date) - $lastStatus).TotalMinutes -ge 2) { python -I $status *> $null; $lastStatus = Get-Date }
     foreach ($done in @(Get-Job -Name 'pool-*' -State Completed) + @(Get-Job -Name 'pool-*' -State Failed)) {
         $out = (Receive-Job $done 2>&1 | Out-String).Trim()
         Write-PoolLog "finished $($done.Name): $($out -split "`n" | Select-String -Pattern '^\d' | Select-Object -Last 1)"
