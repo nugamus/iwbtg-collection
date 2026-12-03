@@ -31,6 +31,8 @@ $TriedFile = Join-Path $Logs 'pool-tried.txt'
 $PoolLog = Join-Path $Logs 'pool.log'
 $GhRepo = @{ client = 'nugamus/iwbtg-collection'; research = 'nugamus/iwbtg-collection-research'; games = 'nugamus/iwbtg-collection-games' }
 $Worker = Join-Path $PSScriptRoot 'worker.ps1'
+# `-File` passes "1,2,3" as one string: split it.
+$Exclude = @($Exclude | ForEach-Object { $_ -split '[,\s]+' } | Where-Object { $_ })
 # Fewer rustc jobs per worker so many workers can build at once (does not change the fingerprint).
 $env:CARGO_BUILD_JOBS = "$CargoJobs"
 
@@ -44,6 +46,8 @@ function Get-NextIssue($tried) {
             if ($names -contains 'in-progress' -or $names -contains 'needs-user' -or $names -contains 'size:L') { continue }
             $key = "$repo-$($i.number)"
             if ($tried -contains $key -or ($repo -eq 'client' -and $Exclude -contains "$($i.number)")) { continue }
+            # Another run (a batch or an earlier pool) already has a worktree for it.
+            if (Test-Path (Join-Path $Workspace "worktrees\$key")) { continue }
             $rank = if ($names -contains 'size:S') { 0 } elseif ($names -contains 'size:M') { 1 } else { 2 }
             [pscustomobject]@{ Repo = $repo; Number = $i.number; Rank = $rank; Key = $key }
         }
