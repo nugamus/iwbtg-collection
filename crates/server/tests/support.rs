@@ -54,6 +54,15 @@ impl Drop for TempDir {
     }
 }
 
+/// A throwaway pool for tests that need the router's state but not a schema.
+pub async fn memory_pool() -> SqlitePool {
+    SqlitePoolOptions::new()
+        .max_connections(1)
+        .connect("sqlite::memory:")
+        .await
+        .expect("open in-memory SQLite")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -95,13 +104,4 @@ mod tests {
         let _ = std::fs::remove_dir_all(&chosen);
         let _ = std::fs::remove_dir_all(&occupied);
     }
-}
-
-/// A throwaway pool for tests that need the router's state but not a schema.
-pub async fn memory_pool() -> SqlitePool {
-    SqlitePoolOptions::new()
-        .max_connections(1)
-        .connect("sqlite::memory:")
-        .await
-        .expect("open in-memory SQLite")
 }
