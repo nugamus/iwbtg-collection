@@ -240,11 +240,37 @@ const PROFILE: &str = "\n[compat]\nprofile = \"gm8/a1@1\"\n";
 #[test]
 fn a_format_one_package_loads_into_the_same_def_as_format_zero() {
     let (zero, _) = load_ok(&package(|_| {}), STRICT);
-    let (one, report) = load_ok(&format_one(Some("gm8@0"), false, PROFILE), STRICT);
+    let (mut one, report) = load_ok(&format_one(Some("gm8@0"), false, PROFILE), STRICT);
+    assert_eq!(zero.declared_ruleset, None);
+    assert_eq!(zero.declared_profile, None);
+    assert_eq!(one.declared_ruleset.as_deref(), Some("gm8@0"));
+    assert_eq!(one.declared_profile.as_deref(), Some("gm8/a1@1"));
+    one.declared_ruleset = None;
+    one.declared_profile = None;
     assert_eq!(zero, one, "the format does not change the game");
     let resolved = report.compat.expect("resolved");
     assert_eq!(resolved.ruleset, "gm8@0");
     assert_eq!(resolved.profile, "gm8/a1@1");
+}
+
+/// #1263: the definition carries only the fields the manifest wrote, canonicalized.
+#[test]
+fn the_def_keeps_the_declared_ids() {
+    let (plain, _) = load_ok(&package(|_| {}), STRICT);
+    assert_eq!(plain.declared_ruleset, None);
+    assert_eq!(plain.declared_profile, None);
+
+    let (explicit, _) = load_ok(&with_compat("ruleset = \"gm8@0\"", SAVE_POSITION), STRICT);
+    assert_eq!(explicit.declared_ruleset.as_deref(), Some("gm8@0"));
+    assert_eq!(explicit.declared_profile.as_deref(), Some("gm8/a1@1"));
+
+    // `[compat]` without a profile declares deviations only.
+    let (deviations, _) = load_ok(
+        &with_compat("", SAVE_POSITION.replace("profile = \"gm8/a1@1\"\n", "").as_str()),
+        STRICT,
+    );
+    assert_eq!(deviations.declared_ruleset, None);
+    assert_eq!(deviations.declared_profile, None);
 }
 
 #[test]
@@ -331,8 +357,14 @@ fn upgrade_rewrites_format_zero_and_keeps_the_game() {
     for (path, bytes) in &plan.changed {
         upgraded.insert(path.as_str(), bytes.clone()).expect("insert");
     }
-    let (before, _) = load_ok(&zero, STRICT);
-    let (after, _) = load_ok(&upgraded, STRICT);
+    let (mut before, _) = load_ok(&zero, STRICT);
+    let (mut after, _) = load_ok(&upgraded, STRICT);
+    // The upgrade writes the explicit `ruleset` and `[compat] profile`, which the def keeps
+    // (#1263); everything else must be unchanged.
+    before.declared_ruleset = None;
+    before.declared_profile = None;
+    after.declared_ruleset = None;
+    after.declared_profile = None;
     assert_eq!(before, after);
     let again = plan_upgrade(&upgraded, false).expect("current");
     assert!(again.changed.is_empty(), "a current package is left alone");

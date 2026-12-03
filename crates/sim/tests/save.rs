@@ -4,8 +4,8 @@ use iwbtg_sim::def::{ClassMask, EngineKind, VarId};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::NumRules;
 use iwbtg_sim::save::{
-    Checkpoint, CheckpointError, CheckpointV2, RoomKey, SavePrecision, SaveSlot, SaveSlotError, SavedGlobal,
-    SavedPosition, load_into, quantize, save_counters, save_now,
+    Checkpoint, CheckpointError, CheckpointV2, ProfileId, RoomKey, RulesetId, SavePrecision, SaveSlot,
+    SaveSlotError, SavedGlobal, SavedPosition, load_into, quantize, save_counters, save_now,
 };
 use iwbtg_sim::world::{Value, World};
 
@@ -279,6 +279,52 @@ fn to_slot_refuses_a_foreign_format() {
         checkpoint.to_slot(&g.def),
         Err(CheckpointError::Format(Checkpoint::FORMAT + 1))
     );
+}
+
+/// #1263: a package that declares a ruleset and profile records those ids, not the inferred
+/// ones, and refuses a checkpoint written under anything else.
+#[test]
+fn a_checkpoint_records_the_declared_ids() {
+    let g = game(|def| {
+        def.declared_ruleset = Some("gm8@0".into());
+        def.declared_profile = Some("gm8/a1@2".into());
+    });
+    let saved = slot(g.play);
+    let checkpoint = Checkpoint::from_slot(&g.def, &saved).unwrap();
+    assert_eq!(checkpoint.ruleset, RulesetId("gm8@0".into()));
+    assert_eq!(checkpoint.profile, ProfileId("gm8/a1@2".into()));
+    assert_eq!(checkpoint.to_slot(&g.def).unwrap(), saved);
+
+    let mut wrong_ruleset = checkpoint.clone();
+    wrong_ruleset.ruleset = RulesetId("gm8@1".into());
+    assert_eq!(
+        wrong_ruleset.to_slot(&g.def),
+        Err(CheckpointError::Ruleset {
+            found: "gm8@1".into(),
+            expected: "gm8@0".into(),
+        })
+    );
+
+    let mut wrong_profile = checkpoint;
+    wrong_profile.profile = ProfileId("gm8/a1@1".into());
+    assert_eq!(
+        wrong_profile.to_slot(&g.def),
+        Err(CheckpointError::Profile {
+            found: "gm8/a1@1".into(),
+            expected: "gm8/a1@2".into(),
+        })
+    );
+}
+
+/// #1263: without the declarations a checkpoint keeps the inferred ids.
+#[test]
+fn a_checkpoint_without_declared_ids_keeps_the_inferred_ones() {
+    let g = game(|_| {});
+    let saved = slot(g.play);
+    let checkpoint = Checkpoint::from_slot(&g.def, &saved).unwrap();
+    assert_eq!(checkpoint.ruleset, RulesetId(format!("gm8@{}", g.def.engine_rev)));
+    assert_eq!(checkpoint.profile, ProfileId("gm8/a1@1".into()));
+    assert_eq!(checkpoint.to_slot(&g.def).unwrap(), saved);
 }
 
 /// #1325: a legacy raw slot is also a closed payload; a trailing byte is refused.

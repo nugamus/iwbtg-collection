@@ -636,6 +636,29 @@ mod tests {
         assert_eq!(read(&store, NAME, &def).unwrap(), Some(slot()));
     }
 
+    /// #1263: the envelope records the package's declared ruleset and profile rather than the
+    /// values inferred from `engine_rev` and the room's physics family.
+    #[test]
+    fn a_save_records_the_declared_ids() {
+        let base = demo_def();
+        let mut declared = (*base).clone();
+        declared.declared_ruleset = Some("gm8@0".into());
+        declared.declared_profile = Some("gm8/a1@2".into());
+        let store = temp("declared");
+        write(&store, NAME, &declared, &slot()).unwrap();
+        let file: SaveFile = exact(&store.read(NAME).unwrap().unwrap()).unwrap();
+        assert_eq!(file.checkpoint.ruleset.0, "gm8@0");
+        assert_eq!(file.checkpoint.profile.0, "gm8/a1@2");
+
+        // A package that declares neither keeps today's inferred ids.
+        let plain = temp("declared-plain");
+        write(&plain, NAME, &base, &slot()).unwrap();
+        let file: SaveFile = exact(&plain.read(NAME).unwrap().unwrap()).unwrap();
+        let inferred = Checkpoint::from_slot(&base, &slot()).unwrap();
+        assert_eq!(file.checkpoint.ruleset, inferred.ruleset);
+        assert_eq!(file.checkpoint.profile, inferred.profile);
+    }
+
     /// #1238: a saved game starts from the file's checkpoint, which the sim resolves; a missing
     /// file is a new game.
     #[test]

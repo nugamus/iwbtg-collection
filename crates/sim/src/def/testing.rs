@@ -74,6 +74,8 @@ impl GameDefBuilder {
                 max_ticks: crate::replay::MAX_REPLAY_TICKS,
                 runner: Runner::Gm80,
                 engine_rev: 0,
+                declared_ruleset: None,
+                declared_profile: None,
                 float_model: FloatModel::F64,
                 uninit_reads_zero: true,
                 first_runtime_id: None,
