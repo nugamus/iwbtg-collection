@@ -729,6 +729,12 @@ pub fn get() -> Settings {
     store().as_ref().map(|s| s.current.clone()).unwrap_or_default()
 }
 
+/// The saved audio offset alone: the play system follows it every frame without cloning the
+/// whole settings.
+pub fn audio_offset_ms() -> u32 {
+    store().as_ref().map_or(0, |s| s.current.audio_offset_ms)
+}
+
 /// Loads from a store of the caller's choice, for tests that count the file's writes (#1832).
 #[cfg(test)]
 pub fn load_at(backing: Store) -> Settings {

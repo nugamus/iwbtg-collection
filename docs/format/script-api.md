@@ -132,7 +132,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `destroy(Instance) -> ()` (can fail) (cost: 1): Destroys an instance now; its Destroy event runs first.
 - `div(?, ?) -> float` (can fail) (cost: 1): GML `a div b`: integer division truncated toward zero; a zero divisor is an error.
 - `dsin(?) -> float` (can fail) (cost: 1): Sine of an angle in degrees.
-- `emit(string) -> ()` (can fail) (cost: 1): Queues a named signal for the client (a sound cue, a flash); at most 64 bytes.
+- `emit(string) -> ()` (can fail) (cost: 1): The client plays the package sound with exactly this name once, at full volume (its sidecar `volume` is ignored), with no loop and no music sync; a name no sound has is silent. At most 64 bytes.
 - `exists(Instance) -> bool` (cost: 1): Whether the instance handle still refers to a live instance.
 - `exp(?) -> float` (can fail) (cost: 1): e to the power `x` (software libm).
 - `find(string) -> ?` (can fail) (cost: 1 + 1 per instance scanned): `find(name)` is the live instance whose room-file `name` is that string, or `()` when the current room has none (the name is read, not checked at load: it belongs to a room). When several instances share the name, the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.

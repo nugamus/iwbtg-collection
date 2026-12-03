@@ -106,6 +106,15 @@ pub enum SoundOutput {
         /// The sim tick of the load call.
         tick: u64,
     },
+    /// A GMFMODSimple sound moved to a group (`FMODSoundSetGroup`); 0 is master only.
+    Group {
+        /// The sound id.
+        sound: u32,
+        /// The group it now plays in (0 is master only, 1 to 4 the other groups).
+        group: u8,
+        /// The sim tick of the call.
+        tick: u64,
+    },
     /// Start a copy or instance at this tick.
     Play {
         /// What starts.
