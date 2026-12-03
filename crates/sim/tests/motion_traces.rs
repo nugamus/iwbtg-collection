@@ -1,4 +1,4 @@
-//! Checks against the recorded CSVs (docs/architecture/testing.md). They need IWBTG_RESEARCH
+//! Checks against the recorded CSVs (docs/ARCHITECTURE.md). They need IWBTG_RESEARCH
 //! set to the research repo and skip with a note when it is unset.
 #![allow(
     clippy::disallowed_methods,
@@ -62,10 +62,7 @@ fn trace(game: &str, case: &str) -> Option<Csv> {
         eprintln!("IWBTG_RESEARCH is unset; skipping {game}/{case}");
         return None;
     };
-    let path = PathBuf::from(root)
-        .join("specs/engines/gm8/traces")
-        .join(game)
-        .join(case);
+    let path = PathBuf::from(root).join("traces").join(game).join(case);
     let text = std::fs::read_to_string(&path)
         .unwrap_or_else(|e| panic!("IWBTG_RESEARCH is set but {} is unreadable: {e}", path.display()));
     let mut lines = text.lines();

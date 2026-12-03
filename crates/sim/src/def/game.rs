@@ -1,4 +1,4 @@
-//! The immutable game definition (docs/architecture/sim/world.md, rooms.md; docs/format/game.md).
+//! The immutable game definition (docs/ARCHITECTURE.md, rooms.md; docs/format/game.md).
 //!
 //! `crates/format` builds a [`GameDef`] from a package; tests build one with
 //! [`GameDefBuilder`](super::testing::GameDefBuilder). The sim never changes it.
@@ -70,7 +70,7 @@ pub struct GameDef {
     pub ranks: RankTable,
     /// Kinds the sim spawns by role.
     pub engine_kinds: BTreeMap<EngineKind, KindId>,
-    /// Variable names known at load, ids assigned from the sorted list (docs/architecture/sim/world.md).
+    /// Variable names known at load, ids assigned from the sorted list (docs/ARCHITECTURE.md).
     pub var_names: BTreeMap<String, VarId>,
     /// The package globals its save persists (`[save] globals` in `game.toml`), sorted by name
     /// (#1775). A save captures each one's scalar value and a load sets it again, so a port keeps
@@ -257,7 +257,7 @@ impl GameDef {
         self.scripts.get(id.index()?)
     }
 
-    /// Dispatch rank for an instance of `kind` spawned at run time (docs/architecture/sim/world.md).
+    /// Dispatch rank for an instance of `kind` spawned at run time (docs/ARCHITECTURE.md).
     pub fn rank_for(&self, kind: KindId, variant: Option<&VariantSel>) -> Option<u16> {
         self.ranks.rank_for(kind, variant)
     }
@@ -452,7 +452,7 @@ pub const GM8_ROOM_STAGES: [RoomStage; 7] = [
     RoomStage::RoomStart,
 ];
 
-/// What `enter_room` does: the manual's 7-step room sequence (docs/architecture/sim/rooms.md),
+/// What `enter_room` does: the manual's 7-step room sequence (docs/ARCHITECTURE.md),
 /// run as one transaction.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct EnterRoomPolicy {
@@ -521,7 +521,7 @@ pub enum AutoRetry {
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub struct QuitPolicy;
 
-/// How the game retries after R (docs/architecture/sim/rooms.md). Behavior in `restart.rs`;
+/// How the game retries after R (docs/ARCHITECTURE.md). Behavior in `restart.rs`;
 /// the `world` built-in runs it at the world's rank, in the phase `trigger` names.
 ///
 /// This is [`Lifecycle::retry`]. The format layer still names the type `RestartModel` and fills
@@ -639,7 +639,7 @@ pub enum RestartTrigger {
     },
 }
 
-/// What the retry does (docs/architecture/sim/rooms.md table).
+/// What the retry does (docs/ARCHITECTURE.md table).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum RestartKind {
     /// Groups A (minus showdown), B, C: game_restart through the boot room.
@@ -666,7 +666,7 @@ pub enum DeathOnRestart {
     SaveCountersPerKid,
 }
 
-/// How the game resets after F2 (docs/architecture/sim/rooms.md). This is
+/// How the game resets after F2 (docs/ARCHITECTURE.md). This is
 /// [`Lifecycle::reset`]: the `world` built-in runs it at the world's rank, in the phase
 /// `trigger` names. Behavior in `restart.rs`.
 ///

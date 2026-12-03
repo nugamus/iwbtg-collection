@@ -1,4 +1,4 @@
-//! Built-in `breakable_block` (mechanics `breakable_block`; docs/architecture/sim/builtins.md;
+//! Built-in `breakable_block` (mechanics `breakable_block`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/breakable_block.md). Tier 3.
 //!
 //! A solid block child that breaks.

@@ -1,7 +1,7 @@
-//! Feel contracts: the loader, validator and evaluator (docs/architecture/feel-contracts.md).
+//! Feel contracts: the loader, validator and evaluator (docs/ARCHITECTURE.md).
 //!
 //! A contract is data: a scenario plus assertions over what a player can observe. The format is
-//! specified in `docs/architecture/feel-contracts.md`; this module pins the parts the spec leaves
+//! specified in `docs/ARCHITECTURE.md`; this module pins the parts the spec leaves
 //! to the runner:
 //!
 //! - `tick = N` is `World::tick == N`, sampled after `Sim::step`. `.inputs` frame `f` is the step

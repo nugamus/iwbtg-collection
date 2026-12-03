@@ -1,6 +1,6 @@
 name: Nightly
 # Public nightly alpha builds (#195). A nightly build of `main` for Windows and Linux, packaged
-# like `release.yml`: the client, `showcase.pkg` and the licence files in a zip per platform.
+# like `release.yml`: the client and the licence files in a zip per platform.
 #
 # The build always runs (schedule and `workflow_dispatch`) and uploads the zips as workflow
 # artifacts. Publishing is a separate, opt-in job: it creates the `nightly-<date>` prerelease only
@@ -15,6 +15,11 @@ on:
     # 04:23 UTC daily, off the top of the hour to avoid the runner queue peak.
     - cron: '23 4 * * *'
   workflow_dispatch:
+    inputs:
+      bless:
+        description: Rewrite the linux UI goldens and upload them as an artifact to commit
+        type: boolean
+        default: false
 permissions:
   contents: read
 concurrency:
@@ -23,6 +28,38 @@ concurrency:
   group: nightly
   cancel-in-progress: false
 jobs:
+  # Test layer 4: every UI scene rendered offscreen on Mesa lavapipe (the canonical `linux` lane)
+  # and compared with crates/client/uitest/goldens/linux. With `bless`, the new goldens are
+  # uploaded as the `ui-goldens` artifact; commit them in a PR.
+  shots:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      WGPU_BACKEND: vulkan
+      UITEST_LANE: linux
+    steps:
+      - uses: actions/checkout@v5
+      - run: rustup show
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends pkg-config libwayland-dev libxkbcommon-dev libx11-dev libxcursor-dev libxi-dev libxrandr-dev libudev-dev libasound2-dev mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: shots
+      - name: Render and compare
+        env:
+          UITEST_BLESS: ${{ inputs.bless && '1' || '' }}
+        run: cargo xtask test shots
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-shots
+          path: target/uitest
+          retention-days: 14
+      - if: inputs.bless
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-goldens
+          path: crates/client/uitest/goldens/linux
+
   build:
     name: ${{ matrix.os }}
     strategy:
@@ -45,6 +82,9 @@ jobs:
           # Nightlies run on main, which may write the cache.
           save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: cargo build -p iwbtg-client --release --locked
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-about
       - name: Stage the nightly folder
         shell: bash
         env:
@@ -58,21 +98,20 @@ jobs:
           else
             cp target/release/iwbtg-client "$stage/"
           fi
-          cp -R crates/client/showcase.pkg "$stage/"
-          cp THIRD_PARTY_LICENSES NOTICE LICENSE-MIT "$stage/"
-          cp LICENSES/*.txt "$stage/LICENSES/"
+          cargo about generate --locked -c docs/legal/about.toml --output-file "$stage/THIRD_PARTY_LICENSES" docs/legal/about.hbs
+          cp NOTICE LICENSE "$stage/"
+          cp docs/legal/licenses/*.txt "$stage/LICENSES/"
           cat > "$stage/README.txt" <<'TXT'
           IWBTG Collection client (nightly)
           =================================
 
-          Run:  iwbtg-client showcase.pkg
+          Run:  iwbtg-client <game>.iwbz   (or with no argument: the main menu on this folder)
 
-          This is an unreleased nightly build of main. showcase.pkg is the bundled package. On
-          Linux the binary needs the usual windowing and audio libraries (Wayland or X11,
+          This is an unreleased nightly build of main. On Linux the binary needs the usual windowing and audio libraries (Wayland or X11,
           libxkbcommon, libxcursor, libxi, libxrandr, libudev, libasound); install your
           distribution's equivalents.
 
-          Licences: LICENSE-MIT (this project), NOTICE (fonts and game content),
+          Licences: LICENSE (this project), NOTICE (fonts and game content),
           THIRD_PARTY_LICENSES (Rust crates) and LICENSES/ (licence texts).
           TXT
       - name: Pack the nightly zip

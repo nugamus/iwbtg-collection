@@ -1,4 +1,4 @@
-//! The client's UI kit (docs/decisions/0003-ui-toolkit.md, docs/architecture/client/ui.md): design
+//! The client's UI kit (docs/decisions/0003-ui-toolkit.md, docs/ARCHITECTURE.md): design
 //! tokens, the bundled fonts, the icons, glows, the backdrop, the sheared shape material, the
 //! picture filter, the shared components and motion.
 //! Every screen builds from these parts; none brings its own colours, sizes or shapes.

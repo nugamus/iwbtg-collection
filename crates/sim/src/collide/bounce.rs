@@ -1,6 +1,6 @@
 //! `move_bounce_solid`, `move_bounce_all` and the Bounce action (register C14, U-MECH-5).
 //!
-//! Rule: research `specs/engines/gm8/CLONE_SPEC.md`, GM8 runner motion, Confirmed (recorder),
+//! Rule: research `specs/gm8/README.md`, GM8 runner motion, Confirmed (recorder),
 //! "Bounce" (traces `animus/tr-mech-04.md`, research#190). A bounce changes only `hspeed` and
 //! `vspeed` (so `speed` and `direction`); it never moves the instance. The tick's motion then
 //! moves it by the new speed, after friction and gravity. "Blocked" is `place_free` false

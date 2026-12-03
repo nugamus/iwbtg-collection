@@ -1,5 +1,5 @@
-//! A probe world runs 10,000 ticks with identical hashes (docs/architecture/sim/determinism.md;
-//! docs/architecture/testing.md).
+//! A probe world runs 10,000 ticks with identical hashes (docs/ARCHITECTURE.md;
+//! docs/ARCHITECTURE.md).
 //!
 //! The world spawns, destroys, sets alarms, reads keys, writes globals and changes rooms, so every
 //! part of the state hash moves. Two runs in one process must match each other. Both must also

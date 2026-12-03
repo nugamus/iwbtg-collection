@@ -328,7 +328,7 @@
     },
     "EngineSection": {
       "additionalProperties": false,
-      "description": "The `[engine]` table (docs/format/game.md; CR7 in docs/format/converter-requests.md).",
+      "description": "The `[engine]` table (docs/format/game.md; CR7 in research tools/convert-data/REQUESTS.md).",
       "properties": {
         "boot": {
           "default": null,
@@ -774,7 +774,7 @@
       "type": "object"
     },
     "RestartKindName": {
-      "description": "Restart kinds (docs/architecture/sim/rooms.md).",
+      "description": "Restart kinds (docs/ARCHITECTURE.md).",
       "oneOf": [
         {
           "const": "game_restart_via_boot",
@@ -1044,7 +1044,7 @@
     },
     "StrippedSection": {
       "additionalProperties": false,
-      "description": "The `[stripped]` table: what ranked (stripped) mode changes (docs/format/game.md, Stripped\nmode; docs/product.md, Two ways to play each game). Play original ignores it.",
+      "description": "The `[stripped]` table: what ranked (stripped) mode changes (docs/format/game.md, Stripped\nmode; docs/decisions/0006-product.md, Two ways to play each game). Play original ignores it.",
       "properties": {
         "cut": {
           "anyOf": [

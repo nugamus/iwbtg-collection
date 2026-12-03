@@ -1,5 +1,5 @@
 //! Run-wide engine globals: difficulty, deaths, time, save slot number, clear flag
-//! (docs/architecture/sim/world.md). `room::start_game` sets `difficulty` from the `StartPoint`.
+//! (docs/ARCHITECTURE.md). `room::start_game` sets `difficulty` from the `StartPoint`.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,7 +29,7 @@ pub struct RunGlobals {
     /// It is the one value a script reads as `global.difficulty`.
     pub difficulty: u8,
     /// The death counter (`global.death`). Checked: an overflow halts the sim
-    /// (docs/architecture/sim/determinism.md).
+    /// (docs/ARCHITECTURE.md).
     pub deaths: u32,
     /// The play time counter, in the unit the game counts (`global.time`). Checked.
     pub time: u32,
@@ -41,7 +41,7 @@ pub struct RunGlobals {
     pub boot_load: Option<BootLoad>,
 }
 
-/// A `GameRestartViaBoot` retry that has not finished loading (docs/architecture/sim/rooms.md).
+/// A `GameRestartViaBoot` retry that has not finished loading (docs/ARCHITECTURE.md).
 ///
 /// In the original the temp file holds the slot number, and the init object in rInit loads
 /// from it in its Step. The sim has no temp file, so this marker is it: `restart::run_restart`

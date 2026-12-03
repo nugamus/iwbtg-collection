@@ -1,4 +1,4 @@
-//! Replay submissions (#162; docs/server.md, Submissions).
+//! Replay submissions (#162; docs/ARCHITECTURE.md, Submissions).
 //!
 //! `POST /submissions` takes the replay file as the raw request body, at most
 //! [`MAX_REPLAY_BYTES`] (enforced by a per-route body limit in [`crate::app`]). It needs a
@@ -25,7 +25,7 @@ use crate::AppState;
 use crate::auth::{AuthError, Session};
 use crate::rate_limit::ClientIp;
 
-/// The replay cap (docs/server.md, Replays: "request body capped (1 MiB)").
+/// The replay cap (docs/ARCHITECTURE.md, Replays: "request body capped (1 MiB)").
 pub(crate) const MAX_REPLAY_BYTES: usize = 1024 * 1024;
 
 /// Submissions per client address, and per account, in the window (Security rule 1).
@@ -39,7 +39,7 @@ pub struct Submitted {
     replay_sha256: String,
 }
 
-/// `POST /submissions` (docs/server.md, Submissions; #162).
+/// `POST /submissions` (docs/ARCHITECTURE.md, Submissions; #162).
 pub(crate) async fn submit(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,

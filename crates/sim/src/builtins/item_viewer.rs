@@ -1,4 +1,4 @@
-//! Built-in `item_viewer` (mechanics `item_viewer`; docs/architecture/sim/builtins.md;
+//! Built-in `item_viewer` (mechanics `item_viewer`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/item_viewer.md). Tier 2.
 //!
 //! Shows a collected boss reward or item: visible only while `global.boss[index]`

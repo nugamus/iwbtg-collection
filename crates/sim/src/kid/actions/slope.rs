@@ -1,4 +1,4 @@
-//! Slope actions: `slope_jump` and `downhill_snap` (docs/architecture/sim/kid.md).
+//! Slope actions: `slope_jump` and `downhill_snap` (docs/ARCHITECTURE.md).
 //! Spec: kid/yuutu.md (poronkusema, get-the-rainbow-feather, rori, fairy-tale).
 
 use serde::Deserialize;

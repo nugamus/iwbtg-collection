@@ -1,4 +1,4 @@
-//! Timing triggers at tick row 16 (docs/architecture/sim/tick.md).
+//! Timing triggers at tick row 16 (docs/ARCHITECTURE.md).
 //!
 //! Hand-built worlds with probe kinds that change rooms; `run_end` is raised by hand, the way
 //! `game_clear` raises it. Sound is stubbed (`sound::tick` is WP10's stub), nothing else is.

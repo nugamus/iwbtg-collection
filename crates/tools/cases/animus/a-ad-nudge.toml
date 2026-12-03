@@ -1,5 +1,5 @@
 # Imported from research trace animus/a-ad-nudge by `iwbtg trace import`; finished by hand
-# (docs/architecture/traces.md, plan 9.2).
+# (docs/ARCHITECTURE.md, plan 9.2).
 # Recorder: --object player --room room42 --at 2 --from 2 (room42 = room_14).
 #
 # The recorded inputs press the raw keys A and D. The package's nudge reads the client actions

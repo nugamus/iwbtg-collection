@@ -20,9 +20,9 @@ start = { room = "room_14", difficulty = 3 }
 play_mode = "stripped"
 seed = 0
 evidence = [
-  "spec:research/specs/engines/gm8/kid/yuutu-showdown-2.md#A3-188",
+  "spec:research/specs/gm8/kid/yuutu-showdown-2.md#A3-188",
   "spec:showdown/SHO-085",
-  "spec:research/specs/engines/gm8/runner/collision.md#COL-044",
+  "spec:research/specs/gm8/runner/collision.md#COL-044",
 ]
 
 inputs = """

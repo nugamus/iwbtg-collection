@@ -1,4 +1,4 @@
-//! healthchecks.io pings against a local mock HTTP server (#155; docs/server.md, Logs and
+//! healthchecks.io pings against a local mock HTTP server (#155; docs/ARCHITECTURE.md, Logs and
 //! monitoring).
 
 use std::net::SocketAddr;

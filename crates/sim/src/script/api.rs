@@ -1,5 +1,5 @@
 //! The script API registered on the Rhai engine (architecture "Script API";
-//! docs/architecture/sim/scripts.md). Every function is registered here.
+//! docs/format/script-host.md). Every function is registered here.
 //!
 //! Every number a script sees is a FLOAT (decision 0001, rule 5): the functions take and return
 //! `f64`, and call `num` with the run's [`NumRules`](crate::rules::num::NumRules). Nothing here
@@ -462,7 +462,7 @@ fn state_error(e: crate::error::SimError) -> Box<EvalAltResult> {
 }
 
 /// The global store's function forms and the save-slot progress flags (#1384), registered next
-/// to the `global.<name>` handle (docs/architecture/sim/scripts.md, "State").
+/// to the `global.<name>` handle (docs/format/script-host.md, "State").
 ///
 /// `global_get`/`global_set` are the same read and write as `global.<name>`: one store
 /// (`World::globals`, #997), one set of rules. `flag`/`set_flag` read and write the progress

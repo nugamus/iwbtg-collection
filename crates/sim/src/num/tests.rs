@@ -1,5 +1,9 @@
 //! Unit tests for `num`: rounding, comparisons, GML `mod`/`div`, libm values, the trig table
 //! and the trace value it exists for.
+#![allow(
+    clippy::disallowed_methods,
+    reason = "these tests compare the sim math with libm directly"
+)]
 
 use super::trig::{DEG_TO_RAD, TRIG_TABLE};
 use super::*;
@@ -628,7 +632,7 @@ fn libm_golden_bits() {
 
 // ---- Degree trig ----
 
-/// The value docs/architecture.md names: gravity 0.4 at gravity_direction 270 gives this hspeed
+/// The value docs/ARCHITECTURE.md names: gravity 0.4 at gravity_direction 270 gives this hspeed
 /// in the recorder traces, bit for bit (M6; `traces/showdown/t-mot-03-a.csv`, `kaenbyou/stand.csv`).
 #[test]
 fn gravity_270_matches_trace_value() {
@@ -793,7 +797,7 @@ fn point_direction_and_distance() {
 )]
 fn traces_dir() -> Option<std::path::PathBuf> {
     match std::env::var_os("IWBTG_RESEARCH") {
-        Some(root) => Some(std::path::PathBuf::from(root).join("specs/engines/gm8/traces")),
+        Some(root) => Some(std::path::PathBuf::from(root).join("traces")),
         None => {
             eprintln!("IWBTG_RESEARCH is unset; skipping trace test");
             None

@@ -1,4 +1,4 @@
-//! Automatic motion switches (docs/architecture/sim/motion.md, register M1, M2).
+//! Automatic motion switches (docs/ARCHITECTURE.md, register M1, M2).
 //!
 //! M3-M5 live in `Motion::recompute_polar` and `recompute_cartesian`, M7 in
 //! [`CollideRules`](super::CollideRules), M8 in `path::advance`. B5 selects the motion
@@ -17,7 +17,7 @@ pub struct MotionRules {
     pub model: MotionModel,
 }
 
-/// B5: the motion representation a ruleset selects (docs/architecture/sim/motion.md).
+/// B5: the motion representation a ruleset selects (docs/ARCHITECTURE.md).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum MotionModel {
     /// `gm8`: every GM motion variable is stored, writes couple the cartesian and polar forms, and

@@ -316,7 +316,7 @@ pub struct ViewArgs {
     #[arg(long, value_name = "PNG")]
     pub screenshot: Option<std::path::PathBuf>,
     /// Play Time Attack (the stripped, ranked mode): always a new game, never the save file
-    /// (docs/product.md, Two ways to play each game). The default is Classic.
+    /// (docs/decisions/0006-product.md, Two ways to play each game). The default is Classic.
     #[arg(long)]
     pub ranked: bool,
 }
@@ -359,7 +359,7 @@ impl NewRun {
 /// Where a run opens: an explicit point (game select's practice pickers, #39) wins.
 ///
 /// Time Attack (stripped) is always a new game at the ranked start. Classic opens the game as it
-/// starts (#1620, m5; docs/product.md, Two ways to play each game): the package's first room
+/// starts (#1620, m5; docs/decisions/0006-product.md, Two ways to play each game): the package's first room
 /// (`GameDef::start_room`), so a game that keeps its title, file select and difficulty select
 /// runs them, and one without them just starts, as the original did. The client never reads its
 /// save file to choose a start; the game's own menu (New game, Continue) owns the saves. When a
@@ -417,7 +417,7 @@ pub(crate) fn new_run(
         // Classic opens the game as it starts; Ranked is always a new game at the ranked start;
         // an explicit `start` (practice) wins over both ([`run_start`]).
         start: run_start(&def, mode, start),
-        // Every run draws a random seed, as the originals do (docs/product.md; the replay keeps
+        // Every run draws a random seed, as the originals do (docs/decisions/0006-product.md; the replay keeps
         // it). A `--screenshot` check keeps seed 0, so it looks the same every time.
         seed: if config.fresh_seed {
             crate::replays::fresh_seed()
@@ -596,7 +596,7 @@ pub fn run(
 }
 
 /// [`run`] with the first package already in memory: the browser fetched an `.iwbz`
-/// (docs/architecture/client/web.md, #29). `source` names it in messages, its URL.
+/// (docs/ARCHITECTURE.md, #29). `source` names it in messages, its URL.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub fn run_package(
     first: Option<(crate::package::Package, std::path::PathBuf)>,
@@ -653,7 +653,7 @@ pub(crate) fn build(
             crate::shell::load_package(app.world_mut(), pkg, source).map_err(|e| e.to_string())?;
             first_title(app.world())
         }
-        None => (crate::shell::select::TITLE.to_owned(), (800, 608)),
+        None => (crate::shell::select::TITLE.to_owned(), crate::screen::DEFAULT_WINDOW),
     };
     let clock = crate::startup_profile::start();
     app.add_plugins(
@@ -773,7 +773,7 @@ fn upload_textures(
     }
     note_upload_frame(queue, clock);
     // The GPU transfer itself happens in the renderer, not here; this is the CPU image build and
-    // the frame span it took (docs/architecture/client/web.md, Measuring startup).
+    // the frame span it took (docs/ARCHITECTURE.md, Measuring startup).
     if let Some(profile) = queue.profile.as_ref() {
         crate::startup_profile::log(&format!(
             "startup phase sprite build (cpu): {:.3} ms over {} frames",

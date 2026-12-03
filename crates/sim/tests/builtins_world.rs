@@ -1,4 +1,4 @@
-//! The world built-in's pause, mute flag and play timer (#233; docs/architecture/sim/builtins.md).
+//! The world built-in's pause, mute flag and play timer (#233; docs/ARCHITECTURE.md).
 
 use iwbtg_sim::builtins::{self, world};
 use iwbtg_sim::def::testing::GameDefBuilder;

@@ -46,18 +46,15 @@ pub enum Section {
     Audio,
     Input,
     Gameplay,
-    /// The developer rows: the scene browser (#1867).
-    Maintenance,
 }
 
 impl Section {
-    pub const ALL: [Section; 6] = [
+    pub const ALL: [Section; 5] = [
         Section::General,
         Section::Graphics,
         Section::Audio,
         Section::Input,
         Section::Gameplay,
-        Section::Maintenance,
     ];
 
     fn title(self) -> &'static str {
@@ -67,7 +64,6 @@ impl Section {
             Section::Audio => "set_audio",
             Section::Input => "set_input",
             Section::Gameplay => "set_gameplay",
-            Section::Maintenance => "set_maintenance",
         })
     }
 
@@ -78,8 +74,6 @@ impl Section {
             Section::Audio => Icon::SetAudio,
             Section::Input => Icon::SetInput,
             Section::Gameplay => Icon::SetGameplay,
-            // The scene browser has no artwork of its own; the general settings mark fits.
-            Section::Maintenance => Icon::SetGeneral,
         }
     }
 }
@@ -109,7 +103,6 @@ pub enum Id {
     DeathMap,
     Shake,
     Flashes,
-    Scenes,
 }
 
 /// How a row is changed.
@@ -151,7 +144,7 @@ pub struct Row {
 }
 
 impl Id {
-    pub const ALL: [Id; 23] = [
+    pub const ALL: [Id; 22] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
@@ -174,7 +167,6 @@ impl Id {
         Id::DeathMap,
         Id::Shake,
         Id::Flashes,
-        Id::Scenes,
     ];
 
     fn section(self) -> Section {
@@ -195,7 +187,6 @@ impl Id {
             | Id::DeathMap
             | Id::Shake
             | Id::Flashes => Section::Gameplay,
-            Id::Scenes => Section::Maintenance,
         }
     }
 
@@ -224,7 +215,6 @@ impl Id {
             Id::DeathMap => ("set_death_map", "set_death_map_desc"),
             Id::Shake => ("set_shake", "set_shake_desc"),
             Id::Flashes => ("set_flashes", ""),
-            Id::Scenes => ("set_scenes", "set_scenes_desc"),
         }
     }
 
@@ -343,11 +333,6 @@ impl Id {
             Id::DeathMap => Kind::Toggle(s.results_heatmap),
             Id::Shake => Kind::Toggle(s.shake),
             Id::Flashes => Kind::Toggle(s.flashes),
-            // The button opens the scene browser and leaves this client (#1867).
-            Id::Scenes => Kind::Action {
-                value: String::new(),
-                button: locale::text("set_open_scenes").to_owned(),
-            },
         };
         let (label, desc) = self.keys();
         Row {
@@ -482,7 +467,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::DeathMap => s.results_heatmap = !s.results_heatmap,
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::KeyBindings | Id::Updates | Id::Scenes => {}
+        Id::ProfileName | Id::AudioOffset | Id::KeyBindings | Id::Updates => {}
     }
     s
 }
@@ -892,7 +877,7 @@ fn act(world: &mut World) {
     // Read first: taking from the overlay marks it changed, which makes `draw` read the rows.
     let quiet = {
         let o = world.resource::<Overlay>();
-        o.pending.is_none() && o.jump.is_none()
+        o.pending.is_none() && o.jump.is_none() && o.frac.is_none()
     };
     if quiet {
         return;
@@ -917,7 +902,6 @@ fn act(world: &mut World) {
             apply_live(world, &new, id);
             mark_changed(world);
         }
-        return;
     }
     let Some((id, step, chip)) = pending else {
         return;
@@ -962,8 +946,9 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
             if let Some(mut screen) = world.get_resource_mut::<crate::screen::Screen>() {
                 screen.set(s);
             }
+            // "Default" (`None`) goes back to the default size instead of leaving the window as is.
+            let (w, h) = s.window.unwrap_or(crate::screen::DEFAULT_WINDOW);
             if id == Id::WindowSize
-                && let Some((w, h)) = s.window
                 && let Some(mut window) = world
                     .query_filtered::<&mut Window, With<PrimaryWindow>>()
                     .iter_mut(world)
@@ -997,7 +982,6 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
         // A new channel checks at once; the Updates button checks or shows the ready build.
         Id::UpdateChannel => crate::updater::check_now(world),
         Id::Updates => crate::updater::press(world),
-        Id::Scenes => open_scene_browser(world),
         Id::AudioOffset => {
             if let Some(mut c) = world.get_resource_mut::<calibrate::Calibrate>() {
                 c.open();
@@ -1005,22 +989,6 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
         }
         _ => {}
     }
-}
-
-/// Opens the scene browser (#1867) and leaves this client: a new client process with `--scenes`
-/// natively (a test build skips the process) or the page's `?scenes` list in a new tab.
-fn open_scene_browser(world: &mut World) {
-    #[cfg(not(target_arch = "wasm32"))]
-    if !cfg!(test)
-        && let Ok(exe) = std::env::current_exe()
-    {
-        let _ = std::process::Command::new(exe).arg("--scenes").spawn();
-    }
-    #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
-    if let Some(window) = web_sys::window() {
-        let _ = window.open_with_url_and_target("?scenes", "_blank");
-    }
-    world.write_message(AppExit::Success);
 }
 
 /// What the overlay's tree is built from. Only a change here builds it again (a search, the
@@ -1765,22 +1733,42 @@ fn scroll_into_view(world: &mut World) -> bool {
 mod tests {
     use super::*;
 
-    /// The scene browser is the last row, in its own section at the bottom (#1867).
+    /// Choosing "Default" window size resizes the window back to the default (UI audit S6).
     #[test]
-    fn the_scene_browser_sits_at_the_bottom_of_the_settings() {
-        let rows = rows(&settings::Settings::default(), "");
-        let last = rows.last().expect("the settings have rows");
-        assert_eq!(last.id, Id::Scenes);
-        assert_eq!(last.section, Section::Maintenance);
+    fn the_default_window_size_resizes() {
+        let mut world = World::new();
+        let window = world
+            .spawn((
+                Window {
+                    resolution: bevy::window::WindowResolution::new(1920, 1080),
+                    ..default()
+                },
+                PrimaryWindow,
+            ))
+            .id();
+        let s = settings::Settings {
+            window: None,
+            ..Default::default()
+        };
+        apply_live(&mut world, &s, Id::WindowSize);
+        let size = world.get::<Window>(window).unwrap().physical_size();
+        assert_eq!((size.x, size.y), crate::screen::DEFAULT_WINDOW);
     }
 
-    /// Pressing it leaves this client for the browser (a test build launches no process).
+    /// A slider drag (only `frac` set) changes the setting; it used to be dropped (UI audit S1).
     #[test]
-    fn the_scene_browser_row_leaves_the_client() {
+    fn a_slider_drag_is_applied() {
+        crate::testkit::init();
+        let before = settings::get().master_volume;
+        let target = if before > settings::MAX_VOLUME / 2 { 0.0 } else { 1.0 };
         let mut world = World::new();
-        world.init_resource::<Messages<AppExit>>();
-        apply_live(&mut world, &settings::Settings::default(), Id::Scenes);
-        assert!(!world.resource::<Messages<AppExit>>().is_empty());
+        world.insert_resource(Overlay {
+            frac: Some((Id::Master, target)),
+            ..default()
+        });
+        act(&mut world);
+        assert_ne!(settings::get().master_volume, before, "the drag changed the volume");
+        assert!(world.resource::<Overlay>().frac.is_none(), "the drag frame was consumed");
     }
 
     #[test]

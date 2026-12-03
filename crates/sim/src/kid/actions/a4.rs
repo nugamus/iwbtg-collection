@@ -1,5 +1,5 @@
 //! Kid actions specific to Machinary variant (kid/yuutu-machinary.md: machinary scale layers, ground jump without
-//! djump; docs/architecture/sim/kid.md).
+//! djump; docs/ARCHITECTURE.md).
 #![allow(unused_variables, reason = "no Machinary variant action is implemented yet")]
 
 use serde::Deserialize;

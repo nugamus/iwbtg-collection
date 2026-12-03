@@ -1,4 +1,4 @@
-//! GM variable names to probe fields (docs/architecture/traces.md): `djump`, `curJumps`,
+//! GM variable names to probe fields (docs/ARCHITECTURE.md): `djump`, `curJumps`,
 //! `jump[1]`, `alarm[0]`, `image_index`, ...
 //!
 //! [`resolve`] maps one variable name to a [`FieldRef`]. [`column`] reads a whole probe column

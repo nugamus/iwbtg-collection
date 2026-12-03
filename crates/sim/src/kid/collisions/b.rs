@@ -1,4 +1,4 @@
-//! Kaenbyou engine collision runs (kid/kaenbyou.md; docs/architecture/sim/kid.md).
+//! Kaenbyou engine collision runs (kid/kaenbyou.md; docs/ARCHITECTURE.md).
 #![allow(
     unused_variables,
     reason = "no Kaenbyou engine collision run is implemented yet"

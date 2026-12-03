@@ -1,4 +1,4 @@
-//! The `standard` ruleset's one tolerance mechanism (docs/architecture/sim/numbers.md, N1).
+//! The `standard` ruleset's one tolerance mechanism (docs/ARCHITECTURE.md, N1).
 //!
 //! `gm8` compares through [`crate::rules::num::CompareMode`], whose epsilon lives in
 //! [`crate::rules::NumRules`]. The `standard` ruleset compares exactly and carries no comparison
@@ -16,7 +16,7 @@
 //!
 //! A tolerance that decides a contact, a trigger or a save alignment is F1: it needs a feel
 //! contract and the trace that justifies the value (decision 0005,
-//! `docs/architecture/feel-contracts.md`). A tolerance that no contract can distinguish is
+//! `docs/ARCHITECTURE.md`). A tolerance that no contract can distinguish is
 //! removed rather than carried.
 
 use super::Real;

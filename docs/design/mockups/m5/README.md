@@ -1,6 +1,6 @@
 # Design pass 2 (m5): play modes, app shell, settings, tools and redesigns
 
-**Approved by the user on 2026-11-26 (#1572), except section W (website accounts), which is deferred and not part of the approval.** Build from these boards; where m5 redraws an m4 screen, m5 wins. docs/product.md describes the approved behaviour. Live canvas: https://claude.ai/artifact/LvECtgqWCzfeNgtn1SKcFw. m5 reuses m4's language and shared parts ([m4](../m4/README.md)).
+**Approved by the user on 2026-11-26 (#1572), except section W (website accounts), which is deferred and not part of the approval.** Build from these boards; where m5 redraws an m4 screen, m5 wins. docs/decisions/0006-product.md describes the approved behaviour. Live canvas: https://claude.ai/artifact/LvECtgqWCzfeNgtn1SKcFw. m5 reuses m4's language and shared parts ([m4](../m4/README.md)).
 
 The source files are in this folder: `canvas.json` places the artboards and the notes (the rationale, costs and open questions are the sticky notes on the canvas), each `.dc.html` is one artboard. Most numbered artboards are thin wrappers that set props on a shared component (`MainMenu`, `Select`, `Shelf`, `Settings`, ...). Render them locally with `python -I docs/design/mockups/render.py m5` (see [m4's README](../m4/README.md#rendering-locally)).
 

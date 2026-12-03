@@ -1,4 +1,4 @@
-//! Per-client request limits (docs/server.md, Security rules, rule 1; #161).
+//! Per-client request limits (docs/ARCHITECTURE.md, Security rules, rule 1; #161).
 //!
 //! The client key is `CF-Connecting-IP`, the header Cloudflare sets on every proxied request.
 //! `X-Forwarded-For` is never read: a client can forge it, and behind the tunnel it carries no

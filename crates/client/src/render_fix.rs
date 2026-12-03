@@ -24,6 +24,11 @@ const COPY: &str = "let instance_index = vertex.instance_index;";
 
 /// Replaces Bevy's embedded sprite shader with the patched one. Add it after `DefaultPlugins`.
 pub fn plugin(app: &mut App) {
+    // Pixel art: no multisampling on any camera, so the picture is the same on every GPU (and in
+    // the rendered UI tests) and edges stay hard.
+    app.add_observer(|added: On<Add<Camera>>, mut commands: Commands| {
+        commands.entity(added.entity).insert(Msaa::Off);
+    });
     let Some(registry) = app.world().get_resource::<EmbeddedAssetRegistry>() else {
         return;
     };

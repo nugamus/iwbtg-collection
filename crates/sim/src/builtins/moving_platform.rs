@@ -1,5 +1,5 @@
 //! Built-in `moving_platform` (mechanics `moving_platform`; kid/A1, A3, C;
-//! docs/architecture/sim/builtins.md; docs/format/builtins/moving_platform.md). Tier 2.
+//! docs/ARCHITECTURE.md; docs/format/builtins/moving_platform.md). Tier 2.
 //!
 //! The platform is non-solid and moves by hand in Step plus the runner's automatic motion:
 //! upward motion is applied through `yspeed` in Step, downward motion through `vspeed` by

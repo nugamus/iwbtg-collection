@@ -1,4 +1,4 @@
-//! Sprites and collision masks as the sim sees them (docs/architecture/sim/collision.md).
+//! Sprites and collision masks as the sim sees them (docs/ARCHITECTURE.md).
 //!
 //! `crates/format` builds these from PNG strips at load. Image pixels never reach the sim; only
 //! mask bits do.

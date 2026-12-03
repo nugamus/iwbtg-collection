@@ -1,4 +1,4 @@
-//! Sprite and image variables and the per-tick animation update (docs/architecture/sim/tick.md
+//! Sprite and image variables and the per-tick animation update (docs/ARCHITECTURE.md
 //! rows 8b and 13, R7, R7b-R7d).
 //!
 //! One system in the R30 tick scheduler: `TimingRules::animation` declares an advance to be

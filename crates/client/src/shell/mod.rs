@@ -1,4 +1,4 @@
-//! The app shell (docs/architecture/client/shell.md, #782): the client's screens as a Bevy state,
+//! The app shell (docs/ARCHITECTURE.md, #782): the client's screens as a Bevy state,
 //! and the package loaded and unloaded at run time.
 //!
 //! - [`AppScreen::Select`] lists packages (a placeholder until the designed game select, #148);
@@ -488,7 +488,7 @@ pub fn load(world: &mut World, path: &Path, trace_mode: bool) -> Result<(), Star
 }
 
 /// Makes a package already in memory the loaded one, instead of opening a path ([`load`]): the
-/// browser fetches it (docs/architecture/client/web.md). `source` names it in messages, its URL.
+/// browser fetches it (docs/ARCHITECTURE.md). `source` names it in messages, its URL.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub fn load_package(
     world: &mut World,

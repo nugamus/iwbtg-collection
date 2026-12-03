@@ -1,4 +1,4 @@
-//! The kid at the room edge (`events.boundary`, docs/architecture/sim/kid.md edge row).
+//! The kid at the room edge (`events.boundary`, docs/ARCHITECTURE.md edge row).
 //!
 //! Spec: kid/yuutu.md "Intersect Boundary". With `events.boundary = "intersect_origin"` the kid's
 //! Intersect Boundary event (the pipeline fires it when the collision box crosses the room edge,

@@ -8,9 +8,9 @@ The full spec is written in roadmap Phase 3. These rules come first and every ve
    - Scripts can only use the API we expose. They have no file, network, OS, clock or random-source access beyond what the simulation provides.
    - A budget of steps per tick, so a script can't hang the game or the server.
    - Deterministic: the same inputs give the same result on Windows, WASM and the Linux server. Replay verification depends on this.
-   - A script error stops that game cleanly. It never crashes the client or the server. The client shows the file, line and message and goes back to game select (docs/architecture/client/script_error.md).
+   - A script error stops that game cleanly. It never crashes the client or the server. The client shows the file, line and message and goes back to game select (docs/ARCHITECTURE.md).
 4. **Validated before anything runs.** On load, the client and the server check the package against the schema and parse and check every script. An invalid package is rejected with a readable error.
-5. **Safe on the server too.** The leaderboard server runs the same scripts to verify replays, so the sandbox must hold there as well. The isolation in `docs/server.md` is a second layer, not the only one.
+5. **Safe on the server too.** The leaderboard server runs the same scripts to verify replays, so the sandbox must hold there as well. The isolation in `docs/ARCHITECTURE.md` is a second layer, not the only one.
 6. **Grows from research.** Every mechanic found in a CLONE_SPEC maps to an existing built-in, a parameter or preset, or a script. A script pattern becomes a built-in only under [0004](../decisions/0004-extension-model.md)'s promotion rule: at least three games need it, and it needs native speed or engine-internal state that a script cannot reach. A one-game quirk stays a preset or a script.
 7. **Versioned.** Each package declares its format version, and the client keeps supporting older versions.
 8. **One format for ports and new games.** The level editor reads and writes these same files.

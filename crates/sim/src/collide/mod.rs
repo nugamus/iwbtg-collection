@@ -1,5 +1,5 @@
 //! Collision: placed masks, overlap, queries, contact moves, the solid put-back, the broadphase
-//! grid (docs/architecture/sim/collision.md, register C1-C15).
+//! grid (docs/ARCHITECTURE.md, register C1-C15).
 //!
 //! `bbox.rs` is the only place that rounds. The grid never decides order: results are re-sorted
 //! by `World::first_of` order.

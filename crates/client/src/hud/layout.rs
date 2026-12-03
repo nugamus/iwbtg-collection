@@ -1,4 +1,4 @@
-//! Where the game and the two HUD columns go (docs/product.md, In-game display; artboards
+//! Where the game and the two HUD columns go (docs/decisions/0006-product.md, In-game display; artboards
 //! `Hud169`, `Hud43`, `Hud219`, `HudSmall` in docs/design/mockups/m4/).
 //!
 //! The game is centred and never stretched. It fills the height unless that leaves the columns

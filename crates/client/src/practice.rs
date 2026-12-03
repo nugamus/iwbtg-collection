@@ -1,4 +1,4 @@
-//! The practice assists that act on the clock (#551; docs/product.md, Mods): Slow motion (`SL`)
+//! The practice assists that act on the clock (#551; docs/decisions/0006-product.md, Mods): Slow motion (`SL`)
 //! and Frame advance (`FA`), picked in the mod select sheet or with `--mods` (mods.rs) and read when
 //! a run opens. Neither changes what a tick
 //! computes, only when ticks run, so a run's replay plays back the same; a run with either is
@@ -27,7 +27,7 @@ pub const SLOW_SPEEDS: [u8; 2] = [75, 50];
 
 /// A practice run (#39): started at a stage, a save or a room from game select's pickers, or one
 /// playing with Save states. Practice runs are never ranked, and their replay is not recorded:
-/// a save state restored mid-run breaks an input-only replay (docs/architecture/replay.md).
+/// a save state restored mid-run breaks an input-only replay (docs/ARCHITECTURE.md).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Practice(pub bool);
 

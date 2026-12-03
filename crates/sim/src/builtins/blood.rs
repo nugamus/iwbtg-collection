@@ -1,5 +1,5 @@
 //! Built-in `blood` (a blood drop; CLONE_SPEC numbers "Hidden RNG consumers", kid/yuutu.md Death,
-//! kid/yuutu-showdown.md blood; docs/architecture/sim/builtins.md; docs/format/builtins/blood.md). Tier 1.
+//! kid/yuutu-showdown.md blood; docs/ARCHITECTURE.md; docs/format/builtins/blood.md). Tier 1.
 //!
 //! Create draws from the effects stream (`gm8`: the one gameplay RNG), in this order (Confirmed
 //! (recorder) rely `num-rng-b.csv`, all 40 blood of frame 15 bit for bit): the frame,

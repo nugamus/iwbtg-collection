@@ -3,7 +3,7 @@
 # either a stable population or with spawn/destroy churn, for `--perf` measurements. Original
 # synthetic content: one solid dot, no game assets, no RNG. The rooms are picked by editing
 # `start_room` (and `[engine] new_game_room`) in a copy, or with `--room` on a replay; see
-# docs/architecture/client/perf.md.
+# docs/ARCHITECTURE.md.
 format = 0
 id = "perf_render"
 title = "Render stress"

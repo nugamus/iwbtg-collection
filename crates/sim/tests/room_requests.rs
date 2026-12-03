@@ -228,7 +228,7 @@ fn tr_room_12_spends_no_tick_in_rload() {
         eprintln!("skipped: IWBTG_RESEARCH is not set");
         return;
     };
-    let path = std::path::Path::new(&root).join("specs/engines/gm8/traces/kaenbyou/tr-room-12.csv");
+    let path = std::path::Path::new(&root).join("traces/kaenbyou/tr-room-12.csv");
     let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
     let table = TraceTable::parse(&text).expect("trace parses");
     let col = |name: &str| table.column(name).unwrap_or_else(|| panic!("no column {name}"));

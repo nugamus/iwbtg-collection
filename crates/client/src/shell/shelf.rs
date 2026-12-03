@@ -1,7 +1,7 @@
 //! Classic's screen, the shelf (m5 `A4_Shelf`, `Shelf.dc.html`; #1618): one cover per game, not a
 //! list of maps (a game's own difficulty select runs in the game). The picked game's art fills the
 //! screen; on the left its title and what you did in it, on the right your progress and Play,
-//! which opens the game as it starts (`PlayMode::Original`; docs/product.md, Two ways to play each
+//! which opens the game as it starts (`PlayMode::Original`; docs/decisions/0006-product.md, Two ways to play each
 //! game). The client never shows or picks a save here.
 //!
 //! Left and Right move along the shelf (the covers slide, the picked one grows), Enter or a click

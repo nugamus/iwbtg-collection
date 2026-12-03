@@ -1,5 +1,5 @@
 //! Accounts: registration, password sign-in, sessions and the auth forms (#156, #157;
-//! docs/server.md, Accounts and sign-in).
+//! docs/ARCHITECTURE.md, Accounts and sign-in).
 //!
 //! JSON (the native client, and the tests):
 //!
@@ -61,7 +61,7 @@ use tokio::sync::{Semaphore, SemaphorePermit};
 use crate::AppState;
 use crate::rate_limit::ClientIp;
 
-/// The documented OWASP parameters (docs/server.md, Accounts and sign-in).
+/// The documented OWASP parameters (docs/ARCHITECTURE.md, Accounts and sign-in).
 const ARGON2_M_COST: u32 = 19_456;
 const ARGON2_T_COST: u32 = 2;
 const ARGON2_P_COST: u32 = 1;
@@ -76,7 +76,7 @@ const MAX_PASSWORD_BYTES: usize = 1024;
 const DUMMY_SALT: &str = "c29tZXNhbHRzb21lc2FsdA";
 
 /// The web session cookie. The `__Host-` prefix requires `Secure`, `Path=/` and no `Domain`
-/// (docs/server.md, Accounts and sign-in).
+/// (docs/ARCHITECTURE.md, Accounts and sign-in).
 const SESSION_COOKIE: &str = "__Host-iwbtg_session";
 
 /// The CSRF double-submit cookie; the form carries the same value in a hidden field.
@@ -89,7 +89,7 @@ const SESSION_MAX_AGE_SECONDS: u64 = 30 * 24 * 60 * 60;
 const CSRF_ERROR: &str = "Your form expired. Please try again.";
 
 /// Sign-in attempts per client address, and separately per account identifier, in the window
-/// (docs/server.md, Security rules, rule 1; #161).
+/// (docs/ARCHITECTURE.md, Security rules, rule 1; #161).
 const LOGIN_LIMIT: u32 = 10;
 const LOGIN_WINDOW: Duration = Duration::from_secs(5 * 60);
 
@@ -138,13 +138,13 @@ pub struct RegisterRequest {
 
 #[derive(Deserialize)]
 pub struct LoginRequest {
-    /// Username or email (docs/server.md: "login by username or email").
+    /// Username or email (docs/ARCHITECTURE.md: "login by username or email").
     #[serde(alias = "username")]
     login: String,
     password: String,
 }
 
-/// The `POST /register` form body (docs/server.md: server-rendered forms).
+/// The `POST /register` form body (docs/ARCHITECTURE.md: server-rendered forms).
 #[derive(Deserialize)]
 pub struct RegisterForm {
     username: String,
@@ -161,7 +161,7 @@ pub struct LoginForm {
     csrf: String,
 }
 
-/// `POST /auth/reset/request` (docs/server.md: password reset by emailed code).
+/// `POST /auth/reset/request` (docs/ARCHITECTURE.md: password reset by emailed code).
 #[derive(Deserialize)]
 pub struct ResetRequest {
     email: String,
@@ -341,7 +341,7 @@ fn account_key(login: &str) -> String {
     key.chars().take(64).collect()
 }
 
-/// `POST /auth/register` (docs/server.md, Accounts and sign-in).
+/// `POST /auth/register` (docs/ARCHITECTURE.md, Accounts and sign-in).
 pub(crate) async fn register(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -372,7 +372,7 @@ pub(crate) async fn login(
     Ok(response)
 }
 
-/// `POST /auth/reset/request` (docs/server.md, Accounts and sign-in; #160).
+/// `POST /auth/reset/request` (docs/ARCHITECTURE.md, Accounts and sign-in; #160).
 ///
 /// Always `204`: a registered address, an unknown one and a malformed one get the same answer.
 /// Both branches generate and hash a code, and both wait [`RESET_RESPONSE_FLOOR`]; the email is
@@ -1032,7 +1032,7 @@ async fn lookup(pool: &SqlitePool, login: &str) -> Result<Option<(i64, String, S
     row.map_err(|err| database_error(err, "look up account"))
 }
 
-/// Validates the typed name and returns it with its canonical form (docs/server.md).
+/// Validates the typed name and returns it with its canonical form (docs/ARCHITECTURE.md).
 ///
 /// The canonical form (lowercase, spaces as `_`) is what the unique index holds, so "Foo Bar" and
 /// "foo_bar" cannot both exist while the player keeps the name they typed.
@@ -1192,7 +1192,7 @@ fn database_error(error: sqlx::Error, context: &'static str) -> AuthError {
     AuthError::Internal
 }
 
-/// A signed-in account, from the session cookie or `Authorization: Bearer` (docs/server.md,
+/// A signed-in account, from the session cookie or `Authorization: Bearer` (docs/ARCHITECTURE.md,
 /// Accounts and sign-in; the first consumer is submissions, #162).
 pub(crate) struct Session {
     pub account_id: i64,

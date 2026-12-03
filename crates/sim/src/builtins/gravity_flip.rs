@@ -1,4 +1,4 @@
-//! Built-in `gravity_flip` (mechanics `gravity_flip`; docs/architecture/sim/builtins.md;
+//! Built-in `gravity_flip` (mechanics `gravity_flip`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/gravity_flip.md). Tier 2.
 //!
 //! `direction = "up"` (KOT obj_ue, FT grav_up): a touch by the normal kid sets `global.grav`.

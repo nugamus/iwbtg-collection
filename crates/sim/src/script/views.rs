@@ -1,4 +1,4 @@
-//! Views in the script API (#1531; docs/architecture/sim/scripts.md, census group "view").
+//! Views in the script API (#1531; docs/format/script-host.md, census group "view").
 //!
 //! The GML view functions read and write `World::views`, the eight hashed [`View`]s. A write
 //! changes the state the runner follows and the client draws from the next slot on; the explicit

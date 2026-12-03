@@ -2,7 +2,7 @@
 # Drafted by an AI agent, then reviewed for placeholder/key parity with `en.toml`, terminology
 # consistency and text length; a native-speaker review is still pending (see the PR's follow-up).
 # Keys are shared with `en.toml`; placeholders are `{name}` and are substituted by
-# `locale::format`. Licence: MIT, like the rest of `crates/**/*.toml` (REUSE.toml).
+# `locale::format`.
 
 pill_ranked = "ランク付き"
 pill_unranked = "ランクなし"
@@ -152,10 +152,6 @@ set_graphics = "グラフィック"
 set_audio = "オーディオ"
 set_input = "入力"
 set_gameplay = "ゲームプレイと HUD"
-set_maintenance = "メンテナンス"
-set_scenes = "シーンブラウザ"
-set_scenes_desc = "各 UI シーンと直近のスクリーンショット検査の状態。開いて一つずつ確認できます。"
-set_open_scenes = "開く"
 set_language = "言語"
 set_language_desc = "メニューと説明の言語。ゲーム内の文字は変わりません。次回の起動から反映されます。"
 set_profile_name = "プロフィール名"

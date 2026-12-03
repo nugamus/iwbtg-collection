@@ -1,4 +1,4 @@
-//! Replay file (`.iwbr`) encode and decode. See docs/architecture/replay.md, "Replay file (.iwbr)".
+//! Replay file (`.iwbr`) encode and decode. See docs/ARCHITECTURE.md, "Replay file (.iwbr)".
 //!
 //! A replay is a postcard-encoded struct: header, run-length encoded input frames, trailer. The
 //! file form is canonical: `decode` accepts only bytes that `encode` would write for the same
@@ -111,7 +111,7 @@ impl Trailer {
     }
 
     /// The run's time in ticks, as the HUD showed it: `ranked_ticks` plus [`Self::paused_ticks`].
-    /// What a ranked time is compared by (docs/product.md, Pause).
+    /// What a ranked time is compared by (docs/decisions/0006-product.md, Pause).
     pub fn ranked_time(&self) -> u64 {
         self.ranked_ticks.saturating_add(self.paused_ticks())
     }
@@ -279,6 +279,7 @@ impl Replay {
             trailer: &self.trailer,
         };
         // Serializing plain structs, vectors and strings into a growable Vec cannot fail.
+        #[allow(clippy::expect_used, reason = "encoding plain data into a Vec cannot fail")]
         Ok(postcard::to_allocvec(&file).expect("postcard encoding into a Vec is infallible"))
     }
 

@@ -1,4 +1,4 @@
-//! Client frame instrumentation for the performance baseline (#1024; docs/architecture/client/perf.md).
+//! Client frame instrumentation for the performance baseline (#1024; docs/ARCHITECTURE.md).
 //!
 //! `iwbtg-client <package> --perf <frames> --fps unlimited` runs the game for a warmup and then
 //! `frames` measured frames, prints a report and exits. It records, per measured frame:
@@ -219,7 +219,7 @@ impl Span {
 
 /// The frame's schedule and system spans (#1567): the five main schedules, Bevy's transform,
 /// visibility and UI sets, and the HUD's per-frame systems. Filled by marker systems that take
-/// this resource by shared reference; what a span includes is in docs/architecture/client/perf.md.
+/// this resource by shared reference; what a span includes is in docs/ARCHITECTURE.md.
 #[derive(Resource, Default, Debug)]
 pub(crate) struct Marks {
     pub(crate) fixed: Span,

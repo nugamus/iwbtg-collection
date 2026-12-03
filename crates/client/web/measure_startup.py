@@ -8,15 +8,15 @@ parse/masks, sprite decode, script prepare, first room and the sprite image buil
 queued. The GPU transfer is not a separate phase: the client builds Bevy images and the renderer
 uploads them later, so no browser-side boundary isolates it.
 
-Build the bundle first (docs/dev-setup.md, The client in a browser and web.md, Measuring startup):
+Build the bundle first (CLAUDE.md, The client in a browser and web.md, Measuring startup):
 
     cargo build -p iwbtg-client --release --target wasm32-unknown-unknown
     wasm-bindgen --target web --no-typescript --out-dir crates/client/web/pkg <the .wasm>
 
 Examples:
 
-    # the packed showcase, as `docs/dev-setup.md` builds it
-    python -I crates/client/web/measure_startup.py --package showcase.iwbz
+    # a packed game copied into crates/client/web as game.iwbz
+    python -I crates/client/web/measure_startup.py --package game.iwbz
 
     # 400 generated 256x256 sprites, the content `shell::tests::startup_phases` uses
     python -I crates/client/web/measure_startup.py --synthetic 400 --size 256
@@ -168,8 +168,8 @@ def main():
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--web-dir', type=pathlib.Path, default=ROOT / 'crates/client/web',
                         help='folder with index.html and pkg/ (default crates/client/web)')
-    parser.add_argument('--package', default='showcase.iwbz',
-                        help='package in --web-dir to play (default showcase.iwbz)')
+    parser.add_argument('--package', default='game.iwbz',
+                        help='package in --web-dir to play (default game.iwbz)')
     parser.add_argument('--synthetic', type=int, metavar='N',
                         help='instead pack N generated sprites and measure those')
     parser.add_argument('--size', type=int, default=256, help='synthetic sprite size (default 256)')
@@ -182,7 +182,7 @@ def main():
     web_dir = args.web_dir.resolve()
     if not (web_dir / 'pkg' / 'iwbtg-client.js').is_file():
         raise SystemExit(f'{web_dir}/pkg is missing; build the bundle first '
-                         '(docs/dev-setup.md, The client in a browser)')
+                         '(CLAUDE.md, The client in a browser)')
     chrome = chrome_path(args.chrome)
     version = subprocess.run([chrome, '--version'], capture_output=True, text=True,
                              timeout=30).stdout.strip()
@@ -199,7 +199,7 @@ def main():
         path = web_dir / package
         if not path.is_file():
             raise SystemExit(f'{path} is missing; pack it first '
-                             '(docs/architecture/client/web.md, Measuring startup)')
+                             '(docs/ARCHITECTURE.md, Measuring startup)')
         print(f'package: {path.name} ({path.stat().st_size / (1 << 20):.1f} MiB)')
 
     server, port = serve(web_dir)

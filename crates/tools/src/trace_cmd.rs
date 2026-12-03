@@ -1,4 +1,4 @@
-//! `iwbtg trace run`, `diff`, `check` (docs/architecture/cli.md).
+//! `iwbtg trace run`, `diff`, `check` (docs/ARCHITECTURE.md).
 //!
 //! A case runs like the recorder ran the original (research `tooling/opengmk-trace/README.md`):
 //! the run starts in the case's room (`StartPoint::Room`), which stands for the recorder's room
@@ -41,15 +41,15 @@ pub enum ToolError {
 
 /// The shared verifier's errors become a tool message, so `?` keeps working in commands that
 /// mix both (#1565).
-impl From<iwbtg_verify::VerifyError> for ToolError {
-    fn from(error: iwbtg_verify::VerifyError) -> Self {
+impl From<iwbtg_format::verify::VerifyError> for ToolError {
+    fn from(error: iwbtg_format::verify::VerifyError) -> Self {
         Self::Message(error.to_string())
     }
 }
 
-/// `specs/engines/gm8/traces` under the research repo.
+/// `traces` under the research repo.
 pub fn traces_dir(research: &Path) -> PathBuf {
-    research.join("specs/engines/gm8/traces")
+    research.join("traces")
 }
 
 /// Reads a text file, naming it in the error.
@@ -698,15 +698,9 @@ pub fn run_main(
     pkg: &Path,
     case: &str,
     out: Option<&Path>,
-    stages: bool,
     research: &Path,
     cases: &Path,
 ) -> Result<(), ToolError> {
-    if stages {
-        return Err(ToolError::Message(
-            "--stages needs a per-phase sample hook in the tick pipeline (WP1), which does not exist yet (OPEN)".into(),
-        ));
-    }
     let files = load_package(pkg)?;
     let id = package_id(&files)?;
     let case = read_case(&find_case(cases, &id, case))?;

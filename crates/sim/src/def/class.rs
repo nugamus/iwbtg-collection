@@ -1,4 +1,4 @@
-//! Collision classes: the sim's stand-in for GM parent objects (docs/architecture/sim/world.md).
+//! Collision classes: the sim's stand-in for GM parent objects (docs/ARCHITECTURE.md).
 //!
 //! A collision event or query "with object X" becomes "with class X". Each built-in declares its
 //! default classes; a package object may add classes (`counts_as`). A collision event with a
@@ -243,8 +243,8 @@ impl BitAnd for ClassMask {
     }
 }
 
-/// Default collision classes of a built-in (Design; docs/architecture/sim/world.md and
-/// docs/architecture/sim/builtins.md).
+/// Default collision classes of a built-in (Design; docs/ARCHITECTURE.md and
+/// docs/ARCHITECTURE.md).
 pub fn default_classes(b: Builtin) -> ClassMask {
     // The one trait table (`def::traits`) owns the classes; this is the view the loader reads.
     crate::def::traits::traits(b).classes

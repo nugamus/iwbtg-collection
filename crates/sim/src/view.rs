@@ -1,4 +1,4 @@
-//! Views and runner view follow (docs/architecture/sim/rooms.md, R19).
+//! Views and runner view follow (docs/ARCHITECTURE.md, R19).
 //!
 //! Views affect gameplay through `view_xview` reads, so they are hashed sim state.
 //!

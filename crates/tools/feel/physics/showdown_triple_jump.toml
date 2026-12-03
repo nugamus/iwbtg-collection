@@ -9,7 +9,7 @@ package = "showdown"
 start = { room = "room_28", difficulty = 0 }
 play_mode = "original"
 seed = 0
-evidence = ["research:showdown/a3-t08", "research:showdown/a3-t09", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-105", "spec:showdown/SHO-122"]
+evidence = ["research:showdown/a3-t08", "research:showdown/a3-t09", "spec:research/specs/gm8/kid/yuutu-showdown.md#A3-105", "spec:showdown/SHO-122"]
 
 inputs = """
 frames 10-30: hold jump

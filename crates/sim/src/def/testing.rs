@@ -1,4 +1,4 @@
-//! Hand-built game definitions for tests and golden rooms (docs/architecture/sim/determinism.md).
+//! Hand-built game definitions for tests and golden rooms (docs/ARCHITECTURE.md).
 //!
 //! No IO, so tests on every target
 //! (wasm32 included) can use it.
@@ -190,6 +190,7 @@ impl GameDefBuilder {
         } else {
             let w = u32::try_from(bbox.right - bbox.left + 1).unwrap_or(0);
             let h = u32::try_from(bbox.bottom - bbox.top + 1).unwrap_or(0);
+            #[allow(clippy::expect_used, reason = "test-definition helper; masks are tiny")]
             let mut bits = BitMask::new(w, h).expect("test masks are far below MAX_MASK_WORDS");
             for (x, y) in &solid {
                 bits.set(x - bbox.left, y - bbox.top, true);

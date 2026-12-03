@@ -1,4 +1,4 @@
-//! Built-in `platform` (mechanics `platform`; docs/architecture/sim/builtins.md;
+//! Built-in `platform` (mechanics `platform`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/platform.md). Tier 1.
 //!
 //! The one-way platform has no events: it is not solid, usually invisible, its mask is a strip

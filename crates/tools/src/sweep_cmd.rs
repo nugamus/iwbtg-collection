@@ -1,7 +1,7 @@
 //! `iwbtg trace sweep`: every trace case on every converter package, as one matrix (#785).
 //!
 //! CI cannot see the private research repo, so fidelity is checked by this command instead
-//! (`cargo xtask fidelity`, docs/architecture/testing.md). It runs `trace check` for each
+//! (`cargo xtask test replay`, docs/ARCHITECTURE.md). It runs `trace check` for each
 //! package folder under `<research>/build/packages` in one process, prints one row per game
 //! (OK / OPEN / FAIL counts), one line per case that is not OK and, per package, a
 //! `missing-scripts <game> <n>` line for the status hook's port progress (#1425), and compares every case
@@ -169,7 +169,7 @@ fn package_missing_scripts(files: &iwbtg_format::PackageFiles) -> Option<usize> 
     report.ok().then_some(0)
 }
 
-/// The `missing-scripts <game> <n>` lines `cargo xtask fidelity` records for the status hook's
+/// The `missing-scripts <game> <n>` lines `cargo xtask test replay` records for the status hook's
 /// per-game port progress (#1425), or `""` when no package reported a count. The line shape is
 /// parsed by `sweep_missing_scripts` in xtask.
 pub fn progress_lines(rows: &BTreeMap<String, GameRow>) -> String {

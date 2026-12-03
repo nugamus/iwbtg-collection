@@ -1,4 +1,4 @@
-//! Built-in `kid_start` (playerStart; mechanics `player_start`; docs/architecture/sim/builtins.md;
+//! Built-in `kid_start` (playerStart; mechanics `player_start`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/kid_start.md). Tier 1.
 //!
 //! Room Start creates the kid at the start's position plus the spawn offset when no kid exists

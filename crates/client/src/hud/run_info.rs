@@ -1,4 +1,4 @@
-//! Run info, the HUD's right column (`RunInfo.dc.html`; docs/product.md, In-game display):
+//! Run info, the HUD's right column (`RunInfo.dc.html`; docs/decisions/0006-product.md, In-game display):
 //! paused line, mod row, timer, deaths, stage of total, deaths this stage and the input display.
 //!
 //! [`read`] turns the sim, the run's mods and the input collector into [`RunInfo`] every frame;

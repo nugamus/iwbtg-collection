@@ -1,4 +1,4 @@
-//! The save slot between sessions (docs/architecture/sim/world.md, Globals and save slot), kept through
+//! The save slot between sessions (docs/ARCHITECTURE.md, Globals and save slot), kept through
 //! `storage.rs`: a file natively, browser storage on the web. The sim keeps the slot in
 //! its state and never touches files; the client writes it whenever it changes, so closing the
 //! window keeps the game's save like the originals' save file. A Classic run never reads it to
@@ -9,7 +9,7 @@
 //! the versioned package provenance plus a [`Checkpoint`] (the same encoding a replay's
 //! `FromSave` carries). The checkpoint names the room by its stable package name, resolved to
 //! the package's current [`RoomId`] on load, so adding or reordering rooms does not move a save
-//! into another room (adding the showcase's boot room did exactly that, #1144), and a save in a
+//! into another room (adding a boot room did exactly that, #1144), and a save in a
 //! room that is not gameplay is refused. The package id and revision decide whether this build
 //! may read the save at all: a save from another package or another built-in revision is
 //! refused rather than resumed under rules it was not written for (#1019). The version 2
@@ -615,8 +615,8 @@ mod tests {
         postcard::to_stdvec(&(VERSION_CHECKPOINT_V2, def.id.clone(), def.engine_rev, v2)).unwrap()
     }
 
-    fn showcase() -> std::sync::Arc<GameDef> {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("showcase.pkg");
+    fn rooms_fixture() -> std::sync::Arc<GameDef> {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rooms.pkg");
         crate::package::open(&dir, false).unwrap().def
     }
 
@@ -761,11 +761,11 @@ mod tests {
     }
 
     /// #1144: the save names its room, so a save in a play room resolves to that room now; a
-    /// save in the showcase's boot room (an older build's courtyard index) is refused instead
+    /// save in the fixture's boot room (an older build's play-room index) is refused instead
     /// of resuming into an empty room.
     #[test]
     fn a_save_resolves_its_room_by_name_and_refuses_a_non_play_room() {
-        let def = showcase();
+        let def = rooms_fixture();
         let store = temp("room-name");
         let mut saved = slot();
         saved.room = RoomId(room_index(&def, "hall"));
@@ -787,7 +787,7 @@ mod tests {
     /// resuming in that room even though the numeric index moved.
     #[test]
     fn reordered_and_inserted_rooms_keep_the_saved_room() {
-        let def = showcase();
+        let def = rooms_fixture();
         let store = temp("reorder");
 
         // Reorder: hall moves from index 2 to 1.
@@ -820,7 +820,7 @@ mod tests {
     /// different room's index.
     #[test]
     fn a_removed_room_is_refused() {
-        let def = showcase();
+        let def = rooms_fixture();
         let store = temp("removed");
         let mut saved = slot();
         saved.room = RoomId(room_index(&def, "hall"));
@@ -876,7 +876,7 @@ mod tests {
     /// still decides whether it can be resumed.
     #[test]
     fn a_version_1_envelope_migrates() {
-        let def = showcase();
+        let def = rooms_fixture();
         let store = temp("migrate");
         let mut saved = slot();
         saved.room = RoomId(room_index(&def, "hall"));
@@ -902,7 +902,7 @@ mod tests {
     /// name, not the old numeric index, still decides the room.
     #[test]
     fn a_version_2_envelope_migrates() {
-        let def = showcase();
+        let def = rooms_fixture();
         let store = temp("migrate-v2");
         let mut saved = slot();
         saved.room = RoomId(room_index(&def, "hall"));
@@ -929,7 +929,7 @@ mod tests {
     /// is never resumed: the same refusal path as any other incompatible save (#1019).
     #[test]
     fn an_unresolvable_room_starts_a_new_game_and_keeps_the_file() {
-        let def = showcase();
+        let def = rooms_fixture();
         for room in ["gone", "boot"] {
             let store = temp(&format!("unresolvable-{room}"));
             let name = name_for(&def.id);

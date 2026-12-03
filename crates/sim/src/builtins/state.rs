@@ -1,4 +1,4 @@
-//! Per-instance built-in state (docs/architecture/sim/world.md).
+//! Per-instance built-in state (docs/ARCHITECTURE.md).
 //!
 //! Each built-in with state adds one variant here that wraps a struct from
 //! its own `builtins/<kind>.rs`.

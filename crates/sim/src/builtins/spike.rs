@@ -1,4 +1,4 @@
-//! Built-in `spike` (mechanics `spike`; collision spikes Confirmed; docs/architecture/sim/builtins.md;
+//! Built-in `spike` (mechanics `spike`; collision spikes Confirmed; docs/ARCHITECTURE.md;
 //! docs/format/builtins/spike.md). Tier 1.
 //!
 //! A spike is a killer: its class is `ClassMask::KILLER` (set by the loader) and the kid's

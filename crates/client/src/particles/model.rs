@@ -1,5 +1,5 @@
 //! The drawing copy of one particle system: where its particles are, how they move, their color,
-//! alpha, size and angle over their life (docs/architecture/client/particles.md).
+//! alpha, size and angle over their life (docs/ARCHITECTURE.md).
 //!
 //! The sim keeps only what decides its RNG draws (`iwbtg_sim::particles`); everything here is
 //! the client's, from the same `PartSystemDef`. It draws from its own generator, never the sim's,

@@ -1,4 +1,4 @@
-//! Gravity flip: the `[flip]` models (docs/architecture/sim/kid.md). Kaenbyou engine's
+//! Gravity flip: the `[flip]` models (docs/ARCHITECTURE.md). Kaenbyou engine's
 //! `player_reverse` is in `b.rs`; the group A object swap (`flip_swap`) came with #131.
 
 use serde::Deserialize;

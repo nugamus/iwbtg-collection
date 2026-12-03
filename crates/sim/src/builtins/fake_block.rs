@@ -1,4 +1,4 @@
-//! Built-in `fake_block` (mechanics `fake_block`; docs/architecture/sim/builtins.md;
+//! Built-in `fake_block` (mechanics `fake_block`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/fake_block.md). Tier 2.
 //!
 //! Looks like a block but is not solid, or vanishes. Create applies `solid` (default the

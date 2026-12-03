@@ -1,4 +1,4 @@
-// A picture with CSS `filter: blur(r) saturate(s) brightness(b)` (docs/architecture/client/ui.md,
+// A picture with CSS `filter: blur(r) saturate(s) brightness(b)` (docs/ARCHITECTURE.md,
 // Filter); `blur(r)` only when r is above 0.
 //
 // The filter functions as the browser applies them: on sRGB values, saturate with the Filter

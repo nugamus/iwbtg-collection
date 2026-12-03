@@ -1,5 +1,5 @@
 //! Every query works on rect, precise, disk and diamond masks at unit scale, mirrored and at
-//! right angles (docs/architecture/sim/collision.md).
+//! right angles (docs/ARCHITECTURE.md).
 //!
 //! Each shape is centred on its origin, and disk and diamond are symmetric under every mirror
 //! and right-angle turn, so the transformed solid set must be the unit set shifted by at most one

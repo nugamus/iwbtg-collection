@@ -1,5 +1,5 @@
 //! Kid death per family: sound, blood emitter, destroy, deaths +1, death-only save, GAMEOVER
-//! (docs/architecture/sim/kid.md "Death"). Called through `kid::api::kill`.
+//! (docs/ARCHITECTURE.md "Death"). Called through `kid::api::kill`.
 //!
 //! Spec: kid/yuutu.md "Death (killPlayer)".
 //!

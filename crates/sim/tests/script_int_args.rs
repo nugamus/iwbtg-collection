@@ -1,6 +1,10 @@
 //! Integer arguments to the numeric script API (#387). The engine has integers and floats, and
 //! a script may write `irandom(10)` as well as `irandom(10.0)`: every numeric function takes
 //! either, and gives the same result.
+#![allow(
+    clippy::disallowed_methods,
+    reason = "these tests evaluate expressions on the engine directly"
+)]
 
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::host::Iws;

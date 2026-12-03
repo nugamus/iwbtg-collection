@@ -1,5 +1,5 @@
 //! Placement, bounding boxes, standing heights, mirror and spike masks
-//! (docs/architecture/sim/collision.md; docs/architecture/testing.md; CLONE_SPEC collision).
+//! (docs/ARCHITECTURE.md; docs/ARCHITECTURE.md; CLONE_SPEC collision).
 
 use iwbtg_sim::collide::bbox::reported_box;
 use iwbtg_sim::collide::contact::contact_steps;
@@ -294,9 +294,7 @@ fn spike_tip_is_precise() {
 )]
 fn research_trace(rel: &str) -> Option<TraceTable> {
     let root = std::env::var_os("IWBTG_RESEARCH")?;
-    let path = std::path::PathBuf::from(root)
-        .join("specs/engines/gm8/traces")
-        .join(rel);
+    let path = std::path::PathBuf::from(root).join("traces").join(rel);
     let text = std::fs::read_to_string(&path).ok()?;
     Some(TraceTable::parse(&text).unwrap_or_else(|e| panic!("{rel}: {e}")))
 }

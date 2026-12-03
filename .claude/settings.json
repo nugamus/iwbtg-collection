@@ -7,47 +7,26 @@
         "hooks": [
           {
             "type": "command",
-            "command": "python",
-            "args": [
-              "-I",
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/ui_evidence.py"
-            ],
-            "timeout": 20
-          }
-        ]
-      }
-    ],
-    "SessionStart": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python",
-            "args": [
-              "-I",
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/issues.py",
-              "start"
-            ],
-            "timeout": 40
-          }
-        ]
-      }
-    ],
-    "Stop": [
-      {
-        "hooks": [
-          {
-            "type": "command",
-            "command": "python",
-            "args": [
-              "-I",
-              "${CLAUDE_PROJECT_DIR}/.claude/hooks/issues.py",
-              "stop"
-            ],
+            "command": "python -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/guard.py\"",
             "timeout": 10
           }
         ]
       }
+    ],
+    "PostToolUse": [
+      {
+        "matcher": "Edit|Write|MultiEdit",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python -I \"$CLAUDE_PROJECT_DIR/.claude/hooks/fmt.py\"",
+            "timeout": 20
+          }
+        ]
+      }
     ]
+  },
+  "enabledPlugins": {
+    "rust-analyzer-lsp@claude-plugins-official": true
   }
 }

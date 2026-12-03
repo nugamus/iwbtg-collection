@@ -534,7 +534,7 @@ impl OrderItem {
     }
 }
 
-/// The `[engine]` table (docs/format/game.md; CR7 in docs/format/converter-requests.md).
+/// The `[engine]` table (docs/format/game.md; CR7 in research tools/convert-data/REQUESTS.md).
 #[derive(Debug, Clone, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -712,7 +712,7 @@ pub struct KidStepsSection {
     pub clear_triggers: Option<bool>,
 }
 
-/// Restart kinds (docs/architecture/sim/rooms.md).
+/// Restart kinds (docs/ARCHITECTURE.md).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(rename_all = "snake_case")]
@@ -933,7 +933,7 @@ pub struct KeyArtSection {
 }
 
 /// The `[stripped]` table: what ranked (stripped) mode changes (docs/format/game.md, Stripped
-/// mode; docs/product.md, Two ways to play each game). Play original ignores it.
+/// mode; docs/decisions/0006-product.md, Two ways to play each game). Play original ignores it.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]

@@ -1,5 +1,5 @@
 # English UI strings (#196). Keys are shared with `ja.toml`; placeholders are `{name}` and are
-# substituted by `locale::format`. Licence: MIT, like the rest of `crates/**/*.toml` (REUSE.toml).
+# substituted by `locale::format`.
 
 # Pills shared by the kit, the HUD and the select screens.
 pill_ranked = "Ranked"
@@ -154,10 +154,6 @@ set_graphics = "Graphics"
 set_audio = "Audio"
 set_input = "Input"
 set_gameplay = "Gameplay and HUD"
-set_maintenance = "Maintenance"
-set_scenes = "Scene browser"
-set_scenes_desc = "Every UI scene with its last screenshot check's status, to open and look at one by one."
-set_open_scenes = "Open"
 set_language = "Language"
 set_language_desc = "Menus and help text. Text inside the games stays as made. Applies on the next start."
 set_profile_name = "Profile name"

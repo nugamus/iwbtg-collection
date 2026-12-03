@@ -1,5 +1,5 @@
 //! Built-in `kid_bullet` (the kid's bullet; kid/yuutu.md "Shooting" and the per-game bullet notes;
-//! docs/architecture/sim/builtins.md; docs/format/builtins/kid_bullet.md). Tier 1.
+//! docs/ARCHITECTURE.md; docs/format/builtins/kid_bullet.md). Tier 1.
 //!
 //! - Create arms alarm 0 with `life` (40); Alarm 0 destroys the bullet.
 //! - The shooter (the kid's shoot action) sets `hspeed` after Create (16 times the facing), so

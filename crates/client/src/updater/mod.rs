@@ -1,5 +1,5 @@
 //! The client updates itself from the rolling `latest` CI build (#1606;
-//! docs/architecture/client/updates.md).
+//! docs/ARCHITECTURE.md).
 //!
 //! On start, and every 30 minutes while on a menu, a worker thread reads the release with no
 //! token, compares its `build.json` commit with the commit the running exe was compiled from

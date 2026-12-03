@@ -1,4 +1,4 @@
-//! String functions in the script API (#1532; docs/architecture/sim/scripts.md, census group
+//! String functions in the script API (#1532; docs/format/script-host.md, census group
 //! "strings").
 //!
 //! GML names and semantics: indices are 1-based, and `string()` of a real follows the GM8
@@ -95,8 +95,9 @@ fn string_format(x: f64, total: i64, dec: i64) -> Res<String> {
             "string_format decimals {dec} is not from 0 to 64"
         )));
     }
-    let width = usize::try_from(total).expect("checked to 0..=1024 just above");
-    let prec = usize::try_from(dec).expect("checked to 0..=64 just above");
+    // Both were range-checked above, so the fallbacks never apply.
+    let width = usize::try_from(total).unwrap_or(0);
+    let prec = usize::try_from(dec).unwrap_or(0);
     Ok(format!("{x:>width$.prec$}", width = width, prec = prec))
 }
 

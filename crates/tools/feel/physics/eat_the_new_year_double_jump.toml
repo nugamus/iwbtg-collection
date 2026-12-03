@@ -9,7 +9,7 @@ package = "eat_the_new_year"
 start = { room = "room_6", difficulty = 0 }
 play_mode = "original"
 seed = 0
-evidence = ["spec:research/specs/engines/gm8/kid/yuutu-machinary.md#A4-100", "spec:eat-the-new-year/ENT-010"]
+evidence = ["spec:research/specs/gm8/kid/yuutu-machinary.md#A4-100", "spec:eat-the-new-year/ENT-010"]
 
 inputs = """
 frames 10-29: hold jump

@@ -1,4 +1,4 @@
-//! Built-in `world`: the engine controller (docs/architecture/sim/builtins.md;
+//! Built-in `world`: the engine controller (docs/ARCHITECTURE.md;
 //! docs/format/builtins/world.md).
 //! Tier 1.
 //!

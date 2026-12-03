@@ -3,8 +3,6 @@ resolver = "3"
 members = [
   "crates/sim",
   "crates/format",
-  "crates/verify",
-  "crates/removal",
   "crates/tools",
   "crates/client",
   "crates/server",
@@ -18,15 +16,11 @@ license = "MIT"
 rust-version = "1.99"
 repository = "https://github.com/nugamus/iwbtg-collection"
 
-# Exact pins: any change here can change simulation outcomes (docs/architecture/replay.md, Versions).
+# Exact pins: any change here can change simulation outcomes (docs/ARCHITECTURE.md, Versions).
 [workspace.dependencies]
 iwbtg-sim = { path = "crates/sim" }
 iwbtg-format = { path = "crates/format" }
-# Replay verification shared by the CLI and the server (#1565).
-iwbtg-verify = { path = "crates/verify" }
-# The signed removal-list format shared by the server and the CLI (#1537).
-iwbtg-removal = { path = "crates/removal" }
-# Rhai features per docs/decisions/0001-script-language.md and docs/plans/sim-core.md section 11.
+# Rhai features per docs/decisions/0001-script-language.md and docs/ARCHITECTURE.md section 11.
 # WP9 owns this line. Pinned at 1.27.0 (14 days old on 2026-11-04) with compact_str (decision 0001).
 rhai = { version = "=1.27.0", default-features = false, features = [
   "std",
@@ -64,7 +58,7 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 float_cmp = "warn"
 
-# Local build speed (docs/dev-setup.md, Build speed): line tables only for our crates (backtraces
+# Local build speed (CLAUDE.md, Build speed): line tables only for our crates (backtraces
 # keep file and line), no debug info for dependencies. Faster links, a much smaller target/.
 [profile.dev]
 debug = "line-tables-only"
@@ -73,7 +67,11 @@ debug = "line-tables-only"
 opt-level = 2
 debug = false
 
+# The sim runs the golden corpus and every replay; unoptimized it dominates test time.
+[profile.test.package.iwbtg-sim]
+opt-level = 1
+
 # Integer overflow panics in release too, so debug tests and release servers behave the same
-# (docs/plans/sim-core.md 10.3). Sim counters use checked_* and never rely on this.
+# (docs/ARCHITECTURE.md 10.3). Sim counters use checked_* and never rely on this.
 [profile.release]
 overflow-checks = true

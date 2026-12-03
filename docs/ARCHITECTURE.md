@@ -1,0 +1,130 @@
+# Architecture
+
+IWBTG Collection plays I Wanna Be The Guy fangames, re-made as text packages, on one
+deterministic engine: native (Windows, Linux) and in the browser (wasm). This file is the map;
+the code and its module docs are the reference.
+
+## Crates
+
+| Crate | What | Depends on |
+|---|---|---|
+| `sim` | The deterministic engine: world, tick pipeline, collision, kid, built-ins, Rhai script host, replays, traces | `rhai`, `libm`, `blake3`, `postcard` |
+| `format` | Package model: load, validate, hash, `.iwbz`, `game.toml`/`physics.toml`/rooms/objects, schemas, replay verification (`verify`), the signed removal list (`removal`, feature) | `sim` |
+| `tools` | The `iwbtg` CLI for agents, CI and porters | `sim`, `format` |
+| `client` | The Bevy 0.20 app (lib + thin bin): shell, run screens, HUD, settings, audio, replays, updater, web build | `sim`, `format` |
+| `server` | axum + SQLite: accounts, catalog downloads, replay intake, admin queue, removal list | `sim`, `format` |
+| `xtask` | `cargo xtask`: test layers, `live`, `repin`, `regen` | std only |
+
+The sim knows nothing about Bevy, files, clocks or threads. The client renders the sim's state and
+feeds it input; the server and the CLI run the same sim headless.
+
+## Simulation (`crates/sim`)
+
+**Purity.** Fixed tick, single thread, `f64` through `num::Real` with GameMaker rounding, software
+transcendental math (`num::math` on `libm`), `BTreeMap` only. `crates/sim/clippy.toml` bans
+platform float math, clocks, IO, threads, `HashMap`, the default Rhai engine and more; production
+code may not panic. `crates/sim/deny.toml` keeps entropy, clock and GPU crates out of the
+dependency graph.
+
+**State.** `World` holds all mutable state (instances in an id-sorted store, globals, RNG streams,
+views, saves, sound model, particles, timing). `GameDef` is the immutable definition the format
+crate builds from a package. `Sim::step(InputFrame)` advances one tick through the row pipeline in
+`tick.rs` (alarms, keyboard, step, motion, collision, boundary, animation, draw, room changes),
+which mirrors the GM8 runner's event order.
+
+**Hash.** `hash::state_hash` serializes a `HashView` of the world (postcard into BLAKE3). The view
+destructures `World` completely, so a new field must be hashed or named as not hashed. Pinned
+hashes: `tests/determinism.rs` (`FINAL_HASH`), `tests/hash_vectors.rs`, the golden corpus
+(`tests/golden/expected.txt`) and the per-`SIM_VERSION` pins. `cargo xtask repin` rewrites them
+after a deliberate change. CI checks that Windows, Linux and both wasm targets print identical
+golden reports.
+
+**Areas.** `collide/` (masks, bbox, queries, bounce, broadphase grid), `kid/` (the player: actions
+chosen by `physics.toml`, collisions, death), `builtins/` (about 50 object kinds: blocks, spikes,
+saves, warps, traps, platforms, water...), `script/` (sandboxed Rhai: op budget, static validator,
+the API, generated docs in `docs/format/script-api.md`), `room.rs` (room transactions, game start,
+restart), `events.rs` (event dispatch, depth order), `motion.rs`, `path.rs`, `timeline.rs`,
+`particles.rs`, `rng.rs` (Delphi LCG plus named streams), `save.rs`, `replay.rs` (`.iwbr`),
+`trace.rs`/`probe.rs` (the research trace format and sampling), `rules/` (runner switches for
+behaviour the specs leave open). Script host details: `docs/format/script-host.md`.
+
+**Per-game behaviour.** A game's quirks belong in its package: `physics.toml` profile knobs,
+built-in parameters, or scripts (ADR 0004). Several built-ins still carry one-game modes in shared
+Rust; they are tracked as issues, and new work must not add more.
+
+## Packages (`crates/format`, `docs/format/`)
+
+A package is a folder of text: `game.toml` (metadata, start, maps, saves), `physics.toml` (the kid
+profile), `rooms/*.toml`, `objects/*.toml`, `scripts/*.rhai`, `sprites/`, `backgrounds/`,
+`sounds/`, `music/`, `art/`, and `tests/` (replays and proofs, never shipped). `.iwbz` is the
+zipped form (`format::iwbz`). Loading is pure (`PackageFiles` in memory to `GameDef` plus
+diagnostics); the same code runs native, in wasm and on the server. Two hashes: `gameplay_hash`
+(boards key on it) and `content_hash` (downloads). Reference: `docs/format/README.md`; the schemas
+in `docs/format/schema/` are generated (`cargo xtask regen`).
+
+## Client (`crates/client`)
+
+**Start.** `lib.rs` lists the feature modules once; each module owns its CLI flags and its Bevy
+plugin through a `Registration` (`registration.rs`). `view::run` builds the app: Bevy
+`DefaultPlugins`, `render_fix` (DX12 sprite shader patch; MSAA off on every camera), then every
+module's plugin. `cargo run -p iwbtg-client -- --mute <package or .iwbz>`; with no argument it
+opens the main menu on the folder beside the executable.
+
+**Screens.** `AppScreen` state: `Select` (Time Attack list), `Menu`, `Shelf` (Classic covers),
+`Run`; `RunScreen` sub-state: `Loading`, `Playing`, `Paused`, `Results`, `Session`, `Error`.
+Settings, the mod and practice sheets, the updater dialog and the replay viewer are overlays.
+
+**Running the sim.** `view.rs` keeps the `Sim` as a non-Send resource and steps it in
+`FixedUpdate` at the room speed. `input.rs` turns keys and pads into one `InputFrame` per tick
+(client keys such as quick retry stay out of the replay); `bindings.rs` maps them. Each visible
+instance is a Bevy sprite placed from the sim; sprites are decoded from the package in memory (no
+`AssetServer`). Runs are recorded as `.iwbr` replays.
+
+**UI kit.** `ui/`: tokens, bundled fonts (no system fonts), the sheared-shape and backdrop
+shaders, and widgets on Bevy's headless widgets and `bevy_input_focus` (ADR 0003). The approved
+mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
+
+**Storage.** `storage.rs`: config and data files natively, `localStorage` on the web. Settings,
+saves, stats, replays, collections and imported packages each have their own file.
+
+**Web.** `web.rs` fetches a `.iwbz` named in the page URL and runs the same app;
+`crates/client/web/` holds the page, the size budget check and the headless smoke test.
+
+## Server (`crates/server`)
+
+axum + SQLite (WAL, migrations in `crates/server/migrations/`). Routes: accounts (Argon2id,
+sessions, CSRF, rate limits, password reset by mail), `GET /catalog.json` and
+`GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
+`POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
+`GET /removals.json`, and a Tailnet-only admin queue with TOTP. Deployment:
+`crates/server/deploy/` (Docker, compose, Cloudflare Tunnel). Not built yet: the verification
+worker (`format::verify` is ready for it), board reads, and the client's networking.
+
+## CLI (`iwbtg`)
+
+`pkg check|fmt|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
+`replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
+`script api-docs`, `removals sign`. `iwbtg <command> --help` documents each.
+
+## Testing
+
+| Layer | Command | What it proves |
+|---|---|---|
+| 1 sim | `cargo xtask test sim` | units, properties, determinism, golden corpus, script conformance (every crate but the client) |
+| 2 replay | `cargo xtask test replay` | recorded inputs through the sim match traces of the original games (`$IWBTG_RESEARCH/traces`) and the feel contracts hold; fails loudly without the research checkout |
+| 3 ui | `cargo xtask test ui` | the client's tests and the `crates/client/uitest/*.toml` scenarios on real screens, headless |
+| 4 shots | `cargo xtask test shots` | every UI scene rendered offscreen in one process and compared with goldens (`linux` lane nightly on lavapipe) |
+| 5 live | `cargo xtask live` | a dev client with the Bevy Remote Protocol on :15702 for agents (`bevy_brp` MCP) |
+| 6 wasm | `cargo xtask test wasm` | the browser build loads in headless Chrome and reproduces the native gameplay hash |
+
+CI (`.github/workflows/ci.yml`): PRs run layers 1 and 3 on Linux plus the sim dependency bans;
+cross-target determinism, Windows, wasm and the web build run on main and on PRs that touch the
+sim, the format or the toolchain. Nightly: release builds and layer 4. Weekly: fuzzing
+(`crates/format/fuzz`: the `.iwbz` and replay parsers).
+
+## Repositories
+
+- `client` (this one, public): code, the format reference, test fixtures. No game.
+- `research` (private): specs of the originals, traces, the converter, the download and
+  VirusTotal gate. Original games run only through its gate.
+- `games` (private): the ported packages, each as source plus a committed `.iwbz`.

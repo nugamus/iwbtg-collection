@@ -1,0 +1,8 @@
+# Settings opens with its sections and lays out at the default and the smallest window.
+scene = "settings.overlay"
+sizes = ["1920x1080", "800x608"]
+steps = [
+  { expect = { text = "Language" } },
+  { expect = { text = "Graphics" } },
+  { audit = true },
+]

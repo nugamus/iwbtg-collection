@@ -1,5 +1,5 @@
 //! The `block_standard` collision run: horizontal contact, vertical contact with the landing
-//! refresh, diagonal case (docs/architecture/sim/kid.md).
+//! refresh, diagonal case (docs/ARCHITECTURE.md).
 //!
 //! Spec: kid/yuutu.md "Collision with block (block is solid)". The pipeline has already put the kid
 //! back at its previous position (the solid put-back, `events::collision_phase`) and moves it by

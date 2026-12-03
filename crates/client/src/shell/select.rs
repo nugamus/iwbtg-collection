@@ -384,7 +384,7 @@ fn play(
 }
 
 /// How the picked mode plays a game: Time Attack the stripped game from its ranked start,
-/// Classic the game as made (docs/product.md, Two ways to play each game).
+/// Classic the game as made (docs/decisions/0006-product.md, Two ways to play each game).
 fn play_mode(mode: Option<&Mode>) -> PlayMode {
     match mode.copied().unwrap_or_default() {
         Mode::TimeAttack => PlayMode::Stripped,
@@ -737,18 +737,19 @@ mod tests {
     fn a_search_fades_out_the_rest_and_a_sort_slides_the_rows() {
         let mut app = screen();
         let shown = app.world().resource::<Shown>().order();
-        assert_eq!(shown.len(), 8, "every fixture is listed");
+        assert_eq!(shown.len(), 9, "every fixture is listed");
         let before = targets(&mut app);
         assert!(before.iter().all(|t| (t.2 - 1.0).abs() < 1e-6));
 
         type_in(&mut app, "FIXTURE");
         app.update();
-        // clear.pkg is "Clear fixture" (1), maps.pkg "Maps fixture" (3), script_error.pkg
-        // "Script error fixture" (6), start_error.pkg "Start error fixture" (7).
-        assert_eq!(app.world().resource::<Shown>().order(), [1, 3, 6, 7]);
+        // clear.pkg is "Clear fixture" (1), maps.pkg "Maps fixture" (3), rooms.pkg "Rooms
+        // fixture" (5), script_error.pkg "Script error fixture" (7), start_error.pkg "Start error
+        // fixture" (8).
+        assert_eq!(app.world().resource::<Shown>().order(), [1, 3, 5, 7, 8]);
         let after = targets(&mut app);
         for (g, y, opacity) in &after {
-            let shown = [1, 3, 6, 7].contains(g);
+            let shown = [1, 3, 5, 7, 8].contains(g);
             assert_eq!(*opacity, if shown { 1.0 } else { 0.0 }, "game {g}");
             if *g == 1 {
                 assert_eq!(*y, 0.0, "the first game shown moves to the top");
@@ -760,7 +761,7 @@ mod tests {
         app.world_mut().resource_mut::<Filters>().group = filters::Field::Cleared;
         app.update();
         let rows = &app.world().resource::<Shown>().rows;
-        assert_eq!(rows[0], filters::Row::Header("Not cleared".into(), 8));
+        assert_eq!(rows[0], filters::Row::Header("Not cleared".into(), 9));
         let headers = {
             let world = app.world_mut();
             world.query::<&list::HeaderRow>().iter(world).count()
@@ -1071,7 +1072,7 @@ mod tests {
         );
         assert_eq!(
             app.world().resource::<Shown>().order().len(),
-            8,
+            9,
             "the games are still in the library"
         );
         app.world_mut().resource_mut::<Filters>().collection = Some(Pick::Favorites);

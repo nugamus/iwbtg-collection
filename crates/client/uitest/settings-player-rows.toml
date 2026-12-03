@@ -1,0 +1,6 @@
+# The player's Settings carry no developer rows (the scene browser row used to quit the client).
+scene = "settings.overlay"
+steps = [
+  { expect = { no_text = "Scene browser" } },
+  { expect = { no_text = "Maintenance" } },
+]

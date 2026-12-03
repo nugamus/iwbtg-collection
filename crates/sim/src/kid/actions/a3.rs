@@ -1,4 +1,4 @@
-//! Kid actions specific to Showdown variant (kid/yuutu-showdown.md; docs/architecture/sim/kid.md).
+//! Kid actions specific to Showdown variant (kid/yuutu-showdown.md; docs/ARCHITECTURE.md).
 //! Showdown's ice (`ice_temp_hspeed`) is `kid/actions/ice.rs`.
 
 use serde::Deserialize;

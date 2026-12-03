@@ -1,5 +1,5 @@
 //! Turns key presses into one `InputFrame` per tick. The collector has no Bevy logic, so it is tested
-//! like any other code (docs/architecture/replay.md, Actions and input frames).
+//! like any other code (docs/ARCHITECTURE.md, Actions and input frames).
 //!
 //! This is the **only** place a device becomes an action frame (#1155). The sim latches the frame
 //! and never derives an edge; a replay stores the frame. Edges are kept per input, so two keys or
@@ -221,7 +221,7 @@ impl StickGate {
 /// so an axis that never rests at the centre is ignored.
 ///
 /// Native and web share this: on both, Bevy's gilrs backend fills the same `Gamepad` components
-/// (on wasm32 from the browser's Gamepad API, docs/architecture/client/view.md).
+/// (on wasm32 from the browser's Gamepad API, docs/ARCHITECTURE.md).
 #[derive(Default)]
 pub struct PadReader {
     active: Option<bevy::prelude::Entity>,

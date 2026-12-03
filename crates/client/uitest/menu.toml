@@ -1,0 +1,7 @@
+# The main menu opens on the title and survives the smallest supported window.
+scene = "shell.menu"
+sizes = ["1920x1080", "800x608"]
+steps = [
+  { expect = { text = "IWBTG Collection", screen = "Menu" } },
+  { audit = true },
+]

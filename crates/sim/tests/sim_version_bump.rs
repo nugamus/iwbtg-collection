@@ -1,4 +1,4 @@
-//! The `SIM_VERSION` bump check (docs/architecture/versioning.md, #783).
+//! The `SIM_VERSION` bump check (docs/ARCHITECTURE.md, #783).
 //!
 //! After the freeze point (`iwbtg_sim::SIM_VERSION_FREEZE` is `Some`), every pinned golden hash
 //! (the `FINAL_HASH` of `determinism.rs`, the state hash vectors and the golden corpus cases)
@@ -170,7 +170,7 @@ fn golden_pins_change_only_with_a_sim_version_bump() {
         Err(Failure::ChangedWithoutBump(names)) => panic!(
             "golden hashes changed after the freeze point without a SIM_VERSION bump: {}. \
              Old replays would stop verifying. Bump SIM_VERSION in crates/sim/src/lib.rs, then \
-             run `cargo xtask repin` (docs/architecture/versioning.md)",
+             run `cargo xtask repin` (docs/ARCHITECTURE.md)",
             names.join(", ")
         ),
         Err(Failure::Stale(why) | Failure::Version(why)) => panic!("{why}"),
@@ -253,7 +253,7 @@ fn a_new_case_needs_a_repin_but_no_bump() {
 }
 
 /// A state-hash encoding change (`HASH_LAYOUT`) requires a `SIM_VERSION` bump
-/// (docs/architecture/versioning.md). Before the freeze point the pin check above is inert, so
+/// (docs/ARCHITECTURE.md). Before the freeze point the pin check above is inert, so
 /// this pair is the active local guard: changing either half alone fails here, and changing both
 /// is a review-visible edit. `HASH_LAYOUT` 3 shipped with `SIM_VERSION` 2 (#1157/#1292, #1303).
 #[test]

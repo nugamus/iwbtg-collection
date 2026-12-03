@@ -1,12 +1,12 @@
 //! Ranked (stripped) mode: the run's play mode and the package's `[stripped]` table resolved to
-//! ids (docs/format/game.md, Stripped mode; docs/product.md, Two ways to play each game; #561).
+//! ids (docs/format/game.md, Stripped mode; docs/decisions/0006-product.md, Two ways to play each game; #561).
 //!
 //! A [`PlayMode::Stripped`] run starts at its map's start (`GameDef::map_start`) with its globals set
 //! (`room::start_game`), sends every room change to a cut room to its `to` room, and leaves out
 //! cut kinds' placed instances and room `spawn` actions and cut placed instances (the room
 //! change sequence, `room.rs`). A [`PlayMode::Original`] run ignores all of it.
 //!
-//! The ranked timer starts on the first tick whose frame has any action (docs/product.md, Two
+//! The ranked timer starts on the first tick whose frame has any action (docs/decisions/0006-product.md, Two
 //! ways to play each game): before it, no tick counts as ranked or frozen time.
 //!
 //! Cutscene and dialogue regions (#34): [`begin_tick`], at tick row 0 before the input is
@@ -24,7 +24,7 @@ use crate::def::{GameDef, KindId, NameId, RoomId, VarId};
 use crate::input::{Action, InputFrame};
 use crate::world::{Value, World};
 
-/// How a run plays the game (docs/product.md, Two ways to play each game). Recorded in the
+/// How a run plays the game (docs/decisions/0006-product.md, Two ways to play each game). Recorded in the
 /// replay header and hashed with the world, so a stripped and an original run never share a
 /// state hash.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -179,7 +179,7 @@ pub fn begin_tick(w: &mut World, def: &GameDef, input: InputFrame) -> InputFrame
     let regions = &def.stripped;
     let frozen = region_holds(w, def);
     let t = &mut w.timing;
-    // A ranked run's timer starts on the first input after the start (docs/product.md, Two
+    // A ranked run's timer starts on the first input after the start (docs/decisions/0006-product.md, Two
     // ways to play each game): the tick that frame is in is its first timed tick.
     if stripped && !t.timer_started && !input.is_empty() {
         t.timer_started = true;

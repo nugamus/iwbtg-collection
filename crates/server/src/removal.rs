@@ -1,4 +1,4 @@
-//! `GET /removals.json` (docs/server.md, Removal list; #808).
+//! `GET /removals.json` (docs/ARCHITECTURE.md, Removal list; #808).
 //!
 //! Takedowns (#68) and moderation (#800) publish `<catalog-dir>/removals.json`; the server serves
 //! those exact bytes. The file is already signed and the server holds no key: the signing key
@@ -6,7 +6,7 @@
 //! against the public key it ships. The server's job is to catch a broken publish (503) instead
 //! of letting it look like "no removals" (404).
 //!
-//! The format and its checks live in `iwbtg-removal`, shared with `iwbtg removals sign` (#1537),
+//! The format and its checks live in `iwbtg_format::removal`, shared with `iwbtg removals sign` (#1537),
 //! so the canonical text the signature covers cannot drift between producer and validator.
 
 use std::io::ErrorKind;
@@ -14,19 +14,19 @@ use std::io::ErrorKind;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use iwbtg_removal::{MAX_BYTES, parse};
+use iwbtg_format::removal::{MAX_BYTES, parse};
 use tokio::fs;
 
 use crate::AppState;
 use crate::catalog;
 
-/// The signed list inside the configured catalog folder (docs/server.md, Removal list).
+/// The signed list inside the configured catalog folder (docs/ARCHITECTURE.md, Removal list).
 const REMOVALS_FILE: &str = "removals.json";
 
 /// Removals must reach clients quickly, so the list is cached like the catalog: a minute.
 pub const REMOVALS_CACHE: &str = "public, max-age=60";
 
-/// `GET /removals.json` (docs/server.md, Removal list).
+/// `GET /removals.json` (docs/ARCHITECTURE.md, Removal list).
 ///
 /// `404` means there are no removals (or downloads are disabled). Any published file that fails
 /// [`parse`] is `503` with a logged reason: a client must not read a broken publish as "nothing

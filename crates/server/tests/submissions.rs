@@ -1,5 +1,5 @@
 //! `POST /submissions`: session auth, 1 MiB cap, canonical decode, storage and queueing (#162;
-//! docs/server.md, Submissions).
+//! docs/ARCHITECTURE.md, Submissions).
 
 use axum::Router;
 use axum::body::Body;

@@ -70,9 +70,9 @@ pub struct SignLabel;
 pub struct Countdown;
 
 /// The message box is a full-width bottom overlay. Its height, margin and text size keep its top
-/// edge below the Kid at the showcase signs' row (y 512, the Kid's 32 px frame ends at 521): the
+/// edge below the Kid standing at a sign on the usual floor row (y 512, the Kid's 32 px frame ends at 521): the
 /// white frame's top is at 525 on a 608 px room. The box may still cover world art at the very
-/// bottom (the sign itself, the save stone); it never draws under a sprite (z 996, `Hud::Sign`).
+/// bottom (the sign itself, a save point); it never draws under a sprite (z 996, `Hud::Sign`).
 const BOX_HEIGHT: f32 = 72.0;
 const MARGIN: f32 = 8.0;
 const BORDER: f32 = 3.0;
@@ -80,7 +80,7 @@ const BORDER: f32 = 3.0;
 const PAD_X: f32 = 12.0;
 /// Vertical padding above and below the text.
 const PAD_Y: f32 = 6.0;
-/// The sign text's size in room pixels. The long showcase message (252 characters) wraps to
+/// The sign text's size in room pixels. A 252-character message wraps to
 /// three lines at the box's text width, which fit in `BOX_HEIGHT - 2 * PAD_Y`.
 const TEXT_SIZE: f32 = 16.0;
 
@@ -215,8 +215,8 @@ mod tests {
     }
 
     #[test]
-    fn the_sign_box_sits_below_the_kid_at_the_showcase_signs() {
-        // The Kid's 32x32 frame with origin y 23 at the showcase signs' row (512) ends at 521.
+    fn the_sign_box_sits_below_the_kid_at_a_floor_row_sign() {
+        // The Kid's 32x32 frame with origin y 23 on the floor row (512) ends at 521.
         let kid_bottom = 512.0 + 32.0 - 23.0;
         assert!(
             box_top(608.0) > kid_bottom,
@@ -226,9 +226,9 @@ mod tests {
     }
 
     #[test]
-    fn the_long_showcase_message_fits_in_three_lines() {
-        // The 252-character courtyard message wraps to three lines at the box's text width (the
-        // screenshot records the wrap); 1.2 is the font's line height.
+    fn a_long_message_fits_in_three_lines() {
+        // A 252-character message wraps to three lines at the box's text width; 1.2 is the
+        // font's line height.
         let text_height = 3.0 * TEXT_SIZE * 1.2;
         assert!(
             text_height <= BOX_HEIGHT - 2.0 * PAD_Y,

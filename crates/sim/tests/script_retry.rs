@@ -242,7 +242,7 @@ fn a_prepared_artifact_cannot_run_another_package() {
 #[test]
 fn game_def_stays_plain_data() {
     // The package definition is shared by `Arc` across runs and has no script host inside it
-    // (docs/architecture/sim/scripts.md): it must stay `Send + Sync` so the client can keep it
+    // (docs/format/script-host.md): it must stay `Send + Sync` so the client can keep it
     // in a shared resource and the server can load one per connection.
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<GameDef>();

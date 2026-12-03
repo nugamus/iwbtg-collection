@@ -1,8 +1,8 @@
-//! Local stats (#40; docs/architecture/client/stats.md): PBs, your top runs, gold segments and
+//! Local stats (#40; docs/ARCHITECTURE.md): PBs, your top runs, gold segments and
 //! sum of best per map, mode and mod combination; deaths per segment for all time and for this
 //! session; account totals for the player card. Kept in `stats.toml` in the data area of
 //! `storage.rs`. Play original records here too, on its own `original/...` boards: personal
-//! stats only, never uploaded (docs/product.md, Modes).
+//! stats only, never uploaded (docs/decisions/0006-product.md, Modes).
 //!
 //! The screens (results, live leaderboard, player card, game select) only read the [`Stats`]
 //! resource; this module is the only writer. Nothing here touches the sim.

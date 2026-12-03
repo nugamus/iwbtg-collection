@@ -78,6 +78,8 @@ pub struct Session {
 
 /// The tick `--session-preview` opens at.
 const PREVIEW_TICK: u64 = 25;
+/// The wall clock (seconds since 1970) a preview opens at: 2026-12-01 12:00 UTC.
+const PREVIEW_CLOCK: u64 = 1_796_126_400;
 
 pub struct SessionPlugin {
     pub args: SessionArgs,
@@ -141,7 +143,8 @@ fn open_on_finish(
     {
         session.preview = None;
         session.finished = p == Preview::Finished;
-        session.opened_at = crate::stats::now_seconds();
+        // A fixed clock, so preview shots do not change with the time of day.
+        session.opened_at = PREVIEW_CLOCK;
         next.set(RunScreen::Session);
         return;
     }

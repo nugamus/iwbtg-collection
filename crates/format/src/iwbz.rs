@@ -1039,8 +1039,9 @@ mod tests {
     fn seek_preview_measurement() {
         use std::time::Instant;
 
-        // The package of PR #1589's measurement: showcase.pkg plus a 16 MB unrelated sound.
-        let folder = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../client/showcase.pkg");
+        // A small fixture plus a 16 MB unrelated sound, the shape of PR #1589's measurement.
+        let folder =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../client/tests/fixtures/rooms.pkg");
         let mut files = PackageFiles::load_dir(&folder).unwrap();
         let mut big = vec![0u8; 16 * 1024 * 1024];
         big[..4].copy_from_slice(b"OggS");
@@ -1052,7 +1053,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("iwbtg-seek-measure-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        let source = dir.join("showcase.iwbz");
+        let source = dir.join("rooms.iwbz");
         std::fs::write(&source, &packed).unwrap();
         let baseline = preview_with(|keep| unpack_selected(&packed, keep).unwrap());
         let preview_bytes: usize = baseline.iter().map(|(_, b)| b.len()).sum();

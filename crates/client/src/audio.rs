@@ -1,6 +1,6 @@
 //! Sound and music: plays the sim's `SoundOutput` events, and the script cues `emit` and `shake`.
 //! The sim decides what plays and for how long (its sound model); this only makes the noise.
-//! The audio offset delays playback only, never the sim (docs/content.md, Controls and audio).
+//! The audio offset delays playback only, never the sim (docs/porting.md, Controls and audio).
 //! `--mute`, `IWBTG_MUTE=1` and every `--screenshot` run play nothing; the volumes come from the
 //! settings file. In a browser the sound waits for the first key or click ([`unlock`]).
 
@@ -551,7 +551,7 @@ pub fn reset(world: &mut World) {
 pub struct Voice(SoundTarget, f32, bool);
 
 /// Seeks a looping tune back when it drifts more than this many ticks from the tick clock
-/// (docs/product.md, Music sync).
+/// (docs/decisions/0006-product.md, Music sync).
 pub const MAX_DRIFT_TICKS: f64 = 2.0;
 
 /// Ticks to leave a tune alone after it starts or is seeked: its position takes a moment to settle.
@@ -1094,61 +1094,6 @@ mod tests {
         s.tick(&[]);
         s.tick(&[]);
         assert_eq!(s.offset(), Vec2::ZERO);
-    }
-
-    #[test]
-    fn the_showcase_starts_its_night_loop_on_the_first_tick() {
-        // The F2 contract `sound/event_model` asserts exactly this shape.
-        use iwbtg_sim::def::SoundId;
-        use iwbtg_sim::input::InputFrame;
-        use iwbtg_sim::room::StartPoint;
-        use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
-
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("showcase.pkg");
-        let pkg = crate::package::open(&dir, false).unwrap();
-        let night = pkg
-            .def
-            .sounds
-            .iter()
-            .position(|s| s.name == "night")
-            .expect("showcase has the night track");
-        let night = SoundId(night as u32);
-        let mut sim = Sim::new(
-            pkg.def.clone(),
-            SimOptions {
-                start: StartPoint::NewGame { difficulty: 0 },
-                seed: 7,
-                dll_mode: DllMode::Model,
-                mode: iwbtg_sim::stripped::PlayMode::Original,
-                map: None,
-            },
-        )
-        .unwrap();
-        // The courtyard's music object runs `every_step_if_not_playing`, so its first Step
-        // (sim tick 0) stops every built-in sound and starts the loop.
-        sim.step(InputFrame::EMPTY);
-        let plays: Vec<SoundOutput> = sim
-            .world()
-            .output
-            .iter()
-            .filter_map(|e| match e {
-                OutputEvent::Sound(s @ SoundOutput::Play { .. }) => Some(s.clone()),
-                _ => None,
-            })
-            .collect();
-        assert!(
-            plays.iter().any(|e| matches!(
-                e,
-                SoundOutput::Play {
-                    target: SoundTarget::Builtin(s),
-                    looping: true,
-                    tick: 0,
-                    ..
-                } if *s == night
-            )),
-            "the night loop starts at tick 0: {plays:?}"
-        );
     }
 
     /// Two runs of one package clone the same sound handles: the OGG bytes are copied once when

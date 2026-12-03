@@ -1,4 +1,4 @@
-//! `iwbtg feel`: run and sweep feel contracts (docs/architecture/feel-contracts.md, #1167).
+//! `iwbtg feel`: run and sweep feel contracts (docs/ARCHITECTURE.md, #1167).
 //!
 //! A contract is data: a scenario plus assertions over what a player can observe. The loader,
 //! validator and evaluator live in the shared test module (`crates/sim/tests/feel/mod.rs`),
@@ -29,9 +29,9 @@ use iwbtg_sim::def::GameDef;
 use crate::baseline::{Status, Statuses, compare, format_baseline_with, one_line, parse_baseline, word};
 use crate::trace_cmd::{ToolError, find_case_by_source, load_package};
 
-/// The feel baseline's header (the file itself is written by `cargo xtask feel --bless`).
+/// The feel baseline's header (the file itself is written by `cargo xtask test replay --bless`).
 const FEEL_HEADER: &str = "# Feel baseline (#1167, #1168): every port contract's status on the package source it ran against.\n\
-                           # Written by `cargo xtask feel --bless`; names and statuses only. A skipped contract keeps its last entry.\n";
+                           # Written by `cargo xtask test replay --bless`; names and statuses only. A skipped contract keeps its last entry.\n";
 
 /// Where a contract's package id is looked up, in this order.
 #[derive(Debug, Clone, Copy, Default)]
@@ -71,7 +71,11 @@ fn resolve_package(package: &str, sources: Sources<'_>) -> Result<(GameDef, Stri
     let mut searched = Vec::new();
     for (root, label, mode) in order {
         let Some(root) = root else { continue };
-        let dir = root.join(package);
+        let mut dir = root.join(package);
+        // The games repo keeps each package's source in `<id>/package/`, beside its built `.iwbz`.
+        if dir.join("package").is_dir() {
+            dir = dir.join("package");
+        }
         if !dir.is_dir() {
             searched.push(format!("{label} {}", root.display()));
             continue;
@@ -164,7 +168,7 @@ fn has_trace(contract: &contract::Contract) -> bool {
 
 /// Checks a contract's `trace` links against `cases`: each names a case by its `source`, the case
 /// is OK or OPEN with a reason, and every metric the contract asserts is in the linked cases'
-/// `required` set (the F1 rule in docs/architecture/feel-contracts.md).
+/// `required` set (the F1 rule in docs/ARCHITECTURE.md).
 fn check_trace_links(contract: &contract::Contract, cases: &Path) -> Result<(), String> {
     let mut sources = Vec::new();
     let mut required: BTreeSet<String> = BTreeSet::new();
@@ -584,7 +588,7 @@ kid_count = 1
         let baseline: BTreeSet<String> = parse_baseline(&text).unwrap().into_keys().collect();
         assert_eq!(
             baseline, ids,
-            "crates/tools/feel-baseline.txt must list every port contract; run `cargo xtask feel --bless` with IWBTG_GAMES and/or IWBTG_RESEARCH"
+            "crates/tools/feel-baseline.txt must list every port contract; run `cargo xtask test replay --bless` with IWBTG_GAMES and/or IWBTG_RESEARCH"
         );
     }
 

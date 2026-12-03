@@ -6,7 +6,7 @@
 //! the middle and "Press any key". Any key or a click opens **Top**: the fruit slides left and
 //! shrinks while the band of buttons opens to its right: Play, Browse, Replays, Settings, Exit.
 //! **Play** swaps the band for the modes: Back, Time Attack, Classic and Race (later). The mode is
-//! picked here, once (docs/product.md, Two ways to play each game); focusing a mode sets
+//! picked here, once (docs/decisions/0006-product.md, Two ways to play each game); focusing a mode sets
 //! [`Mode`], so the toolbar and the accent follow, and choosing it opens that mode's screen.
 //! Hover or focus widens a button 1.5x and fills it with its own colour. Escape steps back a
 //! level; at the top it exits.

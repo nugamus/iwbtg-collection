@@ -1,6 +1,6 @@
 # Game page metadata
 
-One model for the game-page data that [content](../content.md#game-list-data) (Game list data) and [product](../product.md#game-select-and-loading) (Game select) describe: where each field lives and who owns it. Game select (#148, #498), the catalog (#806) and the website (#85) read the same fields, so a field may never have two sources. Defined by #805.
+One model for the game-page data that [content](../content.md#game-list-data) (Game list data) and [product](../decisions/0006-product.md) (Game select) describe: where each field lives and who owns it. Game select (#148, #498), the catalog (#806) and the website (#85) read the same fields, so a field may never have two sources. Defined by #805.
 
 This page is not part of the package format yet: fields marked **proposed** are additive candidates for a later format, outside `gameplay_hash`, and today's loader rejects unknown keys. Do not write one into a package until its issue lands. Existing fields link to their spec page.
 

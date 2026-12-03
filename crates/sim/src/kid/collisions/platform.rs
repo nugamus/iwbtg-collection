@@ -1,4 +1,4 @@
-//! The `platform_standard` collision run (docs/architecture/sim/kid.md, `[platform]`).
+//! The `platform_standard` collision run (docs/ARCHITECTURE.md, `[platform]`).
 //!
 //! Spec: kid/yuutu.md "Collision with platform (platform is not solid)". With
 //! `platform.rule = "half_vspeed"`: when `y - vspeed / 2 <= platform.y` (the kid was at or above

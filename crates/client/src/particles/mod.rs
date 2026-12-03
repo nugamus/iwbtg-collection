@@ -1,4 +1,4 @@
-//! Particle systems on screen (docs/architecture/client/particles.md, #815).
+//! Particle systems on screen (docs/ARCHITECTURE.md, #815).
 //!
 //! The sim builds each `particle_system` instance's system from its `particles/<id>.toml` and
 //! keeps only what decides its RNG draws. This module keeps a drawing copy of each such system

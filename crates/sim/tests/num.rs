@@ -1,5 +1,5 @@
 //! Number sequences from the recorder traces that decide the NumRules defaults
-//! (docs/architecture/sim/numbers.md; CLONE_SPEC numbers, Confirmed (recorder)).
+//! (docs/ARCHITECTURE.md; CLONE_SPEC numbers, Confirmed (recorder)).
 
 use iwbtg_sim::num::{self, Real};
 use iwbtg_sim::rules::NumRules;

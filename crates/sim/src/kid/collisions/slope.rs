@@ -1,5 +1,5 @@
 //! Slope collision runs: `block_slope_step`, `slope_por_rise`, `slope_yane`
-//! (docs/architecture/sim/kid.md). Spec: kid/yuutu.md (poronkusema,
+//! (docs/ARCHITECTURE.md). Spec: kid/yuutu.md (poronkusema,
 //! get-the-rainbow-feather, rori, fairy-tale), kid/yuutu-machinary.md (eat-the-new-year).
 
 use serde::Deserialize;

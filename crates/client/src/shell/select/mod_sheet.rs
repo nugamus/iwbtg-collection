@@ -1,7 +1,7 @@
 //! The mod select sheet (#497, `ModSelect.dc.html`): the Mods button in game select's footer
 //! opens it. It slides up (OutQuint, 400 ms) over the dimmed select screen; its columns group
 //! `iwbtg_sim::mods::MODS` by kind, and its header says whether a run with the picked set
-//! reaches a board and which one (docs/product.md, Mods).
+//! reaches a board and which one (docs/decisions/0006-product.md, Mods).
 //!
 //! The picked set is `mods::RunMods`, so the list's PBs and the loading card follow it. Back (or
 //! Escape) puts back the set the sheet opened with; Done keeps the picks. The footer's

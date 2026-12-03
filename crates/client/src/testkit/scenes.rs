@@ -1,6 +1,6 @@
 //! The scenes the two lanes run (umbrella #1834, PR 2): one builder per headless scene, the
 //! registry the manifest must agree with, and a test per scene that calls `finish()`. A
-//! `visual_only` scene has no builder; `cargo xtask ui-shots` renders it and the manifest names
+//! `visual_only` scene has no builder; `cargo xtask test shots` renders it and the manifest names
 //! why it cannot be headless.
 
 use std::path::{Path, PathBuf};
@@ -15,9 +15,9 @@ use crate::ui::backdrop::{Backdrop, dim};
 
 use super::{Scene, WINDOW, init};
 
-/// The folder the client lists as its library: the client package itself (`showcase.pkg`).
+/// The folder the client lists as its library: the test fixtures.
 fn library() -> PathBuf {
-    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures")
 }
 
 /// One headless scene's registry entry: (id, test fn, builder).

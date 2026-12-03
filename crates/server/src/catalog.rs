@@ -1,4 +1,4 @@
-//! Static game downloads (docs/server.md, Game downloads; #807, #1397).
+//! Static game downloads (docs/ARCHITECTURE.md, Game downloads; #807, #1397).
 //!
 //! The configured folder holds the catalog and the content-addressed blobs:
 //!
@@ -45,7 +45,7 @@ pub const FILE_CACHE: &str = "public, max-age=31536000, immutable";
 /// without putting every start-up on the origin.
 pub const CATALOG_CACHE: &str = "public, max-age=60";
 
-/// `GET /catalog.json` (docs/server.md, Game downloads).
+/// `GET /catalog.json` (docs/ARCHITECTURE.md, Game downloads).
 pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCode> {
     let dir = state.catalog_dir.as_ref().ok_or(StatusCode::NOT_FOUND)?;
     let bytes = fs::read(dir.join(CATALOG_FILE))
@@ -54,7 +54,7 @@ pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCo
     Ok(cached("application/json", CATALOG_CACHE, bytes))
 }
 
-/// `GET /files/<sha256>[.<ext>]` (docs/server.md, Game downloads).
+/// `GET /files/<sha256>[.<ext>]` (docs/ARCHITECTURE.md, Game downloads).
 ///
 /// A name that is not a hash is 404, not 400: there is nothing to distinguish a scanner's probe
 /// from a client's typo, and a uniform answer leaks no layout.

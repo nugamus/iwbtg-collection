@@ -1,5 +1,5 @@
 //! The Rhai host (`Engine::new_raw()`, our packages only, `eval`, `**`, `**=` disabled;
-//! docs/architecture/sim/scripts.md, decision 0001). [`Iws`] is the engine; [`ScriptRuntime`] is the
+//! docs/format/script-host.md, decision 0001). [`Iws`] is the engine; [`ScriptRuntime`] is the
 //! game's compiled scripts on top of it, and runs the script part of an event.
 //!
 //! World access without unsafe code: while a script runs, `on_event` parks the live `World` in
@@ -802,7 +802,11 @@ impl Iws {
             .map_err(|e| script_error(&e))
     }
 
-    /// Runs `source` as a statement list and returns the last value.
+    /// Runs `source` as a statement list and returns the last value. Engine-profile tests only.
+    #[allow(
+        clippy::disallowed_methods,
+        reason = "tests probe the engine profile with whole statements"
+    )]
     pub fn run_value<T: Clone + Send + Sync + 'static>(&self, source: &str) -> Result<T, ScriptError> {
         self.engine.eval::<T>(source).map_err(|e| script_error(&e))
     }

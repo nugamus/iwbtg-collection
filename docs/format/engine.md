@@ -11,14 +11,14 @@ An engine pack holds what every game of one engine shares: the kid sprites, bloo
 
 A package opts in with `engine_pack = "<pack>"` in `game.toml` and refers to a pack asset as `engine:<pack>/<id>` (a sprite id, for example `sprite = "engine:kaenbyou/kid"` in `[defaults.kid]`). The id is the file stem, as in a package.
 
-The pack's folder name is its `id` and the **slug** of the engine (or of one of its variants): the three engines are the **Yuuutu engine** (`yuutu`, family A1, and the variant packs `yuutu-aslant`, `yuutu-showdown`, `yuutu-machinary`, `yuutu-little-runner`), the **Kaenbyou engine** (`kaenbyou`, B) and the **Xia engine** (`xia`, C) — names, lineage and reference games are in `research/specs/engines/gm8/kid/README.md` (research#307). The `family` key keeps the letter (`A1`, `A2`, `A3`, `A4`, `A5`, `B`, `C`): it is the physics preset, a format id persisted in saves and leaderboard keys, not a display name.
+The pack's folder name is its `id` and the **slug** of the engine (or of one of its variants): the three engines are the **Yuuutu engine** (`yuutu`, family A1, and the variant packs `yuutu-aslant`, `yuutu-showdown`, `yuutu-machinary`, `yuutu-little-runner`), the **Kaenbyou engine** (`kaenbyou`, B) and the **Xia engine** (`xia`, C) — names, lineage and reference games are in `research/specs/gm8/kid/README.md` (research#307). The `family` key keeps the letter (`A1`, `A2`, `A3`, `A4`, `A5`, `B`, `C`): it is the physics preset, a format id persisted in saves and leaderboard keys, not a display name.
 
 ## engine.toml
 
 ```toml
 #:schema ../../../client/docs/format/schema/v0/engine.schema.json
 id = "kaenbyou"                  # the folder name: the engine slug
-title = "Kaenbyou engine"         # the public name (research/specs/engines/gm8/kid/README.md)
+title = "Kaenbyou engine"         # the public name (research/specs/gm8/kid/README.md)
 family = "B"                     # physics preset: A1 | A2 | A3 | A4 | A5 | B | C (frozen id)
 games = ["kaenbyou"]             # informational
 assets = "pending"               # pending (no files yet) | complete
@@ -53,7 +53,7 @@ A pack sprite loads like a package sprite, with its files under `engine/<pack>/s
 
 ## Custom physics
 
-[docs/content.md](../content.md#engines) marks a game **custom physics** when its physics differ from its pack's original, and a medley that mixes profiles is custom physics too. `iwbtg pkg check` computes it (#802, #970) by comparing two sets of profiles, field by field. Numbers compare with the sim's bitwise `Real` equality, so this is exactly what the sim runs.
+[docs/porting.md](../content.md#engines) marks a game **custom physics** when its physics differ from its pack's original, and a medley that mixes profiles is custom physics too. `iwbtg pkg check` computes it (#802, #970) by comparing two sets of profiles, field by field. Numbers compare with the sim's bitwise `Real` equality, so this is exactly what the sim runs.
 
 - The game's resolved profile (the `family` preset with `physics.toml`'s overrides applied, `kid::presets::defaults`) against the `family` its bundled pack declares; without an `engine_pack`, against the preset its `physics.toml` names.
 - Every room profile `physics/<id>.toml` that a built room names against the game's resolved profile; a file no room names is loaded and validated but does not make the package custom (#1063). A room naming the game's own file (when that file lies in `physics/`) uses the game's profile, so it is not compared twice.

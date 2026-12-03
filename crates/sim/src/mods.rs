@@ -1,5 +1,5 @@
 //! Mods: the table the client, the UI and the verifier read, and the set a replay header carries
-//! (docs/product.md, Mods; docs/architecture/replay.md, "Mods").
+//! (docs/decisions/0006-product.md, Mods; docs/ARCHITECTURE.md, "Mods").
 //!
 //! Every mod has a fixed bit in [`ModSet`]. A bit, once given, is never reused or moved: stored
 //! replays name their mods by it. No mod changes what the sim computes; Sudden Death only says
@@ -121,6 +121,7 @@ impl Mod {
     /// The mod's table row.
     pub fn def(self) -> &'static ModDef {
         // MODS lists every mod once, so the search always finds it.
+        #[allow(clippy::expect_used, reason = "MODS lists every mod; a test checks it")]
         MODS.iter().find(|d| d.id == self).expect("MODS lists every mod")
     }
 

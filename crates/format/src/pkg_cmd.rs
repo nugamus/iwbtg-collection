@@ -1,5 +1,5 @@
 //! The `iwbtg pkg check|fmt|hash|upgrade` commands and the package hashes `pkg pack` prints
-//! (docs/architecture/cli.md). They live here, with the loader they report on, so the package
+//! (docs/ARCHITECTURE.md). They live here, with the loader they report on, so the package
 //! format and its commands change together (#1120); the `iwbtg` binary in `crates/tools` reads the
 //! package (folder or `.iwbz`, engine pack bundled) and passes it in with stdout.
 //!
@@ -208,29 +208,6 @@ fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// `iwbtg pkg hash <pkg>`: writes `gameplay_hash:` and `content_hash:` (docs/format/versioning.md).
-/// `Ok(false)` (exit 1) when the package has errors, which are written instead.
-pub fn hash(files: &PackageFiles, trace_mode: bool, out: &mut impl Write) -> io::Result<bool> {
-    match hashes(files, trace_mode) {
-        Ok((gameplay, content)) => {
-            writeln!(out, "gameplay_hash: {gameplay}")?;
-            writeln!(out, "content_hash: {content}")?;
-            Ok(true)
-        }
-        Err(errors) => {
-            for e in &errors {
-                writeln!(out, "{e}")?;
-            }
-            writeln!(
-                out,
-                "FAILED: the package has {} errors, so it has no gameplay hash",
-                errors.len()
-            )?;
-            Ok(false)
-        }
-    }
-}
-
 /// What `iwbtg pkg upgrade` would write: the files that change and the gameplay hash before
 /// and after (docs/format/v1.md, Upgrading a format-0 package).
 #[derive(Debug)]
@@ -242,7 +219,7 @@ pub struct UpgradePlan {
     /// `gameplay_hash` of the package as it is.
     pub hash_before: [u8; 32],
     /// `gameplay_hash` of the upgraded package. It differs from `hash_before` until #928 makes
-    /// the hash stable across migrations (docs/architecture/versioning.md, Format 1 freeze).
+    /// the hash stable across migrations (docs/ARCHITECTURE.md, Format 1 freeze).
     pub hash_after: [u8; 32],
 }
 
@@ -435,7 +412,7 @@ mod tests {
     #[test]
     fn check_and_hash_print_the_same_gameplay_hash() {
         let base = golden();
-        let (gameplay, content) = hashes(&base, false).unwrap();
+        let (gameplay, _) = hashes(&base, false).unwrap();
         let mut out = Vec::new();
         assert!(check(&base, false, &mut out).unwrap());
         let text = String::from_utf8(out).unwrap();
@@ -453,16 +430,6 @@ mod tests {
             ),
             "{text}"
         );
-        let mut out = Vec::new();
-        assert!(hash(&base, false, &mut out).unwrap());
-        assert_eq!(
-            String::from_utf8(out).unwrap(),
-            format!(
-                "gameplay_hash: {gameplay}
-content_hash: {content}
-"
-            )
-        );
     }
 
     #[test]
@@ -475,7 +442,6 @@ content_hash: {content}
         let mut out = Vec::new();
         assert!(!check(&broken, false, &mut out).unwrap());
         assert!(String::from_utf8(out).unwrap().contains("FAILED: "));
-        assert!(!hash(&broken, false, &mut io::sink()).unwrap());
     }
 
     #[test]

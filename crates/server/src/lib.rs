@@ -1,4 +1,4 @@
-//! The leaderboard server's HTTP surface (docs/server.md).
+//! The leaderboard server's HTTP surface (docs/ARCHITECTURE.md).
 //!
 //! The binary (`src/main.rs`) opens the database ([`db::connect`]), parses the bind address and
 //! serves [`app`]; the tests drive the same router in-process (`tower::ServiceExt::oneshot`), so
@@ -25,7 +25,7 @@ use axum::routing::{get, post};
 use sqlx::SqlitePool;
 
 /// The router state: the database pool, the folder `/catalog.json` and `/files/*` are served
-/// from (docs/server.md, Game downloads), the per-client request limiter (#161), and the reset
+/// from (docs/ARCHITECTURE.md, Game downloads), the per-client request limiter (#161), and the reset
 /// mailer (#160).
 ///
 /// The catalog folder is optional: unset, those two routes answer 404 and the rest of the server
@@ -75,7 +75,7 @@ pub fn app_with_mailer(pool: SqlitePool, catalog_dir: Option<PathBuf>, mailer: m
         .route("/reset/confirm", post(auth::reset_confirm_form))
         .route("/removals.json", get(removal::removals))
         // The per-route cap applies before the handler: an over-limit body never reaches the
-        // decoder (#162; docs/server.md, Replays).
+        // decoder (#162; docs/ARCHITECTURE.md, Replays).
         .route(
             "/submissions",
             post(submissions::submit).layer(DefaultBodyLimit::max(submissions::MAX_REPLAY_BYTES)),
@@ -84,7 +84,7 @@ pub fn app_with_mailer(pool: SqlitePool, catalog_dir: Option<PathBuf>, mailer: m
         .with_state(app_state(pool, catalog_dir, mailer))
 }
 
-/// Liveness for healthchecks.io (docs/server.md, Logs and monitoring): unauthenticated, no IO.
+/// Liveness for healthchecks.io (docs/ARCHITECTURE.md, Logs and monitoring): unauthenticated, no IO.
 async fn healthz() -> (StatusCode, &'static str) {
     (StatusCode::OK, "ok")
 }

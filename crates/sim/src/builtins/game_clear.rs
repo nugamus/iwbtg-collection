@@ -1,4 +1,4 @@
-//! Built-in `game_clear` (mechanics `game_clear`; docs/architecture/sim/builtins.md;
+//! Built-in `game_clear` (mechanics `game_clear`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/game_clear.md): raises the `run_end` timing trigger. Tier 2.
 //!
 //! A touch by either kid sets `global.clear` and runs the game's saveGame script, then raises

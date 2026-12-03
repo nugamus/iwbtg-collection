@@ -1,4 +1,4 @@
-//! Built-in `secret_item` (mechanics `secret_item`; docs/architecture/sim/builtins.md;
+//! Built-in `secret_item` (mechanics `secret_item`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/secret_item.md). Tier 2.
 //!
 //! A kid touch sets `global.item[item_index]` and destroys it (KAE secretItem, WAN, LR, RBF

@@ -38,17 +38,6 @@ pub fn pack_main(dir: &Path, out: Option<&Path>, trace_mode: bool) -> Result<boo
     Ok(true)
 }
 
-/// `iwbtg pkg unpack <file> <dir>`: unpacks an `.iwbz` into a new or empty folder and prints the
-/// content hash. Every name and limit is checked before anything is written.
-pub fn unpack_main(file: &Path, dir: &Path) -> Result<bool, ToolError> {
-    let files = read_iwbz(file)?;
-    iwbz::write_dir(&files, dir).map_err(|e| ToolError::Message(format!("{}: {e}", dir.display())))?;
-    let hash: String = files.content_hash().iter().map(|b| format!("{b:02x}")).collect();
-    println!("unpacked {} files into {}", files.len(), dir.display());
-    println!("content_hash: {hash}");
-    Ok(true)
-}
-
 /// Reads and unpacks an `.iwbz` file, refusing one over the size limit before reading it.
 pub fn read_iwbz(file: &Path) -> Result<iwbtg_format::PackageFiles, ToolError> {
     let err = |e: String| ToolError::Message(format!("{}: {e}", file.display()));
@@ -81,24 +70,16 @@ mod tests {
     use super::*;
 
     #[test]
-    fn pack_then_unpack_gives_the_same_package() {
+    fn a_packed_file_loads_as_the_same_package() {
         let root = std::env::temp_dir().join(format!("iwbtg-pack-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         std::fs::create_dir_all(&root).unwrap();
         let demo = Path::new(env!("CARGO_MANIFEST_DIR")).join("../client/tests/fixtures/clear.pkg");
         let file = root.join("demo.iwbz");
         assert!(pack_main(&demo, Some(&file), false).unwrap());
-        let out = root.join("out");
-        assert!(unpack_main(&file, &out).unwrap());
         let a = load_package(&demo).unwrap();
-        let b = load_package(&out).unwrap();
+        let b = load_package(&file).unwrap();
         assert_eq!(a.content_hash(), b.content_hash());
-        // `load_package` takes the file itself too.
-        assert_eq!(load_package(&file).unwrap(), b);
-        assert!(
-            unpack_main(&file, &out).is_err(),
-            "never into a folder with files"
-        );
         std::fs::remove_dir_all(&root).ok();
     }
 }

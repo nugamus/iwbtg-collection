@@ -224,6 +224,7 @@ fn clock() -> Option<std::time::Instant> {
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 #[allow(
     clippy::disallowed_types,
+    clippy::disallowed_methods,
     reason = "the measurement harness, not the sim, reads the clock"
 )]
 fn clock() -> Option<std::time::Instant> {

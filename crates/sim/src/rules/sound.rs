@@ -1,4 +1,4 @@
-//! Sound model switches (docs/architecture/sim/sound.md, register S1-S5).
+//! Sound model switches (docs/ARCHITECTURE.md, register S1-S5).
 //!
 //! S5 lives in the DLL adapters.
 

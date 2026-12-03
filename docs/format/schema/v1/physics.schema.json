@@ -174,7 +174,7 @@
       ]
     },
     "BoundaryModel": {
-      "description": "`events.boundary`: how the kid handles the room edge (docs/architecture/sim/kid.md edge row).",
+      "description": "`events.boundary`: how the kid handles the room edge (docs/ARCHITECTURE.md edge row).",
       "oneOf": [
         {
           "const": "none",
@@ -569,7 +569,7 @@
       ]
     },
     "FlipKind": {
-      "description": "The flip models (docs/architecture/sim/kid.md), by their `physics.toml` names.",
+      "description": "The flip models (docs/ARCHITECTURE.md), by their `physics.toml` names.",
       "oneOf": [
         {
           "const": "none",
@@ -595,7 +595,7 @@
     },
     "FlipModel": {
       "additionalProperties": false,
-      "description": "`[flip]`: how gravity flips (docs/architecture/sim/kid.md flip rows).",
+      "description": "`[flip]`: how gravity flips (docs/ARCHITECTURE.md flip rows).",
       "properties": {
         "model": {
           "$ref": "#/$defs/FlipKind",
@@ -953,7 +953,7 @@
           "description": "A script slot (`{ do = \"script\", fn = \"dash\" }`, decision 0004)."
         }
       ],
-      "description": "One named action in a `physics.toml` event list (`step = [\"walk\", \"jump\", ...]`, docs/architecture/sim/kid.md).\n\nSplit by owner like `KindState`: each part is the enum of one file under `actions/`, and the\nname in the file picks the part whose enum has that name (`untagged`). Names must be unique\nacross parts."
+      "description": "One named action in a `physics.toml` event list (`step = [\"walk\", \"jump\", ...]`, docs/ARCHITECTURE.md).\n\nSplit by owner like `KindState`: each part is the enum of one file under `actions/`, and the\nname in the file picks the part whose enum has that name (`untagged`). Names must be unique\nacross parts."
     },
     "KidAlarm": {
       "additionalProperties": false,
@@ -1030,7 +1030,7 @@
           "description": "A script collision slot (`{ do = \"script\", fn = \"dash_touch\" }`), called with `other`\n(decision 0004)."
         }
       ],
-      "description": "One named collision run in `events.collisions` (`{ with = \"block\", run = \"block_standard\" }`,\ndocs/architecture/sim/kid.md). Split by owner like [`KidAction`]."
+      "description": "One named collision run in `events.collisions` (`{ with = \"block\", run = \"block_standard\" }`,\ndocs/ARCHITECTURE.md). Split by owner like [`KidAction`]."
     },
     "KidEventsDraft": {
       "additionalProperties": false,
@@ -1708,7 +1708,7 @@
       ]
     },
     "Real": {
-      "description": "A GM8 real: one IEEE binary64 double.\n\nArithmetic is plain f64 arithmetic. Equality and `Eq` compare the bit pattern, so `Real` can\nkey ordered maps; `0.0` and `-0.0` differ, and a NaN equals itself. For GML-style value\ncomparison use [`gm_eq`] and friends.\n\n`Hash` and `Serialize` use [`Real::canonical_bits`], so every NaN hashes and serializes as\n[`Real::CANONICAL_NAN_BITS`] whatever payload the platform produced. The state hash is BLAKE3\nover the postcard encoding (docs/architecture/sim/hash.md); `Hash` is only for test maps.\nDeserializing keeps the bits it reads.",
+      "description": "A GM8 real: one IEEE binary64 double.\n\nArithmetic is plain f64 arithmetic. Equality and `Eq` compare the bit pattern, so `Real` can\nkey ordered maps; `0.0` and `-0.0` differ, and a NaN equals itself. For GML-style value\ncomparison use [`gm_eq`] and friends.\n\n`Hash` and `Serialize` use [`Real::canonical_bits`], so every NaN hashes and serializes as\n[`Real::CANONICAL_NAN_BITS`] whatever payload the platform produced. The state hash is BLAKE3\nover the postcard encoding (docs/ARCHITECTURE.md); `Hash` is only for test maps.\nDeserializing keeps the bits it reads.",
       "format": "double",
       "type": "number"
     },

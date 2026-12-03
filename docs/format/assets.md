@@ -57,7 +57,7 @@ Part of [format v0](v0.md).
   bbox = [1, 1, 14, 14]
   ```
 
-  A sprite with the id `cherry` (at least two 21x24 frames) is also the client's pause menu selector, the delicious fruit (docs/product.md, Pause); without one the client draws its own.
+  A sprite with the id `cherry` (at least two 21x24 frames) is also the client's pause menu selector, the delicious fruit (docs/decisions/0006-product.md, Pause); without one the client draws its own.
 - **Backgrounds and tilesets:** `backgrounds/<id>.png`, with a sidecar for tile size and separation when used as a tileset (see Rooms).
 - **Audio:** Ogg Vorbis. Sound effects in `sounds/`, music in `music/`. Loop points and preview start in `music/<id>.toml`. FMOD and SuperSound calls in originals become plain sound and music ids. Audio never affects the sim.
 - **Fonts:** bitmap PNG plus sidecar.

@@ -1,4 +1,4 @@
-//! The play mode and its accent (m5 A1, A2, B8; docs/product.md, Two ways to play each game).
+//! The play mode and its accent (m5 A1, A2, B8; docs/decisions/0006-product.md, Two ways to play each game).
 //!
 //! The player picks Time Attack or Classic once on the main menu and switches it in the toolbar on
 //! every screen outside a run. [`Mode`] is that pick; every screen's accent follows it: the

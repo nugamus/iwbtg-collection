@@ -1,5 +1,5 @@
 //! `GET /replays/{run_id}`: public downloads, only for a publicly visible run (#200;
-//! docs/server.md, Replay downloads).
+//! docs/ARCHITECTURE.md, Replay downloads).
 
 use axum::Router;
 use axum::body::Body;

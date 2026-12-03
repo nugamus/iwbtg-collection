@@ -1,5 +1,5 @@
 //! The screen: fullscreen ratios, windowed presets, the game camera and the backdrop behind the
-//! game (docs/product.md, Look and screen). The game keeps its native size; this only decides how
+//! game (docs/decisions/0006-product.md, Look and screen). The game keeps its native size; this only decides how
 //! big one game pixel is on the monitor (`hud::layout`, which also places the HUD columns) and what
 //! fills the rest.
 //!
@@ -37,6 +37,9 @@ pub const RATIOS: [Option<(u32, u32)>; 6] = [
     Some((21, 9)),
     Some((32, 9)),
 ];
+
+/// The window size with no package open and for the "Default" window setting.
+pub const DEFAULT_WINDOW: (u32, u32) = (800, 608);
 
 /// The windowed sizes F9 cycles through.
 pub const WINDOWS: [(u32, u32); 6] = [
@@ -214,6 +217,7 @@ impl Plugin for ScreenPlugin {
             Update,
             (
                 keys,
+                apply_mode.run_if(resource_exists::<Screen>),
                 (apply, room_panel, keep_panel, game_backdrop)
                     .chain()
                     .after(crate::view::follow_view)
@@ -224,6 +228,18 @@ impl Plugin for ScreenPlugin {
         .add_systems(OnEnter(RunScreen::Playing), gameplay_dim)
         .add_systems(OnExit(AppScreen::Run), leave.in_set(InRun));
         shell::reset_on_enter::<Letterbox>(app);
+    }
+}
+
+/// Fullscreen or windowed, on every screen: the menus too, not only during a run (UI audit S5).
+fn apply_mode(screen: Res<Screen>, mut window: Single<&mut Window, With<PrimaryWindow>>) {
+    let mode = if screen.fullscreen {
+        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
+    } else {
+        WindowMode::Windowed
+    };
+    if window.mode != mode {
+        window.mode = mode;
     }
 }
 
@@ -298,14 +314,6 @@ pub(crate) fn apply(
     hud: Res<HudOptions>,
     mut placed: ResMut<HudLayout>,
 ) {
-    let mode = if screen.fullscreen {
-        WindowMode::BorderlessFullscreen(MonitorSelection::Current)
-    } else {
-        WindowMode::Windowed
-    };
-    if window.mode != mode {
-        window.mode = mode;
-    }
     let size = (
         window.resolution.physical_width(),
         window.resolution.physical_height(),
@@ -369,7 +377,7 @@ fn gameplay_dim(backdrop: Option<ResMut<Backdrop>>) {
 /// Sets the background once: the game's key art (`[key_art]`, else the first ranked room's
 /// background, else its colour, else the client's own), blurred by the player's setting. The
 /// dim is the run screen's (`gameplay_dim`, the loading card's, the results'). The backdrop system draws it over the whole window, so the game never
-/// has black bars (docs/product.md, Look and screen).
+/// has black bars (docs/decisions/0006-product.md, Look and screen).
 fn game_backdrop(
     files: Res<ArtFiles>,
     room: Res<RoomSize>,

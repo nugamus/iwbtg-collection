@@ -1,4 +1,4 @@
-//! Random-number stream rules (decision 0005; register N10; docs/architecture/sim/rng.md).
+//! Random-number stream rules (decision 0005; register N10; docs/ARCHITECTURE.md).
 //!
 //! `gm8` has one generator and the recorder's exact consumer order, so a blood or particle draw
 //! can shift a later enemy decision (F1). `standard` names four streams (`gameplay`, `effects`,

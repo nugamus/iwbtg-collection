@@ -11,7 +11,7 @@ start = { room = "room_8", difficulty = 3 }
 save = { room = "room_8", x = 560.0, y = 391.0, difficulty = 3 }
 play_mode = "original"
 seed = 0
-evidence = ["research:showdown/a3-t15-a", "research:showdown/t-mot-08-a", "spec:research/specs/engines/gm8/kid/yuutu-showdown.md#A3-108"]
+evidence = ["research:showdown/a3-t15-a", "research:showdown/t-mot-08-a", "spec:research/specs/gm8/kid/yuutu-showdown.md#A3-108"]
 
 inputs = """
 frame 10: press jump

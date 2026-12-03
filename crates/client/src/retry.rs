@@ -1,4 +1,4 @@
-//! Quick-retry and auto-retry (docs/product.md, Restart and Mods).
+//! Quick-retry and auto-retry (docs/decisions/0006-product.md, Restart and Mods).
 //!
 //! `R` stays the game's own restart from the last save (the sim's `Restart` action). The
 //! quick-retry key starts the whole run again from where it started: a new sim with the same

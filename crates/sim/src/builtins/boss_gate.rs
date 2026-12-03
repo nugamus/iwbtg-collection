@@ -1,4 +1,4 @@
-//! Built-in `boss_gate` (mechanics `boss_gate`; docs/architecture/sim/builtins.md;
+//! Built-in `boss_gate` (mechanics `boss_gate`; docs/ARCHITECTURE.md;
 //! docs/format/builtins/boss_gate.md). Tier 2.
 //!
 //! A solid block that destroys itself once `global.boss[boss_index]` is set (KOT bossblock1,
