@@ -232,6 +232,7 @@ fn start(ctx: &mut Ctx, sound: Real, paused: bool, looping: bool) -> Real {
             target,
             looping,
             length_ticks,
+            from_ticks: 0,
             tick: now,
         },
     );

@@ -653,7 +653,7 @@ fn a_sound_without_a_sidecar_plays_until_stopped() {
         scripts: &scripts,
         dll_mode: DllMode::Model,
     };
-    sound::play(&mut ctx, id, false).unwrap();
+    sound::play(&mut ctx, id, false, 0).unwrap();
     for _ in 0..1000 {
         sound::tick(&mut ctx);
         ctx.w.tick += 1;
@@ -672,6 +672,7 @@ fn a_sound_without_a_sidecar_plays_until_stopped() {
             target: SoundTarget::Builtin(id),
             looping: false,
             length_ticks: 0,
+            from_ticks: 0,
             tick: 0,
         })]
     );

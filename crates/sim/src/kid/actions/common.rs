@@ -395,7 +395,7 @@ pub(crate) fn frozen2(ctx: &Ctx, s: &KidState) -> bool {
 /// Plays a kid sound of the profile's `[sounds]` (nothing when the game has none for the role).
 pub(crate) fn play_sound(ctx: &mut Ctx, id: Option<crate::def::SoundId>) -> Result<(), SimError> {
     match id {
-        Some(id) => crate::sound::play(ctx, id, false),
+        Some(id) => crate::sound::play(ctx, id, false, 0),
         None => Ok(()),
     }
 }

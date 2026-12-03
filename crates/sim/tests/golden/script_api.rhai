@@ -14,7 +14,7 @@ fn create() {
 }
 
 fn room_start() {
-    play_music("theme");
+    play_music("theme", #{ from_tick: 0 });
 }
 
 fn room_end() {

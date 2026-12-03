@@ -1139,7 +1139,7 @@ fn run_action<H: RoomHost + ?Sized>(
                 }
             }
         }
-        RoomAction::PlaySound { sound, looping } => crate::sound::play(ctx, *sound, *looping)?,
+        RoomAction::PlaySound { sound, looping } => crate::sound::play(ctx, *sound, *looping, 0)?,
         RoomAction::StopSound { sound } => crate::sound::stop(ctx, *sound),
         RoomAction::When { when, action } => {
             if holds(ctx, when) {

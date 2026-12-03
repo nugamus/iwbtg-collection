@@ -320,6 +320,8 @@ fn place_meeting(_: Instance, _: ?, _: ?, _: ?) -> bool;
 
 fn play_music(_: string) -> ();
 
+fn play_music(_: string, _: map) -> ();
+
 fn play_sound(_: string) -> ();
 
 fn point_direction(_: ?, _: ?, _: ?, _: ?) -> float;

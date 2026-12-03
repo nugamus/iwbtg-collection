@@ -111,6 +111,7 @@ mod tests {
             target: SoundTarget::Builtin(SoundId(0)),
             looping,
             length_ticks: 0,
+            from_ticks: 0,
             tick: 0,
         })
     }

@@ -140,6 +140,7 @@ fn start(ctx: &mut Ctx, h: &str, looping: bool) -> String {
             target: SoundTarget::Super(n),
             looping,
             length_ticks,
+            from_ticks: 0,
             tick: now,
         },
     );

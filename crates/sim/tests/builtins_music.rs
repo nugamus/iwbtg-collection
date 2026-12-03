@@ -94,7 +94,7 @@ impl G {
     }
 
     fn fx(&mut self) {
-        self.with(|c| sound::play(c, FX, false).unwrap());
+        self.with(|c| sound::play(c, FX, false, 0).unwrap());
     }
 }
 
@@ -132,6 +132,7 @@ fn every_step_music_emits_stop_all_then_a_play_with_the_tick_and_length() {
                 target: SoundTarget::Builtin(TRACK),
                 looping: true,
                 length_ticks: 100,
+                from_ticks: 0,
                 tick: 0,
             },
         ]

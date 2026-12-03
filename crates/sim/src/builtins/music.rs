@@ -103,10 +103,10 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         return Ok(Flow::Continue);
     }
     match ev {
-        EventKind::Create if !s.every_step => sound::play(ctx, s.track, s.looping)?,
+        EventKind::Create if !s.every_step => sound::play(ctx, s.track, s.looping, 0)?,
         EventKind::Step if s.every_step && !sound::is_playing(ctx.w, ctx.def, s.track, &ctx.rules.sound) => {
             sound::stop_all(ctx);
-            sound::play(ctx, s.track, s.looping)?;
+            sound::play(ctx, s.track, s.looping, 0)?;
         }
         _ => {}
     }
