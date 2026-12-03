@@ -273,6 +273,28 @@ async fn usernames_follow_the_documented_rules() {
     assert_eq!(body["username"], "Trimmed Name");
 }
 
+/// The data-file blocklist refuses a name in any spelling; both register paths share the gate.
+#[tokio::test]
+async fn blocked_usernames_are_rejected_on_register() {
+    let (_dir, pool) = pool("blocklist").await;
+
+    for blocked in ["Admin", "4dm1n", "a_d_m_i_n"] {
+        let (status, body) = register(&pool, blocked, None, PASSWORD).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "accepted {blocked:?}");
+        assert_eq!(body["error"], "username is not allowed", "for {blocked:?}");
+    }
+
+    // A non-ASCII lookalike never reaches the blocklist: the charset rule refuses it first.
+    let (status, body) = register(&pool, "Аdmin", None, PASSWORD).await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert!(body["error"].as_str().is_some());
+
+    // A name that normalises differently is created as typed.
+    let (status, body) = register(&pool, "Player One", None, PASSWORD).await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(body["username"], "Player One");
+}
+
 #[tokio::test]
 async fn passwords_need_fifteen_characters_and_are_capped() {
     let (_dir, pool) = pool("passwords").await;
