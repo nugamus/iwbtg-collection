@@ -161,6 +161,24 @@ pub struct Manifest {
     /// no extra action.
     #[serde(default)]
     pub controls: Option<Controls>,
+    /// The game's core genre tags: 1 to 3 of [`CORE_TAGS`] (`tags = ["needle"]`,
+    /// docs/format/game-metadata.md). Display-only.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
+    pub tags: Vec<Spanned<String>>,
+    /// The port's changelog, newest first (`[[changelog]]`, docs/format/game-metadata.md).
+    /// Display-only.
+    #[serde(default)]
+    pub changelog: Vec<ChangelogEntry>,
+    /// One preview PNG per stage, keyed `<map>/<stage>` (`[previews]`,
+    /// docs/format/game-metadata.md). Display-only.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<String, String>"))]
+    pub previews: BTreeMap<Spanned<String>, Spanned<String>>,
+    /// The music clip shown on the game page (`[preview]`, docs/format/game-metadata.md).
+    /// Display-only.
+    #[serde(default)]
+    pub preview: Option<PreviewSection>,
 }
 
 /// `[compat]`: the ruleset's compatibility profile and the deviations the package declares
@@ -238,6 +256,48 @@ impl Controls {
         [&self.extra1, &self.extra2, &self.extra3, &self.extra4]
             .map(|l| l.as_ref().map(|s| s.get_ref().as_str()))
     }
+}
+
+/// The closed set of core genre tags (`tags`, docs/format/game-metadata.md, Core tags).
+const CORE_TAGS: [&str; 8] = [
+    "needle",
+    "avoidance",
+    "adventure",
+    "boss_rush",
+    "gimmick",
+    "trap",
+    "puzzle",
+    "medley",
+];
+
+/// One `[[changelog]]` entry (docs/format/game-metadata.md, Changelog).
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct ChangelogEntry {
+    /// The package version this entry describes.
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub version: Spanned<String>,
+    /// The entry's date, without a time.
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub date: Spanned<Datetime>,
+    /// One line of display text.
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub notes: Spanned<String>,
+}
+
+/// The `[preview]` table: the music clip on the game page (docs/format/game-metadata.md, Music
+/// preview).
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct PreviewSection {
+    /// A music id of the package, or `engine:<pack>/<id>`.
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub track: Spanned<String>,
+    /// Where the clip starts, in seconds; 0 to 3600.
+    #[cfg_attr(feature = "schema", schemars(with = "Number"))]
+    pub start_seconds: Spanned<Number>,
 }
 
 /// Id of the one map of a package without `[[maps]]`.
@@ -1229,6 +1289,10 @@ impl Manifest {
         self.validate_third_party(&mut v);
         self.validate_key_art(&mut v);
         self.validate_controls(&mut v);
+        self.validate_tags(&mut v);
+        self.validate_changelog(&mut v);
+        self.validate_previews(&mut v);
+        self.validate_preview(&mut v);
         for (track, settings) in &self.music {
             if v.id(track) {
                 let file = format!("music/{}.ogg", track.get_ref());
@@ -1808,7 +1872,7 @@ impl Manifest {
             return;
         };
         if let Some(image) = &section.image {
-            v.key_art_image(image, "key_art image");
+            v.key_art_image(image, "key_art image", "key art");
         }
         for (map, image) in &section.maps {
             v.id(map);
@@ -1818,7 +1882,133 @@ impl Manifest {
                     format!("key_art map `{}` is not a map of this package", map.get_ref()),
                 );
             }
-            v.key_art_image(image, &format!("key_art map `{}`", map.get_ref()));
+            v.key_art_image(image, &format!("key_art map `{}`", map.get_ref()), "key art");
+        }
+    }
+
+    /// `tags` holds at least one and at most three ids of the closed set (`CORE_TAGS`,
+    /// docs/format/game-metadata.md, Core tags). An absent list cannot be told from an empty one.
+    fn validate_tags(&self, v: &mut Validator<'_>) {
+        if self.tags.len() > 3 {
+            v.error(self.tags[3].span(), "tags has more than 3 entries");
+        }
+        for tag in &self.tags {
+            if !CORE_TAGS.contains(&tag.get_ref().as_str()) {
+                v.error(
+                    tag.span(),
+                    format!(
+                        "unknown tag `{}`: tags are {}",
+                        tag.get_ref(),
+                        CORE_TAGS.join(", ")
+                    ),
+                );
+            }
+        }
+    }
+
+    /// `[[changelog]]`: each entry is semver, unique in the list and dated without a time; the
+    /// first entry is the package's version and entries are newest first
+    /// (docs/format/game-metadata.md, Changelog).
+    fn validate_changelog(&self, v: &mut Validator<'_>) {
+        let mut seen = BTreeSet::new();
+        let mut previous: Option<Datetime> = None;
+        for (i, entry) in self.changelog.iter().enumerate() {
+            let version = entry.version.get_ref();
+            if let Err(e) = check_semver(version) {
+                v.error(entry.version.span(), e);
+            }
+            if !seen.insert(version.as_str()) {
+                v.error(
+                    entry.version.span(),
+                    format!("changelog version `{version}` is used twice"),
+                );
+            }
+            let date = *entry.date.get_ref();
+            if date.date.is_none() || date.time.is_some() || date.offset.is_some() {
+                v.error(
+                    entry.date.span(),
+                    "changelog date must be a date without a time, for example 2026-10-24",
+                );
+            }
+            if previous.is_some_and(|prev| date > prev) {
+                v.error(entry.date.span(), "changelog entries are newest first");
+            }
+            previous = Some(date);
+            v.non_empty(&entry.notes, "changelog notes");
+            if i == 0 && version != self.version.get_ref() {
+                v.error(
+                    entry.version.span(),
+                    format!(
+                        "the first changelog entry is version `{version}`, but the package version is `{}`",
+                        self.version.get_ref()
+                    ),
+                );
+            }
+        }
+    }
+
+    /// `[previews]`: each key names a stage of this package and each value a key-art image
+    /// (docs/format/game-metadata.md, Stage previews).
+    fn validate_previews(&self, v: &mut Validator<'_>) {
+        let maps = self.map_list();
+        for (key, image) in &self.previews {
+            let text = key.get_ref();
+            match text.split_once('/') {
+                None => v.error(
+                    key.span(),
+                    format!("previews key `{text}` must be `<map>/<stage>`"),
+                ),
+                Some((map, stage)) => match maps.iter().find(|m| m.id == map) {
+                    None => v.error(
+                        key.span(),
+                        format!("previews key `{text}`: `{map}` is not a map of this package"),
+                    ),
+                    Some(view) if !view.stages.iter().any(|s| s.id.get_ref().as_str() == stage) => {
+                        v.error(
+                            key.span(),
+                            format!("previews key `{text}`: map `{map}` has no stage `{stage}`"),
+                        );
+                    }
+                    Some(_) => {}
+                },
+            }
+            v.key_art_image(image, &format!("preview `{text}`"), "a stage preview");
+        }
+    }
+
+    /// `[preview]`: `track` resolves like every music reference and `start_seconds` is 0 to 3600
+    /// (docs/format/game-metadata.md, Music preview).
+    fn validate_preview(&self, v: &mut Validator<'_>) {
+        let Some(section) = &self.preview else {
+            return;
+        };
+        let track = section.track.get_ref();
+        if let Some(reference) = EngineRef::parse(track) {
+            match reference {
+                Err(e) => v.error(section.track.span(), e),
+                Ok(r) if !crate::engine_pack::resolves(v.files, r) => v.error(
+                    section.track.span(),
+                    format!(
+                        "preview track `{track}`: the engine pack has no such asset (is the pack bundled?)"
+                    ),
+                ),
+                Ok(_) => {}
+            }
+        } else if v.id(&section.track) {
+            let file = format!("music/{track}.ogg");
+            if !v.files.contains(&file) {
+                v.error(
+                    section.track.span(),
+                    format!("preview track `{track}` has no `{file}`"),
+                );
+            }
+        }
+        let start = section.start_seconds.get_ref().0;
+        if !(0.0..=3600.0).contains(&start) {
+            v.error(
+                section.start_seconds.span(),
+                "start_seconds must be between 0 and 3600",
+            );
         }
     }
 
@@ -1942,9 +2132,9 @@ impl Validator<'_> {
         }
     }
 
-    /// Checks a key art path and its image (docs/format/game.md, Key art): a shipped PNG that
+    /// Checks an image path and its image (docs/format/game.md, Key art): a shipped PNG that
     /// decodes and fits the image limit; a warning when it is not 16:9 or under 1280 x 720.
-    fn key_art_image(&mut self, path: &Spanned<String>, what: &str) {
+    fn key_art_image(&mut self, path: &Spanned<String>, what: &str, label: &str) {
         if !self.path(path, what) {
             return;
         }
@@ -1969,7 +2159,7 @@ impl Validator<'_> {
                     self.text,
                     path.span().start,
                     format!(
-                        "{what} `{text}` is {w} x {h}; key art should be 16:9 and at least 1280 x 720 \
+                        "{what} `{text}` is {w} x {h}; {label} should be 16:9 and at least 1280 x 720 \
                          (1920 x 1080 recommended)"
                     ),
                 ));

@@ -17,6 +17,30 @@
       },
       "type": "object"
     },
+    "ChangelogEntry": {
+      "additionalProperties": false,
+      "description": "One `[[changelog]]` entry (docs/format/game-metadata.md, Changelog).",
+      "properties": {
+        "date": {
+          "description": "The entry's date, without a time.",
+          "type": "string"
+        },
+        "notes": {
+          "description": "One line of display text.",
+          "type": "string"
+        },
+        "version": {
+          "description": "The package version this entry describes.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "date",
+        "notes"
+      ],
+      "type": "object"
+    },
     "CompatDeviation": {
       "additionalProperties": false,
       "description": "One `[[compat.deviation]]` entry. Every field is provenance: a deviation says what it selects,\nwhy, its feel tier, its evidence and the issue that tracks it.",
@@ -706,6 +730,25 @@
         }
       ]
     },
+    "PreviewSection": {
+      "additionalProperties": false,
+      "description": "The `[preview]` table: the music clip on the game page (docs/format/game-metadata.md, Music\npreview).",
+      "properties": {
+        "start_seconds": {
+          "$ref": "#/$defs/Number",
+          "description": "Where the clip starts, in seconds; 0 to 3600."
+        },
+        "track": {
+          "description": "A music id of the package, or `engine:<pack>/<id>`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "track",
+        "start_seconds"
+      ],
+      "type": "object"
+    },
     "RankedStart": {
       "additionalProperties": false,
       "description": "`{ room = \"stage1\", globals = { difficulty = 1 } }`: the ranked start point.",
@@ -1289,6 +1332,13 @@
       ],
       "description": "Script budget."
     },
+    "changelog": {
+      "description": "The port's changelog, newest first (`[[changelog]]`, docs/format/game-metadata.md).\nDisplay-only.",
+      "items": {
+        "$ref": "#/$defs/ChangelogEntry"
+      },
+      "type": "array"
+    },
     "compat": {
       "anyOf": [
         {
@@ -1407,6 +1457,25 @@
       "description": "Path to the physics profile.",
       "type": "string"
     },
+    "preview": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/PreviewSection"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "The music clip shown on the game page (`[preview]`, docs/format/game-metadata.md).\nDisplay-only."
+    },
+    "previews": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "One preview PNG per stage, keyed `<map>/<stage>` (`[previews]`,\ndocs/format/game-metadata.md). Display-only.",
+      "type": "object"
+    },
     "room_order": {
       "default": null,
       "description": "GM room order (`room_goto_next`, `room_goto_previous`); rooms not listed follow in path\norder.",
@@ -1467,6 +1536,14 @@
         }
       ],
       "description": "Ranked (stripped) mode: start point, cuts, cutscene and dialogue regions. Absent: the\nrun starts at the new-game room and nothing is cut or frozen."
+    },
+    "tags": {
+      "default": [],
+      "description": "The game's core genre tags: 1 to 3 of [`CORE_TAGS`] (`tags = [\"needle\"]`,\ndocs/format/game-metadata.md). Display-only.",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
     },
     "third_party": {
       "description": "One entry per file that is not the creator's own work or ours.",
