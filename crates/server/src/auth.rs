@@ -5,11 +5,13 @@
 //!
 //! - `POST /auth/register` `{username, email?, password}` -> `201 {id, username}`
 //! - `POST /auth/login` `{login, password}` -> `200 {id, username}` and a session cookie
+//! - `POST /auth/logout` -> `204` and a cookie that clears the session; idempotent
 //!
 //! Server-rendered forms (the web client; CSRF-protected):
 //!
 //! - `GET /register`, `GET /login`: HTML with a hidden token and a `__Host-iwbtg_csrf` cookie
 //! - `POST /register`, `POST /login`: form-encoded, same rules, session cookie on sign-in
+//! - `POST /logout`: form-encoded, the same sign-out behind the CSRF pair
 //! - `GET /reset`, `GET /reset/code`: the reset request and code forms (#1545)
 //! - `POST /reset`, `POST /reset/confirm`: form-encoded, the same reset code as the JSON paths
 //!
@@ -18,7 +20,9 @@
 //! async runtime must keep serving the other requests meanwhile.
 //!
 //! A sign-in creates a new session: 32 random bytes are the opaque token, only its SHA-256 is
-//! stored, and the row expires after 30 days. The web receives it in a `__Host-iwbtg_session`
+//! stored, and the row expires after 30 days. A sign-out deletes the row and clears the cookie;
+//! expired rows are purged at startup and when a presented token matches no live row. The web
+//! receives it in a `__Host-iwbtg_session`
 //! cookie (`HttpOnly; Secure; SameSite=Lax`), so script cannot read it and a cross-site form
 //! cannot send it. CSRF is the double-submit pattern: the form page sets a separate
 //! `__Host-iwbtg_csrf` cookie and embeds the same random token in a hidden field; a POST whose two
@@ -158,6 +162,12 @@ pub struct RegisterForm {
 pub struct LoginForm {
     login: String,
     password: String,
+    csrf: String,
+}
+
+/// The `POST /logout` form body.
+#[derive(Deserialize)]
+pub struct LogoutForm {
     csrf: String,
 }
 
@@ -760,6 +770,55 @@ pub(crate) async fn login_form(
     }
 }
 
+/// `POST /auth/logout` (the native client): `204` and a cookie that clears the session.
+///
+/// Idempotent: an unknown or already-expired token still answers `204` and creates no row.
+pub(crate) async fn logout(State(state): State<AppState>, headers: HeaderMap) -> Result<Response, AuthError> {
+    end_session(&state.pool, &headers).await?;
+    let mut response = StatusCode::NO_CONTENT.into_response();
+    set_cookie(&mut response, &clear_session_cookie());
+    Ok(response)
+}
+
+/// `POST /logout` (the web form): the same sign-out behind the CSRF pair, then a signed-out page.
+pub(crate) async fn logout_form(
+    State(state): State<AppState>,
+    headers: HeaderMap,
+    Form(form): Form<LogoutForm>,
+) -> Response {
+    if !csrf_matches(&headers, &form.csrf) {
+        return csrf_rejection(render_logout);
+    }
+    match end_session(&state.pool, &headers).await {
+        Ok(()) => html_page(
+            StatusCode::OK,
+            success_page("Signed out.", "/login", "Sign in"),
+            Some(clear_session_cookie()),
+        ),
+        Err(error) => form_error(render_logout, error),
+    }
+}
+
+/// Deletes the session named by the request's bearer token or session cookie, if any.
+async fn end_session(pool: &SqlitePool, headers: &HeaderMap) -> Result<(), AuthError> {
+    let token = bearer_token(headers).or_else(|| cookie_value(headers, SESSION_COOKIE));
+    let Some(token) = token else {
+        return Ok(());
+    };
+    let token_hash = Sha256::digest(token.as_bytes()).to_vec();
+    sqlx::query("DELETE FROM sessions WHERE token_hash = ?1")
+        .bind(token_hash)
+        .execute(pool)
+        .await
+        .map_err(|err| database_error(err, "delete session"))?;
+    Ok(())
+}
+
+/// A cookie that tells the client to drop the session token.
+fn clear_session_cookie() -> String {
+    format!("{SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0")
+}
+
 /// `GET /reset`: the reset-request form with a fresh token and its cookie (#1545).
 pub(crate) async fn reset_page() -> Response {
     let token = random_hex(32);
@@ -945,6 +1004,19 @@ fn render_login(error: Option<&str>, csrf: &str) -> String {
              <a href=\"/reset\">Reset it</a>.</p>",
             error_paragraph(error)
         ),
+    )
+}
+
+/// The form `POST /logout` re-renders on a failed CSRF check, with a fresh token.
+fn render_logout(error: Option<&str>, csrf: &str) -> String {
+    let form = format!(
+        "<form method=\"post\" action=\"/logout\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+         <button type=\"submit\">Sign out</button></form>"
+    );
+    page(
+        "Sign out",
+        &format!("<h1>Sign out</h1>{}{form}", error_paragraph(error)),
     )
 }
 
@@ -1215,10 +1287,27 @@ impl FromRequestParts<AppState> for Session {
         .fetch_optional(&state.pool)
         .await
         .map_err(|err| database_error(err, "look up session"))?;
-        account_id
-            .map(|account_id| Self { account_id })
-            .ok_or(AuthError::SessionRequired)
+        match account_id {
+            Some(account_id) => Ok(Self { account_id }),
+            None => {
+                // The token is unknown or expired: clear out expired rows on the way out.
+                if let Err(error) = purge_expired_sessions(&state.pool).await {
+                    tracing::warn!(%error, "session purge failed");
+                }
+                Err(AuthError::SessionRequired)
+            }
+        }
     }
+}
+
+/// Deletes every session row whose `expires_at` has passed, so `sessions` cannot grow forever.
+///
+/// Runs at startup ([`crate::db::connect`]) and when a presented token matches no live row.
+pub(crate) async fn purge_expired_sessions(pool: &SqlitePool) -> Result<(), sqlx::Error> {
+    sqlx::query("DELETE FROM sessions WHERE expires_at <= strftime('%Y-%m-%dT%H:%M:%fZ', 'now')")
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// The `Bearer <token>` half of an `Authorization` header, case-insensitive in the scheme.
