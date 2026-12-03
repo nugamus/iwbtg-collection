@@ -21,6 +21,7 @@ object_order = [                 # event and collision order; every kind used mu
   "save", "warp", "platform", "trigger", "@boss1",
 ]
 room_order = ["title", "room_1", "room_2"]   # optional; GM room order for room_goto_next/previous
+tags = ["needle", "trap"]        # optional; 1 to 3 core genre tags (game-metadata.md, Core tags)
 
 [compat]                         # decision 0005; required from format 1
 profile = "gm8/a1@1"             # the package's family bundle; format 0 may leave it out (inferred from the physics preset)
@@ -127,6 +128,18 @@ status = "to-clear"              # cleared | to-clear | excluded-from-public
 [music.stage1]                   # optional per-track settings; may move to music/<id>.toml
 volume = 1.0
 
+[[changelog]]                    # optional; the port's history, newest first (game-metadata.md)
+version = "1.0.0"                # the package version it describes; the first entry is `version`
+date = 2026-11-20                # a date without a time
+notes = "First release."         # one line of display text
+
+[previews]                       # optional; one PNG per stage (game-metadata.md, Stage previews)
+"medium/stage1" = "art/previews/medium_stage1.png"   # key is <map>/<stage>
+
+[preview]                        # optional; the music clip on the game page
+track = "stage1"                 # a music id of the package, or engine:<pack>/<id>
+start_seconds = 42               # where the clip starts, 0 to 3600
+
 [key_art]                        # optional; see Key art
 image = "art/key.png"            # the game's art, 1920 x 1080 recommended
 maps = { hard = "art/key_hard.png" }   # optional per-map override, keyed by map id
@@ -168,6 +181,10 @@ Field rules:
 | `[save]` | no | `globals`: the package globals the save file persists across a reload, by name. See [Save globals](#save-globals). Counts for the `gameplay_hash`. |
 | `[tricks]` | no | Trick switches and labels. The keys are the table in `research/specs/tricks.md`, section Format keys (`[tricks]`): a trick id without its `trick.`, `input.` or `bug.` prefix (`restart_glitch`, `ad_align`, `drift_28_second`). Each key has a type. A `switch` key is an engine behavior the package declares `on` or `off`. An `emergent` key follows from the physics profile, kid family and objects, so `on` and `required` only label it, and `off` is an error. A key that is not in the table, and a key of type `unknown` (`shift_buffering`), is an error. A switch marked `required` needs its switch on in the physics profile: the loader checks `dual_shift` and `restart_glitch`; the switches of `ad_align`, `disable_cancels`, `sub_frame_tap` are not in the profile yet, and `vdiet`, `coyote_time`, `jump_buffer`, `numpad_cancel`, `cactus_phantom_release`, `water_full_jump_1f`, `water1_low_check`, `restart_f2_same_frame` are never on. |
 | `[key_art]` | no | `image` (the game's key art) and `maps` (per-map overrides, map id to path). See [Key art](#key-art). |
+| `tags` | no | 1 to 3 core genre tags from the closed set `needle`, `avoidance`, `adventure`, `boss_rush`, `gimmick`, `trap`, `puzzle`, `medley` ([game metadata](game-metadata.md#core-tags)). Display-only. |
+| `[[changelog]]` | no | The port's history, newest first: `version` (semver, unique, the first entry is the package `version`), `date` (without a time) and `notes` (one line). See [Changelog](#changelog). Display-only. |
+| `[previews]` | no | One preview PNG per stage, keyed `<map>/<stage>`, following the [key art](#key-art) image rules. See [Stage previews](#stage-previews). Display-only. |
+| `[preview]` | no | `track` (a music id of the package, or `engine:<pack>/<id>`) and `start_seconds` (0 to 3600): the music clip on the game page. See [Music preview](#music-preview). Display-only. |
 | `[controls]` | no | A label for each generic extra action the game uses: `extra1` to `extra4`, one line of 1 to 24 characters ("Teleport", "Nudge left"). The client shows a game's labels where the player binds keys and in the HUD's input display, and shows only the extra actions a game labels. Every extra action the game reads (its physics `events.keys`, its scripts) should have one. Labels are cosmetic: they are not in the gameplay hash. |
 | `[[third_party]]` | yes, one per file that is not the creator's own work or ours | `path`, `what`, `owner`, `license`, `status`. Commercial music, Kayin's sprites and engine assets all go here. |
 
@@ -252,3 +269,47 @@ Key art is the picture behind every screen of the background system (game select
 - `maps` keys are map ids. A map with an entry shows that picture; every other map and the game itself show `image`. The loader rejects a key that is not a map id of the package (`main` when there is no `[[maps]]`).
 - **Fallback** when there is no key art for the game or map: the background of the first ranked room. That room is the `[timing].start` room when the start trigger is `enter_room`, else `[engine].new_game_room`, else `start_room`. Its first background layer behind the instances (the `background` key, or the first `backgrounds` entry without `foreground`; image `backgrounds/<id>.png`) is used if it has one, else its `background_color`, else the client's own default backdrop. `iwbtg_format::key_art::resolve` gives the client this choice.
 - `iwbtg pkg check` checks each path (inside the package, not under `tests/`, ends in `.png`, present), decodes the image, and checks its size.
+
+## Core tags
+
+```toml
+tags = ["needle", "trap"]        # 1 to 3, from the fixed set
+```
+
+- The closed set is `needle`, `avoidance`, `adventure`, `boss_rush`, `gimmick`, `trap`, `puzzle` and `medley`. A package names one to three of them; an unknown tag is an error.
+- Tags are package data, chosen by the porter. Free community tags belong to the server ([game metadata](game-metadata.md#free-tags)).
+- Display-only: `tags` is outside the `gameplay_hash`.
+
+## Changelog
+
+```toml
+[[changelog]]                    # newest first
+version = "1.2.0"                # the package version this entry describes
+date = 2026-11-20
+notes = "Fixed the boss softlock on the Hard map."
+```
+
+- `version` is a semver, unique in the list, and the first entry is the package's current `version`. `date` is a date without a time. `notes` is one line of plain display text.
+- The list covers the port's history, not the original's. Display-only, outside the `gameplay_hash`.
+
+## Stage previews
+
+```toml
+[previews]                       # one image per stage, optional
+"medium/stage1" = "art/previews/medium_stage1.png"
+```
+
+- The key is `<map id>/<stage id>`; the map is `main` when the package has no `[[maps]]`. Every key must resolve to a stage of that map.
+- The value follows the [key art](#key-art) image rules: a shipped PNG, not under `tests/`, at most 4096 px a side; 16:9 recommended. A stage without a preview shows the game's key art.
+- Display-only, outside the `gameplay_hash`.
+
+## Music preview
+
+```toml
+[preview]                        # the clip on the game page
+track = "stage1"                 # a music id of the package, or engine:<pack>/<id>
+start_seconds = 42               # 0 to 3600
+```
+
+- `track` resolves like every music reference: `music/<id>.ogg` in the package, or `engine:<pack>/<id>` in a bundled engine pack. `start_seconds` is 0 to 3600.
+- Audio only: it never touches the sim or a replay, and is outside the `gameplay_hash`.

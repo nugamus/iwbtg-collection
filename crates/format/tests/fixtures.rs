@@ -161,6 +161,20 @@ fn full_manifest_reads_every_field() {
     assert_eq!(m.third_party.len(), 2);
     let volume = m.music.values().next().unwrap().volume.as_ref().unwrap();
     assert_eq!(volume.get_ref().0.to_bits(), 0.5f64.to_bits());
+    assert_eq!(
+        m.tags.iter().map(|t| t.get_ref().as_str()).collect::<Vec<_>>(),
+        ["needle", "trap"]
+    );
+    assert_eq!(m.changelog.len(), 2);
+    assert_eq!(m.changelog[0].version.get_ref(), "1.0.0-rc.1+build.7");
+    assert_eq!(m.changelog[0].date.get_ref().to_string(), "2026-11-20");
+    assert_eq!(m.changelog[0].notes.get_ref(), "First release.");
+    let preview = m.previews.iter().next().expect("a stage preview");
+    assert_eq!(preview.0.get_ref(), "medium/stage1");
+    assert_eq!(preview.1.get_ref(), "art/key.png");
+    let section = m.preview.as_ref().expect("a music preview");
+    assert_eq!(section.track.get_ref(), "stage1");
+    assert_eq!(section.start_seconds.get_ref().0, 42.0);
 }
 
 #[test]
