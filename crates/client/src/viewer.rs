@@ -83,6 +83,8 @@ pub struct Viewer {
     close: bool,
     /// Scrub to this tick on the next update (an arrow key or a click on the bar).
     seek: Option<u64>,
+    /// Keep playing after the pending seek: Watch your PB opens at a stage and plays on.
+    seek_plays: bool,
     tick: u64,
     total: u64,
     rate: u32,
@@ -197,9 +199,7 @@ impl ViewerSim {
                 let mut got = [0u8; 16];
                 got.copy_from_slice(&sim.state_hash()[..16]);
                 if got != *want {
-                    return Err(format!(
-                        "the state hash does not match the replay at tick {tick}"
-                    ));
+                    return Err(format!("the state hash does not match the replay at tick {tick}"));
                 }
             }
             if *tick == self.total() && sim.state_hash() != self.replay.trailer.final_hash {
@@ -253,11 +253,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = ViewerArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: ViewerArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: ViewerArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(ViewerPlugin {
             preview: args.viewer_preview,
         });
@@ -279,10 +275,7 @@ impl Plugin for ViewerPlugin {
                     .before(crate::view::follow_view)
                     .in_set(InRun),
             )
-            .add_systems(
-                Update,
-                (ensure_ui, sync_ui).chain().in_set(InRun),
-            );
+            .add_systems(Update, (ensure_ui, sync_ui).chain().in_set(InRun));
         if let Some(percent) = self.preview {
             app.insert_resource(Preview {
                 percent: percent.min(100),
@@ -303,6 +296,22 @@ pub(crate) fn open(world: &mut World, name: &str) {
         return;
     };
     open_from(world, &store, name);
+}
+
+/// Opens the replay `name` at `tick` (Watch your PB, m5 I2, #1576): the first update
+/// re-simulates to that stage's start and plays on from there.
+pub(crate) fn open_at(world: &mut World, name: &str, tick: u64) {
+    open(world, name);
+    play_from(world, tick);
+}
+
+/// Asks an open viewer to seek to `tick` without pausing, as opening at a stage does.
+fn play_from(world: &mut World, tick: u64) {
+    let mut viewer = world.resource_mut::<Viewer>();
+    if viewer.open {
+        viewer.seek = Some(tick);
+        viewer.seek_plays = true;
+    }
 }
 
 /// [`open`] on a caller's store (the tests use a folder of their own).
@@ -416,15 +425,15 @@ fn replay_sim(replay: &Replay, def: &Arc<GameDef>) -> Result<Sim, String> {
         // The checkpoint travels to the sim unresolved: the sim looks its room up when it
         // starts (#1238).
         StartMode::FromSave(bytes) if h.replay_format > SAVE_SLOT_FORMAT => StartPoint::FromSave(
-            Checkpoint::decode(bytes)
-                .map_err(|e| format!("the replay's checkpoint does not decode: {e}"))?,
+            Checkpoint::decode(bytes).map_err(|e| format!("the replay's checkpoint does not decode: {e}"))?,
         ),
         StartMode::FromSave(bytes) => {
             let slot = SaveSlot::decode(bytes)
                 .map_err(|e| format!("the replay's save slot does not decode: {e}"))?;
-            StartPoint::FromSave(Checkpoint::from_slot(def, &slot).map_err(|e| {
-                format!("the replay's save slot does not resolve: {e}")
-            })?)
+            StartPoint::FromSave(
+                Checkpoint::from_slot(def, &slot)
+                    .map_err(|e| format!("the replay's save slot does not resolve: {e}"))?,
+            )
         }
     };
     let seed = u32::try_from(h.rng_seed)
@@ -529,7 +538,7 @@ pub(crate) fn drive(
     let mut drain = |output: &[OutputEvent], audible: bool| outputs.drain(output, audible);
     let mut tick = viewer.tick;
     if let Some(target) = viewer.seek.take() {
-        viewer.playing = false;
+        viewer.playing = std::mem::take(&mut viewer.seek_plays);
         viewer.accum = 0.0;
         match viewing.seek(&mut game.sim, &mut tick, target, &mut drain) {
             Ok(()) => {}
@@ -541,8 +550,7 @@ pub(crate) fn drive(
         viewer.accum = 0.0;
         return;
     }
-    viewer.accum +=
-        f64::from(time.delta_secs()) * f64::from(viewer.rate) * f64::from(SPEEDS[viewer.speed]);
+    viewer.accum += f64::from(time.delta_secs()) * f64::from(viewer.rate) * f64::from(SPEEDS[viewer.speed]);
     let ticks = viewer.accum.floor() as u64;
     viewer.accum -= ticks as f64;
     if ticks == 0 {
@@ -642,6 +650,12 @@ pub(crate) fn opened_for_test() -> Viewer {
 #[cfg(test)]
 pub(crate) fn open_for_test(world: &mut World, store: &Store, name: &str) {
     open_from(world, store, name);
+}
+
+#[cfg(test)]
+pub(crate) fn open_at_for_test(world: &mut World, store: &Store, name: &str, tick: u64) {
+    open_from(world, store, name);
+    play_from(world, tick);
 }
 
 #[cfg(test)]
@@ -778,7 +792,11 @@ fn ensure_ui(mut commands: Commands, mut viewer: ResMut<Viewer>) {
                                 UiText::Time,
                             ));
                             left.spawn((
-                                text(crate::locale::text("viewer_playing"), Type::barlow(14.0, 600), tokens::SOFT),
+                                text(
+                                    crate::locale::text("viewer_playing"),
+                                    Type::barlow(14.0, 600),
+                                    tokens::SOFT,
+                                ),
                                 TextLayout::no_wrap(),
                                 UiText::State,
                             ));
@@ -828,7 +846,14 @@ fn sync_ui(
                 fmt_ticks(viewer.total, viewer.rate)
             ),
             UiText::State => viewer.error.as_ref().map_or_else(
-                || crate::locale::text(if viewer.playing { "viewer_playing" } else { "viewer_paused" }).to_owned(),
+                || {
+                    crate::locale::text(if viewer.playing {
+                        "viewer_playing"
+                    } else {
+                        "viewer_paused"
+                    })
+                    .to_owned()
+                },
                 |_| crate::locale::text("viewer_unverified").to_owned(),
             ),
             UiText::Speed => format!("{}x", SPEEDS[viewer.speed]),
@@ -1090,6 +1115,44 @@ mod tests {
         seek(&mut viewing, &mut sim, &mut tick, total).expect("the replay verifies");
         assert_eq!(tick, 600);
         assert_eq!(sim.state_hash(), replay.trailer.final_hash);
+    }
+
+    /// Opening at a stage start (Watch your PB, m5 I2, #1576): the first update re-simulates to
+    /// the tick and plays on from there.
+    #[test]
+    fn open_at_seeks_to_the_given_tick_and_plays_on() {
+        let pkg = demo();
+        let replay = recorded(&pkg);
+        let dir = std::env::temp_dir().join(format!("iwbtg-viewer-open-at-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = Store::at(dir.clone());
+        let name = "replays/demo/pb.iwbr";
+        store.write(name, &replay.encode().unwrap()).unwrap();
+        let live = Sim::new(
+            Arc::clone(&pkg.def),
+            SimOptions {
+                start: StartPoint::NewGame { difficulty: 0 },
+                seed: 0,
+                dll_mode: DllMode::Model,
+                mode: PlayMode::Original,
+                map: None,
+            },
+        )
+        .unwrap();
+        let mut app = App::new();
+        app.init_resource::<Time>()
+            .insert_resource(crate::audio::Queue::new(0))
+            .init_resource::<crate::audio::Shake>()
+            .init_resource::<Viewer>()
+            .insert_resource(LoadedPackage { pkg, path: dir })
+            .add_systems(Update, drive);
+        app.world_mut().insert_non_send(crate::view::Game { sim: live });
+        open_at_for_test(app.world_mut(), &store, name, 250);
+        app.update();
+        let viewer = app.world().resource::<Viewer>();
+        assert_eq!(viewer.progress_for_test().0, 250);
+        assert!(viewer.playing, "it plays on from the stage");
     }
 
     /// Scrubbing lands on the same state whether it arrives from the start, a keyframe or back;
