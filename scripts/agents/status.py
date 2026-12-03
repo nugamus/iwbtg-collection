@@ -57,7 +57,9 @@ def main():
             plus, minus, files = pr['additions'], pr['deletions'], pr['changedFiles']
             where = f"[#{pr['number']}](https://github.com/{GH[repo]}/pull/{pr['number']}) {pr['state'].lower()}"
         elif os.path.isdir(tree):
-            stat = run('git', 'diff', '--shortstat', 'origin/main', cwd=tree)
+            # From where the branch left main, so later commits on main do not count as deletions.
+            base = run('git', 'merge-base', 'origin/main', 'HEAD', cwd=tree)
+            stat = run('git', 'diff', '--shortstat', base, cwd=tree)
             get = lambda w: int((re.search(rf'(\d+) {w}', stat) or [0, 0])[1])
             plus, minus, files, where = get('insertion'), get('deletion'), get('file'), 'not pushed'
         else:
