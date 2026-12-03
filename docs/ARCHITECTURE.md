@@ -105,7 +105,8 @@ volumes do in a run is not in these numbers.
 ## Server (`crates/server`)
 
 axum + SQLite (WAL, migrations in `crates/server/migrations/`). Routes: accounts (Argon2id,
-sessions, CSRF, rate limits, password reset by mail), `GET /catalog.json` and
+sessions with sign-out and expiry cleanup, CSRF, rate limits, password reset by mail),
+`GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
 `GET /removals.json`, and a Tailnet-only admin queue with TOTP. A soft-deleted account keeps its
