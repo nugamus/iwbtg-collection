@@ -1515,3 +1515,38 @@ timeline = \"b\"
     .unwrap_err();
     assert!(format!("{e:?}").contains("`timeline` must be a string"));
 }
+
+/// The bare `bow` built-in is persistent by default (ROOM-017), so the Medium ribbon survives a
+/// room change; only the kid and the bow are.
+#[test]
+fn bare_bow_is_persistent_by_default() {
+    let (def, _) = load_ok(&package(|_| {}), STRICT);
+    assert!(kind_named(&def, "bow").1.persistent);
+    assert!(!kind_named(&def, "save").1.persistent);
+}
+
+/// An object file's `persistent = false` still overrides the bow's default, and an object base
+/// `kid` keeps the kid's persistent default.
+#[test]
+fn an_object_file_can_unset_the_bows_persistent_default() {
+    let (def, _) = load_ok(
+        &package(|f| {
+            let text = manifest(ORDER, "").replace(
+                "\"bow\", \"playerface\"",
+                "\"bow\", \"@bow_plain\", \"@kid_plain\", \"playerface\"",
+            );
+            set(f, "game.toml", text);
+            f.push((
+                "objects/bow_plain.toml".into(),
+                b"base = \"bow\"\npersistent = false\n".to_vec(),
+            ));
+            f.push((
+                "objects/kid_plain.toml".into(),
+                b"base = \"kid\"\nsprite = \"kid\"\nmask = \"kid_mask\"\n".to_vec(),
+            ));
+        }),
+        STRICT,
+    );
+    assert!(!kind_named(&def, "@bow_plain").1.persistent);
+    assert!(kind_named(&def, "@kid_plain").1.persistent);
+}
