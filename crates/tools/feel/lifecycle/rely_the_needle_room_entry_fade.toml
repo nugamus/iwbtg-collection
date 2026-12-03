@@ -1,0 +1,56 @@
+# rely_the_needle's play-room entry fade (A1 family): the original's persistent `world` creates
+# `objRestartBlack` in Room Start of every play room (not the boot, title, menu or select rooms),
+# a full-view black overlay at alpha 0.6 that loses 0.1 per Step and destroys itself at or below
+# 0, so each screen fades in from black over six ticks. The player sees the fade, so its lifetime
+# and alpha ramp are the assertions. Evidence: spec RTN-006, RTN-041, RTN-052 and the recorder
+# trace t-dead-1-a, where the overlay is created on frame 2, steps on frames 2-7 and is gone on
+# frame 8 (trace frame f is the state at tick f + 1).
+id = "lifecycle/rely_the_needle_room_entry_fade"
+impact = "F2"
+package = "rely_the_needle"
+start = { room = "room_1", difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:rely-the-needle-4-2/t-dead-1-a", "spec:RTN-006", "spec:RTN-041", "spec:RTN-052"]
+
+inputs = """
+frame 20: end
+"""
+
+# The overlay is created in the room-start phase, so tick 0 (the first sample) already has it at
+# its Create alpha 0.6.
+[[assert]]
+tick = 0
+room = "room_1"
+"instance_number(@restart_black)" = { exact = 1.0 }
+"@restart_black.image_alpha" = { exact = 0.6 }
+
+# The first Step is tick 1: one fade step per tick, 0.1 each.
+[[assert]]
+tick = 1
+"@restart_black.image_alpha" = { exact = 0.5 }
+
+[[assert]]
+tick = 2
+"@restart_black.image_alpha" = { within = 0.000001, of = 0.4, why = "one 0.1 Step per tick; the tolerance hides f64 subtraction noise, not a different ramp" }
+
+[[assert]]
+tick = 3
+"@restart_black.image_alpha" = { within = 0.000001, of = 0.3, why = "one 0.1 Step per tick; the tolerance hides f64 subtraction noise, not a different ramp" }
+
+[[assert]]
+tick = 4
+"@restart_black.image_alpha" = { within = 0.000001, of = 0.2, why = "one 0.1 Step per tick; the tolerance hides f64 subtraction noise, not a different ramp" }
+
+[[assert]]
+tick = 5
+"instance_number(@restart_black)" = { exact = 1.0 }
+"@restart_black.image_alpha" = { within = 0.000001, of = 0.1, why = "one 0.1 Step per tick; the tolerance hides f64 subtraction noise, not a different ramp" }
+
+# The 6th Step reaches 0 and destroys it: the screen is fully clear and the run continues.
+[[assert]]
+tick = 6
+status = "running"
+"instance_number(@restart_black)" = { exact = 0.0 }
+"@restart_black.image_alpha" = { exact = 0.0 }

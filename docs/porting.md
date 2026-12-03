@@ -92,11 +92,18 @@ id is a load error with file, line and column.
    File it instead of hand-patching every package.
 4. **Fill the rest**: objects as built-in presets, unique behaviour as scripts
    ([scripts](format/scripts.md), [script API](format/script-api.md)). Port the menus, selects and
-   ending for Classic too. Run `iwbtg pkg check <game>/package` after each script.
+   ending for Classic too. Run `iwbtg pkg check <game>/package` after each script. Wire the audio
+   as part of this step: name the package's sound ids in `physics.toml` `[sounds]` for the roles
+   the original plays (`jump`, `double_jump`, `shoot`, `vine_kick`, `death`; leave `death` out on
+   the Kaenbyou engine, whose delayed death sound is separate), and place the `music` built-in in
+   every room that loops a track (`track`, `mode = "every_step_if_not_playing"`; `SoundState`
+   survives a room change, so one track plays across rooms and restarts only after it stops).
 5. **Prove it against the original.** Recordings of the original (the owner plays short pieces in
    the research recorder) become trace cases in `crates/tools/cases/<game>/` and feel contracts in
    `crates/tools/feel/`. `IWBTG_RESEARCH=../research IWBTG_GAMES=../games cargo xtask test replay`
-   must stay green. Fix the sim, the package or the converter, never the trace.
+   must stay green, and `IWBTG_RESEARCH=../research IWBTG_GAMES=../games cargo xtask fidelity`
+   runs those cases on the port itself. Fix the sim, the package or the converter, never the
+   trace.
 6. **Record a full clear** in our port (the owner or a tester). `iwbtg replay verify
    <game>/package <replay>` must print `verified`.
 7. **Playtest.** The owner plays both modes. Every difference they see is fixed or written in

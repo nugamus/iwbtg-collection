@@ -1047,7 +1047,12 @@ fn card(world: &mut World) -> page::Card {
             .map(|k| crate::bindings::key_name(*k))
             .unwrap_or_else(|| fallback.to_owned())
     };
-    let save_hint = crate::save_hint::text(def, &key(Action::Skip, "S"), &key(Action::Shoot, "Z"));
+    let save_hint = crate::save_hint::text_for_mode(
+        classic,
+        def,
+        &key(Action::Skip, "S"),
+        &key(Action::Shoot, "Z"),
+    );
     page::Card {
         classic,
         title,
@@ -1942,5 +1947,25 @@ mod tests {
         assert_eq!(mode, iwbtg_sim::stripped::PlayMode::Original);
         assert!(start.is_some(), "from a start point");
         assert!(practice, "it opens as practice");
+    }
+
+    /// #1805: the card's save line follows the run mode: Classic keeps the package's sentence, a
+    /// Time Attack run promises nothing kept.
+    #[test]
+    fn the_card_hint_follows_the_run_mode() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
+        let pkg = crate::package::open(&dir, false).unwrap();
+        let hint = |classic: bool| {
+            let mut world = crate::view::test_world(&pkg);
+            world.insert_resource(Menu { classic, ..default() });
+            card(&mut world).save_hint.unwrap()
+        };
+        assert_eq!(hint(true), "Press S or Z on a save point to save");
+        let ta = hint(false);
+        assert_eq!(
+            ta,
+            "A save point keeps your place for a retry; nothing is kept between runs"
+        );
+        assert!(!ta.contains("to save"), "{ta}");
     }
 }

@@ -65,10 +65,10 @@ pub fn parse_baseline(text: &str) -> Result<Statuses, String> {
 pub const FIDELITY_HEADER: &str = "# Fidelity baseline (#785): every trace case's status on the converter packages.\n\
                                     # Written by `cargo xtask test replay --bless`; names and statuses only.\n";
 
-/// Writes the fidelity baseline file.
-pub fn format_baseline(statuses: &Statuses) -> String {
-    format_baseline_with(FIDELITY_HEADER, statuses)
-}
+/// The port fidelity baseline's header (#1725): the games-repo ports, with the converter output
+/// covering ids that have no port yet.
+pub const PORT_HEADER: &str = "# Port fidelity baseline (#1725): every trace case's status on the games-repo ports.\n\
+                               # Written by `cargo xtask fidelity --bless`; names and statuses only. The converter output covers ids with no port.\n";
 
 /// Writes a baseline file under `header`.
 pub fn format_baseline_with(header: &str, statuses: &Statuses) -> String {
@@ -150,7 +150,10 @@ mod tests {
     #[test]
     fn the_baseline_round_trips() {
         let s = st(&[("a/x", Status::Ok), ("a/y", Status::Open), ("b/z", Status::Fail)]);
-        assert_eq!(parse_baseline(&format_baseline(&s)).unwrap(), s);
+        assert_eq!(
+            parse_baseline(&format_baseline_with(FIDELITY_HEADER, &s)).unwrap(),
+            s
+        );
         assert!(parse_baseline("a/x MAYBE").is_err());
         assert!(parse_baseline("a/x").is_err());
     }
