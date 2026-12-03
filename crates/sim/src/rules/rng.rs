@@ -5,6 +5,11 @@
 //! `draw`, `script`) so a visual effect cannot perturb gameplay. The layout is a ruleset value;
 //! the stream state lives in the hashed [`crate::rng::RngStreams`]. A package selects the ruleset
 //! (#1160); until then every package runs [`RngRules::gm8`] and the draw order does not move.
+//!
+//! [`RngRules::standard`] is reachable only through the test-only rules value today: `run_rules`
+//! returns the `gm8` defaults and `crates/format/src/compat.rs` knows only `gm8`. The split
+//! layout (and the particle draws on its `effects` stream, #1288) is therefore test-only until the
+//! `standard` ruleset work selects it.
 
 /// Rules for the random-number streams.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]

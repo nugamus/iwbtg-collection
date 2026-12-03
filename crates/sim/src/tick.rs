@@ -19,6 +19,7 @@ use crate::input::InputFrame;
 use crate::motion::{self, MotionEvents};
 use crate::num::Real;
 use crate::room::{self, RoomRequest};
+use crate::rules::rng::StreamLayout;
 use crate::rules::tick::{
     AnimSlot, BoundarySlot, ClockPolicy, DirectLatch, PrevCapture, TickRules, TimelineSlot, TimingRules,
 };
@@ -263,12 +264,25 @@ fn phase_plan(prev: PrevCapture, boundary: BoundarySlot, timing: &TimingRules) -
 /// `NumRules::particles_draw_rng` (on in engine_rev 0). A tick that a room request ended at an earlier row skips it
 /// with End Step and Draw, and live particles do not age that tick (Confirmed (recorder),
 /// CLONE_SPEC "Particle draw rules" item 9, research#181).
+///
+/// The draws come from the `effects` stream under [`StreamLayout::Split`] (`standard`) and from
+/// `rng` under [`StreamLayout::Shared`] (`gm8`), so a particle burst cannot shift a gameplay
+/// decision in `standard`.
 fn particle_update(ctx: &mut Ctx) -> Result<(), SimError> {
     if !ctx.rules.num.particles_draw_rng {
         return Ok(());
     }
-    let w = &mut *ctx.w;
-    w.particles.update(&mut w.rng)
+    let World {
+        particles,
+        rng,
+        streams,
+        ..
+    } = &mut *ctx.w;
+    let source = match streams.layout {
+        StreamLayout::Shared => rng,
+        StreamLayout::Split => &mut streams.effects,
+    };
+    particles.update(source)
 }
 
 /// One second on the run's clock, in ticks (R30, decision 0005).

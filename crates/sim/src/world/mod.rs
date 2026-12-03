@@ -66,7 +66,9 @@ pub struct World {
     pub globals: BTreeMap<VarId, Value>,
     /// Engine state that is not per instance, split by owner (docs/ARCHITECTURE.md).
     pub engine: EngineGlobals,
-    /// The gameplay random generator; the shared stream under `gm8`.
+    /// The gameplay random generator; the shared stream under `gm8`. Under `standard` it is only
+    /// the `gameplay` stream, and effects (blood, playerface, particles) draw from
+    /// [`streams.effects`](crate::rng::RngStreams::effects).
     pub rng: Rng,
     /// The named streams a split layout adds (decision 0005, N10). Hashed: a replay observes the
     /// layout and each stream's state. Under `Shared` they are seeded but never read.
@@ -94,7 +96,7 @@ pub struct World {
     pub timing: TimingState,
     /// Particle types, systems, emitters and the live particles that still draw (N10, #764):
     /// `Particles::update` runs after End Step when `NumRules::particles_draw_rng` is set. Hashed,
-    /// because the update draws from `rng`.
+    /// because the update draws from `rng` (`streams.effects` under `standard`).
     #[serde(default)]
     pub particles: Particles,
     /// The `particles/<id>.toml` definition each `particle_system` built-in's system was built
