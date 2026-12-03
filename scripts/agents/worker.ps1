@@ -94,7 +94,8 @@ $rows = foreach ($job in $jobs) {
     $r = Receive-Job $job
     $n = $job.Name.Split('-')[-1]
     $log = Join-Path $Logs "$($job.Name).json"
-    $text = if (Test-Path $log) { Get-Content -Raw $log } else { '' }
+    # A killed run leaves an empty log, and Get-Content -Raw returns null for an empty file.
+    $text = if (Test-Path $log) { [string](Get-Content -Raw $log) } else { '' }
     $json = $null
     $start = $text.IndexOf('{"')
     if ($start -ge 0) { try { $json = $text.Substring($start) | ConvertFrom-Json } catch {} }
