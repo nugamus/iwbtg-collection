@@ -65,7 +65,7 @@ impl Rig {
     }
 
     fn play(&mut self, s: SoundId, looping: bool) {
-        self.with(|c| sound::play(c, s, looping).unwrap());
+        self.with(|c| sound::play(c, s, looping, 0).unwrap());
     }
 
     fn playing(&self, s: SoundId) -> bool {
@@ -152,12 +152,14 @@ fn an_unknown_length_one_shot_plays_until_stopped() {
                 target: SoundTarget::Builtin(fx),
                 looping: false,
                 length_ticks: 0,
+                from_ticks: 0,
                 tick: 3,
             },
             SoundOutput::Play {
                 target: SoundTarget::Builtin(bgm),
                 looping: false,
                 length_ticks: 0,
+                from_ticks: 0,
                 tick: 3,
             },
         ]
@@ -262,7 +264,7 @@ fn isplaying_latency_s1_delays_the_start_only() {
 fn unknown_sound_is_an_error_and_not_playing() {
     let mut g = rig(DllMode::Model);
     let bad = SoundId(99);
-    assert!(g.with(|c| sound::play(c, bad, false)).is_err());
+    assert!(g.with(|c| sound::play(c, bad, false, 0)).is_err());
     assert!(!g.playing(bad));
 }
 
@@ -313,6 +315,7 @@ fn play_events_carry_the_call_tick_and_the_sound_length() {
             target: SoundTarget::Builtin(FX),
             looping: false,
             length_ticks: 10,
+            from_ticks: 0,
             tick: 7,
         }]
     );
@@ -325,6 +328,7 @@ fn play_events_carry_the_call_tick_and_the_sound_length() {
             target: SoundTarget::Builtin(BGM),
             looping: true,
             length_ticks: 100,
+            from_ticks: 0,
             tick: 12,
         }]
     );

@@ -365,7 +365,7 @@ mod tests {
                     1.0,
                     true,
                 ),
-                MusicSync::new(100.0, 1.0, 10.0),
+                MusicSync::new(100.0, 0.0, 1.0, 10.0),
             ))
             .id();
         app.update();
@@ -383,7 +383,7 @@ mod tests {
 
     #[test]
     fn a_tune_paused_while_held_starts_paused_at_its_held_place() {
-        let mut sync = MusicSync::new(0.0, 1.0, 100.0);
+        let mut sync = MusicSync::new(0.0, 0.0, 1.0, 100.0);
         sync.set_paused(100.0, 50.0, true);
         // Paused at 2 s; the lock opens much later and the tune is still at 2 s.
         assert!((sync.expected(1000.0, 50.0) - 2.0).abs() < 1e-9);

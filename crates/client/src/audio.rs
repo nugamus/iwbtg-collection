@@ -6,9 +6,9 @@
 
 pub mod unlock;
 
+use crate::time::{Duration, Instant};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
-use crate::time::{Duration, Instant};
 
 use bevy::audio::{
     AudioPlayer, AudioSink, AudioSinkPlayback, AudioSource, GlobalVolume, PlaybackMode, PlaybackSettings,
@@ -65,11 +65,7 @@ impl crate::registration::ClientModule for Registration {
         Ok(())
     }
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        _args: AudioArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, _args: AudioArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(AUDIO.get().expect("audio prepare ran").clone());
     }
 }
@@ -242,6 +238,8 @@ pub enum Cmd {
         looping: bool,
         /// The sound's length in ticks from the sim event (0 = unknown), for music sync.
         length_ticks: u32,
+        /// The track tick the voice starts from and loops from (0 for the start).
+        from_ticks: u32,
         volume: f32,
         speed: f32,
     },
@@ -336,6 +334,7 @@ impl Mixer {
                     looping: false,
                     // A script `emit` is a one-shot; it never carries music sync.
                     length_ticks: 0,
+                    from_ticks: 0,
                     volume: 1.0,
                     speed: 1.0,
                 })
@@ -357,6 +356,7 @@ impl Mixer {
                 target,
                 looping,
                 length_ticks,
+                from_ticks,
                 ..
             } => {
                 let sound = match target {
@@ -372,6 +372,7 @@ impl Mixer {
                     // The sim sends the duration with the event; the client never reads it back
                     // out of the package's sound table.
                     length_ticks: *length_ticks,
+                    from_ticks: *from_ticks,
                     volume: self.volume.get(target).unwrap_or_else(|| {
                         // A built-in sound starts at the volume its package gives it.
                         def.sounds
@@ -383,9 +384,7 @@ impl Mixer {
             }
             SoundOutput::Stop { target, .. } => vec![Cmd::Stop(*target)],
             SoundOutput::StopAll { adapter, .. } => vec![Cmd::StopAll { adapter: *adapter }],
-            SoundOutput::Pause {
-                target, paused, ..
-            } => vec![Cmd::Pause {
+            SoundOutput::Pause { target, paused, .. } => vec![Cmd::Pause {
                 target: *target,
                 paused: *paused,
             }],
@@ -576,11 +575,11 @@ pub struct MusicSync {
 
 impl MusicSync {
     /// A tune that starts now, at `tick` (counting the fraction of the tick the clock is into),
-    /// `length` seconds long.
-    pub fn new(tick: f64, speed: f64, length: f64) -> MusicSync {
+    /// `pos` seconds into its loop, `length` seconds long.
+    pub fn new(tick: f64, pos: f64, speed: f64, length: f64) -> MusicSync {
         MusicSync {
             anchor_tick: tick,
-            anchor_pos: 0.0,
+            anchor_pos: pos,
             speed,
             paused: false,
             length,
@@ -687,6 +686,7 @@ pub fn play(
                     sound,
                     looping,
                     length_ticks,
+                    from_ticks,
                     volume,
                     speed,
                 } => {
@@ -717,8 +717,11 @@ pub fn play(
                         }
                     };
                     // A looping tune with a known length follows the tick clock. The length comes
-                    // with the sim's event, not from the package's sound table.
+                    // with the sim's event, not from the package's sound table. The start offset
+                    // is the track tick a `play_music` call asked for, which Loop repeats each
+                    // turn.
                     let length = f64::from(length_ticks) / tick_rate;
+                    let start = f64::from(from_ticks) / tick_rate;
                     let settings = PlaybackSettings {
                         mode: if looping {
                             PlaybackMode::Loop
@@ -727,6 +730,7 @@ pub fn play(
                         },
                         volume: Volume::Linear(volume * gain),
                         speed: speed * clock,
+                        start_position: (from_ticks > 0).then(|| Duration::from_secs_f64(start)),
                         ..default()
                     };
                     let mut voice = if mode == unlock::Start::Hold {
@@ -739,10 +743,15 @@ pub fn play(
                             RUN_ONLY,
                         ))
                     } else {
-                        commands.spawn((AudioPlayer::new(handle), settings, Voice(target, gain, music), RUN_ONLY))
+                        commands.spawn((
+                            AudioPlayer::new(handle),
+                            settings,
+                            Voice(target, gain, music),
+                            RUN_ONLY,
+                        ))
                     };
                     if looping && length > 0.0 {
-                        voice.insert(MusicSync::new(now_tick, f64::from(speed), length));
+                        voice.insert(MusicSync::new(now_tick, start, f64::from(speed), length));
                     }
                 }
                 Cmd::Stop(t) => {
@@ -1022,11 +1031,19 @@ mod tests {
                 target: SoundTarget::Builtin(SoundId(0)),
                 looping: true,
                 length_ticks: 250,
+                from_ticks: 100,
                 tick: 9,
             }),
         );
         assert!(
-            matches!(cmds.as_slice(), [Cmd::Start { length_ticks: 250, .. }]),
+            matches!(
+                cmds.as_slice(),
+                [Cmd::Start {
+                    length_ticks: 250,
+                    from_ticks: 100,
+                    ..
+                }]
+            ),
             "{cmds:?}"
         );
     }
@@ -1034,9 +1051,19 @@ mod tests {
     const RATE: f64 = 50.0;
 
     #[test]
+    fn a_tune_with_a_start_offset_is_expected_there() {
+        // `play_music(#{ from_tick: 100 })` on a 50 Hz track starts the voice 2 s in, and the
+        // tick clock expects it there on the tick it starts and again after a whole loop.
+        let start = 100.0 / RATE;
+        let m = MusicSync::new(500.0, start, 1.0, 10.0);
+        assert!((m.expected(500.0, RATE) - 2.0).abs() < 1e-9);
+        assert!((m.expected(500.0 + 10.0 * RATE, RATE) - 2.0).abs() < 1e-9);
+    }
+
+    #[test]
     fn a_tune_on_the_beat_is_left_alone() {
         // A 10 s loop started at tick 100; at tick 400 (6 s in) the sink reads 6.01 s.
-        let mut m = MusicSync::new(100.0, 1.0, 10.0);
+        let mut m = MusicSync::new(100.0, 0.0, 1.0, 10.0);
         assert!((m.expected(400.0, RATE) - 6.0).abs() < 1e-9);
         assert_eq!(m.correction(400.0, RATE, 6.01), None);
         // One tick (20 ms) of drift is fine, and so are two ticks.
@@ -1048,7 +1075,7 @@ mod tests {
     fn a_lag_spike_is_seeked_back_to_the_tick_clock() {
         // The sim stalled for 0.5 s while the sound device kept playing: the tick clock is at
         // 6.0 s, the sink at 6.5 s.
-        let mut m = MusicSync::new(100.0, 1.0, 10.0);
+        let mut m = MusicSync::new(100.0, 0.0, 1.0, 10.0);
         let to = m.correction(400.0, RATE, 6.5).expect("seeks");
         assert!((to - 6.0).abs() < 1e-9);
         // It is left alone right after (the seek takes a moment to show).
@@ -1060,16 +1087,16 @@ mod tests {
     #[test]
     fn the_drift_is_measured_round_the_loop() {
         // Expected 0.01 s into the loop, the sink 0.01 s before the end of the last one: 20 ms off.
-        let mut m = MusicSync::new(0.0, 1.0, 10.0);
+        let mut m = MusicSync::new(0.0, 0.0, 1.0, 10.0);
         assert_eq!(m.correction(500.5, RATE, 9.99), None);
         // The other way round: expected 9.99, sink 0.01.
-        let mut m = MusicSync::new(0.0, 1.0, 10.0);
+        let mut m = MusicSync::new(0.0, 0.0, 1.0, 10.0);
         assert_eq!(m.correction(499.5, RATE, 0.0), None);
     }
 
     #[test]
     fn pitch_speeds_the_expected_position_and_a_pause_holds_it() {
-        let mut m = MusicSync::new(0.0, 1.0, 100.0);
+        let mut m = MusicSync::new(0.0, 0.0, 1.0, 100.0);
         // 2 s at normal speed, then double speed for 2 s of ticks: 2 + 4 = 6 s.
         m.set_speed(100.0, RATE, 2.0);
         assert!((m.expected(200.0, RATE) - 6.0).abs() < 1e-9);

@@ -114,6 +114,9 @@ pub enum SoundOutput {
         looping: bool,
         /// The sound's length in ticks (0 = unknown, plays until stopped).
         length_ticks: u32,
+        /// The track tick the play starts from, and every loop restarts there. 0 for a play
+        /// from the start; below `length_ticks` when that is known.
+        from_ticks: u32,
         /// The sim tick of the play call.
         tick: u64,
     },
@@ -206,13 +209,22 @@ fn sound_def(def: &GameDef, s: SoundId) -> Result<&SoundDef, SimError> {
 
 /// GML `sound_play` / `sound_loop`: starts a copy at the current tick.
 ///
+/// `from_ticks` is the track tick the play starts from on the client's output (`play_music`'s
+/// `from_tick`); the sim's copy still starts at `now`, so `sound_isplaying` and the state hash do
+/// not change. A known length wraps it, so every loop restarts inside the track.
+///
 /// MULTIMEDIA: if a MULTIMEDIA copy plays, another sound stops it first or is ignored (S2); the
 /// same sound is ignored or restarted (S3). Normal sounds overlap freely, copies of one sound
 /// included.
-pub fn play(ctx: &mut Ctx, s: SoundId, looping: bool) -> Result<(), SimError> {
+pub fn play(ctx: &mut Ctx, s: SoundId, looping: bool, from_ticks: u32) -> Result<(), SimError> {
     let sd = sound_def(ctx.def, s)?;
     let multimedia = sd.kind == SoundKind::Multimedia;
     let length_ticks = sd.length_ticks;
+    let from_ticks = if length_ticks > 0 {
+        from_ticks % length_ticks
+    } else {
+        from_ticks
+    };
     let now = ctx.w.tick;
     drop_ended(&mut ctx.w.sound, now);
     if multimedia && let Some(pos) = ctx.w.sound.copies.iter().position(|c| c.multimedia) {
@@ -246,6 +258,7 @@ pub fn play(ctx: &mut Ctx, s: SoundId, looping: bool) -> Result<(), SimError> {
             target: SoundTarget::Builtin(s),
             looping,
             length_ticks,
+            from_ticks,
             tick: now,
         },
     );

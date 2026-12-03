@@ -1440,18 +1440,26 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     engine.register_fn("play_sound", move |name: ImmutableString| -> Res<()> {
         s.with_ctx(|ctx| {
             let id = sound_id(ctx.def, &name)?;
-            crate::sound::play(ctx, id, false).map_err(sim_err)
+            crate::sound::play(ctx, id, false, 0).map_err(sim_err)
         })?
     });
     let s = Rc::clone(shared);
     docs.add(
         "play_music",
-        "Plays a music track of the package in a loop; another playing music track stops or blocks it by the run's MULTIMEDIA rule. An unknown name is an error.",
+        "Plays a music track of the package in a loop; another playing music track stops or blocks it by the run's MULTIMEDIA rule. The options map takes `from_tick`, a whole, non-negative track tick to start and loop from (0; a known length wraps it). An unknown name, key or value is an error.",
     );
     engine.register_fn("play_music", move |name: ImmutableString| -> Res<()> {
         s.with_ctx(|ctx| {
             let id = sound_id(ctx.def, &name)?;
-            crate::sound::play(ctx, id, true).map_err(sim_err)
+            crate::sound::play(ctx, id, true, 0).map_err(sim_err)
+        })?
+    });
+    let s = Rc::clone(shared);
+    engine.register_fn("play_music", move |name: ImmutableString, opts: Map| -> Res<()> {
+        let from = from_tick(&opts)?;
+        s.with_ctx(|ctx| {
+            let id = sound_id(ctx.def, &name)?;
+            crate::sound::play(ctx, id, true, from).map_err(sim_err)
         })?
     });
     let s = Rc::clone(shared);
@@ -1488,6 +1496,30 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
             }));
         })
     });
+}
+
+/// `play_music`'s options: `from_tick`, a whole, non-negative track tick. Only that key is taken.
+fn from_tick(opts: &Map) -> Res<u32> {
+    if let Some(k) = opts.keys().find(|k| k.as_str() != "from_tick") {
+        return Err(runtime_error(format!(
+            "play_music: unknown option `{k}` (only `from_tick` is taken)"
+        )));
+    }
+    let v = opts
+        .get("from_tick")
+        .ok_or_else(|| runtime_error("play_music: the options take `from_tick`"))?;
+    let n = num(v, "play_music from_tick")?;
+    if !n.is_finite() || n < 0.0 || n.fract() != 0.0 {
+        return Err(runtime_error(format!(
+            "play_music: `from_tick` must be a whole, non-negative number, got {n}"
+        )));
+    }
+    #[allow(
+        clippy::cast_possible_truncation,
+        clippy::cast_sign_loss,
+        reason = "checked non-negative and finite; the cast saturates"
+    )]
+    Ok(n as u32)
 }
 
 fn host_tick(host: &super::host::Host) -> crate::rules::TickRules {

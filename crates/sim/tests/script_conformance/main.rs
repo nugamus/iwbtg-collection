@@ -15,6 +15,8 @@ use iwbtg_sim::script::host::Iws;
 
 #[path = "arrays.rs"]
 mod arrays;
+#[path = "audio.rs"]
+mod audio;
 #[path = "bounce.rs"]
 mod bounce;
 #[path = "collision.rs"]
