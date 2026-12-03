@@ -27,7 +27,9 @@ without running the original. This page is for whoever does that work. Agents al
   everything the original allows during play: secrets, items, shortcuts and detours that only
   waste time. It disables only what ends a run without finishing it or makes its timing unclear;
   a warp back to an earlier stage is disabled unless it leads only to the stage the run goes to
-  next. Each difficulty is its own map (board). A long linear game splits every ~10 stages plus
+  next. Every port audits its warps first: `PORT.md` lists each warp, teleport, `room_goto`, hub
+  exit and warp key with where it leads, when it is available and how Time Attack handles it, so
+  no route skips a boss or required content. In a hub game the map's end requires every area. Each difficulty is its own map (board). A long linear game splits every ~10 stages plus
   each boss; other games split per area.
 
 A port is not done until Classic boots the original's own title and plays through to its
