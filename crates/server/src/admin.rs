@@ -192,7 +192,7 @@ async fn unlock(
     }
 }
 
-/// `POST /review/{run_id}`: clear, ask for video, or quarantine.
+/// `POST /review/{run_id}`: clear, ask for video, quarantine, or ban.
 async fn review(
     State(state): State<AppState>,
     Extension(config): Extension<AdminConfig>,
@@ -219,20 +219,44 @@ async fn review(
         "clear" => "cleared",
         "request_video" => "video_requested",
         "quarantine" => "quarantined",
+        "ban" => "banned",
         other => return (StatusCode::BAD_REQUEST, format!("unknown action {other:?}")).into_response(),
     };
-    let exists: Option<i64> = match sqlx::query_scalar("SELECT 1 FROM runs WHERE id = ?1")
+    let decided = matches!(review_state, "cleared" | "quarantined" | "banned");
+    let mut transaction = match state.pool.begin().await {
+        Ok(transaction) => transaction,
+        Err(err) => return internal(err, "begin the review"),
+    };
+    let account_id: Option<i64> = match sqlx::query_scalar("SELECT account_id FROM runs WHERE id = ?1")
         .bind(run_id)
-        .fetch_optional(&state.pool)
+        .fetch_optional(&mut *transaction)
         .await
     {
         Ok(row) => row,
         Err(err) => return internal(err, "look up the reviewed run"),
     };
-    if exists.is_none() {
+    let Some(account_id) = account_id else {
         return (StatusCode::NOT_FOUND, "no such run").into_response();
+    };
+    if review_state == "banned" {
+        // Only this action writes `banned_at`. Deleting the sessions stops a token issued before
+        // the ban, so a later unban cannot revive it.
+        if let Err(err) =
+            sqlx::query("UPDATE accounts SET banned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1")
+                .bind(account_id)
+                .execute(&mut *transaction)
+                .await
+        {
+            return internal(err, "ban the account");
+        }
+        if let Err(err) = sqlx::query("DELETE FROM sessions WHERE account_id = ?1")
+            .bind(account_id)
+            .execute(&mut *transaction)
+            .await
+        {
+            return internal(err, "end the banned account's sessions");
+        }
     }
-    let decided = matches!(review_state, "cleared" | "quarantined");
     if let Err(err) = sqlx::query(
         "INSERT INTO run_reviews (run_id, state, note, reviewer_id, decided_at)
          VALUES (?1, ?2, ?3, ?4, CASE WHEN ?5 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE NULL END)
@@ -247,10 +271,13 @@ async fn review(
     .bind(form.note.as_deref().filter(|note| !note.trim().is_empty()))
     .bind(session.account_id)
     .bind(decided)
-    .execute(&state.pool)
+    .execute(&mut *transaction)
     .await
     {
         return internal(err, "record the review");
+    }
+    if let Err(err) = transaction.commit().await {
+        return internal(err, "commit the review");
     }
     Redirect::to("/").into_response()
 }
@@ -300,8 +327,9 @@ async fn load_queue(pool: &SqlitePool) -> Result<Vec<QueueRow>, sqlx::Error> {
          FROM runs r
          JOIN accounts a ON a.id = r.account_id
          LEFT JOIN run_reviews rv ON rv.run_id = r.id
-         WHERE EXISTS (SELECT 1 FROM run_flags f WHERE f.run_id = r.id)
-            OR r.id IN (SELECT id FROM ranked WHERE place <= ?1)
+         WHERE a.banned_at IS NULL
+           AND (EXISTS (SELECT 1 FROM run_flags f WHERE f.run_id = r.id)
+                OR r.id IN (SELECT id FROM ranked WHERE place <= ?1))
          ORDER BY CASE COALESCE(rv.state, 'pending')
                       WHEN 'pending' THEN 0
                       WHEN 'video_requested' THEN 1
@@ -416,7 +444,8 @@ fn render_queue(rows: &[QueueRow], csrf: &str) -> String {
                  <select name=\"action\">\
                  <option value=\"clear\">Clear</option>\
                  <option value=\"request_video\">Request video</option>\
-                 <option value=\"quarantine\">Quarantine</option></select>\
+                 <option value=\"quarantine\">Quarantine</option>\
+                 <option value=\"ban\">Ban</option></select>\
                  <input name=\"note\" placeholder=\"note\" size=\"12\">\
                  <button type=\"submit\">Apply</button></form></td></tr>",
                 id = row.id,
