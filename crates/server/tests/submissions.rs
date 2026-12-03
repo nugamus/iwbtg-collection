@@ -14,7 +14,7 @@ use iwbtg_sim::mods::ModSet;
 use iwbtg_sim::replay::{Header, MAGIC, REPLAY_FORMAT, Replay, StartMode, Trailer};
 use iwbtg_sim::stripped::PlayMode;
 
-use crate::support::TempDir;
+use crate::support::{TempDir, hash_slot};
 
 const PASSWORD: &str = "fifteen chars!!";
 const GAMEPLAY_HASH: [u8; 32] = [7; 32];
@@ -66,6 +66,7 @@ async fn fixture(tag: &str) -> (TempDir, SqlitePool, Router) {
 }
 
 async fn post_json(router: &Router, uri: &str, ip: &str, body: Value) -> (StatusCode, HeaderMap, Value) {
+    let _hash_slot = hash_slot().await;
     let response = router
         .clone()
         .oneshot(
