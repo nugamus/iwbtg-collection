@@ -166,7 +166,8 @@ fn load_game_enters_the_saved_room_at_the_saved_spot() {
         "the kid is at the saved spot"
     );
     assert_eq!(
-        s.world().engine.run.difficulty, 2,
+        s.world().engine.run.difficulty,
+        2,
         "the save's difficulty is applied"
     );
 }
