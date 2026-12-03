@@ -970,6 +970,14 @@
             "null"
           ]
         },
+        "release_date": {
+          "default": null,
+          "description": "The original's release, credited on the details page (docs/format/game-metadata.md).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "url": {
           "description": "Original game page.",
           "type": "string"
