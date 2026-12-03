@@ -878,7 +878,7 @@ fn meet_near(
     // The last inner instance reached: later gathers continue after it.
     let mut after: Option<(u16, InstId)> = None;
     'gather: loop {
-        let mut inner: Vec<(u16, InstId)> = pairs::near(ctx, a)
+        let mut inner: Vec<(u16, InstId)> = pairs::near(ctx, a, classes, mine)
             .into_iter()
             .filter_map(|b| members.key(a, rank, classes, mine, b))
             .filter(|k| after.is_none_or(|last| *k > last))
