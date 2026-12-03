@@ -875,7 +875,7 @@ mod tests {
     use crate::case::{CaseStart, SetupEntry};
     use iwbtg_sim::def::testing::GameDefBuilder;
     use iwbtg_sim::def::{Builtin, KindDef, RoomDef, VarId};
-    use iwbtg_sim::probe::{FieldRef, FixedColumn, KeyRead, SaveField};
+    use iwbtg_sim::probe::{FieldRef, FixedColumn, KeyRead, SaveField, SpriteField};
 
     fn def() -> GameDef {
         let mut b = GameDefBuilder::new("cases");
@@ -971,6 +971,7 @@ mod tests {
             "bbox_left",
             "keyboard_check(16)",
             "image_index",
+            "image_number",
         ]
         .map(String::from)
         .to_vec();
@@ -1000,6 +1001,10 @@ mod tests {
                 Some(Column::Field {
                     target: ProbeTarget::Row,
                     field: FieldRef::Fixed(FixedColumn::ImageIndex)
+                }),
+                Some(Column::Field {
+                    target: ProbeTarget::Row,
+                    field: FieldRef::Sprite(SpriteField::ImageNumber)
                 }),
             ]
         );
