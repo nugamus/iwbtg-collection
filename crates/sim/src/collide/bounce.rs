@@ -1,4 +1,5 @@
-//! `move_bounce_solid`, `move_bounce_all` and the Bounce action (register C14, U-MECH-5).
+//! `move_bounce_solid`, `move_bounce_all` and the Bounce action (register C14, U-MECH-5), plus the
+//! script API's `move_bounce(target, precise)` (#1535), which bounces against a collision target.
 //!
 //! Rule: research `specs/gm8/README.md`, GM8 runner motion, Confirmed (recorder),
 //! "Bounce" (traces `animus/tr-mech-04.md`, research#190). A bounce changes only `hspeed` and
@@ -19,7 +20,7 @@
 //! `num/trig.rs`). Still OPEN (research#8): the real runner, speed 0
 //! and negative speeds (the rule is applied as written).
 
-use super::query::{place_empty, place_free};
+use super::query::{Target, place_empty, place_free, place_meeting};
 use crate::error::SimError;
 use crate::num::{self, Real, lengthdir_x, lengthdir_y};
 use crate::rules::NumRules;
@@ -46,6 +47,26 @@ pub fn move_bounce_all(ctx: &mut Ctx, me: InstId, precise: bool) -> Result<(), S
 
 /// The Bounce action (precise, against): changes `me`'s `hspeed` and `vspeed` only.
 pub fn move_bounce(ctx: &mut Ctx, me: InstId, precise: bool, against: Against) -> Result<(), SimError> {
+    bounce(ctx, me, precise, Hit::Against(against))
+}
+
+/// The Bounce action against any collision target (#1535): a sample point is blocked when
+/// `place_meeting` finds an instance of `target` there, so `Target::Any` is `move_bounce_all`
+/// and a kind or role narrows the blockers. Changes `hspeed` and `vspeed` only.
+pub fn move_bounce_target(ctx: &mut Ctx, me: InstId, precise: bool, target: Target) -> Result<(), SimError> {
+    bounce(ctx, me, precise, Hit::Target(target))
+}
+
+/// What a sample point is tested against.
+#[derive(Clone, Copy)]
+enum Hit {
+    /// `place_free` (solids) or `place_empty` (all), as GML's Bounce action.
+    Against(Against),
+    /// `place_meeting` with a script collision target.
+    Target(Target),
+}
+
+fn bounce(ctx: &mut Ctx, me: InstId, precise: bool, hit: Hit) -> Result<(), SimError> {
     let inst = ctx
         .w
         .get(me)
@@ -55,9 +76,10 @@ pub fn move_bounce(ctx: &mut Ctx, me: InstId, precise: bool, against: Against) -
     let (speed, direction) = (inst.m.speed(), inst.m.direction());
     let blocked = |px: Real, py: Real| -> Result<bool, SimError> {
         let c: &Ctx = ctx;
-        Ok(!match against {
-            Against::Solid => place_free(c, me, px, py)?,
-            Against::All => place_empty(c, me, px, py)?,
+        Ok(match hit {
+            Hit::Against(Against::Solid) => !place_free(c, me, px, py)?,
+            Hit::Against(Against::All) => !place_empty(c, me, px, py)?,
+            Hit::Target(t) => place_meeting(c, me, px, py, t)?,
         })
     };
     if precise {
