@@ -458,6 +458,8 @@ fn set_alarm(_: Instance, _: ?, _: ?) -> ();
 
 fn set_flag(_: string, _: ?) -> ();
 
+fn set_kid_gravity(_: string) -> ();
+
 fn set_view_angle(_: ?, _: ?) -> ();
 
 fn set_view_enabled(_: ?, _: ?) -> ();
