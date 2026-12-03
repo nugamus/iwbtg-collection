@@ -20,6 +20,9 @@
 //!   { frame = 3, save = "deaths", value = 2.0 },
 //!   { frame = 3, destroy = "class:killer", rect = [-inf, -inf, 520, 260] }, # left <= x < right,
 //!                                    # top <= y < bottom: `with(playerKiller){if(x<520 && y<260)...}`
+//!   { frame = 3, create = "water", x = 320.0, y = 224.0,
+//!     params = { variant = 2 } },     # `instance_create(320, 224, water2)`: the params pick the
+//!                                    # derived kind, as a script spawn's do
 //! ]
 //! vars = { "player.x" = "kid.x" }   # original column -> probe expression in our names
 //! ignore = ["id", "sprite_index", "sprite_name", "mask_index"]
@@ -234,6 +237,18 @@ pub enum SetupWhat {
         /// `[left, top, right, bottom]` as f64 bits: `left <= x < right`, `top <= y < bottom`.
         rect: [u64; 4],
     },
+    /// Create an instance of a kind (`instance_create`).
+    Create {
+        /// A kind name.
+        kind: String,
+        /// The x, as f64 bits.
+        x: u64,
+        /// The y, as f64 bits.
+        y: u64,
+        /// Instance params (a variant selector, flags), in name order. A real stays a real and a
+        /// string a string; a TOML flag is written as its GML real 1 or 0.
+        params: BTreeMap<String, CaseValue>,
+    },
 }
 
 /// A setup value. Reals keep their exact bits, so cases compare with `Eq`.
@@ -330,6 +345,14 @@ struct RawSetup {
     destroy: Option<String>,
     #[serde(default)]
     rect: Option<[f64; 4]>,
+    #[serde(default)]
+    create: Option<String>,
+    #[serde(default)]
+    x: Option<f64>,
+    #[serde(default)]
+    y: Option<f64>,
+    #[serde(default)]
+    params: Option<BTreeMap<String, RawValue>>,
 }
 
 #[derive(Deserialize)]
@@ -381,23 +404,43 @@ impl TraceCase {
                 (None, None) => None,
                 _ => return invalid(format!("setup entry {}: `destroy` needs `rect`", i + 1)),
             };
-            let what = match (destroy, s.target, s.set, s.global, s.save, s.value) {
-                (Some(what), None, None, None, None, None) => what,
-                (None, Some(target), Some(set), None, None, None) => SetupWhat::Fields {
+            let create = match (s.create, s.x, s.y, s.params) {
+                (Some(kind), Some(x), Some(y), params) => Some(SetupWhat::Create {
+                    kind,
+                    x: x.to_bits(),
+                    y: y.to_bits(),
+                    params: params
+                        .unwrap_or_default()
+                        .into_iter()
+                        .map(|(k, v)| (k, v.into_case()))
+                        .collect(),
+                }),
+                (None, None, None, None) => None,
+                _ => {
+                    return invalid(format!(
+                        "setup entry {}: `create` needs `x` and `y`, and only `create` takes `params`",
+                        i + 1
+                    ));
+                }
+            };
+            let what = match (destroy, create, s.target, s.set, s.global, s.save, s.value) {
+                (Some(what), None, None, None, None, None, None) => what,
+                (None, Some(what), None, None, None, None, None) => what,
+                (None, None, Some(target), Some(set), None, None, None) => SetupWhat::Fields {
                     target,
                     set: set.into_iter().map(|(k, v)| (k, v.into_case())).collect(),
                 },
-                (None, None, None, Some(name), None, Some(value)) => SetupWhat::Global {
+                (None, None, None, None, Some(name), None, Some(value)) => SetupWhat::Global {
                     name,
                     value: value.into_case(),
                 },
-                (None, None, None, None, Some(field), Some(value)) => SetupWhat::Save {
+                (None, None, None, None, None, Some(field), Some(value)) => SetupWhat::Save {
                     field,
                     value: value.into_case(),
                 },
                 _ => {
                     return invalid(format!(
-                        "setup entry {}: expected `target` and `set`, `global` and `value`, `save` and `value`, or `destroy` and `rect`",
+                        "setup entry {}: expected `target` and `set`, `global` and `value`, `save` and `value`, `destroy` and `rect`, or `create` with `x` and `y`",
                         i + 1
                     ));
                 }
@@ -527,6 +570,22 @@ impl TraceCase {
                     SetupWhat::Destroy { target, rect } => {
                         let bounds: Vec<String> = rect.iter().map(|b| value(&CaseValue::Real(*b))).collect();
                         format!("destroy = {}, rect = [{}]", quote(target), bounds.join(", "))
+                    }
+                    SetupWhat::Create { kind, x, y, params } => {
+                        let mut body = format!(
+                            "create = {}, x = {}, y = {}",
+                            quote(kind),
+                            value(&CaseValue::Real(*x)),
+                            value(&CaseValue::Real(*y))
+                        );
+                        if !params.is_empty() {
+                            let fields: Vec<String> = params
+                                .iter()
+                                .map(|(k, v)| format!("{} = {}", key(k), value(v)))
+                                .collect();
+                            body.push_str(&format!(", params = {{ {} }}", fields.join(", ")));
+                        }
+                        body
                     }
                 };
                 let _ = writeln!(out, "  {{ frame = {}, {body} }},", s.frame);
@@ -688,6 +747,15 @@ mod tests {
                     what: SetupWhat::Destroy {
                         target: "class:killer".into(),
                         rect: [f64::NEG_INFINITY, -0.5, 520.0, 260.0].map(f64::to_bits),
+                    },
+                },
+                SetupEntry {
+                    frame: 5,
+                    what: SetupWhat::Create {
+                        kind: "water".into(),
+                        x: 320.25f64.to_bits(),
+                        y: (-224.0f64).to_bits(),
+                        params: [("variant".into(), CaseValue::real(2.0))].into_iter().collect(),
                     },
                 },
             ],
@@ -933,8 +1001,46 @@ mod tests {
             "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\nsplit = { s = [\"x:9\"] }\n",
             "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\nsplit = { s = [\"a.b:1\"] }\n",
             "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\nsplit = { s = [] }\n",
+            "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\nsetup = [{ frame = 1, create = \"water\" }]\n",
+            "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\nsetup = [{ frame = 1, create = \"water\", x = 1 }]\n",
+            "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\nsetup = [{ frame = 1, x = 1, y = 2 }]\n",
+            "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\nsetup = [{ frame = 1, params = { variant = 2 } }]\n",
+            "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\nsetup = [{ frame = 1, create = \"water\", x = 1, y = 2, destroy = \"killer\", rect = [0, 0, 1, 1] }]\n",
         ] {
             assert!(TraceCase::parse(bad).is_err(), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_create_line_reads_and_writes_its_params() {
+        let text = "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\n\
+                    setup = [{ frame = 3, create = \"water\", x = 320.0, y = 224.0, params = { variant = 2, kind = \"x\" } }]\n";
+        let case = TraceCase::parse(text).expect("parse");
+        let SetupWhat::Create { kind, x, y, params } = &case.setup[0].what else {
+            panic!("create");
+        };
+        assert_eq!(kind, "water");
+        assert_eq!((f64::from_bits(*x), f64::from_bits(*y)), (320.0, 224.0));
+        assert_eq!(params["variant"], CaseValue::real(2.0));
+        assert_eq!(params["kind"], CaseValue::Str("x".into()));
+        let written = case.to_toml(&[]);
+        assert!(
+            written.contains("params = { kind = \"x\", variant = 2.0 }"),
+            "{written}"
+        );
+        assert_eq!(TraceCase::parse(&written).expect("round trip"), case);
+        // No params: the field is left out and the line still reads back.
+        let bare = TraceCase::parse(
+            "source = \"g/t\"\nstart = { room = \"r\" }\nfirst_frame = 2\nobject = \"k\"\n\
+             setup = [{ frame = 3, create = \"slope\", x = 1760.0, y = 1088.0 }]\n",
+        )
+        .expect("parse");
+        let written = bare.to_toml(&[]);
+        assert!(
+            written.contains("create = \"slope\", x = 1760.0, y = 1088.0 }"),
+            "{written}"
+        );
+        assert!(!written.contains("params"), "{written}");
+        assert_eq!(TraceCase::parse(&written).expect("round trip"), bare);
     }
 }

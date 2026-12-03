@@ -3,7 +3,7 @@
 
 use serde::Deserialize;
 
-use super::common::{set_sprite, state, state_mut};
+use super::common::{play_sound, set_sprite, state, state_mut};
 use crate::collide::move_contact_solid;
 use crate::collide::query::{Target, place_free, place_meeting};
 use crate::def::ClassMask;
@@ -56,8 +56,13 @@ fn slope_jump(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
         return Ok(());
     }
     let jump0 = s.jump_speeds.first().copied().unwrap_or(Real::ZERO);
+    let sound = ctx.physics().sounds.jump;
     ctx.w.get_mut(me).ok_or_else(missing)?.m.set_vspeed(-jump0)?;
     state_mut(ctx, me)?.djump = true;
+    // The slope rule runs after `playerJump`, so a press on a slope plays sndJump twice: once
+    // from the block/ground branch and once here (A1-175, traces/help-the-fairy-tale/ground-jump.md
+    // "sndJump is played twice on frame 30").
+    play_sound(ctx, sound)?;
     Ok(())
 }
 

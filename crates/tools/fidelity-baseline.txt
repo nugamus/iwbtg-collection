@@ -8,9 +8,15 @@ eat_the_lemon/famb-multikid-restart-c OK
 eat_the_lemon/famb-timer-fps-gate OK
 eat_the_new_year/kid-a4-slope-a OK
 eat_the_new_year/kid-a4-slope-b OK
+eat_the_rori_girl/slope-jump-a OPEN
+eat_the_rori_girl/water2-jump-a OK
+eat_the_rori_girl/water2-jump-b OPEN
 get_the_rainbow_feather/a1-slope-a OK
 get_the_rainbow_feather/a1-slope-b OK
 get_the_rainbow_feather/a1-slope-c OK
+help_the_fairy_tale/slope-jump-a OPEN
+help_the_fairy_tale/water2-jump-a OK
+help_the_fairy_tale/water2-jump-b OK
 kaenbyou/audio-supersound-deathfade-a OK
 kaenbyou/audio-supersound-deathfade-c OK
 kaenbyou/djump OK
