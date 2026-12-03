@@ -145,7 +145,9 @@ pub struct Row {
 }
 
 impl Id {
-    pub const ALL: [Id; 17] = [
+    /// The rows, in order. The UI scale and the backdrop blur are in the HUD editor, where
+    /// their effect shows around a run (`hud_editor.rs`).
+    pub const ALL: [Id; 15] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
@@ -153,8 +155,6 @@ impl Id {
         Id::Display,
         Id::WindowSize,
         Id::FrameLimit,
-        Id::BackdropBlur,
-        Id::UiScale,
         Id::Master,
         Id::Music,
         Id::Sounds,
@@ -551,14 +551,14 @@ impl crate::registration::ClientModule for Registration {
             .add_observer(on_gear)
             .add_systems(
                 Update,
-                (keys, hover_focus, wheel, slide, act, draw, settings_looks, save_later)
+                (keys, hover_focus, wheel, slide, act, draw, settings_looks, ease_scroll, save_later)
                     .chain()
                     .run_if(|o: Res<Overlay>| o.open || o.is_changed())
                     .run_if(calibrate::closed)
                     .run_if(hud_editor::closed)
                     .before(calibrate::Systems),
             )
-            .add_systems(Update, flush_on_exit);
+            .add_systems(Update, (flush_on_exit, hold_focus));
         calibrate::plugin(app, args.calibrate_preview);
         hud_editor::plugin(app);
     }
@@ -580,7 +580,12 @@ enum Hit {
     Close,
 }
 
-fn on_activate(activate: On<Activate>, hits: Query<&Hit>, overlay: Option<ResMut<Overlay>>) {
+fn on_activate(
+    activate: On<Activate>,
+    hits: Query<&Hit>,
+    tabs: Query<(), With<MenuTab>>,
+    overlay: Option<ResMut<Overlay>>,
+) {
     let (Some(mut overlay), Ok(hit)) = (overlay, hits.get(activate.entity)) else {
         return;
     };
@@ -626,6 +631,8 @@ fn on_activate(activate: On<Activate>, hits: Query<&Hit>, overlay: Option<ResMut
                 })
                 .unwrap_or(0);
         }
+        // A tab only moves the cursor to its first size.
+        Hit::MenuPick(_, option) if tabs.contains(activate.entity) => overlay.menu_at = option,
         Hit::MenuPick(i, option) => {
             let rows = rows(&settings::get(), &overlay.query);
             if let Some(r) = rows.get(i) {
@@ -652,18 +659,24 @@ fn keys(
     // An open value menu takes the keys first.
     if let Some(menu) = overlay.menu {
         let shown = rows(&settings::get(), &overlay.query);
-        let (id, count) = shown.get(menu).map_or((Id::WindowSize, 0), |r| match &r.kind {
-            Kind::Menu { options, .. } => (r.id, options.len()),
-            _ => (r.id, 0),
+        let (id, options) = shown.get(menu).map_or((Id::WindowSize, Vec::new()), |r| match &r.kind {
+            Kind::Menu { options, .. } => (r.id, options.clone()),
+            _ => (r.id, Vec::new()),
         });
+        let count = options.len();
         if keys.just_pressed(KeyCode::Escape) {
             overlay.menu = None;
         } else if count > 0 {
-            if keys.just_pressed(KeyCode::ArrowDown) {
-                overlay.menu_at = (overlay.menu_at + 1) % count;
-            }
-            if keys.just_pressed(KeyCode::ArrowUp) {
-                overlay.menu_at = (overlay.menu_at + count - 1) % count;
+            // Up and Down move within the shape's tab, Left and Right change the tab.
+            for (key, by, across) in [
+                (KeyCode::ArrowDown, 1, false),
+                (KeyCode::ArrowUp, -1, false),
+                (KeyCode::ArrowRight, 1, true),
+                (KeyCode::ArrowLeft, -1, true),
+            ] {
+                if keys.just_pressed(key) {
+                    overlay.menu_at = menu_step(&options, overlay.menu_at, by, across);
+                }
             }
             if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
                 let at = overlay.menu_at.min(count - 1);
@@ -792,7 +805,7 @@ fn keys(
 fn wheel(
     mut wheel: MessageReader<MouseWheel>,
     overlay: Res<Overlay>,
-    mut lists: Query<&mut ScrollPosition, With<List>>,
+    mut lists: Query<(&mut List, &ComputedNode)>,
 ) {
     let dy: f32 = wheel
         .read()
@@ -804,8 +817,71 @@ fn wheel(
     if !overlay.open || dy == 0.0 {
         return;
     }
-    for mut pos in &mut lists {
-        pos.y = (pos.y - dy * 60.0).max(0.0);
+    for (mut list, node) in &mut lists {
+        list.target = (list.target - dy * 60.0).clamp(0.0, max_scroll(node));
+    }
+}
+
+/// How far the rows can scroll, logical px: to the last row and no further.
+fn max_scroll(node: &ComputedNode) -> f32 {
+    // Not laid out yet (a headless test): no end known.
+    if node.size().y <= 0.0 {
+        return f32::MAX;
+    }
+    ((node.content_size().y - node.size().y) * node.inverse_scale_factor()).max(0.0)
+}
+
+/// The list's scroll eases to its target (`motion::PANEL`-quick, framerate independent), as a
+/// wheel step glides rather than jumps.
+fn ease_scroll(
+    time: Res<Time<Real>>,
+    reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
+    mut lists: Query<(&mut List, &ComputedNode, &mut ScrollPosition)>,
+) {
+    let k = if reduced.is_some_and(|r| r.0) {
+        1.0
+    } else {
+        1.0 - (-time.delta_secs() * 18.0).exp()
+    };
+    for (mut list, node, mut pos) in &mut lists {
+        let max = max_scroll(node);
+        if list.target > max {
+            list.bypass_change_detection().target = max;
+        }
+        let to = list.target;
+        if (pos.y - to).abs() < 0.5 {
+            if (pos.y - to).abs() > f32::EPSILON {
+                pos.y = to;
+            }
+        } else {
+            pos.y += (to - pos.y) * k;
+        }
+    }
+}
+
+/// While the overlay is open it has the keyboard: the screen under it (game select's search
+/// field) loses its text focus, and gets it back when the overlay closes.
+fn hold_focus(
+    overlay: Res<Overlay>,
+    focus: Option<ResMut<bevy::input_focus::InputFocus>>,
+    exists: Query<()>,
+    mut held: Local<Option<Option<Entity>>>,
+) {
+    let Some(mut focus) = focus else {
+        return;
+    };
+    if overlay.open {
+        if held.is_none() {
+            *held = Some(focus.get());
+        }
+        if focus.get().is_some() {
+            focus.clear();
+        }
+    } else if let Some(was) = held.take()
+        && let Some(e) = was
+        && exists.contains(e)
+    {
+        focus.set(e, bevy::input_focus::FocusCause::Navigated);
     }
 }
 
@@ -929,6 +1005,12 @@ pub fn change_fraction(mut s: settings::Settings, id: Id, f: f32) -> settings::S
 /// Sets what a setting changes in the running client.
 fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
     match id {
+        // Live: the strings switch and the screen on show is built again in the new language.
+        Id::Language => {
+            if crate::locale::switch(s.language) {
+                crate::shell::relocalize(world);
+            }
+        }
         Id::Display | Id::WindowSize => {
             if let Some(mut screen) = world.get_resource_mut::<crate::screen::Screen>() {
                 screen.set(s);
@@ -992,8 +1074,12 @@ struct Frame {
 /// The overlay's root and its scrolling list.
 #[derive(Component)]
 struct Root(Frame);
-#[derive(Component)]
-struct List;
+/// The rows' scrolling box and where its scroll is easing to (`ease_scroll`): the wheel and the
+/// keys move the target, never past the end of the rows.
+#[derive(Component, Default)]
+struct List {
+    target: f32,
+}
 /// A row's node, for scrolling it into view and rebuilding its content.
 #[derive(Component)]
 struct RowNode(usize);
@@ -1093,16 +1179,17 @@ fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>, mut reve
         right,
     };
     let current = roots.iter().any(|(_, f)| *f == frame);
+    // Opening (no tree yet) slides the drawer in; a rebuild while open (a search) does not.
+    let opening = roots.is_empty()
+        && !world
+            .get_resource::<crate::ui::motion::ReducedMotion>()
+            .is_some_and(|r| r.0);
     if !current {
-        let keep_scroll = world
-            .query_filtered::<&ScrollPosition, With<List>>()
-            .iter(world)
-            .next()
-            .map(|p| p.y);
+        let keep_scroll = world.query::<&List>().iter(world).next().map(|l| l.target);
         for (e, _) in roots {
             world.entity_mut(e).despawn();
         }
-        build(world, frame, &shown, keep_scroll);
+        build(world, frame, &shown, keep_scroll, opening);
         *revealed = None;
     }
     // Each row's content follows its data; an unchanged row is left alone.
@@ -1213,7 +1300,7 @@ fn hover_focus(
 }
 
 /// Builds the overlay's tree; the rows' content is filled in by `draw`.
-fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32>) {
+fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32>, slide: bool) {
     let (query, accent, right) = (frame.query.clone(), frame.accent, frame.right);
     let sections: Vec<(usize, Row)> = shown.iter().cloned().enumerate().collect();
     let found = shown.len();
@@ -1245,8 +1332,37 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
                 // Over the pause page only a light dim: the run's card stays readable beside it.
                 BackgroundColor(tokens::dark(Color::srgb_u8(5, 6, 10), if right { 0.25 } else { 0.4 })),
             ));
-            strip(c, accent, right);
-            panel(c, &sections, found, &query, accent, keep_scroll, right);
+            // The drawer: the strip and the panel, sliding in from their edge on opening
+            // (`motion::SCREEN`, OutQuint), as osu!'s settings do.
+            let from = if !slide {
+                0.0
+            } else if right {
+                STRIP + PANEL
+            } else {
+                -(STRIP + PANEL)
+            };
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+                UiTransform::from_translation(Val2::px(from, 0.0)),
+                crate::ui::motion::Tween::<crate::ui::motion::OffsetX>::new(
+                    from,
+                    0.0,
+                    tokens::motion::SCREEN,
+                    crate::ui::motion::Ease::OutQuint,
+                ),
+            ))
+            .with_children(|c| {
+                strip(c, accent, right);
+                panel(c, &sections, found, &query, accent, keep_scroll, right);
+            });
         })),
     ));
 }
@@ -1419,7 +1535,9 @@ fn panel(
         ));
         // The rows, by section.
         let mut list = c.spawn((
-            List,
+            List {
+                target: keep_scroll.unwrap_or(0.0),
+            },
             Node {
                 flex_grow: 1.0,
                 flex_direction: FlexDirection::Column,
@@ -1456,7 +1574,7 @@ fn panel(
                         c.spawn(text(row.section.title(), Type::barlow(20.0, 700), tokens::INK));
                     });
                 }
-                row_node(c, *i, row, !query.is_empty(), accent);
+                row_node(c, *i, row);
             }
             if shown.is_empty() {
                 c.spawn(text(
@@ -1472,7 +1590,38 @@ fn panel(
 /// Whether a row lays its choices out under its label (more than three choices, or an open size
 /// menu).
 fn wide(row: &Row) -> bool {
-    matches!(&row.kind, Kind::Chips { options, .. } if options.len() > 3) || matches!(&row.kind, Kind::Menu { open: true, .. })
+    matches!(&row.kind, Kind::Chips { options, .. } if options.len() > 3)
+}
+
+/// The size menu's keyboard: from option `at`, one step within its shape's group (`across`
+/// false, wrapping), or to the first size of the next or previous group (`across` true).
+fn menu_step(options: &[String], at: usize, by: i32, across: bool) -> usize {
+    let groups = size_groups(options);
+    let Some(g) = groups.iter().position(|(_, e)| e.iter().any(|(j, _)| *j == at)) else {
+        return 0;
+    };
+    let wrap = |i: usize, n: usize| (i as i32 + by).rem_euclid(n as i32) as usize;
+    if across {
+        groups[wrap(g, groups.len())].1[0].0
+    } else {
+        let entries = &groups[g].1;
+        let k = entries.iter().position(|(j, _)| *j == at).unwrap_or(0);
+        entries[wrap(k, entries.len())].0
+    }
+}
+
+/// The size field's width, and the dropdown's glass.
+const MENU_W: f32 = 200.0;
+const MENU_FILL: Color = Color::srgb(0.11, 0.125, 0.18);
+
+/// A tab of the open size menu (a click picks the tab's first size, as Left and Right do).
+#[derive(Component)]
+struct MenuTab;
+
+/// `"W × H"` as numbers.
+fn size_of(label: &str) -> Option<(u32, u32)> {
+    let (w, h) = label.split_once(" × ")?;
+    Some((w.parse().ok()?, h.parse().ok()?))
 }
 
 /// The size menu's options grouped by shape, in the menu's order: (`16:9`, [(index, label)]).
@@ -1500,22 +1649,18 @@ fn size_groups(options: &[String]) -> Vec<(String, Vec<(usize, String)>)> {
 /// A row's box: its size never depends on the focus. The focus fills it and rings it from
 /// outside (an outline, not a border), so no row moves when the focus does. The row itself is
 /// not a control: only the control inside it takes clicks (#1831).
-fn row_node(c: &mut ChildSpawner, i: usize, row: &Row, hit: bool, accent: Color) {
+fn row_node(c: &mut ChildSpawner, i: usize, row: &Row) {
     let wide = wide(row);
-    let rest = if hit {
-        tokens::over(accent, 0.12, ROW_FILL)
-    } else {
-        ROW_FILL
-    };
+    let rest = ROW_FILL;
     c.spawn((
         RowNode(i),
         Hovered::default(),
         Spot::Row(i, None),
+        crate::ui::focus::Focused(false),
         crate::ui::focus::FocusFill {
             rest,
-            focus: tokens::white(0.1),
+            focus: tokens::white(0.085),
         },
-        crate::ui::focus::ring(2.0, tokens::white(0.5)),
         Node {
             min_height: Val::Px(62.0),
             padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
@@ -1542,6 +1687,26 @@ fn row_node(c: &mut ChildSpawner, i: usize, row: &Row, hit: bool, accent: Color)
 
 /// A row's content: its label, its description and its control, built from the row's data.
 fn row_content(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color) {
+    // The focus mark: an accent bar on the row's left edge (no ring round the whole row).
+    c.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(12.0),
+            bottom: Val::Px(12.0),
+            width: Val::Px(3.0),
+            border_radius: BorderRadius::all(Val::Px(2.0)),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+        Spot::Row(i, None),
+        crate::ui::focus::Focused(false),
+        crate::ui::focus::FocusFill {
+            rest: Color::NONE,
+            focus: accent,
+        },
+        Pickable::IGNORE,
+    ));
     c.spawn(Node {
         flex_direction: FlexDirection::Column,
         row_gap: Val::Px(3.0),
@@ -1630,7 +1795,7 @@ fn option_button(hit: Hit, label: &str, fill: Color, lit: bool) -> impl Bundle +
 }
 
 fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool) {
-    let column = matches!(&row.kind, Kind::Menu { open: true, .. });
+    let column = false;
     let mut box_ = c.spawn(Node {
         flex_direction: if column {
             FlexDirection::Column
@@ -1776,108 +1941,171 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
             open,
             active,
         } => {
-            // A field with the size and a chevron; open, it lists the sizes that fit the monitor
-            // under it, grouped by shape (16:9, 21:9, 32:9, 4:3), the largest first.
+            // A field with the size and a chevron. Open, a dropdown floats under it, over the rows
+            // below (osu!'s dropdowns): a tab per shape (16:9, 21:9, 32:9, 4:3) and the sizes of
+            // the tab under the keys, largest first, the window's own size ticked.
             let rest = tokens::white(0.1);
             let label = options.get(*picked).map_or("", String::as_str).to_owned();
-            c.spawn((
-                Button,
-                Hovered::default(),
-                look(rest),
-                Hit::Menu(i),
-                Spot::Row(i, None),
-                crate::ui::focus::shape_ring(2.0, tokens::white(0.6)),
-                Node {
-                    height: Val::Px(36.0),
-                    min_width: Val::Px(170.0),
-                    padding: UiRect::horizontal(Val::Px(14.0)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::SpaceBetween,
-                    column_gap: Val::Px(12.0),
-                    align_self: AlignSelf::FlexStart,
-                    ..default()
-                },
-                Shape {
-                    shear: 0.0,
-                    radius: 8.0,
-                    ..Shape::fill(rest)
-                },
-                children![
-                    text(&label, Type::barlow(15.0, 600), tokens::INK),
-                    text(if *open { "▴" } else { "▾" }, Type::barlow(15.0, 600), tokens::SOFT),
-                ],
-            ));
-            if *open {
-                let groups = size_groups(options);
-                let (active, picked) = (*active, *picked);
+            let (open, active, picked) = (*open, *active, *picked);
+            let groups = size_groups(options);
+            c.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexEnd,
+                ..default()
+            })
+            .with_children(|c| {
                 c.spawn((
+                    Button,
+                    Hovered::default(),
+                    look(rest),
+                    Hit::Menu(i),
+                    Spot::Row(i, None),
+                    crate::ui::focus::shape_ring(2.0, tokens::white(0.6)),
                     Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(10.0),
-                        padding: UiRect::all(Val::Px(12.0)),
-                        width: Val::Percent(100.0),
+                        height: Val::Px(36.0),
+                        width: Val::Px(MENU_W),
+                        padding: UiRect::horizontal(Val::Px(14.0)),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::SpaceBetween,
+                        column_gap: Val::Px(12.0),
                         ..default()
                     },
                     Shape {
                         shear: 0.0,
-                        radius: 10.0,
-                        ..Shape::fill(tokens::white(0.05))
+                        radius: 8.0,
+                        ..if open {
+                            Shape::fill(rest).with_ring(1.0, accent)
+                        } else {
+                            Shape::fill(rest)
+                        }
                     },
                     Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-                        for (name, entries) in groups {
-                            c.spawn(Node {
-                                align_items: AlignItems::Center,
-                                column_gap: Val::Px(8.0),
-                                row_gap: Val::Px(6.0),
-                                flex_wrap: FlexWrap::Wrap,
-                                ..default()
-                            })
-                            .with_children(|c| {
+                        c.spawn(text(&label, Type::barlow(15.0, 600), tokens::INK));
+                        if let Some((w, h)) = size_of(&label)
+                            && let Some(name) = crate::screen::aspect_name(w, h)
+                        {
+                            c.spawn(text(name, Type::barlow(12.0, 700), tokens::MUTED));
+                        }
+                        c.spawn(text(if open { "▴" } else { "▾" }, Type::barlow(14.0, 600), tokens::SOFT));
+                    })),
+                ));
+                if !open {
+                    return;
+                }
+                let tab = groups
+                    .iter()
+                    .position(|(_, e)| e.iter().any(|(j, _)| *j == active))
+                    .unwrap_or(0);
+                c.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(42.0),
+                        right: Val::Px(0.0),
+                        width: Val::Px(MENU_W + 60.0),
+                        flex_direction: FlexDirection::Column,
+                        padding: UiRect::all(Val::Px(8.0)),
+                        row_gap: Val::Px(6.0),
+                        ..default()
+                    },
+                    // Over the rows that follow it.
+                    GlobalZIndex(62),
+                    Shape {
+                        shear: 0.0,
+                        radius: 10.0,
+                        ..Shape::fill(MENU_FILL)
+                            .with_ring(1.0, tokens::white(0.12))
+                            .with_shadow(8.0, 24.0, tokens::black(0.5))
+                    },
+                    UiTransform::default(),
+                    crate::ui::shape::UiOpacity(0.0),
+                    crate::ui::motion::Tween::<crate::ui::motion::Opacity>::new(
+                        0.0,
+                        1.0,
+                        tokens::motion::FEEDBACK,
+                        crate::ui::motion::Ease::OutQuint,
+                    ),
+                    crate::ui::motion::Tween::<crate::ui::motion::OffsetY>::new(
+                        -6.0,
+                        0.0,
+                        tokens::motion::PANEL,
+                        crate::ui::motion::Ease::OutQuint,
+                    ),
+                    Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
+                        // The tabs.
+                        c.spawn(Node {
+                            column_gap: Val::Px(4.0),
+                            padding: UiRect::all(Val::Px(3.0)),
+                            ..default()
+                        })
+                        .with_children(|c| {
+                            for (g, (name, entries)) in groups.iter().enumerate() {
+                                let on = g == tab;
+                                let fill = if on { tokens::over(accent, 0.35, MENU_FILL) } else { Color::NONE };
                                 c.spawn((
+                                    Button,
+                                    Hovered::default(),
+                                    look(fill),
+                                    Hit::MenuPick(i, entries[0].0),
+                                    MenuTab,
                                     Node {
-                                        width: Val::Px(52.0),
-                                        flex_shrink: 0.0,
+                                        flex_grow: 1.0,
+                                        height: Val::Px(28.0),
+                                        align_items: AlignItems::Center,
+                                        justify_content: JustifyContent::Center,
                                         ..default()
                                     },
-                                    children![text(&name, Type::barlow(13.0, 700), tokens::SOFT)],
+                                    Shape {
+                                        shear: 0.0,
+                                        radius: 6.0,
+                                        ..Shape::fill(fill)
+                                    },
+                                    children![text(
+                                        name,
+                                        Type::barlow(13.0, 700),
+                                        if on { tokens::INK } else { tokens::MUTED }
+                                    )],
                                 ));
-                                for (j, label) in entries {
-                                    let lit = j == active;
-                                    let fill = if j == picked {
-                                        tokens::over(accent, 0.3, PANEL_FILL)
-                                    } else if lit {
-                                        tokens::white(0.16)
-                                    } else {
-                                        tokens::white(0.08)
-                                    };
-                                    c.spawn((
-                                        Button,
-                                        Hovered::default(),
-                                        look(fill),
-                                        Hit::MenuPick(i, j),
-                                        Node {
-                                            height: Val::Px(30.0),
-                                            padding: UiRect::horizontal(Val::Px(12.0)),
-                                            align_items: AlignItems::Center,
-                                            ..default()
-                                        },
-                                        Shape {
-                                            shear: 0.0,
-                                            radius: 6.0,
-                                            ..if lit {
-                                                Shape::fill(fill).with_ring(2.0, tokens::white(0.6))
-                                            } else {
-                                                Shape::fill(fill)
-                                            }
-                                        },
-                                        children![text(&label, Type::barlow(14.0, 600), tokens::INK)],
-                                    ));
-                                }
-                            });
+                            }
+                        });
+                        // The sizes of the tab.
+                        for (j, label) in &groups[tab].1 {
+                            let (j, lit, current) = (*j, *j == active, *j == picked);
+                            let fill = if lit { tokens::white(0.1) } else { Color::NONE };
+                            c.spawn((
+                                Button,
+                                Hovered::default(),
+                                look(fill),
+                                Hit::MenuPick(i, j),
+                                Node {
+                                    height: Val::Px(34.0),
+                                    padding: UiRect::horizontal(Val::Px(12.0)),
+                                    align_items: AlignItems::Center,
+                                    justify_content: JustifyContent::SpaceBetween,
+                                    ..default()
+                                },
+                                Shape {
+                                    shear: 0.0,
+                                    radius: 6.0,
+                                    ..Shape::fill(fill)
+                                },
+                                Children::spawn(SpawnWith({
+                                    let label = label.clone();
+                                    move |c: &mut ChildSpawner| {
+                                        c.spawn(text(
+                                            &label,
+                                            Type::barlow(15.0, if current { 700 } else { 500 }),
+                                            if current { tokens::INK } else { tokens::SOFT },
+                                        ));
+                                        if current {
+                                            c.spawn(text("✓", Type::barlow(15.0, 700), accent));
+                                        }
+                                    }
+                                })),
+                            ));
                         }
                     })),
                 ));
-            }
+            });
         }
         Kind::Stepper(value) => {
             let arrow = |by: i32, glyph: &'static str| {
@@ -1955,8 +2183,7 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
 /// (nothing to measure yet).
 fn scroll_into_view(world: &mut World) -> bool {
     let focus = world.resource::<Overlay>().focus;
-    let mut list =
-        world.query_filtered::<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<List>>();
+    let mut list = world.query::<(&ComputedNode, &UiGlobalTransform, &mut List)>();
     let Some((list_node, list_at, _)) = list.iter(world).next() else {
         return false;
     };
@@ -1987,8 +2214,9 @@ fn scroll_into_view(world: &mut World) -> bool {
     } else {
         return true;
     };
-    if let Some((_, _, mut pos)) = list.iter_mut(world).next() {
-        pos.y = (pos.y + delta * scale).max(0.0);
+    if let Some((node, _, mut l)) = list.iter_mut(world).next() {
+        let max = max_scroll(node);
+        l.target = (l.target + delta * scale).clamp(0.0, max);
     }
     true
 }
@@ -2050,9 +2278,9 @@ mod tests {
     fn the_search_keeps_matching_rows() {
         let s = settings::Settings::default();
         assert_eq!(rows(&s, "").len(), Id::ALL.len());
-        let scale = rows(&s, "scale");
-        assert!(scale.iter().any(|r| r.id == Id::UiScale));
-        assert!(scale.iter().all(|r| r.id != Id::Master));
+        let hud = rows(&s, "blurred");
+        assert!(hud.iter().any(|r| r.id == Id::HudElements), "the HUD row names the blur it holds");
+        assert!(hud.iter().all(|r| r.id != Id::Master));
         assert!(rows(&s, "zzzz").is_empty());
         let updates = rows(&s, "update");
         assert!(
@@ -2118,9 +2346,10 @@ mod tests {
     fn the_wheel_scrolls_and_stays() {
         use bevy::input::mouse::MouseScrollUnit;
         let mut app = open_app();
+        // Where the list is easing to (`ease_scroll` glides there).
         let scroll = |app: &mut App| {
-            let mut q = app.world_mut().query_filtered::<&ScrollPosition, With<List>>();
-            q.iter(app.world()).next().unwrap().y
+            let mut q = app.world_mut().query::<&List>();
+            q.iter(app.world()).next().unwrap().target
         };
         app.world_mut().write_message(MouseWheel {
             unit: MouseScrollUnit::Line,
@@ -2204,14 +2433,11 @@ mod tests {
         );
         let row = before[1].1;
         assert_eq!(
-            app.world().get::<Outline>(row).unwrap().color,
-            tokens::white(0.5),
-            "the ring shows"
+            app.world().get::<BackgroundColor>(row).unwrap().0,
+            tokens::white(0.085),
+            "the focused row is lit"
         );
-        assert_eq!(
-            app.world().get::<Outline>(before[0].1).unwrap().color,
-            Color::NONE
-        );
+        assert_eq!(app.world().get::<BackgroundColor>(before[0].1).unwrap().0, ROW_FILL);
     }
 
     #[test]
@@ -2273,6 +2499,40 @@ mod tests {
         let groups = size_groups(&window_sizes(&s).iter().map(|&(w, h)| size_label(w, h)).collect::<Vec<_>>());
         let names: Vec<&str> = groups.iter().map(|g| g.0.as_str()).collect();
         assert_eq!(&names[..4], ["16:9", "21:9", "32:9", "4:3"], "grouped by shape: {names:?}");
+    }
+
+    /// The size menu's keys: Up and Down stay in the shape's tab and wrap, Left and Right go to
+    /// the first size of the next or previous tab.
+    #[test]
+    fn the_size_menu_moves_within_and_across_tabs() {
+        let options: Vec<String> = [(2560, 1440), (2560, 1080), (1920, 1080), (1024, 768), (1280, 720)]
+            .iter()
+            .map(|&(w, h)| size_label(w, h))
+            .collect();
+        // 16:9 is 0, 2, 4; 21:9 is 1; 4:3 is 3.
+        assert_eq!(menu_step(&options, 0, 1, false), 2);
+        assert_eq!(menu_step(&options, 4, 1, false), 0, "wraps in its tab");
+        assert_eq!(menu_step(&options, 2, 1, true), 1, "the next tab's first size");
+        assert_eq!(menu_step(&options, 0, -1, true), 3, "back round to the last tab");
+    }
+
+    /// While the overlay is open the screen under it has no text focus (game select's search
+    /// would take the typing too); it gets it back on closing.
+    #[test]
+    fn the_overlay_holds_the_text_focus() {
+        use bevy::input_focus::{FocusCause, InputFocus};
+        let mut app = App::new();
+        app.insert_resource(Overlay::default())
+            .init_resource::<InputFocus>()
+            .add_systems(Update, hold_focus);
+        let field = app.world_mut().spawn_empty().id();
+        app.world_mut().resource_mut::<InputFocus>().set(field, FocusCause::Navigated);
+        app.world_mut().resource_mut::<Overlay>().show();
+        app.update();
+        assert_eq!(app.world().resource::<InputFocus>().get(), None);
+        app.world_mut().resource_mut::<Overlay>().open = false;
+        app.update();
+        assert_eq!(app.world().resource::<InputFocus>().get(), Some(field));
     }
 
     /// A pointer fraction on a slider sets the value it points at (#1831).

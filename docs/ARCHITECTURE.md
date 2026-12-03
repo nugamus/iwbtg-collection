@@ -76,7 +76,7 @@ that value gates the F3 overlay and the Bevy Remote Protocol; there is no execut
 file-name or working-folder check, so a copied or renamed build behaves the same. `--overlay`
 still forces the F3 panel for one run.
 
-**Screens.** `AppScreen` state: `Select` (Time Attack list), `Menu`, `Shelf` (Classic covers),
+**Screens.** `AppScreen` state: `Select` (game select, Time Attack's or Classic's by `ui::mode::Mode`), `Menu`, `Shelf` (the old Classic covers, no longer entered),
 `Run`; `RunScreen` sub-state: `Loading`, `Playing`, `Paused`, `Results`, `Session`, `Error`.
 Settings, the mod and practice sheets, the updater dialog and the replay viewer are overlays.
 
