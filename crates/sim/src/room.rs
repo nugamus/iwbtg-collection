@@ -759,7 +759,22 @@ fn enter<H: RoomHost + ?Sized>(
     to: RoomId,
     removed: RemovedInstances,
 ) -> Result<(), SimError> {
+    if from.is_some() {
+        clear_reset_globals(ctx);
+    }
     RoomTransaction::new(ctx, from, to, removed)?.run(ctx, host)
+}
+
+/// Clears the package globals a room change resets (#333), before the new room's Create builds
+/// its own state (a trigger array's `ensure_*` then runs again). The run's first room and
+/// `game_restart`'s boot room pass `from = None`; a restart clears every global already.
+fn clear_reset_globals(ctx: &mut Ctx) {
+    let def = ctx.def;
+    for name in &def.reset_globals_on_room_change {
+        if let Some(var) = known_var(def, ctx.w, name) {
+            ctx.w.globals.remove(&var);
+        }
+    }
 }
 
 /// One engine-owned room transaction (decision 0005; #1174 A2).

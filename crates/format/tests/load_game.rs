@@ -642,3 +642,52 @@ fn save_globals_refuse_an_engine_name_an_invalid_name_and_a_duplicate() {
         "duplicate: {errs:?}"
     );
 }
+
+// ---- #333: [engine] reset_globals_on_room_change ----------------------------------------
+
+fn reset_manifest(names: &str) -> String {
+    manifest(ORDER, "").replace(
+        "float_model = \"f64\"",
+        &format!("float_model = \"f64\"\nreset_globals_on_room_change = {names}"),
+    )
+}
+
+#[test]
+fn reset_globals_on_room_change_resolves_into_the_game_def() {
+    let files = package(|f| {
+        set(
+            f,
+            "game.toml",
+            reset_manifest("[\"trigger\", \"trigger_ready\", \"reiza\"]"),
+        )
+    });
+    let (def, report) = load_ok(&files, STRICT);
+    assert!(report.diagnostics.is_empty(), "{}", render(&report));
+    assert_eq!(
+        def.reset_globals_on_room_change,
+        ["reiza", "trigger", "trigger_ready"],
+        "sorted"
+    );
+    for name in ["trigger", "trigger_ready", "reiza"] {
+        assert!(
+            def.var_names.contains_key(name),
+            "the reset global `{name}` is interned at load"
+        );
+    }
+}
+
+#[test]
+fn a_package_without_reset_globals_declares_none() {
+    let (def, _) = load_ok(&package(|_| {}), STRICT);
+    assert!(def.reset_globals_on_room_change.is_empty());
+}
+
+#[test]
+fn reset_globals_refuse_an_invalid_name() {
+    let files = package(|f| set(f, "game.toml", reset_manifest("[\"bad name\"]")));
+    let errs = errors(&load_report(&files, STRICT));
+    assert!(
+        errs.iter().any(|e| e.contains("is not a variable name")),
+        "{errs:?}"
+    );
+}
