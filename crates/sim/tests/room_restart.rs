@@ -293,3 +293,83 @@ fn views_reset_on_entry() {
     change(&def, &rules, &mut w, &mut host, RoomRequest::Goto(r0)).unwrap();
     assert!(w.views.iter().all(|v| !v.enabled && v.follow.is_none()));
 }
+
+/// A room change clears the package globals named in `GameDef::reset_globals_on_room_change`
+/// before the new room's Create (#333); a package that declares none keeps them, and the run's
+/// first room entry (from = None) does not clear them.
+#[test]
+fn declared_globals_reset_on_room_change() {
+    let declared = VarId(0);
+    let kept = VarId(1);
+
+    let mut b = GameDefBuilder::new("reset-declared");
+    let mut a = room("a", 50);
+    // Set on the first room's Create, which is entered with from = None: it must survive.
+    a.on_create = vec![RoomAction::SetGlobal {
+        var: declared,
+        value: Value::Real(Real::ONE),
+        difficulty: None,
+    }];
+    let a = b.room(a);
+    let c = b.room(room("c", 50));
+    b.start_room(a);
+    b.def_mut().var_names.insert("trigger".into(), declared);
+    b.def_mut().var_names.insert("kept".into(), kept);
+    b.def_mut().reset_globals_on_room_change = vec!["trigger".into()];
+    let def = b.build().unwrap();
+    let rules = RunnerRules::default();
+    let mut host = Probe::default();
+    let (mut w, r) = start(
+        &def,
+        &rules,
+        &mut host,
+        StartPoint::Room {
+            room: a,
+            difficulty: 0,
+        },
+    );
+    r.unwrap();
+    assert_eq!(
+        w.globals.get(&declared),
+        Some(&Value::Real(Real::ONE)),
+        "the run's first room entry does not clear the declared globals"
+    );
+    w.globals.insert(kept, Value::Real(Real::ONE));
+    change(&def, &rules, &mut w, &mut host, RoomRequest::Goto(c)).unwrap();
+    assert_eq!(
+        w.globals.get(&declared),
+        None,
+        "a declared global is cleared before the new room's Create"
+    );
+    assert_eq!(
+        w.globals.get(&kept),
+        Some(&Value::Real(Real::ONE)),
+        "an undeclared global is kept"
+    );
+
+    // The same change in a package that declares none keeps every global.
+    let mut b = GameDefBuilder::new("reset-undeclared");
+    let a = b.room(room("a", 50));
+    let c = b.room(room("c", 50));
+    b.start_room(a);
+    b.def_mut().var_names.insert("trigger".into(), declared);
+    let def = b.build().unwrap();
+    let mut host = Probe::default();
+    let (mut w, r) = start(
+        &def,
+        &rules,
+        &mut host,
+        StartPoint::Room {
+            room: a,
+            difficulty: 0,
+        },
+    );
+    r.unwrap();
+    w.globals.insert(declared, Value::Real(Real::ONE));
+    change(&def, &rules, &mut w, &mut host, RoomRequest::Goto(c)).unwrap();
+    assert_eq!(
+        w.globals.get(&declared),
+        Some(&Value::Real(Real::ONE)),
+        "a package without the declaration keeps its globals"
+    );
+}

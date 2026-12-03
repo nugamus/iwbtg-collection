@@ -2,6 +2,8 @@
 
 Room travel (mechanics `warp`, the roomChanger). Collision with either kid kind, when `on_collide` and any gate is open (see Gate): set the transition for the client, request the room (applied at tick row 15), then in the same handler destroy the kid and the bow (when `warp_x` and `warp_y` are both 0; the new room's `kid_start` makes a fresh kid) or move the kid (see Moving the kid), keeping his speed. Source: `crates/sim/src/builtins/warp.rs`.
 
+The room change then clears the package globals the manifest's `[engine] reset_globals_on_room_change` names, before the new room is built ([Room-change globals](../game.md#room-change-globals); #333). That is the original roomChanger's reset of the game's own buses, not a param.
+
 | Param | Type | Default | Meaning |
 |---|---|---|---|
 | `room_to` | room | required | Destination. |
