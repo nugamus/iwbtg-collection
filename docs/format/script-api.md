@@ -172,7 +172,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `lengthdir_y(?, ?) -> float` (can fail) (cost: 1): Vertical part of a vector of length `len` toward `dir` degrees (up is negative, as GML).
 - `lerp(?, ?, ?) -> float` (can fail) (cost: 1): Linear interpolation from `a` to `b` by `t`.
 - `ln(?) -> float` (can fail) (cost: 1): Natural logarithm (software libm).
-- `load_game() -> ()` (can fail) (cost: 1): `load_game()`: continues from the game's save, restoring the saved room, position, difficulty, counters, flags and the package globals the save carries. The room change happens once the script returns, as `room_goto` does. An error when `save_exists()` is false.
+- `load_game() -> ()` (can fail) (cost: 1): `load_game()`: continues from the game's save, restoring the saved room, position, difficulty, counters, flags and the package globals the save carries. The room change happens once the script returns, as `room_goto` does; the save is loaded as that room is entered, so the kid's Create runs under the saved room's physics profile. An error when `save_exists()` is false.
 - `max(?, ?) -> float` (can fail) (cost: 1): The larger of two numbers (GML tie rules).
 - `max(int, int) -> float` (cost: 1): The larger of two numbers (GML tie rules).
 - `min(?, ?) -> float` (can fail) (cost: 1): The smaller of two numbers (GML tie rules).

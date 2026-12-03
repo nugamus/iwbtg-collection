@@ -1444,16 +1444,18 @@ fn register_save(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
         "load_game",
         "`load_game()`: continues from the game's save, restoring the saved room, position, \
          difficulty, counters, flags and the package globals the save carries. The room change \
-         happens once the script returns, as `room_goto` does. An error when `save_exists()` is \
-         false.",
+         happens once the script returns, as `room_goto` does; the save is loaded as that room is \
+         entered, so the kid's Create runs under the saved room's physics profile. An error when \
+         `save_exists()` is false.",
     );
     engine.register_fn("load_game", move || -> Res<()> {
         let r = s.with_ctx(|ctx| {
             let slot = ctx.w.save.clone().ok_or_else(|| {
                 SimError::unsupported("load_game: the run has no save (check save_exists first)")
             })?;
-            crate::save::load_into(ctx, &slot)?;
-            ctx.request_room(RoomRequest::Goto(slot.room));
+            // Loaded at the room transaction's Commit, so the kid is spawned in the saved room
+            // and its Create runs under that room's profile.
+            ctx.request_room(RoomRequest::LoadSave { room: slot.room });
             Ok(())
         })?;
         r.map_err(sim_err)

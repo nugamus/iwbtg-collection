@@ -43,11 +43,19 @@ fn slot(play: RoomId) -> SaveSlot {
 }
 
 /// Rooms: 0 `menu` (start, one scripted object), 1 `play`. The menu object's script is `source`.
+/// The menu room has its own kid profile without the play timer, so a load that ran its Create in
+/// the menu room (the old behaviour) leaves alarm 0 unset; the saved room's profile arms it.
 fn sim(source: &str, start: StartPoint) -> Sim {
     let mut b = GameDefBuilder::new("script-save");
     let tile = b.sprite_rect((32, 32), (0, 0));
     let kid_sprite = b.sprite_rect((11, 21), (5, 12));
-    let menu_room = b.room(RoomDef::new("menu", 320, 240));
+
+    let mut menu_physics = presets::defaults(KidFamily::A1);
+    menu_physics.events.create.truncate(1); // create_defaults only: no play timer
+    let menu_profile = b.room_physics(menu_physics);
+    let mut menu_room = RoomDef::new("menu", 320, 240);
+    menu_room.physics = Some(menu_profile);
+    let menu_room = b.room(menu_room);
     b.room(RoomDef::new("play", 320, 240));
     b.start_room(menu_room);
 
@@ -169,6 +177,10 @@ fn load_game_enters_the_saved_room_at_the_saved_spot() {
         s.world().engine.run.difficulty,
         2,
         "the save's difficulty is applied"
+    );
+    assert!(
+        inst.alarms[0].get() > 0.0,
+        "the kid's Create ran under the play room's profile (arm_play_timer), not the menu's"
     );
 }
 
