@@ -94,6 +94,7 @@ pub const STATE_FNS: &[&str] = &[
     "move_bounce",
     "emit",
     "kill_kid",
+    "set_kid_gravity",
     "room_goto",
     "room_goto_next",
     "room_goto_previous",

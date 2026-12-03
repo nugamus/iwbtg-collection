@@ -23,6 +23,8 @@ mod collision;
 mod execute;
 #[path = "input.rs"]
 mod input;
+#[path = "kid.rs"]
+mod kid;
 #[path = "param.rs"]
 mod param;
 #[path = "paths.rs"]

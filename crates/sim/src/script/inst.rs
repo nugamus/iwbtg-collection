@@ -21,6 +21,7 @@ use super::host::Shared;
 use crate::alarm;
 use crate::collide::bounce::{Against, move_bounce, move_bounce_target};
 use crate::def::class::{kind_classes, kind_params, picks_other_kind};
+use crate::def::physics::FlipKind;
 use crate::def::script::ValueModel;
 use crate::def::{ClassMask, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
 use crate::error::SimError;
@@ -1254,6 +1255,55 @@ pub fn register_kid_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Doc
             s.with_world(|w, _| kid_state_mut(w, i).map(|k| k.cur_jumps = n))?
         });
     }
+
+    // The gravity knob (#1390): put the kid on a chosen side through the game's flip model.
+    let s = Rc::clone(shared);
+    docs.add(
+        "set_kid_gravity",
+        "`set_kid_gravity(dir)` puts the kid on the `\"up\"` or `\"down\"` side through the game's flip model: `swap_object` sets the gravity global and the kid swaps object on its next Step, `yflag` reverses the kid, `grav_sign` flips its gravity. With no kid it does nothing; an unknown direction or a game with no gravity flip is an error.",
+    );
+    engine.register_fn("set_kid_gravity", move |dir: ImmutableString| -> Res<()> {
+        let up = if dir.eq_ignore_ascii_case("up") {
+            true
+        } else if dir.eq_ignore_ascii_case("down") {
+            false
+        } else {
+            return Err(runtime_error(format!(
+                "set_kid_gravity: expected \"up\" or \"down\", got \"{dir}\""
+            )));
+        };
+        let r = s.with_ctx(|ctx| {
+            let Some(k) = ctx.w.kid(&ctx.rules.tick) else {
+                return Ok(());
+            };
+            match ctx.physics().flip.model {
+                // The kid's own Step swaps it once the global names the other side.
+                FlipKind::SwapObject => {
+                    if kid::api::flipped(ctx.w, k) != up {
+                        ctx.w.engine.kid.grav = up;
+                    }
+                }
+                FlipKind::Yflag => {
+                    if ctx.w.engine.kid.b.reverse != up {
+                        kid::api::player_reverse(ctx, k)?;
+                    }
+                }
+                FlipKind::GravSign => {
+                    if ctx.w.engine.kid.grav != up {
+                        kid::api::flip_grav(ctx, k)?;
+                    }
+                }
+                FlipKind::None => {
+                    return Err(SimError::Script {
+                        message: "set_kid_gravity: this game has no gravity flip (`flip.model = \"none\"`)"
+                            .into(),
+                    });
+                }
+            }
+            Ok(())
+        })?;
+        r.map_err(sim_err)
+    });
 
     // Paths (#1530): `path_start`, `path_end` and the instance's `path_*` properties.
     super::paths::register_path_api(engine, shared, docs);
