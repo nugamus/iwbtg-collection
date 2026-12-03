@@ -322,6 +322,12 @@ fn play_music(_: string) -> ();
 
 fn play_sound(_: string) -> ();
 
+fn player_jump() -> ();
+
+fn player_shoot() -> ();
+
+fn player_vjump() -> ();
+
 fn point_direction(_: ?, _: ?, _: ?, _: ?) -> float;
 
 fn point_distance(_: ?, _: ?, _: ?, _: ?) -> float;

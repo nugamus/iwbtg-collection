@@ -27,6 +27,8 @@ mod input;
 mod param;
 #[path = "paths.rs"]
 mod paths;
+#[path = "player.rs"]
+mod player;
 #[path = "state.rs"]
 mod state;
 #[path = "strings.rs"]

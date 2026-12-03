@@ -189,6 +189,9 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `place_meeting(Instance, ?, ?, ?) -> bool` (can fail) (cost: 1): `place_meeting(i, x, y, target)`: GML `place_meeting`. Whether `i`'s collision mask placed at (`x`, `y`) overlaps an instance of `target` other than `i`. The target is a role (`"block"`, `"killer"`), `"all"`, a kind (with the kinds derived from it) or an instance; a role wins over a kind of the same name. Destroyed and deactivated instances and empty masks are never met. Changes nothing.
 - `play_music(string) -> ()` (can fail) (cost: 1): Plays a music track of the package in a loop; another playing music track stops or blocks it by the run's MULTIMEDIA rule. An unknown name is an error.
 - `play_sound(string) -> ()` (can fail) (cost: 1): Plays a sound of the package once; `engine:<pack>/<id>` names a bundled pack sound. An unknown name is an error.
+- `player_jump() -> ()` (can fail) (cost: 1): Runs the profile's `jump` kid action (`playerJump`) on the kid, as its event list does.
+- `player_shoot() -> ()` (can fail) (cost: 1): Runs the profile's `shoot` kid action (`playerShoot`) on the kid, as its event list does.
+- `player_vjump() -> ()` (can fail) (cost: 1): Runs the profile's `release` kid action (`playerVJump`) on the kid, as its event list does.
 - `point_direction(?, ?, ?, ?) -> float` (can fail) (cost: 1): Direction in degrees from (`x1`, `y1`) to (`x2`, `y2`), as GML.
 - `point_distance(?, ?, ?, ?) -> float` (can fail) (cost: 1): Distance between (`x1`, `y1`) and (`x2`, `y2`).
 - `pop(VarArray) -> ?` (can fail) (cost: 1): `a.pop()`: removes and returns the last element of a stored array, or `()` when it is empty. `this.pattern.pop()` writes the shorter array back through the variable; a local copy must be assigned back.

@@ -912,6 +912,44 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
             })?;
             r.map_err(sim_err)
         });
+        // The kid action scripts (#1536): the same named action a profile's event list runs.
+        for (name, action, doc) in [
+            (
+                "player_jump",
+                kid::actions::common::CommonAction::Jump,
+                "Runs the profile's `jump` kid action (`playerJump`) on the kid, as its event list does.",
+            ),
+            (
+                "player_vjump",
+                kid::actions::common::CommonAction::Release,
+                "Runs the profile's `release` kid action (`playerVJump`) on the kid, as its event list does.",
+            ),
+            (
+                "player_shoot",
+                kid::actions::common::CommonAction::Shoot,
+                "Runs the profile's `shoot` kid action (`playerShoot`) on the kid, as its event list does.",
+            ),
+        ] {
+            let s = Rc::clone(shared);
+            docs.add(name, doc);
+            engine.register_fn(name, move || -> Res<()> {
+                let action = kid::KidAction::Common(action.clone());
+                let flow = s
+                    .with_ctx(|ctx| {
+                        let Some(k) = ctx.w.first_of(ClassMask::KID, &ctx.rules.tick) else {
+                            return Ok(crate::world::Flow::Continue);
+                        };
+                        kid::run_action(ctx, k, &action)
+                    })?
+                    .map_err(sim_err)?;
+                if flow.is_halt() {
+                    return Err(runtime_error(format!(
+                        "{name}: the sim halted while running the kid action"
+                    )));
+                }
+                Ok(())
+            });
+        }
     }
 }
 
