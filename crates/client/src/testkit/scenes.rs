@@ -537,11 +537,10 @@ pub(crate) fn build_overlay_debug() -> Scene {
         });
         world.insert_resource(crate::input::Collector::new(crate::bindings::Bindings::default()));
     }
-    scene
-        .app
-        .add_plugins(crate::overlay::OverlayPlugin(crate::overlay::OverlayArgs {
-            overlay: true,
-        }));
+    scene.app.add_plugins(crate::overlay::OverlayPlugin {
+        args: crate::overlay::OverlayArgs { overlay: true },
+        developer: Default::default(),
+    });
     enter_run(&mut scene, RunScreen::Playing);
     scene
 }

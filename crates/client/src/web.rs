@@ -222,8 +222,11 @@ mod browser {
                 }
             });
         } else {
-            crate::settings::load(false);
-            let startup = crate::registration::Startup::default();
+            let settings = crate::settings::load(false);
+            let startup = crate::registration::Startup {
+                developer: iwbtg_format::developer::resolve(None, settings.developer, cfg!(feature = "dev")),
+                ..crate::registration::Startup::default()
+            };
             if let Some(result) = args.prepare(&startup) {
                 if let Err(e) = result {
                     set_status(&e);
@@ -266,7 +269,7 @@ mod browser {
         web_sys::console::log_1(&JsValue::from_str(&message));
         // Browser storage gives the bindings, settings, save slots and stats (storage.rs).
         let clock = crate::startup_profile::start();
-        crate::settings::load(false);
+        let settings = crate::settings::load(false);
         let startup = crate::registration::Startup {
             isolated: false,
             screenshot: None,
@@ -276,6 +279,7 @@ mod browser {
             trace_mode: false,
             window: None,
             ratio: None,
+            developer: iwbtg_format::developer::resolve(None, settings.developer, cfg!(feature = "dev")),
         };
         // No command line: every group takes its default, then the same module list runs the
         // same startup checks and adds the same plugins as native (registration.rs).

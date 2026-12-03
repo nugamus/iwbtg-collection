@@ -70,6 +70,12 @@ plugin through a `Registration` (`registration.rs`). `view::run` builds the app:
 module's plugin. `cargo run -p iwbtg-client -- --mute <package or .iwbz>`; with no argument it
 opens the main menu on the folder beside the executable.
 
+Developer mode is one value resolved once at start (#1204): `--dev` / `--no-dev` first, then
+`[developer] enabled` in the settings file, then the `dev` feature (`cargo xtask live`). Only
+that value gates the F3 overlay and the Bevy Remote Protocol; there is no executable-path,
+file-name or working-folder check, so a copied or renamed build behaves the same. `--overlay`
+still forces the F3 panel for one run.
+
 **Screens.** `AppScreen` state: `Select` (Time Attack list), `Menu`, `Shelf` (Classic covers),
 `Run`; `RunScreen` sub-state: `Loading`, `Playing`, `Paused`, `Results`, `Session`, `Error`.
 Settings, the mod and practice sheets, the updater dialog and the replay viewer are overlays.
@@ -116,7 +122,8 @@ worker (`format::verify` is ready for it), board reads, and the client's network
 
 `pkg check|fmt|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
 `replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
-`script api-docs`, `removals sign`. `iwbtg <command> --help` documents each.
+`script api-docs`, `removals sign`, `dev-mode` (the resolved developer mode and its source;
+the same `--dev` / `--no-dev` flags). `iwbtg <command> --help` documents each.
 
 ## Testing
 
@@ -126,7 +133,7 @@ worker (`format::verify` is ready for it), board reads, and the client's network
 | 2 replay | `cargo xtask test replay`, `cargo xtask fidelity` | recorded inputs through the sim match traces of the original games (`$IWBTG_RESEARCH/traces`) and the feel contracts hold; fails loudly without the research checkout. `fidelity` runs the same trace cases on the hand-worked `$IWBTG_GAMES` ports, with the converter output covering ids that have no port (`crates/tools/port-fidelity-baseline.txt`) |
 | 3 ui | `cargo xtask test ui` | the client's tests and the `crates/client/uitest/*.toml` scenarios on real screens, headless |
 | 4 shots | `cargo xtask test shots` | every UI scene rendered offscreen in one process and compared with goldens (`linux` lane nightly on lavapipe) |
-| 5 live | `cargo xtask live` | a dev client with the Bevy Remote Protocol on :15702 for agents (`bevy_brp` MCP) |
+| 5 live | `cargo xtask live` | a client built with the `dev` feature (developer mode on by default; `--no-dev` turns it off) with the Bevy Remote Protocol on :15702 for agents (`bevy_brp` MCP) |
 | 6 wasm | `cargo xtask test wasm` | the browser build loads in headless Chrome and reproduces the native gameplay hash |
 
 CI (`.github/workflows/ci.yml`): PRs run layers 1 and 3 on Linux plus the sim dependency bans;
