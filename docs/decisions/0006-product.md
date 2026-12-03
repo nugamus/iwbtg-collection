@@ -13,5 +13,6 @@ the rest is open.
 - **owner** Music re-syncs when it drifts more than 2 ticks.
 - **owner** The m5 mockups (2026-11-26, except section W) are the approved look; m5 wins over m4.
 - **owner** Copyrighted game music is kept and removed on request.
+- Usernames are checked against a data-file blocklist, matched case- and leet-insensitively.
 - The player build shows no issue numbers, CLI flags or developer controls.
 - Ideas without a decision live as GitHub issues labelled `needs-user`.

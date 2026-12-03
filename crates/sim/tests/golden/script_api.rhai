@@ -91,6 +91,11 @@ fn step() {
     if t == 1.0 {
         this.instance_change("api", false);
     }
+    // Bounce (#1535): the target form. The spike is far away, so nothing is blocked and the
+    // run is unchanged.
+    if t == 1.0 {
+        this.move_bounce("spike", false);
+    }
     // Timelines (#1386): start one and stop it the same tick; no moment can run.
     if t == 1.0 {
         this.start_timeline("api_tl");

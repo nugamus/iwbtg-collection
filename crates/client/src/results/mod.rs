@@ -19,7 +19,7 @@
 //! row carries the accent's mark (#705).
 //!
 //! [`Summary`] is everything the page shows, built from the stats book ([`Summary::new`]) or from
-//! the artboards' sample (`--results-preview`, [`sample`]); `page.rs` draws it.
+//! the artboards' sample ([`sample`], the `results.*` scenes); `page.rs` draws it.
 
 mod page;
 mod room;
@@ -37,13 +37,14 @@ use bevy::ui::Pressed;
 use bevy::ui_widgets::Activate;
 use bevy::window::PrimaryWindow;
 use iwbtg_format::manifest::Manifest;
+use iwbtg_sim::replay::Replay;
 use iwbtg_sim::stripped::PlayMode;
 
 use crate::art::{ArtFiles, ArtImages};
 use crate::card::{self, Card, RunChange};
 use crate::hud::Suspended;
-use crate::locale;
 use crate::hud::leaderboard::{self, Entry};
+use crate::locale;
 use crate::shell::{self, InRun, RUN_ONLY, RunScreen};
 use crate::stats::{Board, Cleared, Recorded, Run, Stats, fmt_ticks};
 use crate::storage::Store;
@@ -60,8 +61,9 @@ pub const HOLD_TO_RETRY: f32 = 0.5;
 /// The key held to retry.
 pub const RETRY_KEY: KeyCode = KeyCode::KeyR;
 
-/// The artboards' two states.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, clap::ValueEnum)]
+/// The artboards' two states (`results.*` scenes' state).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Scenario {
     /// `Results169`, `Results43`: a new PB.
     Pb,
@@ -72,15 +74,12 @@ pub enum Scenario {
 /// The results' command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Clone, Copy, Default)]
 pub struct ResultsArgs {
-    /// Screenshot checks: open the results at once with the artboards' sample run (pb or slower).
-    #[arg(long, hide = true, value_name = "SCENARIO")]
+    /// The `results.*` scenes: open the results at once with the artboards' sample run.
+    #[arg(skip)]
     pub results_preview: Option<Scenario>,
     /// Show where you died in a stage on the results page (true or false; saved in the settings).
     #[arg(long, value_name = "BOOL")]
     pub results_heatmap: Option<bool>,
-    /// Screenshot checks: open the results scrolled down to Where the time went.
-    #[arg(long, hide = true)]
-    pub results_where: bool,
 }
 
 /// The results screen's place in the module list (main.rs): its flags and plugin.
@@ -89,11 +88,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = ResultsArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: ResultsArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: ResultsArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(ResultsPlugin(args));
     }
 }
@@ -193,11 +188,36 @@ pub struct Summary {
     pub replay: Option<String>,
     /// Each death in order (empty for a run without a death log).
     pub death_log: Vec<Death>,
+    /// The board's PB, for Watch your PB (m5 I2, #1576).
+    pub pb: Option<PbWatch>,
+}
+
+/// The board's PB, for the Watch your PB button (m5 I2, #1576): the PB's time and deaths for
+/// the button's second line, and the replay's tick for each stage's start.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PbWatch {
+    /// The PB run's replay in the data area; `None` from before replays were kept (#476).
+    pub replay: Option<String>,
+    /// Each segment's own time on the PB.
+    pub segments: Vec<u64>,
+    /// Each segment's deaths on the PB.
+    pub deaths: Vec<u32>,
+    /// Where each segment starts in the replay (stage 0 at tick 0, stage `i` at split `i−1`);
+    /// `None` when the PB's replay is not stored or does not decode, so the button stays faded.
+    pub starts: Option<Vec<Option<u64>>>,
 }
 
 impl Summary {
-    /// `run`, which `board.add` recorded as `rec` (the board already holds it).
-    pub fn new(about: About, run: &Run, rec: &Recorded, board: &Board, card: Card) -> Summary {
+    /// `run`, which `board.add` recorded as `rec` (the board already holds it). `pb_splits` is
+    /// the stored PB replay's `(stage index, tick)` splits, `None` when it cannot be read.
+    pub fn new(
+        about: About,
+        run: &Run,
+        rec: &Recorded,
+        board: &Board,
+        card: Card,
+        pb_splits: Option<&[(u16, u64)]>,
+    ) -> Summary {
         let mut others = board.runs.clone();
         match rec.place {
             Some(p) if p <= others.len() => {
@@ -222,6 +242,19 @@ impl Summary {
                 deaths: run.segment_deaths.get(i).copied().unwrap_or(0),
             })
             .collect();
+        let pb_watch = board.pb().map(|p| PbWatch {
+            replay: p.replay.clone(),
+            segments: p.segments(),
+            deaths: p.segment_deaths.clone(),
+            starts: pb_splits.map(|splits| {
+                (0..p.splits.len())
+                    .map(|i| match i {
+                        0 => Some(0),
+                        _ => splits.iter().find(|s| usize::from(s.0) == i - 1).map(|s| s.1),
+                    })
+                    .collect()
+            }),
+        });
         Summary {
             about,
             finished_at: run.finished_at,
@@ -245,7 +278,20 @@ impl Summary {
                     spot: d.spot.map(|(room, x, y)| (room.to_owned(), x, y)),
                 })
                 .collect(),
+            pb: pb_watch,
         }
+    }
+
+    /// The PB's own time and deaths for stage `i`, the Watch your PB button's second line.
+    pub fn pb_stage(&self, i: usize) -> Option<(u64, u32)> {
+        let pb = self.pb.as_ref()?;
+        Some((*pb.segments.get(i)?, pb.deaths.get(i).copied().unwrap_or(0)))
+    }
+
+    /// The PB's replay and the tick stage `i` starts at; `None` leaves Watch your PB faded.
+    pub fn watch_pb(&self, i: usize) -> Option<(&str, u64)> {
+        let pb = self.pb.as_ref()?;
+        Some((pb.replay.as_deref()?, (*pb.starts.as_ref()?.get(i)?)?))
     }
 
     /// The death timeline: a tick per slot of the run that has deaths (taller where more died),
@@ -388,10 +434,7 @@ impl Summary {
             out.push(Change {
                 label: locale::text("results_local_placement"),
                 value: format!("#{}", self.place),
-                note: locale::format(
-                    "results_placement_note",
-                    &[("n", &self.runs), ("unit", &unit)],
-                ),
+                note: locale::format("results_placement_note", &[("n", &self.runs), ("unit", &unit)]),
                 color: tokens::MUTED,
             });
         }
@@ -412,10 +455,7 @@ impl Summary {
             Some(pb) => Change {
                 label: locale::text("results_personal_best"),
                 value: locale::format("results_pb_stands", &[("time", &t(pb))]),
-                note: locale::format(
-                    "results_pb_this_run",
-                    &[("delta", &delta(now - pb as i64))],
-                ),
+                note: locale::format("results_pb_this_run", &[("delta", &delta(now - pb as i64))]),
                 color: tokens::BEHIND,
             },
         });
@@ -484,7 +524,11 @@ impl Summary {
         let d = |i: usize| self.segment_delta(i).unwrap_or(0);
         order.sort_by_key(|&i| std::cmp::Reverse(d(i)));
         let mut rows: Vec<usize> = order.iter().copied().filter(|&i| d(i) > 0).take(2).collect();
-        let gained = order.iter().rev().copied().find(|&i| d(i) < 0 && !rows.contains(&i));
+        let gained = order
+            .iter()
+            .rev()
+            .copied()
+            .find(|&i| d(i) < 0 && !rows.contains(&i));
         let room = want - usize::from(gained.is_some());
         for &i in &order {
             if rows.len() >= room {
@@ -549,6 +593,8 @@ pub enum Action {
     Above,
     /// Practise stage `.0` (unranked, from its start).
     Practise(usize),
+    /// Watch the PB's replay from the start of stage `.0` (m5 I2, #1576).
+    WatchPb(usize),
 }
 
 /// The results' state. `summary` is `Some` while the page shows (`RunScreen::Results`).
@@ -570,8 +616,6 @@ pub struct Results {
     selected: Option<usize>,
     /// Scrolled down to Where the time went (`time.rs`).
     below: bool,
-    /// `--results-where`: open scrolled down.
-    start_below: bool,
 }
 
 impl Results {
@@ -594,7 +638,7 @@ pub(crate) fn reset(world: &mut World) {
     }
 }
 
-/// Opens the page with the artboards' sample on the next frame of play, as `--results-preview`
+/// Opens the page with the artboards' sample on the next frame of play, as the `results.*` scenes do
 /// does at once (a clear without playing one).
 #[cfg(test)]
 pub(crate) fn preview_next(world: &mut World, scenario: Scenario) {
@@ -609,12 +653,7 @@ impl Plugin for ResultsPlugin {
             crate::settings::update(|s| s.results_heatmap = on);
         }
         let preview = self.0.results_preview;
-        let start_below = self.0.results_where;
-        shell::run_resource(app, move |_| Results {
-            preview,
-            start_below,
-            ..default()
-        });
+        shell::run_resource(app, move |_| Results { preview, ..default() });
         shell::run_resource(app, |_| room::Pictures::default());
         let on_page = in_state(RunScreen::Results);
         // The wheel scrolls the page; tests and headless runs have no input plugin to add it.
@@ -737,9 +776,17 @@ fn open(
         )),
         ..Card::from_book(&stats.book, &card::profile_name(), card::COLLECTION_GAMES)
     };
-    let summary = Summary::new(about, run, rec, board, card);
+    let summary = Summary::new(about, run, rec, board, card, pb_splits(board).as_deref());
     show_summary(&mut results, summary);
     next.set(RunScreen::Results);
+}
+
+/// The stored PB replay's `(stage index, tick)` splits, for Watch your PB (#1576). `None` when
+/// the PB has no replay or it does not read or decode, which leaves the button faded.
+fn pb_splits(board: &Board) -> Option<Vec<(u16, u64)>> {
+    let name = board.pb()?.replay.as_deref()?;
+    let bytes = Store::data()?.read(name).ok().flatten()?;
+    Some(Replay::decode(&bytes).ok()?.trailer.splits)
 }
 
 fn show_summary(results: &mut Results, summary: Summary) {
@@ -749,7 +796,7 @@ fn show_summary(results: &mut Results, summary: Summary) {
     results.held = 0.0;
     results.hovered = None;
     results.selected = None;
-    results.below = results.start_below && results.summary.as_ref().is_some_and(Summary::has_where);
+    results.below = false;
 }
 
 /// The pointer over a splits row shows that stage's heatmap; leaving it goes back to the clicked
@@ -802,11 +849,7 @@ fn row_mark(on: bool) -> Color {
 
 /// A click on a row keeps its heatmap after the pointer leaves. `Results` is run-only, and this
 /// global observer also sees clicks on game select (#1467).
-fn on_row_click(
-    click: On<PointerClick>,
-    rows: Query<&page::StageRow>,
-    results: Option<ResMut<Results>>,
-) {
+fn on_row_click(click: On<PointerClick>, rows: Query<&page::StageRow>, results: Option<ResMut<Results>>) {
     if let Some(mut results) = results
         && let Ok(row) = rows.get(click.entity)
     {
@@ -815,11 +858,7 @@ fn on_row_click(
 }
 
 /// A click (or Enter on a focused button) picks its action; nothing on game select (#1467).
-fn on_activate(
-    activate: On<Activate>,
-    actions: Query<&Action>,
-    results: Option<ResMut<Results>>,
-) {
+fn on_activate(activate: On<Activate>, actions: Query<&Action>, results: Option<ResMut<Results>>) {
     if let Some(mut results) = results
         && let Ok(action) = actions.get(activate.entity)
         && results.summary.is_some()
@@ -838,10 +877,7 @@ fn keys(
     buttons: Query<(Entity, &Action, Has<Pressed>)>,
     viewer: Option<Res<crate::viewer::Viewer>>,
 ) {
-    if viewer
-        .as_deref()
-        .is_some_and(crate::viewer::Viewer::is_open)
-    {
+    if viewer.as_deref().is_some_and(crate::viewer::Viewer::is_open) {
         return;
     }
     if results.summary.is_none() {
@@ -923,6 +959,17 @@ fn act(world: &mut World) {
         Action::Below => world.resource_mut::<Results>().below = true,
         Action::Above => world.resource_mut::<Results>().below = false,
         Action::Practise(stage) => practise(world, stage),
+        Action::WatchPb(stage) => {
+            let watch = world
+                .resource::<Results>()
+                .summary
+                .as_ref()
+                .and_then(|s| s.watch_pb(stage))
+                .map(|(name, tick)| (name.to_owned(), tick));
+            if let Some((name, tick)) = watch {
+                crate::viewer::open_at(world, &name, tick);
+            }
+        }
         Action::SaveReplay => {
             let mut results = world.resource_mut::<Results>();
             let Some(name) = results.summary.as_ref().and_then(|s| s.replay.clone()) else {
@@ -1045,10 +1092,7 @@ fn show(
         return;
     };
     // The replay viewer draws the game; the page steps aside until it closes.
-    if viewer
-        .as_deref()
-        .is_some_and(crate::viewer::Viewer::is_open)
-    {
+    if viewer.as_deref().is_some_and(crate::viewer::Viewer::is_open) {
         for (entity, _, _) in &mut roots {
             commands.entity(entity).despawn();
         }
@@ -1179,7 +1223,9 @@ fn save_slot(world: &mut World) {
         .map(|(e, s)| (e, *s))
         .collect();
     for (entity, slot) in slots {
-        crate::ui::live::refresh(world, entity, &saved, |c, saved| page::save_button(c, slot, *saved));
+        crate::ui::live::refresh(world, entity, &saved, |c, saved| {
+            page::save_button(c, slot, *saved)
+        });
     }
 }
 
@@ -1202,10 +1248,7 @@ fn heat(
     mut panels: Query<(Entity, &mut page::HeatPanel)>,
     viewer: Option<Res<crate::viewer::Viewer>>,
 ) {
-    if viewer
-        .as_deref()
-        .is_some_and(crate::viewer::Viewer::is_open)
-    {
+    if viewer.as_deref().is_some_and(crate::viewer::Viewer::is_open) {
         pictures.clear(&mut commands);
         return;
     }
@@ -1279,7 +1322,14 @@ mod tests {
 
     fn summary_after(board: &mut Board, r: &Run, ranked: bool) -> Summary {
         let rec = board.add(r.clone());
-        Summary::new(about(ranked), r, &rec, board, crate::card::preview::sample())
+        Summary::new(
+            about(ranked),
+            r,
+            &rec,
+            board,
+            crate::card::preview::sample(),
+            None,
+        )
     }
 
     /// Where the time went (m5 I2): each stage's own loss or gain, the two that lost the most and
@@ -1288,13 +1338,21 @@ mod tests {
     fn where_the_time_went_picks_the_stages_that_decided_it() {
         let mut board = Board::default();
         // PB segments 100, 100, 100, 100, 100.
-        let first = summary_after(&mut board, &run(&[100, 200, 300, 400, 500], &[1, 9, 2, 5, 0]), true);
+        let first = summary_after(
+            &mut board,
+            &run(&[100, 200, 300, 400, 500], &[1, 9, 2, 5, 0]),
+            true,
+        );
         // Without a PB: the three with the most deaths, the deadliest picked out.
         assert_eq!(first.decided(), vec![1, 3, 2]);
         assert_eq!(first.verdict(), Some((1, Verdict::Deaths)));
         assert_eq!(time::route(&first).reading, crate::ui::route::Reading::Deaths);
         // Segments 90, 130, 100, 120, 95: lost 30 and 20, gained 10 and 5.
-        let second = summary_after(&mut board, &run(&[90, 220, 320, 440, 535], &[0, 4, 1, 2, 0]), true);
+        let second = summary_after(
+            &mut board,
+            &run(&[90, 220, 320, 440, 535], &[0, 4, 1, 2, 0]),
+            true,
+        );
         let own: Vec<i64> = (0..5).map(|i| second.segment_delta(i).unwrap()).collect();
         assert_eq!(own, vec![-10, 30, 0, 20, -5]);
         assert_eq!(second.decided(), vec![1, 3, 0]);
@@ -1314,6 +1372,37 @@ mod tests {
         let mut one = Board::default();
         let single = summary_after(&mut one, &run(&[100], &[0]), true);
         assert!(!single.has_where() && single.decided().is_empty() && single.verdict().is_none());
+    }
+
+    /// Watch your PB (m5 I2, #1576): the PB replay opens at the stage's start — tick 0 for stage
+    /// 0, the split for the stage before otherwise — and its second line is the PB's time and
+    /// deaths there. No stored replay, or no split, leaves it faded.
+    #[test]
+    fn watch_pb_finds_the_stage_start_in_the_pb_replay() {
+        let card = || crate::card::preview::sample();
+        let mut board = Board::default();
+        let mut pb = run(&[100, 200, 300], &[1, 2, 3]);
+        pb.replay = Some("replays/demo/pb.iwbr".to_owned());
+        board.add(pb);
+        let r = run(&[120, 220, 320], &[0, 0, 0]);
+        let rec = board.add(r.clone());
+        // The start trigger fires at tick 5; stage 1 ends (stage 2 starts) at tick 700.
+        let splits = [(0u16, 5u64), (1, 700)];
+        let s = Summary::new(about(true), &r, &rec, &board, card(), Some(&splits[..]));
+        assert_eq!(s.watch_pb(0), Some(("replays/demo/pb.iwbr", 0)));
+        assert_eq!(s.watch_pb(1), Some(("replays/demo/pb.iwbr", 5)));
+        assert_eq!(s.watch_pb(2), Some(("replays/demo/pb.iwbr", 700)));
+        assert_eq!(s.pb_stage(1), Some((100, 2)));
+        // No split for the stage before stage 3: faded.
+        let s = Summary::new(about(true), &r, &rec, &board, card(), Some(&splits[..1]));
+        assert_eq!(s.watch_pb(2), None);
+        // A PB from before replays were kept still has its second line, but no watch.
+        let mut board = Board::default();
+        board.add(run(&[100, 200, 300], &[1, 2, 3]));
+        let rec = board.add(r.clone());
+        let s = Summary::new(about(true), &r, &rec, &board, card(), None);
+        assert_eq!(s.watch_pb(0), None);
+        assert_eq!(s.pb_stage(0), Some((100, 1)));
     }
 
     /// Down (or the footer button) slides to Where the time went and Up comes back; P practises
@@ -1599,7 +1688,11 @@ mod tests {
         assert!(built.len() > 20, "the page is open");
         let saves = |app: &mut App| {
             let world = app.world_mut();
-            world.query::<&Action>().iter(world).filter(|a| **a == Action::SaveReplay).count()
+            world
+                .query::<&Action>()
+                .iter(world)
+                .filter(|a| **a == Action::SaveReplay)
+                .count()
         };
         assert_eq!(saves(&mut app), 1);
 

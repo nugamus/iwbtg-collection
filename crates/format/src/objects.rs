@@ -204,11 +204,14 @@ pub fn param_value(v: &toml::Value) -> Result<ParamValue, String> {
     }
 }
 
-/// Whether a built-in's kind is persistent by default: the kid is in all 20 games (CLONE_SPEC
-/// rooms: "The player object is persistent in all 20 games"), so a restart that creates the kid
-/// and then changes room keeps it and its id. An object file's `persistent` says otherwise.
+/// Whether a built-in's kind is persistent by default: the kid and the bow are in all 20 games.
+/// The kid is persistent by CLONE_SPEC rooms ("The player object is persistent in all 20 games"),
+/// so a restart that creates the kid and then changes room keeps it and its id. The bow must be
+/// too (ROOM-017): a persistent kid does not run Create after a room change, so `create_bow` never
+/// re-spawns a non-persistent bow and the ribbon is gone from the first door on. An object file's
+/// `persistent` says otherwise.
 pub fn default_persistent(b: Builtin) -> bool {
-    matches!(b, Builtin::Kid)
+    matches!(b, Builtin::Kid | Builtin::Bow)
 }
 
 /// Whether a built-in's kind is solid by default (GM `solid`, which `place_free` reads): the
@@ -332,10 +335,11 @@ mod tests {
         assert_eq!(legacy_role_classes("nope"), None);
     }
 
-    /// The kid is persistent by default (all 20 games), no other built-in is.
+    /// The kid and the bow are persistent by default (all 20 games), no other built-in is.
     #[test]
-    fn only_the_kid_is_persistent_by_default() {
+    fn the_kid_and_the_bow_are_persistent_by_default() {
         assert!(default_persistent(Builtin::Kid));
+        assert!(default_persistent(Builtin::Bow));
         assert!(!default_persistent(Builtin::Block));
         assert!(!default_persistent(Builtin::Save));
     }

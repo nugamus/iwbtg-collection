@@ -11,12 +11,13 @@ use iwbtg_sim::def::{
 use iwbtg_sim::error::SimError;
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
-use iwbtg_sim::room::{RoomHost, RoomRequest, StartPoint, perform_change_with, start_game_with};
+use iwbtg_sim::room::{RoomRequest, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::save::{Checkpoint, SaveSlot};
 use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
+use iwbtg_sim::test_support::{RoomHost, perform_change_with, start_game_with};
 use iwbtg_sim::world::{Ctx, Flow, InstId, Instance, SimStatus, SpawnInit, Value, World};
 
 pub(crate) type React = Box<dyn FnMut(&mut Probe, &mut Ctx, InstId, &str, &EventKind) -> Flow>;

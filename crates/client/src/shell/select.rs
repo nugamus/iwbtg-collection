@@ -65,7 +65,7 @@ fn no_packages() -> &'static str {
 }
 
 /// The select screen: added by main.rs with the window (it needs the UI kit). The flag is
-/// `--mod-select-preview`: the mod select sheet opens with the screen.
+/// The `select.mod-select` scene: the mod select sheet opens with the screen.
 pub struct SelectPlugin(pub Option<PathBuf>, pub bool, pub bool, pub bool);
 
 impl Plugin for SelectPlugin {
@@ -73,7 +73,7 @@ impl Plugin for SelectPlugin {
         let folder = self.0.clone();
         let preview = self.1;
         let practice_preview = self.2;
-        // List the imported library beside the folder (a `--screenshot` check keeps the list
+        // List the imported library beside the folder (an isolated test run keeps the list
         // exactly the folder's, so a capture never depends on this machine's library).
         let with_library = self.3;
         // The player's favorites and collections (a test inserts its own empty set first).
@@ -134,10 +134,8 @@ impl Plugin for SelectPlugin {
                     let camera = camera(&mut commands);
                     let sel = sel.map(|s| *s).unwrap_or_default();
                     // A package replaced or changed at the same path has a new key (#1593).
-                    let keys: Vec<library::PathKey> =
-                        paths.iter().map(|p| library::path_key(p)).collect();
-                    let same =
-                        |l: &Library| l.matches(folder.as_deref(), &paths, &keys);
+                    let keys: Vec<library::PathKey> = paths.iter().map(|p| library::path_key(p)).collect();
+                    let same = |l: &Library| l.matches(folder.as_deref(), &paths, &keys);
                     let sel = match lib {
                         // Back from a run: the art is kept, the PBs and clears are read again.
                         Some(lib) if same(&lib) => {
@@ -155,12 +153,8 @@ impl Plugin for SelectPlugin {
                             )
                         }
                         _ => {
-                            let mut lib = Library::load_with(
-                                folder.as_deref(),
-                                &paths,
-                                folder_len,
-                                &mut images,
-                            );
+                            let mut lib =
+                                Library::load_with(folder.as_deref(), &paths, folder_len, &mut images);
                             lib.refresh(book, mods);
                             let sel = enter(
                                 &mut commands,
@@ -187,7 +181,9 @@ impl Plugin for SelectPlugin {
                         },
                         UiTargetCamera(camera),
                         DespawnOnExit(AppScreen::Select),
-                        children![crate::ui::toolbar::toolbar(mode.as_deref().copied().unwrap_or_default())],
+                        children![crate::ui::toolbar::toolbar(
+                            mode.as_deref().copied().unwrap_or_default()
+                        )],
                     ));
                     footer::spawn(&mut commands, camera, mods, footer::player(stats.as_deref()));
                     mod_sheet::spawn(
@@ -250,9 +246,9 @@ impl Plugin for SelectPlugin {
                         opening,
                         failed,
                         collections::editor_labels,
-                    practice::chips,
-                    practice::keys,
-                    practice::preview,
+                        practice::chips,
+                        practice::keys,
+                        practice::preview,
                         scale,
                     )
                         .chain(),
@@ -412,7 +408,9 @@ fn opening(
     // Nothing to write unless the pending start appeared or went away; the base hint does not
     // allocate the common path.
     let opening = pending.as_deref().map(super::PendingStart::opening);
-    let text = opening.as_deref().unwrap_or(if empty { no_packages() } else { hint_line() });
+    let text = opening
+        .as_deref()
+        .unwrap_or(if empty { no_packages() } else { hint_line() });
     if last.as_str() == text {
         return;
     }
@@ -439,10 +437,7 @@ fn keys(
     buttons: Query<(), With<bevy::ui_widgets::Button>>,
     names: Query<(), With<collections::NameField>>,
     menus: Query<Entity, With<controls::Menu>>,
-    mut search: Query<
-        (Entity, &mut bevy::text::EditableText),
-        With<crate::ui::widgets::SearchField>,
-    >,
+    mut search: Query<(Entity, &mut bevy::text::EditableText), With<crate::ui::widgets::SearchField>>,
     mut sel: ResMut<Selection>,
     mode: Option<Res<Mode>>,
     mut next: ResMut<NextState<AppScreen>>,
@@ -506,7 +501,11 @@ fn keys(
     // Delete removes the client's copy of an imported game (`import::forget`). A game in the
     // player's own folder is not ours to delete: the notice says so and nothing changes. The
     // screen goes back to the menu, so the next open reads the library again without the game.
-    if keys.just_pressed(KeyCode::Delete) && !typing && !searching && !naming && menus.is_empty()
+    if keys.just_pressed(KeyCode::Delete)
+        && !typing
+        && !searching
+        && !naming
+        && menus.is_empty()
         && let Some(game) = lib.games.get(sel.game)
     {
         if crate::import::is_library(&game.path) {
@@ -642,7 +641,10 @@ mod tests {
         // Every UI node but those under a part keyed on the pick's data.
         let lasting = |app: &mut App| {
             let world = app.world_mut();
-            let mut roots: Vec<Entity> = world.query_filtered::<Entity, With<hero::HeroSlot>>().iter(world).collect();
+            let mut roots: Vec<Entity> = world
+                .query_filtered::<Entity, With<hero::HeroSlot>>()
+                .iter(world)
+                .collect();
             roots.extend(
                 world
                     .query::<(Entity, &ranking::Part)>()
@@ -665,7 +667,13 @@ mod tests {
         };
         let before = lasting(&mut app);
         let start = *app.world().resource::<Selection>();
-        for key in [KeyCode::ArrowDown, KeyCode::ArrowDown, KeyCode::ArrowUp, KeyCode::ArrowRight, KeyCode::ArrowLeft] {
+        for key in [
+            KeyCode::ArrowDown,
+            KeyCode::ArrowDown,
+            KeyCode::ArrowUp,
+            KeyCode::ArrowRight,
+            KeyCode::ArrowLeft,
+        ] {
             tap(&mut app, key);
             assert_eq!(lasting(&mut app), before, "{key:?}");
         }
@@ -687,23 +695,21 @@ mod tests {
         assert_eq!(hint_text(&mut app), hint_line());
 
         let (tx, rx) = std::sync::mpsc::channel();
-        app.world_mut()
-            .insert_resource(super::super::PendingStart {
-                generation: 1,
-                path: PathBuf::from("big-game.pkg"),
-                map: None,
-                mode: PlayMode::Original,
-                start: None,
-                practice: false,
-                rx: std::sync::Mutex::new(rx),
-            });
+        app.world_mut().insert_resource(super::super::PendingStart {
+            generation: 1,
+            path: PathBuf::from("big-game.pkg"),
+            map: None,
+            mode: PlayMode::Original,
+            start: None,
+            practice: false,
+            rx: std::sync::Mutex::new(rx),
+        });
         app.update();
         assert_eq!(hint_text(&mut app), "Opening big-game.pkg…");
 
         // Once the staged start is gone (committed or failed), the keys hint is back.
         drop(tx);
-        app.world_mut()
-            .remove_resource::<super::super::PendingStart>();
+        app.world_mut().remove_resource::<super::super::PendingStart>();
         app.update();
         assert_eq!(hint_text(&mut app), hint_line());
     }
@@ -839,7 +845,11 @@ mod tests {
         app.update();
         tap(&mut app, KeyCode::Enter);
         let pending = app.world().resource::<PendingStart>();
-        assert_eq!(pending.mode, PlayMode::Stripped, "Time Attack until one is picked");
+        assert_eq!(
+            pending.mode,
+            PlayMode::Stripped,
+            "Time Attack until one is picked"
+        );
         assert_eq!(pending.map.as_deref(), Some("hard"));
         assert!(pending.path.ends_with("maps.pkg"));
 
@@ -859,10 +869,7 @@ mod tests {
         let mut app = screen();
         tap(&mut app, KeyCode::Escape);
         app.update();
-        assert_eq!(
-            *app.world().resource::<State<AppScreen>>().get(),
-            AppScreen::Menu
-        );
+        assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Menu);
         assert!(app.should_exit().is_none());
     }
 
@@ -888,10 +895,7 @@ mod tests {
         let entity = app.world_mut().spawn_empty().id();
         app.world_mut().trigger(bevy::ui_widgets::Activate { entity });
         app.update();
-        assert_eq!(
-            *app.world().resource::<State<AppScreen>>().get(),
-            AppScreen::Menu
-        );
+        assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Menu);
     }
 
     /// Presses and releases `key` over one frame.
@@ -916,8 +920,8 @@ mod tests {
     /// The Favorite toggle, a named collection and the Collections filter (#105).
     #[test]
     fn favorites_and_collections_come_from_the_left_side_and_filter_the_list() {
-        use collections::{Collections, CreateButton, Favorite, FavoriteLabel, Member, Pick};
         use crate::ui::widgets::Chip;
+        use collections::{Collections, CreateButton, Favorite, FavoriteLabel, Member, Pick};
         let mut app = screen();
         *app.world_mut().resource_mut::<Selection>() = Selection { game: 3, map: 0 };
         app.update();
@@ -958,8 +962,7 @@ mod tests {
             "the selected game joins the new collection"
         );
 
-        app.world_mut().resource_mut::<Filters>().collection =
-            Some(Pick::Named("Warmups".into()));
+        app.world_mut().resource_mut::<Filters>().collection = Some(Pick::Named("Warmups".into()));
         app.update();
         assert_eq!(
             app.world().resource::<Shown>().order(),
@@ -1015,19 +1018,16 @@ mod tests {
         name_collection(&mut app, "Warmups");
         activate::<CreateButton>(&mut app, |_| true);
         app.update();
-        app.world_mut().resource_mut::<Filters>().collection =
-            Some(Pick::Named("Warmups".into()));
+        app.world_mut().resource_mut::<Filters>().collection = Some(Pick::Named("Warmups".into()));
         app.update();
 
         // Collections -> Rename "Warmups": the field holds the old name, the button says Rename.
         activate::<Control>(&mut app, |c| *c == Control::Collections);
-        activate::<Option>(&mut app, |p| {
-            matches!(p, Option::Rename(name) if name == "Warmups")
-        });
-        assert_eq!(
-            app.world().resource::<Renaming>().0.as_deref(),
-            Some("Warmups")
+        activate::<Option>(
+            &mut app,
+            |p| matches!(p, Option::Rename(name) if name == "Warmups"),
         );
+        assert_eq!(app.world().resource::<Renaming>().0.as_deref(), Some("Warmups"));
         assert_eq!(field_text(&mut app), "Warmups");
         let label = {
             let world = app.world_mut();
@@ -1058,9 +1058,10 @@ mod tests {
 
         // Collections -> Delete "Practice": the list goes, the games and the favorite stay.
         activate::<Control>(&mut app, |c| *c == Control::Collections);
-        activate::<Option>(&mut app, |p| {
-            matches!(p, Option::Delete(name) if name == "Practice")
-        });
+        activate::<Option>(
+            &mut app,
+            |p| matches!(p, Option::Delete(name) if name == "Practice"),
+        );
         app.update();
         let lists = app.world().resource::<Collections>();
         assert!(lists.names().is_empty());

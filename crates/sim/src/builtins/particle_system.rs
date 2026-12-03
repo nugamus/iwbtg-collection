@@ -33,6 +33,7 @@ use crate::def::{KindDef, ParamValue, Params, PartSystemDefId, RoomId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
 use crate::particles::PartSystemId;
+use crate::rules::rng::StreamLayout;
 use crate::world::{Ctx, Flow, InstId};
 
 const LIFECYCLE: &[&str] = &["none", "clear", "destroy_emitters", "destroy"];
@@ -213,7 +214,12 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
                         SimError::invariant(format!("particle system definition {} does not exist", d.0))
                     })?;
                 let w = &mut *ctx.w;
-                let sys = w.particles.build(&mut w.rng, def)?;
+                // Effects draw from their own stream under `standard` (issue #1288).
+                let source = match w.streams.layout {
+                    StreamLayout::Shared => &mut w.rng,
+                    StreamLayout::Split => &mut w.streams.effects,
+                };
+                let sys = w.particles.build(source, def)?;
                 // For the client only; never read here and not hashed (#866).
                 w.particle_defs.insert(sys, *d);
                 built.push(sys);

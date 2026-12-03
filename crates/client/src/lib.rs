@@ -23,6 +23,8 @@ mod logging;
 mod registration;
 mod render_fix;
 mod save_hint;
+#[cfg(any(test, all(target_arch = "wasm32", target_os = "unknown")))]
+mod scene_state;
 mod settings;
 mod startup_profile;
 mod storage;
@@ -39,16 +41,16 @@ use clap::Parser;
 // One line per feature module. The order is the order startup checks and plugins run: the shell
 // first (the other plugins use its states), the bindings before the screen flags (`--show-bindings`
 // ends startup), the screens and the UI before their standalone modes (`--ui-gallery`,
-// `--card-preview`), and the run plugins last.
+// `card.preview`), and the run plugins last.
 client_modules! {
     shell,
+    developer,
     bindings,
     controls,
     perf,
     screen,
     hud,
     ui,
-    scene_browser,
     card,
     package,
     savefile,
@@ -98,14 +100,10 @@ pub fn run() -> ExitCode {
     {
         args.shell.select = Some(dir.to_path_buf());
     }
-    // The settings file gives the defaults the flags override (settings.rs). A `--screenshot`
-    // check neither reads nor writes it, so it looks the same on every machine.
-    let isolated = args.view.screenshot.is_some();
-    settings::load(isolated);
+    // The settings file gives the defaults the flags override (settings.rs).
+    let settings = settings::load(false);
     // What the modules need from each other's flags before any plugin is built.
     let startup = registration::Startup {
-        isolated,
-        screenshot: args.view.screenshot.clone(),
         package: args.package.package.clone(),
         library: args.shell.select.clone(),
         ranked: args.view.ranked,
@@ -116,6 +114,12 @@ pub fn run() -> ExitCode {
             .ratio
             .as_deref()
             .and_then(|r| screen::parse_ratio(r).ok().flatten()),
+        // Resolved once (#1204): flag, then the settings file, then the build.
+        developer: iwbtg_format::developer::resolve(
+            args.developer.explicit(),
+            settings.developer,
+            cfg!(feature = "dev"),
+        ),
     };
     // The language first: the standalone modes below draw text too.
     if let Err(e) = settings_screen::apply_language(&args.settings_screen) {
@@ -128,9 +132,14 @@ pub fn run() -> ExitCode {
     let first = args.package.package.clone();
     let trace_mode = args.package.trace_mode;
     let result = view::run(first.as_deref(), args.view.clone(), trace_mode, move |app| {
-        // Developer builds answer the Bevy Remote Protocol on 127.0.0.1:15702 (`cargo xtask live`).
+        // Developer builds answer the Bevy Remote Protocol on 127.0.0.1:15702 (`cargo xtask
+        // live`), and only while the resolved developer mode is on (#1204).
         #[cfg(feature = "dev")]
-        app.add_plugins(bevy_brp_extras::BrpExtrasPlugin::default());
+        {
+            if startup.developer.is_on() {
+                app.add_plugins(bevy_brp_extras::BrpExtrasPlugin::default());
+            }
+        }
         args.add_plugins(app, &startup)
     });
     exit_code(result)

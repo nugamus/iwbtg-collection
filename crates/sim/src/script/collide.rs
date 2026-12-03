@@ -40,7 +40,7 @@ pub fn resolves(def: &GameDef, name: &str) -> bool {
 
 /// The query target a script passes: a role, `"all"`, a kind (with its derived kinds) or an
 /// instance handle.
-fn target(host: &Host, t: &Dynamic, f: &str) -> Res<Target> {
+pub(crate) fn target(host: &Host, t: &Dynamic, f: &str) -> Res<Target> {
     if let Some(i) = t.clone().try_cast::<Inst>() {
         return Ok(Target::Inst(i.0));
     }

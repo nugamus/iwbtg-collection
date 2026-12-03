@@ -38,7 +38,7 @@ pub(super) struct Pick {
 #[derive(Component)]
 pub(super) struct OpenButton;
 
-/// `--practice-preview`: the panel opens with the screen (a screenshot check).
+/// The `select.practice` scene: the panel opens with the screen (a screenshot check).
 #[derive(Resource, Default)]
 pub(super) struct Preview(pub bool);
 
@@ -98,10 +98,17 @@ pub(super) fn open(
     if pressed.get(activate.entity).is_err() {
         return;
     }
-    open_for(commands, &lib, &sel, sheet, pick, cameras.iter().next().map(|c| c.0));
+    open_for(
+        commands,
+        &lib,
+        &sel,
+        sheet,
+        pick,
+        cameras.iter().next().map(|c| c.0),
+    );
 }
 
-/// `--practice-preview`: opens the panel once, on the screen's first update.
+/// The `select.practice` scene: opens the panel once, on the screen's first update.
 #[allow(clippy::too_many_arguments, reason = "the preview's system")]
 pub(super) fn preview(
     mut done: Local<bool>,
@@ -117,7 +124,14 @@ pub(super) fn preview(
         return;
     }
     *done = true;
-    open_for(commands, &lib, &sel, sheet, pick, cameras.iter().next().map(|c| c.0));
+    open_for(
+        commands,
+        &lib,
+        &sel,
+        sheet,
+        pick,
+        cameras.iter().next().map(|c| c.0),
+    );
 }
 
 /// Opens the panel for the selected game and map (the button and the preview both do).
@@ -215,13 +229,7 @@ pub(super) fn on_activate(
 }
 
 /// The panel: the title, the never-ranked line, the stage, save and room rows, and the footer.
-fn spawn(
-    commands: &mut Commands,
-    camera: Option<Entity>,
-    def: &GameDef,
-    map: Option<String>,
-    path: PathBuf,
-) {
+fn spawn(commands: &mut Commands, camera: Option<Entity>, def: &GameDef, map: Option<String>, path: PathBuf) {
     let sections = sections(def, map.as_deref());
     let mut dim = commands.spawn((
         Node {
@@ -253,7 +261,11 @@ fn spawn(
             Shape::fill(tokens::GLASS),
         ))
         .with_children(|panel| {
-            panel.spawn(text(crate::locale::text("practice_title"), Type::condensed(40.0, 700), tokens::INK));
+            panel.spawn(text(
+                crate::locale::text("practice_title"),
+                Type::condensed(40.0, 700),
+                tokens::INK,
+            ));
             panel.spawn(text(
                 crate::locale::text("practice_note"),
                 Type::barlow(16.0, 500),
@@ -295,7 +307,10 @@ fn spawn(
                         StartButton,
                         PanelGame { path, map },
                     ));
-                    footer.spawn((button(crate::locale::text("menu_back"), ButtonKind::Secondary), BackButton));
+                    footer.spawn((
+                        button(crate::locale::text("menu_back"), ButtonKind::Secondary),
+                        BackButton,
+                    ));
                 });
         });
     });
@@ -362,12 +377,14 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
                 flags: Default::default(),
                 saved_globals: Default::default(),
             };
-            let Ok(checkpoint) = Checkpoint::from_parts(def, RoomKey(room_def.name.clone()), &slot)
-            else {
+            let Ok(checkpoint) = Checkpoint::from_parts(def, RoomKey(room_def.name.clone()), &slot) else {
                 continue;
             };
             let label = match point.strip_prefix("name:") {
-                Some(name) => crate::locale::format("practice_save_named", &[("room", &room_def.name), ("name", &name)]),
+                Some(name) => crate::locale::format(
+                    "practice_save_named",
+                    &[("room", &room_def.name), ("name", &name)],
+                ),
                 None => format!(
                     "{}: save at {}, {}",
                     room_def.name,
@@ -399,7 +416,10 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
         (
             crate::locale::text("practice_section_save").to_owned(),
             std::iter::once((crate::locale::text("practice_your_save").to_owned(), saved))
-                .chain(std::iter::once((crate::locale::text("practice_beginning").to_owned(), beginning)))
+                .chain(std::iter::once((
+                    crate::locale::text("practice_beginning").to_owned(),
+                    beginning,
+                )))
                 .chain(points)
                 .collect(),
         ),
@@ -415,8 +435,7 @@ mod tests {
     /// (#1579).
     #[test]
     fn the_save_section_lists_every_placed_save_point() {
-        let path =
-            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
         let pkg = crate::package::open(&path, false).unwrap();
         let sections = sections(&pkg.def, None);
         let (_, options) = sections.iter().find(|(title, _)| title == "SAVE").unwrap();

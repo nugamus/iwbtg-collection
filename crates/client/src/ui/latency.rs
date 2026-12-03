@@ -123,7 +123,6 @@ fn readout(
     keys: Option<Res<ButtonInput<KeyCode>>>,
     latency: Res<UiLatency>,
     screen: Option<Res<State<crate::shell::AppScreen>>>,
-    shot: Option<Res<crate::view::ScreenshotTo>>,
     mut shown: Query<(Entity, &Children), With<Readout>>,
     mut texts: Query<&mut Text>,
 ) {
@@ -131,8 +130,7 @@ fn readout(
     if !in_run && keys.is_some_and(|k| k.just_pressed(KeyCode::F3)) {
         crate::settings::update(|s| s.overlay = !s.overlay);
     }
-    // A `--screenshot` check never draws it: the numbers differ on every machine.
-    let on = !in_run && shot.is_none() && crate::settings::get().overlay;
+    let on = !in_run && crate::settings::get().overlay;
     match (on, shown.single_mut()) {
         (false, Ok((e, _))) => commands.entity(e).despawn(),
         (true, Err(_)) => {
@@ -149,7 +147,11 @@ fn readout(
                 BackgroundColor(tokens::GLASS),
                 GlobalZIndex(90),
                 Pickable::IGNORE,
-                children![widgets::text(&latency.line(), Type::barlow(12.0, 500), tokens::SOFT)],
+                children![widgets::text(
+                    &latency.line(),
+                    Type::barlow(12.0, 500),
+                    tokens::SOFT
+                )],
             ));
         }
         (true, Ok((_, children))) if latency.is_changed() => {
@@ -188,7 +190,11 @@ mod tests {
         assert_eq!(l.worst_ms(t0 + Duration::from_millis(500)), Some(9.0));
         l.record(t0 + Duration::from_millis(1600), 3.0);
         let now = t0 + Duration::from_millis(1600);
-        assert_eq!(l.worst_ms(now), Some(3.0), "the 9 ms frame is older than a second");
+        assert_eq!(
+            l.worst_ms(now),
+            Some(3.0),
+            "the 9 ms frame is older than a second"
+        );
         assert_eq!(l.line_at(now), "ui input 3.0 ms  worst 1 s 3.0 ms");
         let idle = t0 + Duration::from_millis(3000);
         assert_eq!(l.worst_ms(idle), None, "nothing in the last second while idle");
@@ -212,7 +218,10 @@ mod tests {
             window: Entity::PLACEHOLDER,
         });
         app.update();
-        assert!(app.world().resource::<UiLatency>().last_ms.is_some(), "the press frame");
+        assert!(
+            app.world().resource::<UiLatency>().last_ms.is_some(),
+            "the press frame"
+        );
     }
 
     #[test]

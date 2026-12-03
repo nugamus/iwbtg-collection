@@ -1,8 +1,8 @@
-//! `iwbtg-client --card-preview <footer|results|results-compact>`: the player card alone on the
+//! The `card.preview` scene: the player card alone on the
 //! backdrop, scaled to fit the window, until game select (#148) and results (#41) embed it.
 //! It shows your own stats book; the results variants take your latest clear as "this run".
-//! With `--screenshot` it shows the artboard's sample numbers instead, so the image is the same
-//! on every machine.
+//! The `card.preview` scene draws the artboard's sample numbers, so its image is the same on
+//! every machine.
 
 use bevy::prelude::*;
 use bevy::ui::IsDefaultUiCamera;
@@ -14,11 +14,11 @@ use crate::ui::UiKitPlugin;
 use crate::ui::backdrop::{Backdrop, dim};
 use crate::ui::tokens;
 
-/// The card preview's flag.
+/// The `card.preview` scene: the card alone.
 #[derive(clap::Args, Debug, Default)]
 pub struct CardArgs {
     /// Show the player card alone (a dev view until game select and results have it).
-    #[arg(long, value_enum, hide = true, value_name = "VARIANT")]
+    #[arg(skip)]
     pub card_preview: Option<Variant>,
 }
 
@@ -70,21 +70,12 @@ fn from_stats(book: &Book) -> Card {
 struct Preview(Variant, Card);
 
 /// Opens the preview window and runs until it closes. `window` and `ratio` as for the gallery.
-pub fn run(
-    variant: Variant,
-    screenshot: Option<std::path::PathBuf>,
-    window: Option<(u32, u32)>,
-    ratio: Option<(u32, u32)>,
-) -> Result<(), String> {
-    let data = if screenshot.is_some() {
-        sample()
-    } else {
-        let book = Store::data()
-            .and_then(|s| s.read_text(crate::stats::FILE).ok().flatten())
-            .and_then(|t| Book::parse(&t).ok())
-            .unwrap_or_default();
-        from_stats(&book)
-    };
+pub fn run(variant: Variant, window: Option<(u32, u32)>, ratio: Option<(u32, u32)>) -> Result<(), String> {
+    let book = Store::data()
+        .and_then(|s| s.read_text(crate::stats::FILE).ok().flatten())
+        .and_then(|t| Book::parse(&t).ok())
+        .unwrap_or_default();
+    let data = from_stats(&book);
     let fit = variant.size() + Vec2::splat(2.0 * MARGIN);
     let size = window.or_else(|| ratio.map(|(w, h)| (1600, 1600 * h / w)));
     let resolution = match size {
@@ -107,10 +98,6 @@ pub fn run(
     .add_plugins((crate::render_fix::plugin, UiKitPlugin))
     .insert_resource(ClearColor(tokens::GROUND));
     add(&mut app, variant, data);
-    if let Some(path) = screenshot {
-        let size = size.map(|(w, h)| UVec2::new(w, h));
-        crate::view::add_screenshot(&mut app, path, size);
-    }
     crate::view::shot_result(app.run())
 }
 

@@ -23,6 +23,8 @@ pub struct SimOptions {
     /// The RNG seed (replay header).
     pub seed: u32,
     /// DLL adapters modeled, or stubbed like the recorder's `--stub-dlls`.
+    /// Not dead: `Ctx::sound_model` and `sound::cleanmem` read it; #1302 renames it into the
+    /// profile's `SoundModel`.
     pub dll_mode: DllMode,
     /// Play original or ranked (stripped): what `GameDef::stripped` changes (#561). In the
     /// replay header.

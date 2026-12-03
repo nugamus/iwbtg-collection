@@ -14,7 +14,7 @@ use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
 use iwbtg_sim::sound::DllMode;
-use iwbtg_sim::tick;
+use iwbtg_sim::test_support::tick;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
 const SCRIPT: &str = r#"

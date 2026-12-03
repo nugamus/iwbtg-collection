@@ -328,8 +328,7 @@ impl Bindings {
     /// Whether `action` still has exactly its default keys and controller inputs.
     pub fn is_default_action(&self, action: Action) -> bool {
         let default = Bindings::default();
-        self.keys_of(action) == default.keys_of(action)
-            && self.pads_of(action) == default.pads_of(action)
+        self.keys_of(action) == default.keys_of(action) && self.pads_of(action) == default.pads_of(action)
     }
 
     /// Whether a client key still has exactly its default inputs.
@@ -1062,11 +1061,8 @@ static LOADED: std::sync::OnceLock<Bindings> = std::sync::OnceLock::new();
 impl crate::registration::ClientModule for Registration {
     type Args = BindingsArgs;
 
-    fn prepare(
-        args: &mut BindingsArgs,
-        startup: &crate::registration::Startup,
-    ) -> Result<(), String> {
-        let _ = LOADED.set(load(args, startup.isolated)?);
+    fn prepare(args: &mut BindingsArgs, _startup: &crate::registration::Startup) -> Result<(), String> {
+        let _ = LOADED.set(load(args, false)?);
         Ok(())
     }
 
@@ -1080,11 +1076,7 @@ impl crate::registration::ClientModule for Registration {
         })
     }
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        _args: BindingsArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, _args: BindingsArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(BindingsPlugin(
             LOADED.get().expect("bindings prepare ran").clone(),
         ));
@@ -1092,7 +1084,7 @@ impl crate::registration::ClientModule for Registration {
 }
 
 /// Reads the bindings from the settings (`settings::load` has run), applying and saving any
-/// `--bind` changes. `isolated` (a `--screenshot` check) also skips moving an old `bindings.toml`.
+/// `--bind` changes. `isolated` (the testkit's isolated run) also skips moving an old `bindings.toml`.
 pub fn load(args: &BindingsArgs, isolated: bool) -> Result<Bindings, String> {
     if !isolated {
         migrate_legacy();

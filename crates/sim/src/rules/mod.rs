@@ -26,7 +26,7 @@ pub use num::NumRules;
 pub use rng::RngRules;
 pub use room::RoomRules;
 pub use sound::SoundRules;
-pub use tick::TickRules;
+pub use tick::{KeyEventOrder, TickRules};
 
 use crate::error::SimError;
 

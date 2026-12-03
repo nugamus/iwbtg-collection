@@ -1,7 +1,7 @@
 //! Sound and music: plays the sim's `SoundOutput` events, and the script cues `emit` and `shake`.
 //! The sim decides what plays and for how long (its sound model); this only makes the noise.
 //! The audio offset delays playback only, never the sim (docs/porting.md, Controls and audio).
-//! `--mute`, `IWBTG_MUTE=1` and every `--screenshot` run play nothing; the volumes come from the
+//! `--mute`, `IWBTG_MUTE=1` and every isolated test run play nothing; the volumes come from the
 //! settings file. In a browser the sound waits for the first key or click ([`unlock`]).
 
 pub mod unlock;
@@ -37,7 +37,7 @@ pub struct AudioArgs {
     #[arg(long, value_name = "MS", value_parser = clap::value_parser!(u32).range(0..=i64::from(MAX_OFFSET_MS)))]
     pub audio_offset: Option<u32>,
     /// Play no sound or music at all, for this run only (not saved). The `IWBTG_MUTE=1`
-    /// environment variable does the same, and a `--screenshot` run is always silent.
+    /// environment variable does the same, and an isolated test run is always silent.
     #[arg(long)]
     pub mute: bool,
     /// Overall volume in percent (0 to 100). Saved in the settings file (`[audio]
@@ -79,7 +79,7 @@ impl crate::registration::ClientModule for Registration {
 pub const MUTE_ENV: &str = "IWBTG_MUTE";
 
 /// Whether a run is silent: `--mute`, the [`MUTE_ENV`] variable (its value, if set), or an
-/// isolated `--screenshot` check.
+/// an isolated test run.
 pub fn is_muted(flag: bool, env: Option<&str>, isolated: bool) -> bool {
     flag || isolated || env.is_some_and(|v| !v.trim().is_empty() && v.trim() != "0")
 }
@@ -131,7 +131,7 @@ fn is_music(def: &GameDef, sound: SoundId, looping: bool) -> bool {
 pub struct AudioPlugin {
     offset_ms: u32,
     levels: Levels,
-    /// `--mute`, `IWBTG_MUTE` or a `--screenshot` run: silent whatever the volumes say.
+    /// `--mute`, `IWBTG_MUTE` or an isolated test run: silent whatever the volumes say.
     muted: bool,
     /// The sound waits for the first key or click: always in a browser (unless silent),
     /// natively only under `--audio-locked`.
@@ -140,7 +140,7 @@ pub struct AudioPlugin {
 
 impl AudioPlugin {
     /// `--audio-offset` and `--volume`, when given, are saved first; the plugin uses the saved
-    /// values. `--mute`, `IWBTG_MUTE` and a `--screenshot` run silence it.
+    /// values. `--mute`, `IWBTG_MUTE` and an isolated test run silence it.
     pub fn new(args: &AudioArgs) -> AudioPlugin {
         if let Some(ms) = args.audio_offset {
             crate::settings::update(|s| s.audio_offset_ms = ms);
@@ -969,7 +969,7 @@ mod tests {
     fn mute_comes_from_the_flag_the_environment_or_a_screenshot_run() {
         assert!(!is_muted(false, None, false));
         assert!(is_muted(true, None, false));
-        assert!(is_muted(false, None, true), "a --screenshot run is silent");
+        assert!(is_muted(false, None, true), "an isolated test run is silent");
         assert!(is_muted(false, Some("1"), false));
         assert!(is_muted(false, Some("yes"), false));
         assert!(!is_muted(false, Some("0"), false));

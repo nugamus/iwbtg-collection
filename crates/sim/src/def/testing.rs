@@ -1,4 +1,5 @@
-//! Hand-built game definitions for tests and golden rooms (docs/ARCHITECTURE.md).
+//! Hand-built game definitions for tests and golden rooms (docs/ARCHITECTURE.md). Not test-only:
+//! `iwbtg-tools import` builds its names-only definition with it at run time.
 //!
 //! No IO, so tests on every target
 //! (wasm32 included) can use it.
@@ -73,6 +74,8 @@ impl GameDefBuilder {
                 max_ticks: crate::replay::MAX_REPLAY_TICKS,
                 runner: Runner::Gm80,
                 engine_rev: 0,
+                declared_ruleset: None,
+                declared_profile: None,
                 float_model: FloatModel::F64,
                 uninit_reads_zero: true,
                 first_runtime_id: None,

@@ -399,6 +399,10 @@ pub struct Source {
     /// Where the permission came from, or why it is pending.
     #[serde(default)]
     pub permission_note: Option<String>,
+    /// The original's release, credited on the details page (docs/format/game-metadata.md).
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    pub release_date: Option<Spanned<Datetime>>,
 }
 
 /// Permission to port the game.
@@ -1582,13 +1586,18 @@ impl Manifest {
                 "permission is `revoked`: a revoked package is never loaded, built or served",
             );
         }
-        if let Some(date) = &source.permission_date {
-            let d = date.get_ref();
-            if d.date.is_none() || d.time.is_some() || d.offset.is_some() {
-                v.error(
-                    date.span(),
-                    "permission_date must be a date without a time, for example 2026-10-24",
-                );
+        for (name, date) in [
+            ("permission_date", &source.permission_date),
+            ("release_date", &source.release_date),
+        ] {
+            if let Some(date) = date {
+                let d = date.get_ref();
+                if d.date.is_none() || d.time.is_some() || d.offset.is_some() {
+                    v.error(
+                        date.span(),
+                        format!("{name} must be a date without a time, for example 2026-10-24"),
+                    );
+                }
             }
         }
     }

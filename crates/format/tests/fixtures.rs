@@ -144,6 +144,16 @@ fn full_manifest_reads_every_field() {
         *m.source.get_ref().permission.get_ref(),
         iwbtg_format::manifest::Permission::CommunityAssumed
     );
+    assert_eq!(
+        m.source
+            .get_ref()
+            .release_date
+            .as_ref()
+            .unwrap()
+            .get_ref()
+            .to_string(),
+        "2013-07-14"
+    );
     assert_eq!(m.creators.get_ref().len(), 3);
     assert_eq!(m.tick_rate(), 50);
     assert_eq!(m.ops_per_tick(), 2_000_000);
@@ -162,6 +172,7 @@ fn minimal_manifest_uses_defaults() {
     assert_eq!(m.ops_per_tick(), 1_000_000);
     assert!(m.third_party.is_empty());
     assert!(m.source.get_ref().permission_date.is_none());
+    assert!(m.source.get_ref().release_date.is_none());
 }
 
 #[test]

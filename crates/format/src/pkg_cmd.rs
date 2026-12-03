@@ -186,9 +186,14 @@ mod fmt_tests {
     }
 }
 
-/// The two hashes of a package, as lowercase hex: `(gameplay_hash, content_hash)`. The gameplay
-/// hash exists only for a package that loads without errors; those errors are returned instead.
-pub fn hashes(files: &PackageFiles, trace_mode: bool) -> Result<(String, String), Vec<String>> {
+/// The two hashes of a package, as lowercase hex: `(gameplay_hash, content_hash)`, and how its
+/// physics stands against its pack (docs/format/engine.md "Custom physics"), from the same load.
+/// The gameplay hash exists only for a package that loads without errors; those errors are
+/// returned instead.
+pub fn hashes(
+    files: &PackageFiles,
+    trace_mode: bool,
+) -> Result<(String, String, Option<PhysicsStanding>), Vec<String>> {
     let report = load_report(files, mode(trace_mode));
     let gameplay = match report.gameplay_hash {
         Some(h) if report.ok() => h,
@@ -201,7 +206,7 @@ pub fn hashes(files: &PackageFiles, trace_mode: bool) -> Result<(String, String)
                 .collect());
         }
     };
-    Ok((hex(&gameplay), hex(&files.content_hash())))
+    Ok((hex(&gameplay), hex(&files.content_hash()), report.physics))
 }
 
 fn hex(bytes: &[u8]) -> String {
@@ -279,7 +284,18 @@ pub fn plan_upgrade(files: &PackageFiles, trace_mode: bool) -> Result<UpgradePla
         lines.push("the upgraded package does not load; nothing was written (please file a bug)".to_owned());
         return Err(lines);
     };
-    if after.def.as_ref() != Some(def) {
+    // The explicit `ruleset` and `[compat] profile` the upgrade writes are provenance, not
+    // behavior (#1263), so the game comparison ignores them.
+    let same_game = after.def.as_ref().is_some_and(|after| {
+        let mut after = after.clone();
+        let mut before = def.clone();
+        after.declared_ruleset = None;
+        after.declared_profile = None;
+        before.declared_ruleset = None;
+        before.declared_profile = None;
+        after == before
+    });
+    if !same_game {
         return Err(vec![
             "the upgraded package would play differently; nothing was written (please file a bug)".to_owned(),
         ]);
@@ -361,11 +377,11 @@ mod tests {
     #[test]
     fn a_comment_keeps_the_gameplay_hash_and_changes_the_content_hash() {
         let base = golden();
-        let (g0, c0) = hashes(&base, false).unwrap();
+        let (g0, c0, _) = hashes(&base, false).unwrap();
         let commented = edit(&base, "rooms/title.toml", |t| {
             format!("# a note for the next editor\n{t}")
         });
-        let (g1, c1) = hashes(&commented, false).unwrap();
+        let (g1, c1, _) = hashes(&commented, false).unwrap();
         assert_eq!(g0, g1, "a comment is not gameplay");
         assert_ne!(c0, c1, "but it is a different file");
     }
@@ -373,12 +389,12 @@ mod tests {
     #[test]
     fn music_keeps_the_gameplay_hash() {
         let base = golden();
-        let (g0, c0) = hashes(&base, false).unwrap();
+        let (g0, c0, _) = hashes(&base, false).unwrap();
         let mut with_music = base.clone();
         with_music
             .insert("music/theme.ogg", b"OggS not really audio".to_vec())
             .unwrap();
-        let (g1, c1) = hashes(&with_music, false).unwrap();
+        let (g1, c1, _) = hashes(&with_music, false).unwrap();
         assert_eq!(g0, g1);
         assert_ne!(c0, c1);
     }
@@ -386,9 +402,9 @@ mod tests {
     #[test]
     fn a_gameplay_change_changes_both_hashes() {
         let base = golden();
-        let (g0, c0) = hashes(&base, false).unwrap();
+        let (g0, c0, _) = hashes(&base, false).unwrap();
         let wider = edit(&base, "rooms/title.toml", |t| t.replace("800", "801"));
-        let (g1, c1) = hashes(&wider, false).unwrap();
+        let (g1, c1, _) = hashes(&wider, false).unwrap();
         assert_ne!(g0, g1, "the room size is gameplay");
         assert_ne!(c0, c1);
     }
@@ -412,7 +428,7 @@ mod tests {
     #[test]
     fn check_and_hash_print_the_same_gameplay_hash() {
         let base = golden();
-        let (gameplay, _) = hashes(&base, false).unwrap();
+        let (gameplay, _, _) = hashes(&base, false).unwrap();
         let mut out = Vec::new();
         assert!(check(&base, false, &mut out).unwrap());
         let text = String::from_utf8(out).unwrap();

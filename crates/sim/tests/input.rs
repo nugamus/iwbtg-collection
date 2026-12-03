@@ -310,3 +310,46 @@ fn every_action_reaches_the_probe_by_name() {
         }
     }
 }
+
+/// R4 (#1220): row 5's key event order is `TickRules::key_event_order`, so a rules value decides
+/// it. The default is held, press, release; the second half fails if the field were stored but
+/// never read.
+#[test]
+fn key_order_comes_from_the_rules() {
+    use iwbtg_sim::events::{KeyEdge, ProbeState, probe_event_set};
+    use iwbtg_sim::rules::KeyEventOrder;
+
+    let mut b = GameDefBuilder::new("key-order");
+    b.room(RoomDef::new("r", 800, 608));
+    let mut k = KindDef::new("probe", Builtin::Probe);
+    k.events = probe_event_set();
+    let probe = b.kind(k);
+    let def = b.build().expect("key-order def");
+    let mut fx = crate::support::Fx::new(def);
+    fx.probe(probe, 10.0, 10.0, ProbeState::new("P", Some(crate::support::LOG)));
+
+    let frame = InputFrame {
+        held: Action::Jump.bit(),
+        pressed: Action::Jump.bit(),
+        released: Action::Jump.bit(),
+    };
+    let order = |fx: &mut crate::support::Fx| {
+        fx.tick(frame);
+        let log = fx.take_log();
+        let pos = |code: &str| log.find(code).unwrap_or_else(|| panic!("`{code}` in `{log}`"));
+        [pos("khjumpP"), pos("kpjumpP"), pos("krjumpP")]
+    };
+
+    let [held, press, release] = order(&mut fx);
+    assert!(
+        held < press && press < release,
+        "default order is held < press < release: {held} < {press} < {release}"
+    );
+
+    fx.rules.tick.key_event_order = KeyEventOrder([KeyEdge::Release, KeyEdge::Held, KeyEdge::Press]);
+    let [held, press, release] = order(&mut fx);
+    assert!(
+        release < held && held < press,
+        "the configured order is release < held < press: {release} < {held} < {press}"
+    );
+}

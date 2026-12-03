@@ -14,7 +14,9 @@ name = "iwbtg"
 path = "src/main.rs"
 
 [dependencies]
-iwbtg-sim = { workspace = true, features = ["trace-setup"] }
+# `test_support`: `determinism_cmd` includes the sim's golden harness, which drives ticks through
+# the test hooks (crates/sim/tests/golden/mod.rs).
+iwbtg-sim = { workspace = true, features = ["trace-setup", "test_support"] }
 postcard.workspace = true
 # `removal`: `iwbtg removals sign` writes the list the server parses.
 iwbtg-format = { workspace = true, features = ["removal"] }

@@ -29,7 +29,7 @@ Rules:
 | `id`, `title`, `version`, `source_version` | `game.toml` ([manifest](game.md)) | exists |
 | Creators and roles | `[[creators]]` ([manifest](game.md)) | exists |
 | Original page and permission | `[source]` | exists; `permission` is moderation data and is never displayed on the page |
-| Release date | proposed `[source].release_date` (#1050) | proposed |
+| Release date | `[source].release_date` ([manifest](game.md)) (#1050) | exists |
 | Maps and stages (names, difficulty, category, version) | `[[maps]]`, `[timing].stages` ([manifest](game.md#maps)) | exists |
 | Key art | `[key_art]` ([manifest](game.md#key-art)) | exists |
 | Core tags | proposed `tags` | proposed |
@@ -37,7 +37,7 @@ Rules:
 | Stage previews | proposed `[previews]` | proposed |
 | Changelog per version | proposed `[[changelog]]` | proposed |
 | Music preview | proposed `[preview]` | proposed |
-| Custom physics | derived from the package: `LoadReport::physics.is_custom()` ([engine](engine.md#custom-physics), #802, #970) | computed by `pkg check`; not in the catalog yet |
+| Custom physics | derived from the package: `LoadReport::physics.is_custom()` ([engine](engine.md#custom-physics), #802, #970) | exists; `pkg publish` writes it as the catalog's `custom_physics` (#969) |
 | Fidelity evidence | `tests/inputs/`, `tests/trace-map.toml`, `tests/replays/*.iwbr` ([v0](v0.md#package-layout)) | exists |
 
 #### Core tags
@@ -107,7 +107,7 @@ The entry the client sees at `/catalog.json` ([server](../server.md#game-downloa
 | `performance` (class, peaks) | package, measured | `pkg publish` from `iwbtg profile --summary` | exists |
 | `release_date` | package | `pkg publish` (#1050) | proposed |
 | `tags` | package | `pkg publish` | proposed |
-| `custom_physics` | package, derived | `pkg publish` from `LoadReport::physics` | proposed |
+| `custom_physics` | package, derived | `pkg publish` from `LoadReport::physics` | exists (#969) |
 | `port_status` (Beta, Ranked, Loved) | server | the server, from the database | proposed (#62) |
 | `fidelity` (state, counts, check date) | server | the server, from the ranking job | proposed (#62) |
 | `free_tags` | server | the server, from the community tags | proposed |
@@ -179,8 +179,8 @@ Known differences are **generated** from the per-game deviation log (#784); ther
 
 | What | Issue |
 |---|---|
-| The proposed manifest fields (`tags`, `changelog`, `previews`, `preview`), the release date field (#1050) and their validation | #1631, #1050 |
-| `tags`, `release_date` and the derived `custom_physics` in the catalog entry | #1631 |
+| The proposed manifest fields (`tags`, `changelog`, `previews`, `preview`) and their validation | #1631 |
+| `tags` and `release_date` in the catalog entry | #1631 |
 | Status and fidelity in the catalog | #62 |
 | The server half of the catalog (overlay, free tags, page text, known-differences generation) | #1632 |
 | Star difficulty | #111 |

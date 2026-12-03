@@ -91,6 +91,7 @@ pub const STATE_FNS: &[&str] = &[
     "destroy",
     "move_bounce_solid",
     "move_bounce_all",
+    "move_bounce",
     "emit",
     "kill_kid",
     // They run the kid's jump, release and shoot actions (#1536).
@@ -369,6 +370,7 @@ pub const NAME_ARGS: &[(&str, usize, Names)] = &[
     ("start_timeline", 1, Names::Timeline),
     // The index is argument 0, the kind literal argument 1.
     ("set_view_object", 1, Names::Kind),
+    ("move_bounce", 1, Names::Target),
     ("place_meeting", 3, Names::Target),
     ("instance_place", 3, Names::Target),
     ("collision_point", 2, Names::Target),

@@ -38,7 +38,13 @@ pub struct PerfArgs {
     pub perf: Option<u32>,
     /// Sim ticks to run before measuring (default 120: caches, shaders, and a churn room's
     /// population reaching equilibrium). At least 30 frames are always run first.
-    #[arg(long, hide = true, value_name = "TICKS", default_value_t = 120, requires = "perf")]
+    #[arg(
+        long,
+        hide = true,
+        value_name = "TICKS",
+        default_value_t = 120,
+        requires = "perf"
+    )]
     pub perf_warmup: u32,
     /// Also write the report to this file, to keep as a baseline artifact.
     #[arg(long, hide = true, value_name = "PATH", requires = "perf")]
@@ -51,14 +57,8 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = PerfArgs;
 
-    fn prepare(
-        args: &mut PerfArgs,
-        startup: &crate::registration::Startup,
-    ) -> Result<(), String> {
+    fn prepare(args: &mut PerfArgs, startup: &crate::registration::Startup) -> Result<(), String> {
         if args.perf.is_some() {
-            if startup.screenshot.is_some() {
-                return Err("--perf and --screenshot cannot be combined".to_string());
-            }
             if startup.package.is_none() {
                 return Err("--perf needs a package to measure".to_string());
             }
@@ -69,11 +69,7 @@ impl crate::registration::ClientModule for Registration {
         Ok(())
     }
 
-    fn add(
-        app: &mut App,
-        args: PerfArgs,
-        startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut App, args: PerfArgs, startup: &crate::registration::Startup) {
         let Some(frames) = args.perf else {
             return;
         };
@@ -299,8 +295,7 @@ impl Perf {
     /// The warmup's guard: a halted sim (or a build too slow to reach 120 ticks) is measured
     /// anyway after [`GIVE_UP`], so a run never hangs.
     fn overran(&self) -> bool {
-        self.started
-            .is_some_and(|start| start.elapsed() >= GIVE_UP)
+        self.started.is_some_and(|start| start.elapsed() >= GIVE_UP)
     }
 }
 
@@ -392,7 +387,10 @@ fn sim_end(mut perf: ResMut<Perf>) {
 }
 
 /// Samples the frame's costs and, on the last measured frame, writes the report and exits.
-#[allow(clippy::too_many_arguments, reason = "a Bevy system: one parameter per resource")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a Bevy system: one parameter per resource"
+)]
 fn end_frame(
     mut perf: ResMut<Perf>,
     game: Option<NonSend<Game>>,

@@ -1,4 +1,4 @@
-//! The artboards' sample run (`Results169.dc.html`, its script) for `--results-preview`: the
+//! The artboards' sample run (`Results169.dc.html`, its script) for the `results.*` scenes: the
 //! Kaenbyou run of seven segments, a new PB (`pb`) or slower than it (`slower`). It goes through
 //! the same path as a real clear: a stats board holding the leaderboard sample's runs
 //! (`hud/leaderboard`, `SAMPLE_RUNS`) takes the run, and [`Summary::new`] reads what that changed.
@@ -193,7 +193,7 @@ pub fn summary(scenario: Scenario, room: Option<(String, Vec2)>) -> Summary {
         rate: RATE,
         ranked: true,
     };
-    let mut s = Summary::new(about, &run, &rec, &board, card);
+    let mut s = Summary::new(about, &run, &rec, &board, card, None);
     for (stage, name) in s.stages.iter_mut().zip(NAMES) {
         stage.name = name.to_owned();
     }
