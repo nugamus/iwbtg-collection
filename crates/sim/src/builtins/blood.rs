@@ -7,8 +7,9 @@
 //! `0.1 + random(0.2)` (`-0.1 + random(-0.2)` when `flipped`). `image_speed` is 0, so blood never
 //! animates. The emitter sets direction and speed after Create (`blood_emitter`).
 //!
-//! Outside Room destroys it (A1, A3). With `sticks` (default true; A2, A3 and rely: blood is a
-//! child of nothing, the block is the one that sticks), a Collision with a block whose
+//! Outside Room destroys it (A1, A3). With `sticks` (default true: most games' blood has a
+//! Collision with block; rely, poronkusema and get-the-rainbow-feather have none, so their drops
+//! fly through blocks and their packages set it false, #960), a Collision with a block whose
 //! `blood_sticks` is on moves the drop to contact and sets its speed and gravity to 0 (kid/yuutu-showdown.md
 //! blood). OPEN: the contact rule at fractional positions; this steps back to the previous
 //! position and then forward pixel by pixel along the motion while the next pixel is free.
