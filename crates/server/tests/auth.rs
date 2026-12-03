@@ -200,6 +200,40 @@ async fn emails_are_unique_case_insensitively() {
     assert_eq!(count(&pool, "SELECT COUNT(*) FROM accounts").await, 1);
 }
 
+/// A deleted account releases its address but keeps its name reserved (#1052;
+/// docs/ARCHITECTURE.md, Server).
+#[tokio::test]
+async fn a_deleted_account_frees_its_email_but_keeps_its_username() {
+    let (_dir, pool) = pool("deleted").await;
+
+    let (status, body) = register(&pool, "Gone", Some("gone@example.com"), PASSWORD).await;
+    assert_eq!(status, StatusCode::CREATED);
+    let id = body["id"].as_i64().expect("an id");
+
+    // The deletion endpoint (#69) is not built yet: mark the row the way it will.
+    sqlx::query("UPDATE accounts SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1")
+        .bind(id)
+        .execute(&pool)
+        .await
+        .expect("soft delete the account");
+
+    // The address is cleared at deletion, so the same person can register again.
+    let email: Option<String> = sqlx::query_scalar("SELECT email FROM accounts WHERE id = ?1")
+        .bind(id)
+        .fetch_one(&pool)
+        .await
+        .expect("read the deleted account");
+    assert_eq!(email, None, "a deleted account kept its email");
+    let (status, _) = register(&pool, "Back", Some("gone@example.com"), PASSWORD).await;
+    assert_eq!(status, StatusCode::CREATED);
+
+    // The name stays reserved: nobody can pose as the old account, and it cannot sign in.
+    let (status, _) = register(&pool, "Gone", None, PASSWORD).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    let (status, _) = sign_in(&pool, "Gone", PASSWORD).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
 /// A duplicate username and a duplicate email must not be distinguishable from the answer.
 #[tokio::test]
 async fn both_collisions_share_one_message() {

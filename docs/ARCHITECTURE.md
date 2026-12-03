@@ -108,9 +108,11 @@ axum + SQLite (WAL, migrations in `crates/server/migrations/`). Routes: accounts
 sessions, CSRF, rate limits, password reset by mail), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
-`GET /removals.json`, and a Tailnet-only admin queue with TOTP. Deployment:
-`crates/server/deploy/` (Docker, compose, Cloudflare Tunnel). Not built yet: the verification
-worker (`format::verify` is ready for it), board reads, and the client's networking.
+`GET /removals.json`, and a Tailnet-only admin queue with TOTP. A soft-deleted account keeps its
+username reserved, so nobody can pose as it, but clears its email address, so the same person
+can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
+Cloudflare Tunnel). Not built yet: the verification worker (`format::verify` is ready for it),
+board reads, and the client's networking.
 
 ## CLI (`iwbtg`)
 
