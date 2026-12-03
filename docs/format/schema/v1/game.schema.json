@@ -382,6 +382,14 @@
           ],
           "description": "The reset path (F2)."
         },
+        "reset_globals_on_room_change": {
+          "default": [],
+          "description": "Package globals cleared on every room change before the new room is built (#333): the\noriginal's `roomChanger` and `loadGame` reset these, and a retry ends in a room request.\nBy name; resolved like `[save] globals`.",
+          "items": {
+            "type": "string"
+          },
+          "type": "array"
+        },
         "restart": {
           "anyOf": [
             {

@@ -213,6 +213,8 @@ fn alarm(n) {
             let flags = k.ladderud || k.ladderjump || k.flipped || k.on_slope_last || k.onVineL || k.onVineR;
             let nums = k.yflag + k.facing + k.walk_h + k.jump + k.jump2 + k.jump3;
             if flags && gm_lt(nums, -1e9) { emit("kid_fields"); }
+            // The gravity knob (#1390): unreachable (the fields are finite), so the run is unchanged.
+            if gm_lt(nums, -1e9) { set_kid_gravity("up"); }
             // The kid action scripts (#1536): each is called on a tick without the edge its
             // action runs on, so the call executes the host function and changes nothing.
             if !input.pressed("jump") { player_jump(); }

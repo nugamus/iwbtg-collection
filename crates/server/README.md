@@ -24,3 +24,30 @@ Unbanning is a support action, run by hand on the database:
 UPDATE accounts SET banned_at = NULL WHERE id = ?;
 ```
 
+## Admin access
+
+The review queue runs on its own listener. It is off unless `IWBTG_ADMIN_BIND` is set; bind that
+listener to the tailnet address, never the public interface. With it set, two more values are
+required, and a set but incomplete admin config is a fatal startup error, never a silent skip:
+
+- `IWBTG_ADMIN_ACCOUNTS`: comma-separated account ids allowed on the admin listener.
+- `IWBTG_ADMIN_TOTP_SECRET`: the base32 TOTP secret checked for those accounts.
+
+`IWBTG_ADMIN_TOTP_SECRET` lives only in `/srv/iwbtg/server.env`, which is root-only, and never in
+the checkout or git. In the compose deployment that file is the `env_file` for the `server`
+service.
+
+Enroll or rotate the secret:
+
+1. Run `iwbtg-server --admin-new-secret` (or, from the checkout,
+   `cargo run -p iwbtg-server -- --admin-new-secret`). It prints a `TOTP secret:` line and an
+   `otpauth URL:` line, then exits.
+2. Replace `IWBTG_ADMIN_TOTP_SECRET` in `/srv/iwbtg/server.env` with the printed secret.
+3. Restart the process serving the admin listener so it re-reads the value. In the compose
+   deployment, run `docker compose up -d` in `crates/server/deploy/`: it recreates the container
+   and re-reads `env_file`. `docker compose restart` keeps the old environment and is not enough.
+4. Import the printed `otpauth://` URL in the authenticator app, replacing the old entry.
+
+After the restart, codes from the old secret are refused. Rotation does not end a session that is
+already unlocked: a correct code wrote an eight-hour `__Host-iwbtg_admin` row in `admin_sessions`,
+and that row keeps working until it expires.

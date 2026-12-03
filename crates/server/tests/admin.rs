@@ -17,7 +17,7 @@ use iwbtg_server::admin::{self, AdminConfig};
 use iwbtg_server::db;
 use iwbtg_server::mail::Mailer;
 
-use crate::support::TempDir;
+use crate::support::{TempDir, hash_slot};
 
 const PASSWORD: &str = "fifteen chars!!";
 /// The RFC 6238 SHA-256 secret, so the test computes the same codes the unit test pins.
@@ -57,6 +57,7 @@ async fn fixture(tag: &str) -> Fixture {
 }
 
 async fn register(public: &Router, ip: &str, username: &str) -> i64 {
+    let _hash_slot = hash_slot().await;
     let response = public
         .clone()
         .oneshot(
@@ -80,6 +81,7 @@ async fn register(public: &Router, ip: &str, username: &str) -> i64 {
 
 /// Signs in through the public JSON endpoint and returns the session token.
 async fn sign_in(public: &Router, ip: &str, username: &str) -> String {
+    let _hash_slot = hash_slot().await;
     let response = public
         .clone()
         .oneshot(
