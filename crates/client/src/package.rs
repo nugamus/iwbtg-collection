@@ -71,28 +71,32 @@ impl crate::registration::ClientModule for Registration {
 }
 
 /// Opens the package at `dir` and loads it. A folder is read and gets its engine pack bundled
-/// from `../_engines`; an `.iwbz` file (docs/format/iwbz.md) is unpacked, refusing anything a
-/// package may not hold, and already carries its pack. `trace_mode` is for research converter
-/// output.
+/// from `../_engines`; an `.iwbz` file (docs/format/iwbz.md) is read through a seek reader,
+/// refusing anything a package may not hold, and already carries its pack. `trace_mode` is for
+/// research converter output.
 pub fn open(dir: &Path, trace_mode: bool) -> Result<Package, OpenError> {
     if is_iwbz(dir) {
-        let err = |e: String| OpenError::Files(format!("{}: {e}", dir.display()));
-        // Refuse an over-limit file before reading it; `from_iwbz_bytes` checks bytes that are
-        // already in memory (the browser's fetch) too.
-        let len = std::fs::metadata(dir).map_err(|e| err(e.to_string()))?.len();
-        if len > iwbtg_format::iwbz::MAX_ARCHIVE_BYTES {
-            return Err(err(format!(
-                "over {} bytes",
-                iwbtg_format::iwbz::MAX_ARCHIVE_BYTES
-            )));
-        }
-        let bytes = std::fs::read(dir).map_err(|e| err(e.to_string()))?;
-        return from_iwbz_bytes(&bytes, trace_mode, &dir.display());
+        let file =
+            std::fs::File::open(dir).map_err(|e| OpenError::Files(format!("{}: {e}", dir.display())))?;
+        return open_iwbz(file, trace_mode, &dir.display());
     }
     let mut files =
         PackageFiles::load_dir(dir).map_err(|e| OpenError::Files(format!("{}: {e}", dir.display())))?;
     iwbtg_format::engine_pack::bundle_sibling(dir, &mut files)
         .map_err(|e| OpenError::Files(format!("{}: {e}", dir.display())))?;
+    from_files(files, trace_mode)
+}
+
+/// Reads an `.iwbz` from any `Read + Seek` source, the way [`open`] does from a `File`: a seek
+/// reader loads the entries without ever holding the compressed archive (#1629).
+fn open_iwbz<R: std::io::Read + std::io::Seek>(
+    source: R,
+    trace_mode: bool,
+    name: &dyn std::fmt::Display,
+) -> Result<Package, OpenError> {
+    let files = iwbtg_format::iwbz::Archive::open(source)
+        .and_then(|mut archive| archive.read_all())
+        .map_err(|e| OpenError::Files(format!("{name}: {e}")))?;
     from_files(files, trace_mode)
 }
 
@@ -274,6 +278,10 @@ pub fn decode_png(bytes: &[u8]) -> Option<SpriteImage> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+    use std::io::{Cursor, Read, Seek, SeekFrom};
+    use std::rc::Rc;
+
     use super::*;
 
     fn golden() -> std::path::PathBuf {
@@ -312,6 +320,61 @@ mod tests {
         std::fs::write(&bad, b"PK not really").unwrap();
         assert!(matches!(open(&bad, false), Err(OpenError::Files(_))));
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// A source that records the largest single read it is asked for.
+    struct LargestRead {
+        inner: Cursor<Vec<u8>>,
+        largest: Rc<Cell<usize>>,
+    }
+
+    impl Read for LargestRead {
+        fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+            self.largest.set(self.largest.get().max(buf.len()));
+            self.inner.read(buf)
+        }
+    }
+
+    impl Seek for LargestRead {
+        fn seek(&mut self, pos: SeekFrom) -> std::io::Result<u64> {
+            self.inner.seek(pos)
+        }
+    }
+
+    /// #1629: opening a native `.iwbz` never asks for the whole archive in one read, so it is
+    /// never held beside the unpacked files. The old `fs::read` path asked for all of it.
+    #[test]
+    fn opening_an_iwbz_does_not_read_the_archive_whole() {
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
+        let mut files = PackageFiles::load_dir(&folder).unwrap();
+        // Incompressible, so the packer stores it and the archive carries the bytes.
+        let mut big = vec![0u8; 16 * 1024 * 1024];
+        big[..8].copy_from_slice(b"\x89PNG\r\n\x1a\n");
+        let mut x = 0x1234_5678u32;
+        for byte in &mut big[8..] {
+            x = x.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            *byte = (x >> 24) as u8;
+        }
+        files.insert("art/big.png", big).unwrap();
+        let largest_file = files.iter().map(|(_, b)| b.len()).max().unwrap();
+        let archive = iwbtg_format::iwbz::pack(&files).unwrap();
+        assert!(
+            archive.len() > largest_file,
+            "a whole-archive read is distinguishable from one entry"
+        );
+
+        let largest = Rc::new(Cell::new(0));
+        let source = LargestRead {
+            inner: Cursor::new(archive),
+            largest: Rc::clone(&largest),
+        };
+        let pkg = open_iwbz(source, false, &"clear.iwbz").unwrap();
+        assert_eq!(pkg.files.content_hash(), files.content_hash());
+        let read = largest.get();
+        assert!(
+            read <= largest_file,
+            "one read asked for {read} bytes; the biggest file is {largest_file}"
+        );
     }
 
     #[test]
