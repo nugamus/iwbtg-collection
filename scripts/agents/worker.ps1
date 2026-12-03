@@ -88,10 +88,13 @@ $jobs = foreach ($n in $Issue) {
         # Drop an earlier run's log first, so -Cleanup sees this run as running (empty log).
         Remove-Item -LiteralPath $log, "$log.err" -ErrorAction SilentlyContinue
         Set-Content -Path $promptFile -Value $prompt -Encoding utf8
+        # No rust-analyzer per worker: each one holds 1-2 GB, and 10 workers exhausted 64 GB of RAM.
+        $settings = Join-Path $using:PSScriptRoot 'worker-settings.json'
         $proc = Start-Process -FilePath 'ollama' -NoNewWindow -PassThru `
             -RedirectStandardInput $promptFile -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
             -ArgumentList @('launch', 'claude', '--model', $model, '--yes', '--', '-p',
-                '--output-format', 'json', '--max-turns', "$maxTurns", '--permission-mode', 'bypassPermissions')
+                '--output-format', 'json', '--max-turns', "$maxTurns", '--permission-mode', 'bypassPermissions',
+                '--settings', "`"$settings`"")
         if (-not $proc.WaitForExit($timeoutMinutes * 60 * 1000)) { $proc.Kill($true); $timedOut = $true }
         [pscustomobject]@{ Minutes = [math]::Round(((Get-Date) - $start).TotalMinutes, 1); Exit = $proc.ExitCode; TimedOut = [bool]$timedOut }
     }
