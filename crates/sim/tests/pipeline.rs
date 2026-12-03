@@ -14,7 +14,7 @@ use iwbtg_sim::rules::tick::{
 };
 use iwbtg_sim::timeline;
 use iwbtg_sim::world::{SimStatus, Value};
-use iwbtg_sim::{SimError, tick};
+use iwbtg_sim::{SimError, test_support::tick};
 use support::*;
 
 fn step(on: ProbeOn, act: ProbeAct) -> ProbeStep {

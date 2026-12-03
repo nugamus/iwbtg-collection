@@ -16,7 +16,7 @@ use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::{ScriptOutput, ScriptRuntime};
 use iwbtg_sim::sound::DllMode;
-use iwbtg_sim::tick;
+use iwbtg_sim::test_support::tick;
 use iwbtg_sim::world::{Ctx, InstId, SimStatus, SpawnInit, Value, World};
 
 struct Fx {

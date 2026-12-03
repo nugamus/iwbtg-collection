@@ -163,6 +163,15 @@ covers = [
 test = "testkit::scenes::notice_storage"
 
 [[scenes]]
+id = "notice.over-pause"
+state = { start = "run", package = true, pause = "continue", notice = "storage", hud = "session" }
+covers = [
+    "crates/client/src/ui/notice.rs",
+    "crates/client/src/pause.rs",
+]
+test = "testkit::scenes::notice_over_pause"
+
+[[scenes]]
 id = "overlay.debug"
 state = { start = "run", package = true, overlay = true }
 covers = ["crates/client/src/overlay.rs"]

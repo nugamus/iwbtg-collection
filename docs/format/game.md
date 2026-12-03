@@ -66,6 +66,7 @@ url = "https://delicious-fruit.com/game/19483"
 permission = "community-assumed" # granted | community-assumed | pending | revoked
 permission_date = 2026-10-24     # when the status was last set
 permission_note = ""             # where the permission came from, or why it is pending
+release_date = 2013-07-14        # the original's release, for the asset origin credit
 
 [budget]
 ops_per_tick = 1_000_000         # script budget units per tick; hard cap 2_000_000
@@ -159,6 +160,7 @@ Field rules:
 | `[source].url` | yes | Original game page. |
 | `[source].permission` | yes | `granted`, `community-assumed`, `pending` or `revoked`. A `revoked` package is never loaded, built or served. |
 | `[source].permission_date`, `permission_note` | no | Audit trail. |
+| `[source].release_date` | no | The original's release, a local date. Asset origin credit and the year ([game metadata](game-metadata.md#release-date)). |
 | `[budget].ops_per_tick` | no | Default 1,000,000, hard cap 2,000,000 ([0001](../decisions/0001-script-language.md#step-budget)). |
 | `[timing]` | yes | `start` and `end` triggers, and `stages` in order. Each stage ends at its trigger. |
 | `[[maps]]` | no | `id`, `name`, optional `difficulty`, `category`, `version`, optional `start`, `end`, `stages` that override `[timing]`, and optional `stripped_start` that overrides `[stripped].start`. See [Maps](#maps). |

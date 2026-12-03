@@ -23,7 +23,7 @@ mod bounce_835 {
     use iwbtg_sim::rules::{NumRules, RunnerRules};
     use iwbtg_sim::script::ScriptRuntime;
     use iwbtg_sim::sound::DllMode;
-    use iwbtg_sim::tick;
+    use iwbtg_sim::test_support::tick;
     use iwbtg_sim::world::{Ctx, InstId, SpawnInit, World};
 
     fn r(v: f64) -> Real {

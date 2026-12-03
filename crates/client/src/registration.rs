@@ -22,6 +22,8 @@ pub struct Startup {
     pub window: Option<(u32, u32)>,
     /// `--ratio`, parsed (after `screen::configure` checked it).
     pub ratio: Option<(u32, u32)>,
+    /// Developer mode, resolved once at startup from the flag, the setting and the build (#1204).
+    pub developer: iwbtg_format::developer::DeveloperMode,
 }
 
 /// One client feature module: its command-line group and its plugin, from one registration item.

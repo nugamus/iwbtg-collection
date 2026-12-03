@@ -37,6 +37,31 @@ pub struct TickRules {
     pub fps_zero_ticks: u64,
     /// `instance_change` (not in the spec): which kind properties the instance takes.
     pub change_kind: ChangeKindProps,
+    /// R4 (U11, UNKNOWN): the order of the three keyboard event kinds inside row 5. Only the
+    /// location of the order becomes data; the order itself is still unproven.
+    pub key_event_order: KeyEventOrder,
+}
+
+/// R4 (U11, UNKNOWN): the order of the three keyboard event kinds inside row 5.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct KeyEventOrder(pub [KeyEdge; 3]);
+
+impl Default for KeyEventOrder {
+    fn default() -> KeyEventOrder {
+        KeyEventOrder([KeyEdge::Held, KeyEdge::Press, KeyEdge::Release])
+    }
+}
+
+/// One of the three keyboard event kinds ordered by [`KeyEventOrder`] inside row 5 (R4, U11
+/// UNKNOWN).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum KeyEdge {
+    /// Keyboard (held).
+    Held,
+    /// Key Press.
+    Press,
+    /// Key Release.
+    Release,
 }
 
 /// R30 (decision 0005, "One scheduler": ticks are the truth): how the sim's one clock is paced.

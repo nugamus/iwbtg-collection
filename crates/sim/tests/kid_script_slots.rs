@@ -19,7 +19,7 @@ use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::sound::DllMode;
-use iwbtg_sim::tick;
+use iwbtg_sim::test_support::tick;
 use iwbtg_sim::world::{Ctx, Flow, InstId, KindState, SpawnInit, World};
 
 fn r(v: f64) -> Real {

@@ -34,8 +34,27 @@ const CASES_IN_CHECKOUT: &str = "crates/tools/cases";
     about = "IWBTG Collection tools: packages, traces, replays"
 )]
 struct Cli {
+    /// Developer mode on for this command (overrides the build default).
+    #[arg(long, global = true, conflicts_with = "no_dev")]
+    dev: bool,
+    /// Developer mode off for this command.
+    #[arg(long = "no-dev", global = true)]
+    no_dev: bool,
     #[command(subcommand)]
     command: Command,
+}
+
+impl Cli {
+    /// What `--dev` / `--no-dev` say, or `None` when neither was given (#1204).
+    fn explicit(&self) -> Option<bool> {
+        if self.dev {
+            Some(true)
+        } else if self.no_dev {
+            Some(false)
+        } else {
+            None
+        }
+    }
 }
 
 #[derive(Subcommand)]
@@ -63,6 +82,8 @@ enum Command {
     /// Signed removal lists for the catalog (docs/ARCHITECTURE.md, Removal list).
     #[command(subcommand)]
     Removals(removals_cmd::RemovalsCommand),
+    /// Prints the resolved developer mode and where it came from (#1204).
+    DevMode,
 }
 
 #[derive(Subcommand)]
@@ -126,9 +147,14 @@ enum TraceCommand {
     /// Runs every case on every package folder (default `<research>/build/packages`) and prints a
     /// game x status matrix; with `--baseline`, exits 1 when a case got worse (#785).
     Sweep {
-        /// Folder of package folders (default: `<research>/build/packages`).
+        /// A games-repo root (`<id>/package` per game) or a folder of package folders (default:
+        /// `<research>/build/packages`).
         #[arg(long)]
         packages: Option<PathBuf>,
+        /// Converter output (`$IWBTG_RESEARCH/build/packages`); a package id in both keeps the
+        /// games row, and the converter covers ids with no port.
+        #[arg(long)]
+        converter_packages: Option<PathBuf>,
         /// Research repo (default: IWBTG_RESEARCH).
         #[arg(long)]
         research: Option<PathBuf>,
@@ -320,8 +346,16 @@ fn pkg_cmd(
     command(&files, &mut std::io::stdout().lock()).map_err(|e| ToolError::Message(e.to_string()))
 }
 
+/// The line `iwbtg dev-mode` prints. The tool has no settings file and no `dev` feature, so the
+/// build default is off and only the flag can turn it on (#1204).
+fn dev_mode(flag: Option<bool>) -> String {
+    let mode = iwbtg_format::developer::resolve(flag, None, false);
+    format!("developer mode: {}", mode.describe())
+}
+
 /// Runs a command; `Ok(false)` means it ran and found problems.
 fn run(cli: Cli) -> Result<bool, ToolError> {
+    let developer_flag = cli.explicit();
     match cli.command {
         Command::Trace(TraceCommand::Run {
             pkg,
@@ -349,6 +383,7 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
         }
         Command::Trace(TraceCommand::Sweep {
             packages,
+            converter_packages,
             research,
             cases,
             baseline,
@@ -357,7 +392,14 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             let research = research_dir(research)?;
             let cases = cases_dir(cases)?;
             let packages = packages.unwrap_or_else(|| research.join("build/packages"));
-            sweep_cmd::main(&packages, &research, &cases, baseline.as_deref(), bless)
+            sweep_cmd::main(
+                &packages,
+                converter_packages.as_deref(),
+                &research,
+                &cases,
+                baseline.as_deref(),
+                bless,
+            )
         }
         Command::Trace(TraceCommand::Import {
             trace,
@@ -447,6 +489,10 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             replay_cmd::dump_main(&args)?;
             Ok(true)
         }
+        Command::DevMode => {
+            println!("{}", dev_mode(developer_flag));
+            Ok(true)
+        }
     }
 }
 
@@ -514,5 +560,36 @@ mod tests {
         };
         assert!(m.contains("--cases") && m.contains("IWBTG_CASES"), "{m}");
         std::fs::remove_dir_all(&root).ok();
+    }
+
+    /// #1204: `dev-mode` prints the value and the source, and the global flags override the
+    /// build default. The tool has no settings file, so its build default is off.
+    #[test]
+    fn dev_mode_prints_the_resolved_value_and_source() {
+        let of = |args: &[&str]| dev_mode(Cli::try_parse_from(args).unwrap().explicit());
+        assert_eq!(of(&["iwbtg", "dev-mode"]), "developer mode: off (build default)");
+        assert_eq!(of(&["iwbtg", "--dev", "dev-mode"]), "developer mode: on (flag)");
+        assert_eq!(
+            of(&["iwbtg", "dev-mode", "--no-dev"]),
+            "developer mode: off (flag)"
+        );
+        assert!(Cli::try_parse_from(["iwbtg", "--dev", "--no-dev", "dev-mode"]).is_err());
+    }
+
+    #[test]
+    fn the_flag_beats_the_setting_beats_the_build() {
+        for (flag, setting, build, want) in [
+            (Some(true), Some(false), false, "on (flag)"),
+            (Some(false), Some(true), true, "off (flag)"),
+            (None, Some(true), false, "on (setting)"),
+            (None, Some(false), true, "off (setting)"),
+            (None, None, true, "on (build default)"),
+            (None, None, false, "off (build default)"),
+        ] {
+            assert_eq!(
+                iwbtg_format::developer::resolve(flag, setting, build).describe(),
+                want
+            );
+        }
     }
 }

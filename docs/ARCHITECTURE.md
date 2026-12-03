@@ -70,6 +70,12 @@ plugin through a `Registration` (`registration.rs`). `view::run` builds the app:
 module's plugin. `cargo run -p iwbtg-client -- --mute <package or .iwbz>`; with no argument it
 opens the main menu on the folder beside the executable.
 
+Developer mode is one value resolved once at start (#1204): `--dev` / `--no-dev` first, then
+`[developer] enabled` in the settings file, then the `dev` feature (`cargo xtask live`). Only
+that value gates the F3 overlay and the Bevy Remote Protocol; there is no executable-path,
+file-name or working-folder check, so a copied or renamed build behaves the same. `--overlay`
+still forces the F3 panel for one run.
+
 **Screens.** `AppScreen` state: `Select` (Time Attack list), `Menu`, `Shelf` (Classic covers),
 `Run`; `RunScreen` sub-state: `Loading`, `Playing`, `Paused`, `Results`, `Session`, `Error`.
 Settings, the mod and practice sheets, the updater dialog and the replay viewer are overlays.
@@ -87,6 +93,18 @@ mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
 **Storage.** `storage.rs`: config and data files natively, `localStorage` on the web. Settings,
 saves, stats, replays, collections and imported packages each have their own file.
 
+The settings file is written once per edit, never per frame: a change updates memory
+(`settings::set_memory`), and the file is written when a slider is released, after 250 ms without a
+change, on close and on exit (`settings::flush`). `settings::update` writes at once for keys and
+flags outside the settings screen (F9/F10/F11, Ctrl+UI scale, the pause menu). A release-build
+profile of the change frame, headless, Windows 11, 2026-12-03 (idle frame 0.8 ms; `cargo test
+--release -p iwbtg-client --lib profile_settings_changes -- --ignored --nocapture`): Display +1 ms,
+Ratio +0.6, Window size +1.5 plus the whole-UI relayout the resize forces on the next frame (+40 to
++60), Frame limit +1, Integer scale +0.5, Backdrop blur +0.6, UI scale +0.5 in the overlay and +6 to
++9 for the HUD's panel rebuild, volumes +0.2 outside a run. The window mode and size calls reach
+the OS, and the blur reaches the GPU, after this frame; the walk over playing voices that the
+volumes do in a run is not in these numbers.
+
 **Web.** `web.rs` fetches a `.iwbz` named in the page URL and runs the same app;
 `crates/client/web/` holds the page, the size budget check and the headless smoke test.
 
@@ -96,25 +114,28 @@ axum + SQLite (WAL, migrations in `crates/server/migrations/`). Routes: accounts
 sessions, CSRF, rate limits, password reset by mail), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
-`GET /removals.json`, and a Tailnet-only admin queue with TOTP. Deployment:
-`crates/server/deploy/` (Docker, compose, Cloudflare Tunnel). Not built yet: the verification
-worker (`format::verify` is ready for it), board reads, and the client's networking.
+`GET /removals.json`, and a Tailnet-only admin queue with TOTP. A soft-deleted account keeps its
+username reserved, so nobody can pose as it, but clears its email address, so the same person
+can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
+Cloudflare Tunnel). Not built yet: the verification worker (`format::verify` is ready for it),
+board reads, and the client's networking.
 
 ## CLI (`iwbtg`)
 
 `pkg check|fmt|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
 `replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
-`script api-docs`, `removals sign`. `iwbtg <command> --help` documents each.
+`script api-docs`, `removals sign`, `dev-mode` (the resolved developer mode and its source;
+the same `--dev` / `--no-dev` flags). `iwbtg <command> --help` documents each.
 
 ## Testing
 
 | Layer | Command | What it proves |
 |---|---|---|
 | 1 sim | `cargo xtask test sim` | units, properties, determinism, golden corpus, script conformance (every crate but the client) |
-| 2 replay | `cargo xtask test replay` | recorded inputs through the sim match traces of the original games (`$IWBTG_RESEARCH/traces`) and the feel contracts hold; fails loudly without the research checkout |
+| 2 replay | `cargo xtask test replay`, `cargo xtask fidelity` | recorded inputs through the sim match traces of the original games (`$IWBTG_RESEARCH/traces`) and the feel contracts hold; fails loudly without the research checkout. `fidelity` runs the same trace cases on the hand-worked `$IWBTG_GAMES` ports, with the converter output covering ids that have no port (`crates/tools/port-fidelity-baseline.txt`) |
 | 3 ui | `cargo xtask test ui` | the client's tests and the `crates/client/uitest/*.toml` scenarios on real screens, headless |
 | 4 shots | `cargo xtask test shots` | every UI scene rendered offscreen in one process and compared with goldens (`linux` lane nightly on lavapipe) |
-| 5 live | `cargo xtask live` | a dev client with the Bevy Remote Protocol on :15702 for agents (`bevy_brp` MCP) |
+| 5 live | `cargo xtask live` | a client built with the `dev` feature (developer mode on by default; `--no-dev` turns it off) with the Bevy Remote Protocol on :15702 for agents (`bevy_brp` MCP) |
 | 6 wasm | `cargo xtask test wasm` | the browser build loads in headless Chrome and reproduces the native gameplay hash |
 
 CI (`.github/workflows/ci.yml`): PRs run layers 1 and 3 on Linux plus the sim dependency bans;

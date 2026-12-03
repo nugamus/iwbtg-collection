@@ -34,6 +34,7 @@ url = "https://example.com/game/19483"
 permission = "community-assumed"
 permission_date = 2026-10-24
 permission_note = "Example fixture, no real game."
+release_date = 2013-07-14
 
 [budget]
 ops_per_tick = 2_000_000

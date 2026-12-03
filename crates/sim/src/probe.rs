@@ -1,4 +1,5 @@
-//! Read-only trace sampling, compiled into every build (docs/ARCHITECTURE.md).
+//! Read-only trace sampling, compiled into every build (docs/ARCHITECTURE.md). Not a test
+//! helper: `iwbtg-tools trace` and the replay/feel checks use it.
 //!
 //! Sample point: after tick row 13, before the room change, which is where `Sim::step` returns
 //! (the recorder writes its rows "after End Step, drawing and the animation update, before a

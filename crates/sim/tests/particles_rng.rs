@@ -585,7 +585,8 @@ mod particle_system {
     use iwbtg_sim::particles::{
         PartChild, PartRange, PartType, PartTypeId, Particles, Region, RegionDistr, RegionShape,
     };
-    use iwbtg_sim::rng::Rng;
+    use iwbtg_sim::rng::{Rng, RngStreams};
+    use iwbtg_sim::rules::rng::StreamLayout;
     use iwbtg_sim::world::{InstId, SpawnInit};
 
     /// Two types (the second is the first's death type), one emitter with a stream of 2 and a
@@ -685,6 +686,27 @@ mod particle_system {
         }
         assert_eq!(fx.w.particles, p);
         assert_eq!(fx.w.rng, rng);
+    }
+
+    /// Under `StreamLayout::Split`, Create's build (bursts and creates) and each tick's update
+    /// draw from the `effects` stream; the gameplay stream stays untouched (#1288).
+    #[test]
+    fn particle_burst_and_update_leave_gameplay_unchanged_in_a_split_layout() {
+        let (mut fx, kind) = fixture(true, "none");
+        fx.w.streams = RngStreams::seeded(1, StreamLayout::Split);
+        let gameplay = fx.w.rng.clone();
+        let mut effects = fx.w.streams.effects.clone();
+        spawn(&mut fx, kind);
+        let mut p = Particles::default();
+        p.build(&mut effects, &system()).unwrap();
+        fx.idle(8);
+        for _ in 0..8 {
+            p.update(&mut effects).unwrap();
+        }
+        assert_eq!(fx.w.rng, gameplay, "the gameplay stream is untouched");
+        assert_ne!(effects, RngStreams::seeded(1, StreamLayout::Split).effects);
+        assert_eq!(fx.w.streams.effects, effects, "the effects stream drew");
+        assert_eq!(fx.w.particles, p);
     }
 
     /// With `particles_draw_rng` off the built-in builds nothing and draws nothing.
