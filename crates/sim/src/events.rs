@@ -175,16 +175,9 @@ pub enum Phase {
     GameStart,
 }
 
-/// Order of the three keyboard event kinds inside row 5 (R4, UNKNOWN U11).
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum KeyEdge {
-    /// Keyboard (held).
-    Held,
-    /// Key Press.
-    Press,
-    /// Key Release.
-    Release,
-}
+/// One of the three keyboard event kinds ordered by `KeyEventOrder` inside row 5 (R4, U11
+/// UNKNOWN).
+pub use crate::rules::tick::KeyEdge;
 
 // ---- Order ----
 
@@ -246,11 +239,6 @@ pub fn draw_order(w: &World, filter: impl Fn(&Instance) -> bool) -> Vec<InstId> 
         .collect();
     keyed.sort_unstable();
     keyed.into_iter().map(|k| k.id).collect()
-}
-
-/// Keyboard event order inside row 5: held, press, release; actions in bit order (R4).
-pub fn key_event_order() -> [KeyEdge; 3] {
-    [KeyEdge::Held, KeyEdge::Press, KeyEdge::Release]
 }
 
 /// The event set of a kind that does not exist (never for a loaded game).
@@ -536,8 +524,8 @@ fn alarm_phase(ctx: &mut Ctx) -> Flow {
     )
 }
 
-/// Row 5: per instance, held, then press, then release (`key_event_order`), actions in bit
-/// order (R4).
+/// Row 5: per instance, the kinds in `ctx.rules.tick.key_event_order`, actions in bit order
+/// (R4).
 fn keyboard_phase(ctx: &mut Ctx) -> Flow {
     walk(
         ctx,
@@ -548,7 +536,7 @@ fn keyboard_phase(ctx: &mut Ctx) -> Flow {
             (s.key_held & f.held) | (s.key_press & f.pressed) | (s.key_release & f.released) != 0
         },
         |c, id, ctl| {
-            for edge in key_event_order() {
+            for edge in c.rules.tick.key_event_order.0 {
                 for a in Action::ALL {
                     if !c.w.visible(id, false) {
                         return None;
