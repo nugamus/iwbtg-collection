@@ -4,6 +4,9 @@ own branch, created from origin/main. Follow these steps in order.
 
 1. Read the repository's CLAUDE.md. Then read the issue with
    `gh issue view <number> -R <repo> --comments`.
+   If `git status` shows changes or the branch already has a PR (`gh pr list -R <repo> --head
+   <branch>`), an earlier run was stopped part way: read its diff and PR, then finish that work
+   instead of starting over. Commit early and push often, so a stopped run loses little.
 2. If the issue is not clear enough to finish, or it needs a product decision, do not guess.
    Write one comment that says what is missing, add the label `needs-user`, and stop.
 3. Mark the issue: `gh issue edit <number> -R <repo> --add-label in-progress`.
