@@ -11,5 +11,8 @@ The Bevy 0.20 game client, native and wasm. Library plus a thin binary (`src/mai
 - Tests: `cargo xtask test ui` (headless, includes `uitest/*.toml` scenarios), `cargo xtask test
   shots` (rendered, goldens in `uitest/goldens/`), `cargo xtask test wasm`, `cargo xtask live`
   (feature `dev`: Bevy Remote Protocol). The harness is `src/testkit/`.
+- Developer mode is one resolved value (`--dev` / `--no-dev`, then `[developer] enabled`, then
+  the `dev` feature, in `src/developer.rs`): it gates the F3 overlay and the Bevy Remote
+  Protocol, with no executable-path or working-folder check (#1204).
 - `web/`: the browser page, size check and smoke test. `assets/ui/` holds the credited
   third-party files (see `NOTICE`).

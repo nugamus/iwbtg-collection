@@ -5,12 +5,13 @@
 //! A small UI panel on the HUD's camera, at a fixed size (the UI scale applies, the game's scale
 //! never does): at the bottom of the run info column (narrow at its top in a small window), or
 //! in the window's top-left corner with the HUD hidden, so it stays off the game and run info.
-//! Off by default; F3 shows and hides it and saves the choice (`hud.overlay`). `--overlay` shows
-//! it for one run without saving, also in a `--screenshot` check, which otherwise never draws it.
+//! Shown and toggled by F3 only when developer mode is on (#1204); the choice is saved
+//! (`hud.overlay`). `--overlay` shows it for one run without saving, also in a `--screenshot`
+//! check, which otherwise never draws it.
 
+use crate::time::{Duration, Instant};
 use bevy::prelude::*;
 use iwbtg_sim::world::SimStatus;
-use crate::time::{Duration, Instant};
 
 use crate::hud::layout::{Density, Layout};
 use crate::hud::{HudLayout, HudOptions};
@@ -34,12 +35,11 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = OverlayArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: OverlayArgs,
-        _startup: &crate::registration::Startup,
-    ) {
-        app.add_plugins(OverlayPlugin(args));
+    fn add(app: &mut bevy::prelude::App, args: OverlayArgs, startup: &crate::registration::Startup) {
+        app.add_plugins(OverlayPlugin {
+            args,
+            developer: startup.developer,
+        });
     }
 }
 
@@ -61,24 +61,35 @@ const Z: i32 = 15;
 /// The panel's text: small, tabular figures (the kit's `Type` always sets them).
 const TEXT: Type = Type::barlow(12.0, 500);
 
-pub struct OverlayPlugin(pub OverlayArgs);
+pub struct OverlayPlugin {
+    /// `--overlay`: show the panel for this run without saving.
+    pub args: OverlayArgs,
+    /// Developer mode: F3 only shows and toggles the panel when it is on (#1204).
+    pub developer: iwbtg_format::developer::DeveloperMode,
+}
 
 impl Plugin for OverlayPlugin {
     fn build(&self, app: &mut App) {
-        app.insert_resource(Forced(self.0.overlay))
-            .add_systems(OnEnter(AppScreen::Run), spawn.in_set(InRun))
-            .add_systems(
-                Update,
-                (toggle, place.after(crate::screen::apply), show)
-                    .chain()
-                    .in_set(InRun),
-            );
+        app.insert_resource(Forced {
+            overlay: self.args.overlay,
+            developer: self.developer,
+        })
+        .add_systems(OnEnter(AppScreen::Run), spawn.in_set(InRun))
+        .add_systems(
+            Update,
+            (toggle, place.after(crate::screen::apply), show)
+                .chain()
+                .in_set(InRun),
+        );
     }
 }
 
-/// `--overlay` was given.
+/// `--overlay` was given, and the resolved developer mode.
 #[derive(Resource)]
-struct Forced(bool);
+struct Forced {
+    overlay: bool,
+    developer: iwbtg_format::developer::DeveloperMode,
+}
 
 /// The overlay's panel; `narrow` while it uses the short lines.
 #[derive(Component, Default)]
@@ -91,8 +102,10 @@ struct Panel {
 struct Label;
 
 fn spawn(mut commands: Commands, forced: Res<Forced>, screenshot: Option<Res<ScreenshotTo>>) {
-    // A `--screenshot` check draws it only with `--overlay`, whatever the setting.
-    let on = forced.0 || (crate::settings::get().overlay && screenshot.is_none());
+    // A `--screenshot` check draws it only with `--overlay`, whatever the setting; outside
+    // developer mode it never draws.
+    let on = forced.overlay
+        || (forced.developer.is_on() && crate::settings::get().overlay && screenshot.is_none());
     commands.spawn((
         Node {
             position_type: PositionType::Absolute,
@@ -115,9 +128,13 @@ fn spawn(mut commands: Commands, forced: Res<Forced>, screenshot: Option<Res<Scr
     ));
 }
 
-/// F3 shows or hides the overlay and saves the choice.
-fn toggle(keys: Res<ButtonInput<KeyCode>>, mut panel: Single<&mut Visibility, With<Panel>>) {
-    if !keys.just_pressed(KeyCode::F3) {
+/// F3 shows or hides the overlay and saves the choice; without developer mode it does nothing.
+fn toggle(
+    keys: Res<ButtonInput<KeyCode>>,
+    forced: Res<Forced>,
+    mut panel: Single<&mut Visibility, With<Panel>>,
+) {
+    if !forced.developer.is_on() || !keys.just_pressed(KeyCode::F3) {
         return;
     }
     let on = **panel == Visibility::Hidden;
@@ -265,8 +282,13 @@ fn show(
     let tick = world.tick;
     let input = collector.describe();
     // The UI's answer to the last key or click (`ui::latency`, #1683).
-    let ui = latency.map_or_else(String::new, |l| format!("
-{}", l.line()));
+    let ui = latency.map_or_else(String::new, |l| {
+        format!(
+            "
+{}",
+            l.line()
+        )
+    });
     let text = if panel.narrow {
         // About 16 characters a line: the room's size, the `[F3 hides]` hint and the long
         // labels go.
@@ -330,6 +352,45 @@ mod tests {
         assert_eq!(two(-0.000_001), "0.00");
         assert_eq!(two(-1.5), "-1.50");
         assert_eq!(two(567.4), "567.40");
+    }
+
+    fn overlay_app(developer_on: bool) -> (App, Entity) {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .insert_resource(Forced {
+                overlay: false,
+                developer: iwbtg_format::developer::resolve(Some(developer_on), None, false),
+            })
+            .add_systems(Update, toggle);
+        let panel = app.world_mut().spawn((Visibility::Hidden, Panel::default())).id();
+        (app, panel)
+    }
+
+    fn press(app: &mut App, key: KeyCode) {
+        app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+        app.update();
+        let mut keys = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+        keys.release_all();
+        keys.clear();
+    }
+
+    /// #1204: F3 is a no-op without developer mode (it writes no setting either), and shows and
+    /// hides the panel with it.
+    #[test]
+    fn f3_does_nothing_without_developer_mode() {
+        let (mut app, panel) = overlay_app(false);
+        press(&mut app, KeyCode::F3);
+        assert_eq!(*app.world().get::<Visibility>(panel).unwrap(), Visibility::Hidden);
+        assert!(!crate::settings::get().overlay, "off writes no setting");
+
+        let (mut app, panel) = overlay_app(true);
+        press(&mut app, KeyCode::F3);
+        assert_eq!(
+            *app.world().get::<Visibility>(panel).unwrap(),
+            Visibility::Inherited
+        );
+        press(&mut app, KeyCode::F3);
+        assert_eq!(*app.world().get::<Visibility>(panel).unwrap(), Visibility::Hidden);
     }
 
     /// At 16:9, 4:3, 21:9 and a small window, HUD shown or hidden, the panel stays off the game,
