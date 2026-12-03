@@ -37,6 +37,12 @@ if ($Cleanup) {
     # Remove worker worktrees whose branch is merged into origin/main or has no commits of its own.
     git -C $RepoDir fetch -q origin
     foreach ($dir in Get-ChildItem $Trees -Directory -Filter "$Repo-*") {
+        # Never touch a worktree a worker is still using: its log is empty until the run ends.
+        $log = Join-Path $Logs "$($dir.Name).json"
+        $prompt = "$log.prompt.md"
+        $running = (Test-Path $prompt) -and -not ((Test-Path $log) -and (Get-Item $log).Length -gt 0) -and
+            ((Get-Date) - (Get-Item $prompt).LastWriteTime).TotalMinutes -lt 180
+        if ($running -or $dir.Name -like '*-read') { continue }
         $branch = git -C $dir.FullName branch --show-current
         $ahead = [int](git -C $dir.FullName rev-list --count "origin/main..HEAD")
         $merged = (gh pr list -R $GhRepo --head $branch --state merged --json number --jq 'length') -as [int]
@@ -79,6 +85,8 @@ $jobs = foreach ($n in $Issue) {
         $start = Get-Date
         # The prompt goes in on stdin: `claude -p` with no prompt argument reads it from there.
         $promptFile = "$log.prompt.md"
+        # Drop an earlier run's log first, so -Cleanup sees this run as running (empty log).
+        Remove-Item -LiteralPath $log, "$log.err" -ErrorAction SilentlyContinue
         Set-Content -Path $promptFile -Value $prompt -Encoding utf8
         $proc = Start-Process -FilePath 'ollama' -NoNewWindow -PassThru `
             -RedirectStandardInput $promptFile -RedirectStandardOutput $log -RedirectStandardError "$log.err" `
