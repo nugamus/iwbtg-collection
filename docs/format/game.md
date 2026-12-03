@@ -41,6 +41,7 @@ uninit_reads_zero = true         # GM "treat uninitialized variables as 0"; defa
 float_model = "f64"              # runner number model; only f64 so far
 first_runtime_id = 105106        # GM8 id of the first instance created at run time; optional (see Rooms, gm_id)
 roles = { kid_bullet = "@bullet", bow = "none" }   # which kind the sim spawns for an engine role
+reset_globals_on_room_change = ["trigger", "trigger_ready"]   # package globals a room change clears (see Room-change globals)
 
 [engine.restart]                 # the retry key (R)
 kind = "room_goto_saved"         # game_restart_via_boot | room_goto_saved | showdown_load | recreate_in_place
@@ -167,7 +168,7 @@ Field rules:
 | `max_ticks` | yes | Upper bound for a replay. |
 | `object_order` | yes | Rank order of every kind placed or spawnable. An entry is a kind name or a selector `{ kind = "spike", dir = "up" }` that matches instances by their params, so originals that collapsed into one kind keep their original order (R2). A merged kind's directions are ordered with one selector each: `{ kind = "slope", shape = "rise_left" }` ranks the mirrored slope apart from plain `"slope"`, as the original's nanameblockR and nanameblockL do (COL-062). An instance takes the first matching selector of its kind, else the plain entry. The research converter emits it from the original's object order. |
 | `room_order` | no | GM room order for `room_goto_next` and `room_goto_previous`. Rooms not listed follow in path order. |
-| `[engine]` | no | `new_game_room`, `boot`, `uninit_reads_zero`, `float_model`, `first_runtime_id` (the GM8 instance id the first instance created at run time gets: the game file's last-instance-id + 1, above every `gm_id`; see [Rooms](rooms.md)), `roles` (engine role to kind: `world`, `kid`, `kid_flipped`, `kid_bullet`, `bow`, `blood`, `blood_emitter`, `game_over`, `playerface`, `death_sound`; `"none"` when the game never spawns one), `[engine.restart]` and `[engine.reset]` (restart and reset models, sim plan 4.3). |
+| `[engine]` | no | `new_game_room`, `boot`, `uninit_reads_zero`, `float_model`, `first_runtime_id` (the GM8 instance id the first instance created at run time gets: the game file's last-instance-id + 1, above every `gm_id`; see [Rooms](rooms.md)), `roles` (engine role to kind: `world`, `kid`, `kid_flipped`, `kid_bullet`, `bow`, `blood`, `blood_emitter`, `game_over`, `playerface`, `death_sound`; `"none"` when the game never spawns one), `[engine.restart]` and `[engine.reset]` (restart and reset models, sim plan 4.3), and `reset_globals_on_room_change` (package globals a room change clears; see [Room-change globals](#room-change-globals)). |
 | `[defaults.<kind>]` | no | Default `sprite` and `mask` of a bare built-in kind, plus `variants` tables that match param values (`dir = "down"`) and give their own `sprite` or `mask`. |
 | `[[creators]]` | yes, at least one | Name and role. |
 | `[source].url` | yes | Original game page. |
@@ -259,6 +260,21 @@ globals = ["flag1", "item1", "boss1"]   # the values a save captures and a load 
 - Names are GML variable names (letters, digits and `_`, not starting with a digit) and are interned at load, so their ids do not depend on write order. A name the checkpoint already carries in its own field (`difficulty`, `death`, `time`, `savenum`, `clear`) is refused, and so is a name declared twice.
 - The declaration is **gameplay**: it changes what a retry-from-save and Classic's own Continue restore, so `[save]` is part of the `gameplay_hash`. A package that starts persisting a global is a new board. A package without `[save]` hashes exactly as before.
 - The values live in the one global store (`World::globals`) and are hashed there; the slot's and checkpoint's copy is the persistence for a reload (checkpoint format 3; a format 2 checkpoint reads with none). See [Save globals in the sim](../ARCHITECTURE.md).
+
+## Room-change globals
+
+The original's `roomChanger` (and `loadGame`, which a retry calls before it asks for the saved room) clears some of the game's own `global.*` buses, so a new room's objects rebuild them from zero. A port declares those names in `[engine]`; the sim clears each one from the global store on every room change, before the new room's creation code and Create events run (#333).
+
+```toml
+[engine]
+reset_globals_on_room_change = ["trigger", "trigger_ready", "reiza", "reiza_ready"]
+```
+
+- A cleared name reads as 0 until its objects set it again (the run's init policy: 0 under gm8). A name the run never set needs no clearing, and only the package's own names are cleared.
+- The run's first room entry (no room left) and `game_restart`'s boot room are not room changes; `game_restart` clears every global already.
+- It applies to every room change: a built-in `warp`, a script's `room_goto`, and a retry, which ends in a room request. A package that declares none is unchanged.
+- Names are GML variable names and are interned at load. The declaration is **gameplay** and counts for the `gameplay_hash`.
+- This list is for package globals. An engine store another mechanism clears — `[engine.restart] kid_steps.clear_triggers` clears `MechGlobals` — stays out of it.
 
 ## Key art
 

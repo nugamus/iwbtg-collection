@@ -636,6 +636,12 @@ pub struct EngineSection {
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "BTreeMap<String, String>"))]
     pub roles: BTreeMap<Spanned<String>, Spanned<String>>,
+    /// Package globals cleared on every room change before the new room is built (#333): the
+    /// original's `roomChanger` and `loadGame` reset these, and a retry ends in a room request.
+    /// By name; resolved like `[save] globals`.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
+    pub reset_globals_on_room_change: Vec<Spanned<String>>,
 }
 
 /// Engine role names, in `EngineKind` order.
@@ -1278,6 +1284,7 @@ impl Manifest {
         self.validate_maps(&mut v);
         self.validate_stripped(&mut v);
         self.validate_save(&mut v);
+        self.validate_reset_globals(&mut v);
         self.validate_tricks(&mut v);
         self.validate_third_party(&mut v);
         self.validate_key_art(&mut v);
@@ -1839,6 +1846,24 @@ impl Manifest {
                     .map_or_else(|| self.id.span(), |n| n.span()),
                 format!("more than {} saved globals", iwbtg_sim::save::MAX_SAVED_GLOBALS),
             );
+        }
+    }
+
+    /// `[engine] reset_globals_on_room_change` (#333): each name is a GML variable name.
+    fn validate_reset_globals(&self, v: &mut Validator<'_>) {
+        let Some(engine) = &self.engine else {
+            return;
+        };
+        for name in &engine.get_ref().reset_globals_on_room_change {
+            if !is_var_name(name.get_ref()) {
+                v.error(
+                    name.span(),
+                    format!(
+                        "`{}` is not a variable name (letters, digits and `_`, not starting with a digit)",
+                        name.get_ref()
+                    ),
+                );
+            }
         }
     }
 

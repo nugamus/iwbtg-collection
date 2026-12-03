@@ -7,6 +7,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
+use iwbtg_format::iwbz::{pack, unpack};
 use iwbtg_format::load::{LoadMode, load_report};
 use iwbtg_format::{Diagnostic, Manifest, PackageFiles, Severity, check};
 use serde::Deserialize;
@@ -68,6 +69,19 @@ fn valid_packages_load_with_no_diagnostics() {
             "valid/{name} fails the full load:\n{}",
             render(&report.diagnostics)
         );
+    }
+}
+
+/// A fixture the loader accepts is also one the packer accepts, and unpacking gives the same
+/// package back (#1663).
+#[test]
+fn valid_packages_pack_round_trip() {
+    for (name, dir) in packages(&tests_dir().join("valid")) {
+        let files = PackageFiles::load_dir(&dir).expect("fixture loads");
+        let packed = pack(&files).unwrap_or_else(|e| panic!("valid/{name} does not pack: {e}"));
+        let back = unpack(&packed).unwrap_or_else(|e| panic!("valid/{name} does not unpack: {e}"));
+        assert_eq!(back.content_hash(), files.content_hash(), "valid/{name} hash");
+        assert_eq!(back.len(), files.len(), "valid/{name} file count");
     }
 }
 
