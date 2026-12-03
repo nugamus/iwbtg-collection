@@ -193,7 +193,7 @@ pub fn summary(scenario: Scenario, room: Option<(String, Vec2)>) -> Summary {
         rate: RATE,
         ranked: true,
     };
-    let mut s = Summary::new(about, &run, &rec, &board, card);
+    let mut s = Summary::new(about, &run, &rec, &board, card, None);
     for (stage, name) in s.stages.iter_mut().zip(NAMES) {
         stage.name = name.to_owned();
     }

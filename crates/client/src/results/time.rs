@@ -2,9 +2,9 @@
 //! block, one screen under the first (Down, the wheel or the footer's button; Up goes back). The
 //! route line (E7) shows every stage's split against the PB at any game length; under it only the
 //! three stages that decided the run, so a long game gets the same three rows. On the right, the
-//! stage the run was lost in, with Practise that stage (unranked, from the stage's start). Watching
-//! #1 or your PB play that stage waits for online boards (#64) and the replay player's stage seek
-//! (C14), so those two buttons show faded.
+//! stage the run was lost in, with Practise that stage (unranked, from the stage's start) and
+//! Watch your PB play it (the stored PB replay, seeked to the stage's start). Watching #1 waits
+//! for online boards (#484) and leaderboard replay fetch (#64), so that button shows faded.
 //!
 //! Without a PB to compare (a first clear) the line reads deaths, the rows are the three stages
 //! with the most deaths and the right side picks out the deadliest one.
@@ -79,7 +79,12 @@ pub fn route(s: &Summary) -> Route {
         finished: true,
         current: false,
         accent: tokens::ACCENT,
-        label: locale::text(if pb { "route_splits" } else { "results_deaths_per_stage" }).to_owned(),
+        label: locale::text(if pb {
+            "route_splits"
+        } else {
+            "results_deaths_per_stage"
+        })
+        .to_owned(),
         summary: match total {
             Some(d) => fmt_delta(d, s.about.rate),
             None => locale::format("results_deaths_total", &[("n", &s.deaths)]),
@@ -99,10 +104,7 @@ pub fn subtitle(s: &Summary) -> String {
                 ("delta", &fmt_delta(s.ticks as i64 - pb as i64, s.about.rate)),
             ],
         ),
-        None => locale::format(
-            "results_where_first",
-            &[("time", &t(s.ticks)), ("n", &s.deaths)],
-        ),
+        None => locale::format("results_where_first", &[("time", &t(s.ticks)), ("n", &s.deaths)]),
     }
 }
 
@@ -113,20 +115,19 @@ pub fn why(s: &Summary, i: usize, verdict: Option<(usize, Verdict)>) -> String {
     let room = || s.heat(i).map(|h| (h.room, h.room_deaths));
     if !s.has_pb() {
         return match (worst, room()) {
-            (true, Some((room, n))) => locale::format(
-                "results_why_deadliest_room",
-                &[("n", &n), ("room", &room)],
+            (true, Some((room, n))) => {
+                locale::format("results_why_deadliest_room", &[("n", &n), ("room", &room)])
+            }
+            _ => locale::format(
+                "results_why_took",
+                &[("time", &fmt_ticks(st.segment, s.about.rate))],
             ),
-            _ => locale::format("results_why_took", &[("time", &fmt_ticks(st.segment, s.about.rate))]),
         };
     }
     let delta = s.segment_delta(i).unwrap_or(0);
     if delta > 0 {
         match (worst, room()) {
-            (true, Some((room, n))) => locale::format(
-                "results_why_lost_room",
-                &[("n", &n), ("room", &room)],
-            ),
+            (true, Some((room, n))) => locale::format("results_why_lost_room", &[("n", &n), ("room", &room)]),
             (true, None) => locale::text("results_why_lost").to_owned(),
             _ => locale::text("results_why_slower").to_owned(),
         }
@@ -253,7 +254,11 @@ fn left(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
             for i in s.decided() {
                 row(c, s, i, verdict, d);
             }
-            let foot = if s.has_pb() { "results_decided_note" } else { "results_decided_deaths_note" };
+            let foot = if s.has_pb() {
+                "results_decided_note"
+            } else {
+                "results_decided_deaths_note"
+            };
             c.spawn((
                 text(locale::text(foot), Type::barlow(14.0 * k, 400), tokens::MUTED),
                 Node {
@@ -273,9 +278,17 @@ fn row(c: &mut ChildSpawner, s: &Summary, i: usize, verdict: Option<(usize, Verd
     let shape = Shape {
         shear: 0.0,
         radius: 10.0,
-        ..Shape::fill(if worst { tokens::BEHIND.with_alpha(0.16) } else { tokens::white(0.04) })
+        ..Shape::fill(if worst {
+            tokens::BEHIND.with_alpha(0.16)
+        } else {
+            tokens::white(0.04)
+        })
     };
-    let shape = if worst { shape.with_ring(2.0, tokens::BEHIND.with_alpha(0.7)) } else { shape };
+    let shape = if worst {
+        shape.with_ring(2.0, tokens::BEHIND.with_alpha(0.7))
+    } else {
+        shape
+    };
     let (value, color) = match s.segment_delta(i) {
         Some(delta) => (
             fmt_delta(delta, s.about.rate),
@@ -293,7 +306,14 @@ fn row(c: &mut ChildSpawner, s: &Summary, i: usize, verdict: Option<(usize, Verd
         "results_death_count",
         &[
             ("n", &st.deaths),
-            ("unit", &locale::text(if st.deaths == 1 { "results_death_one" } else { "results_death_other" })),
+            (
+                "unit",
+                &locale::text(if st.deaths == 1 {
+                    "results_death_one"
+                } else {
+                    "results_death_other"
+                }),
+            ),
         ],
     );
     c.spawn((
@@ -313,7 +333,11 @@ fn row(c: &mut ChildSpawner, s: &Summary, i: usize, verdict: Option<(usize, Verd
             flex_shrink: if grow { 1.0 } else { 0.0 },
             min_width: Val::Px(0.0),
             overflow: Overflow::clip_x(),
-            justify_content: if right { JustifyContent::FlexEnd } else { JustifyContent::FlexStart },
+            justify_content: if right {
+                JustifyContent::FlexEnd
+            } else {
+                JustifyContent::FlexStart
+            },
             ..default()
         };
         c.spawn(cell(150.0, false, false)).with_child((
@@ -358,7 +382,11 @@ fn right(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
         };
         c.spawn(text(locale::text(label), Type::LABEL, tokens::MUTED));
         c.spawn(text(&name, Type::barlow(40.0 * k, 700), tokens::INK));
-        c.spawn(text(&verdict_note(s, i, verdict), Type::barlow(17.0 * k, 400), tokens::SOFT));
+        c.spawn(text(
+            &verdict_note(s, i, verdict),
+            Type::barlow(17.0 * k, 400),
+            tokens::SOFT,
+        ));
         c.spawn(Node {
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(10.0 * k),
@@ -372,24 +400,62 @@ fn right(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
                     ButtonKind::Primary,
                     62.0 * k,
                     26.0 * k,
-                    two_lines(&practise, locale::text("results_practise_sub"), Some("P"), k, true),
+                    two_lines(
+                        &practise,
+                        locale::text("results_practise_sub"),
+                        Some("P"),
+                        k,
+                        true,
+                    ),
                 ),
                 Action::Practise(i),
             ));
             let watch_one = locale::format("results_watch_first", &[("stage", &name)]);
+            // #484 (online boards) and #64 (leaderboard replay fetch) have not landed.
             c.spawn(button_off(
                 ButtonKind::Secondary,
                 56.0 * k,
                 26.0 * k,
-                two_lines(&watch_one, locale::text("results_watch_first_sub"), None, k, false),
+                two_lines(
+                    &watch_one,
+                    locale::text("results_watch_first_sub"),
+                    None,
+                    k,
+                    false,
+                ),
             ));
             let watch_pb = locale::format("results_watch_pb", &[("stage", &name)]);
-            c.spawn(button_off(
-                ButtonKind::Secondary,
-                56.0 * k,
-                26.0 * k,
-                two_lines(&watch_pb, locale::text("results_watch_pb_sub"), None, k, false),
-            ));
+            // The PB's own time and deaths on the stage (m5 I2, #1576).
+            let sub = s.pb_stage(i).map_or_else(String::new, |(time, deaths)| {
+                let unit = locale::text(if deaths == 1 {
+                    "results_death_one"
+                } else {
+                    "results_death_other"
+                });
+                let deaths = locale::format("results_death_count", &[("n", &deaths), ("unit", &unit)]);
+                locale::format(
+                    "results_watch_pb_sub",
+                    &[("time", &fmt_ticks(time, s.about.rate)), ("deaths", &deaths)],
+                )
+            });
+            if s.watch_pb(i).is_some() {
+                c.spawn((
+                    button_with(
+                        ButtonKind::Secondary,
+                        56.0 * k,
+                        26.0 * k,
+                        two_lines(&watch_pb, &sub, None, k, false),
+                    ),
+                    Action::WatchPb(i),
+                ));
+            } else {
+                c.spawn(button_off(
+                    ButtonKind::Secondary,
+                    56.0 * k,
+                    26.0 * k,
+                    two_lines(&watch_pb, &sub, None, k, false),
+                ));
+            }
         });
         if let Some(sob) = s.sum_of_best {
             c.spawn(text(
@@ -404,7 +470,11 @@ fn right(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
 /// A tall button's content: its title over a line under it, and a key at the right.
 fn two_lines(title: &str, sub: &str, key: Option<&str>, k: f32, primary: bool) -> impl Bundle + use<> {
     let (title, sub, key) = (title.to_owned(), sub.to_owned(), key.map(str::to_owned));
-    let sub_ink = if primary { Color::srgb_u8(0xff, 0xe1, 0xe5) } else { tokens::MUTED };
+    let sub_ink = if primary {
+        Color::srgb_u8(0xff, 0xe1, 0xe5)
+    } else {
+        tokens::MUTED
+    };
     (
         Node {
             flex_grow: 1.0,
@@ -420,10 +490,17 @@ fn two_lines(title: &str, sub: &str, key: Option<&str>, k: f32, primary: bool) -
             })
             .with_children(|c| {
                 c.spawn((
-                    text(&title, Type::barlow((if primary { 19.0 } else { 17.0 }) * k, 700), tokens::INK),
+                    text(
+                        &title,
+                        Type::barlow((if primary { 19.0 } else { 17.0 }) * k, 700),
+                        tokens::INK,
+                    ),
                     TextLayout::no_wrap(),
                 ));
-                c.spawn((text(&sub, Type::barlow(13.0 * k, 400), sub_ink), TextLayout::no_wrap()));
+                c.spawn((
+                    text(&sub, Type::barlow(13.0 * k, 400), sub_ink),
+                    TextLayout::no_wrap(),
+                ));
             });
             if let Some(key) = key {
                 c.spawn((
@@ -472,7 +549,14 @@ fn foot(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
                 ButtonKind::Secondary,
                 h,
                 22.0,
-                (text(&format!("↑  {up}"), Type::barlow(17.0 * d.k.max(0.8), 600), tokens::INK), TextLayout::no_wrap()),
+                (
+                    text(
+                        &format!("↑  {up}"),
+                        Type::barlow(17.0 * d.k.max(0.8), 600),
+                        tokens::INK,
+                    ),
+                    TextLayout::no_wrap(),
+                ),
             ),
             Action::Above,
         ));
