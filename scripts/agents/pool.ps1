@@ -69,10 +69,11 @@ while (-not (Test-Path $Stop)) {
         Write-PoolLog "finished $($done.Name): $($out -split "`n" | Select-String -Pattern '^\d' | Select-Object -Last 1)"
         Remove-Job $done
         $repo = $done.Name.Split('-')[1]
-        & $Worker -Repo $repo -Cleanup *> $null
+        try { & $Worker -Repo $repo -Cleanup *> $null } catch { Write-PoolLog "cleanup error: $_" }
     }
     if (@(Get-Job -Name 'pool-*' | Where-Object State -eq 'Running').Count -ge $Workers) { Start-Sleep -Seconds 30; continue }
-    $next = Get-NextIssue $tried
+    # A gh or network error must not end the pool (it stopped silently once): log it and retry.
+    try { $next = Get-NextIssue $tried } catch { Write-PoolLog "error: $_"; Start-Sleep -Seconds 120; continue }
     if (-not $next) { Start-Sleep -Seconds 600; continue }
     $tried += $next.Key
     Add-Content $TriedFile $next.Key

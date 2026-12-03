@@ -34,7 +34,7 @@ $Logs = Join-Path $Trees 'logs'
 New-Item -ItemType Directory -Force $Logs | Out-Null
 
 if ($Cleanup) {
-    # Remove worker worktrees whose branch is merged into origin/main or has no commits of its own.
+    # Remove worker worktrees whose branch is merged, or that have no commits and no changes of their own.
     git -C $RepoDir fetch -q origin
     foreach ($dir in Get-ChildItem $Trees -Directory -Filter "$Repo-*") {
         # Never touch a worktree a worker is still using: its log is empty until the run ends.
@@ -45,8 +45,10 @@ if ($Cleanup) {
         if ($running -or $dir.Name -like '*-read') { continue }
         $branch = git -C $dir.FullName branch --show-current
         $ahead = [int](git -C $dir.FullName rev-list --count "origin/main..HEAD")
+        # Uncommitted work from a stopped run is kept for a resume run.
+        $dirty = [bool](git -C $dir.FullName status --porcelain)
         $merged = (gh pr list -R $GhRepo --head $branch --state merged --json number --jq 'length') -as [int]
-        if ($ahead -eq 0 -or $merged -gt 0) {
+        if (($ahead -eq 0 -and -not $dirty) -or $merged -gt 0) {
             git -C $RepoDir worktree remove --force $dir.FullName
             Write-Host "removed $($dir.Name)"
         }
