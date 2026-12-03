@@ -300,6 +300,7 @@ fn page(fruit: Handle<Image>) -> impl Bundle {
         },
         BackgroundColor(tokens::GROUND),
         GlobalZIndex(70),
+        crate::pause::OverPause,
         children![
             (
                 text(

@@ -123,9 +123,9 @@ pub struct LiveTime;
 
 /// The selected row's plate and the others'.
 pub fn plate_on() -> Color {
-    tokens::white(0.2)
+    tokens::white(0.24)
 }
-pub const PLATE_OFF: Color = Color::srgba(12.0 / 255.0, 14.0 / 255.0, 22.0 / 255.0, 0.55);
+pub const PLATE_OFF: Color = Color::srgba(40.0 / 255.0, 44.0 / 255.0, 62.0 / 255.0, 0.82);
 /// The selected row's ring.
 pub const RING: Color = Color::srgba(1.0, 1.0, 1.0, 0.55);
 /// The selected row moves this far right, OutQuint.
@@ -148,61 +148,43 @@ pub fn page(
     status: String,
     fruit: Handle<Image>,
     pad: bool,
-    values: super::options::Values,
 ) -> impl Bundle + use<> {
     let card = card.clone();
     let items: Vec<Item> = Item::list(menu.classic).to_vec();
     let selected = menu.selected;
     let classic = menu.classic;
-    let open = menu.options;
     (
         Node {
             width: Val::Px(board.size.x),
             height: Val::Px(board.size.y),
             ..default()
         },
-        // The game behind blurred and at half brightness (`pause::blur`, the root's black), then
-        // `linear-gradient(90deg, rgba(8,9,14,.92) 0%, rgba(8,9,14,.55) 45%, rgba(8,9,14,.7) 100%)`
-        // over the game.
+        // The game behind lightly blurred and dimmed (`pause::blur`, the root's black), then a
+        // lighter gradient than the artboard's (.92/.55/.7): the game stays visible, and the run
+        // card has its own panel to read on.
         Shape {
             shear: 0.0,
             radius: 0.0,
             ..Shape::fill(Color::NONE)
         }
         .with_veil(Veil::across(
-            tokens::dark(tokens::GROUND, 0.92),
-            tokens::dark(tokens::GROUND, 0.55),
-            tokens::dark(tokens::GROUND, 0.7),
+            tokens::dark(tokens::GROUND, 0.8),
+            tokens::dark(tokens::GROUND, 0.3),
+            tokens::dark(tokens::GROUND, 0.45),
             0.45,
         )),
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            menu_column(c, board, &items, selected, classic, status, fruit, pad, open);
-            run_card(c, board, &card, !open);
-            super::options::panel(
-                c,
-                Vec2::new(board.card_x, board.menu_y),
-                board.card_w,
-                values,
-                accent(classic),
-                open,
-            );
-            // The items' hints and the Options view's; `options::looks` shows one.
-            for options in [false, true] {
-                let list = if options { options_hints(pad) } else { hints(classic, pad) };
-                c.spawn((
-                    Node {
-                        position_type: PositionType::Absolute,
-                        left: Val::Px(0.0),
-                        right: Val::Px(0.0),
-                        bottom: Val::Px(board.hint_bottom),
-                        justify_content: JustifyContent::Center,
-                        display: if options == open { Display::Flex } else { Display::None },
-                        ..default()
-                    },
-                    super::options::Hints(options),
-                ))
-                .with_child(crate::ui::hints::hints(&list));
-            }
+            menu_column(c, board, &items, selected, classic, status, fruit, pad);
+            run_card(c, board, &card);
+            c.spawn(Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(0.0),
+                right: Val::Px(0.0),
+                bottom: Val::Px(board.hint_bottom),
+                justify_content: JustifyContent::Center,
+                ..default()
+            })
+            .with_child(crate::ui::hints::hints(&hints(classic, pad)));
         })),
     )
 }
@@ -220,15 +202,6 @@ fn hints(classic: bool, pad: bool) -> Vec<(&'static str, &'static str)> {
     h
 }
 
-/// The Options view's hint bar: Choose, Adjust, Back.
-fn options_hints(pad: bool) -> Vec<(&'static str, &'static str)> {
-    vec![
-        (if pad { "D-pad" } else { "↑ ↓" }, locale::text("pause_hint_choose")),
-        (if pad { "◀ ▶" } else { "← →" }, locale::text("pause_hint_adjust")),
-        (if pad { "B" } else { "Esc" }, locale::text("pause_hint_back")),
-    ]
-}
-
 #[allow(clippy::too_many_arguments, reason = "the column's parts")]
 fn menu_column(
     c: &mut ChildSpawner,
@@ -239,7 +212,6 @@ fn menu_column(
     status: String,
     fruit: Handle<Image>,
     pad: bool,
-    open: bool,
 ) {
     let accent = accent(classic);
     c.spawn(Node {
@@ -252,14 +224,11 @@ fn menu_column(
         ..default()
     })
     .with_children(|c| {
-        c.spawn((
-            text_leading(
-                locale::text(if open { "pause_title_options" } else { "pause_paused" }),
-                Type::condensed(board.title_size, 700).italic(),
-                tokens::INK,
-                0.9,
-            ),
-            super::options::Title,
+        c.spawn(text_leading(
+            locale::text("pause_paused"),
+            Type::condensed(board.title_size, 700).italic(),
+            tokens::INK,
+            0.9,
         ));
         // The status pill: violet and still in Classic, red and pulsing in Time Attack.
         let pill_fill = if classic {
@@ -362,7 +331,8 @@ fn row(
             plate,
         ))
         .with_children(|c| {
-            // The hold fill from the left.
+            // The hold fill from the left, sheared like its plate so it never shows past the
+            // plate's slanted edges (a square fill did).
             c.spawn((
                 Node {
                     position_type: PositionType::Absolute,
@@ -370,9 +340,10 @@ fn row(
                     top: Val::Px(0.0),
                     bottom: Val::Px(0.0),
                     width: Val::Percent(0.0),
+                    display: Display::None,
                     ..default()
                 },
-                BackgroundColor(HOLD),
+                Shape::fill(HOLD),
                 HoldFill(item),
             ));
             c.spawn(Node {
@@ -423,21 +394,29 @@ fn row(
     });
 }
 
-/// The run card on the right (hidden while the Options view shows).
-fn run_card(c: &mut ChildSpawner, board: Board, card: &Card, shown: bool) {
+/// The run card's panel reaches this far around the artboard's card.
+const CARD_PAD: f32 = 28.0;
+
+/// The run card on the right.
+fn run_card(c: &mut ChildSpawner, board: Board, card: &Card) {
     let accent = accent(card.classic);
+    // On its own panel, so the numbers, splits and controls read over a brighter game.
     c.spawn((
         Node {
             position_type: PositionType::Absolute,
-            left: Val::Px(board.card_x),
-            top: Val::Px(board.menu_y),
-            width: Val::Px(board.card_w),
+            left: Val::Px(board.card_x - CARD_PAD),
+            top: Val::Px(board.menu_y - CARD_PAD),
+            width: Val::Px(board.card_w + 2.0 * CARD_PAD),
+            padding: UiRect::all(Val::Px(CARD_PAD)),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(16.0),
-            display: if shown { Display::Flex } else { Display::None },
             ..default()
         },
-        super::options::RunCard,
+        Shape {
+            shear: 0.0,
+            radius: 14.0,
+            ..Shape::fill(tokens::CARD_SOLID.with_alpha(0.86)).with_ring(1.0, tokens::white(0.1))
+        },
     ))
     .with_children(|c| {
         // The game, its map line and pills.

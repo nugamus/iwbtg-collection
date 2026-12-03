@@ -3,9 +3,10 @@
 //!
 //! `layout` decides where the game and the columns go; `screen.rs` puts the game camera there and
 //! this module places the panels. Keys (no settings screen yet, #53): Shift+Tab hides and shows the
-//! HUD, F7 toggles integer scale, Ctrl+`=` and Ctrl+`-` change the UI scale by 5%. Integer scale,
-//! UI scale and which elements show (`[hud.show]`, `--hud-show`, `--hud-hide`) are saved in the
-//! settings file; the HUD always starts shown.
+//! HUD, Ctrl+`=` and Ctrl+`-` change the UI scale by 5%. The game always resizes smoothly with the
+//! window (`--integer-scale` asks for whole steps for one run). The UI scale and which elements
+//! show (`[hud.show]`, `--hud-show`, `--hud-hide`) are saved in the settings file; the HUD always
+//! starts shown.
 
 pub mod layout;
 pub mod leaderboard;
@@ -69,7 +70,8 @@ pub struct HudArgs {
     /// Scale the side panels (never the game), 75 to 150 percent (Ctrl+= and Ctrl+- step by 5).
     #[arg(long, value_name = "PERCENT", value_parser = parse_ui_scale)]
     pub ui_scale: Option<u32>,
-    /// Scale the game by the largest whole step that fits instead of filling the room it has (F7).
+    /// Scale the game by the largest whole step that fits instead of filling the room it has, for
+    /// this run only (the game otherwise resizes smoothly with the window at any size).
     #[arg(long)]
     pub integer_scale: bool,
 }
@@ -96,7 +98,9 @@ pub fn configure(args: &HudArgs) {
         if let Some(p) = args.ui_scale {
             s.ui_scale = p;
         }
-        s.integer_scale |= args.integer_scale;
+        // Whole-step scaling makes the game jump in size as the window changes; it is never
+        // saved on, only asked for per run.
+        s.integer_scale = args.integer_scale;
         for (names, on) in [(&args.hud_show, true), (&args.hud_hide, false)] {
             for name in names.iter().flat_map(|e| &e.0) {
                 if let Some(slot) = s.hud_show.get_mut(name) {
@@ -247,18 +251,14 @@ fn shadow(
     ));
 }
 
-/// Shift+Tab, F7, Ctrl+= and Ctrl+-.
+/// Shift+Tab, Ctrl+= and Ctrl+-.
 fn keys(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudOptions>) {
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     if shift && keys.just_pressed(KeyCode::Tab) {
         hud.0.shown = !hud.0.shown;
     }
-    if keys.just_pressed(KeyCode::F7) {
-        hud.0.integer = !hud.0.integer;
-        let on = hud.0.integer;
-        settings::update(|s| s.integer_scale = on);
-    }
+
     let step = if ctrl && keys.any_just_pressed([KeyCode::Equal, KeyCode::NumpadAdd]) {
         5
     } else if ctrl && keys.any_just_pressed([KeyCode::Minus, KeyCode::NumpadSubtract]) {
@@ -450,7 +450,7 @@ mod tests {
         }
         assert!((hud(&app).ui_scale - 0.75).abs() < 1e-6, "stops at 75%");
         press(&mut app, &[], KeyCode::F7);
-        assert!(hud(&app).integer);
+        assert!(!hud(&app).integer, "F7 no longer switches to whole-step scaling");
     }
 
     #[test]
