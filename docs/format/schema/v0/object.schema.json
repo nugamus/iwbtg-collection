@@ -80,7 +80,7 @@
       ]
     },
     "persistent": {
-      "description": "GM `persistent`; default false.",
+      "description": "GM `persistent`; default: the base kind's default; true for `kid` and `bow`.",
       "type": [
         "boolean",
         "null"

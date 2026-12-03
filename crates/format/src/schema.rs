@@ -112,7 +112,7 @@ pub struct ObjectShape {
     pub solid: Option<bool>,
     /// GM `visible`; default true.
     pub visible: Option<bool>,
-    /// GM `persistent`; default false.
+    /// GM `persistent`; default: the base kind's default; true for `kid` and `bow`.
     pub persistent: Option<bool>,
     /// GM `depth`; default 0.
     pub depth: Option<Number>,
