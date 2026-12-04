@@ -260,6 +260,8 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     // The global and flag reads (#1384).
     "global_get",
     "flag",
+    // The current room id read (#1789).
+    "room",
     // Whether the game's save exists (#100).
     "save_exists",
 ];

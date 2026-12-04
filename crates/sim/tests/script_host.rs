@@ -804,6 +804,24 @@ fn scripts_request_room_changes() {
     assert!(f.halted().expect("halted").contains("unknown room `nope`"));
 }
 
+/// `room()` (#1789) reads the current room's package id and follows a room change.
+#[test]
+fn room_reads_the_current_room_name() {
+    let mut f = fx_two_rooms("fn step() { this.hp = room(); }");
+    let id = f.spawn(0, 0.0, 0.0);
+    let name = |f: &Fx| match f.w.get(id).expect("inst").vars.get(&VarId(0)) {
+        Some(Value::Str(s)) => s.clone(),
+        other => panic!("the var is {other:?}"),
+    };
+    f.run(1);
+    assert_eq!(f.halted(), None);
+    assert_eq!(name(&f), "room", "the first room");
+    f.w.room = RoomId(1);
+    f.run(1);
+    assert_eq!(f.halted(), None);
+    assert_eq!(name(&f), "other", "the read follows the room change");
+}
+
 /// `global.triggered` is the engine's `MechGlobals` value (the `trigger` built-in's
 /// `global_last` model, kaenbyou): a script reads and writes the same value the built-in keeps,
 /// not a second copy in `World::globals`.

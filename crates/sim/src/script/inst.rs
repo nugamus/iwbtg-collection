@@ -1408,6 +1408,19 @@ pub fn register_kid_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Doc
 fn register_rooms(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     let s = Rc::clone(shared);
     docs.add(
+        "room",
+        "The id of the current room, as the package names it (`\"stage2\"`), so a script can tell where it is running (#1789). It follows a room change at the next tick.",
+    );
+    engine.register_fn("room", move || -> Res<ImmutableString> {
+        s.with_world(|w, host| {
+            host.def
+                .room(w.room)
+                .map(|r| ImmutableString::from(r.name.as_str()))
+                .ok_or_else(|| runtime_error(format!("room {} is not in the package", w.room.0)))
+        })?
+    });
+    let s = Rc::clone(shared);
+    docs.add(
         "room_goto",
         "Requests a change to the room with that id (`\"stage2\"`) once the current script returns; the rest of the tick does not run. An unknown room is an error.",
     );
