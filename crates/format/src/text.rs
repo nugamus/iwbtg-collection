@@ -102,7 +102,7 @@ impl TextCatalog {
                 let span = entry.source.span();
                 if source.is_empty() {
                     diags.push(Diagnostic::error_at(path, text, span.start, "`source` is empty"));
-                } else if entries.get(source).is_some() {
+                } else if entries.contains_key(source) {
                     diags.push(Diagnostic::error_at(
                         path,
                         text,
