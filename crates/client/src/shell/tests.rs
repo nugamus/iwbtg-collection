@@ -749,7 +749,7 @@ fn startup_phases() {
             difficulty: 0,
         },
         seed: 0,
-        dll_mode: iwbtg_sim::sound::DllMode::Model,
+        sound_model: None,
         mode: iwbtg_sim::stripped::PlayMode::Original,
         map: None,
     };

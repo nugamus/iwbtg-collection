@@ -7,8 +7,8 @@ use iwbtg_sim::def::{Builtin, KindDef, ParamValue, Params, RoomDef};
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, SpawnInit, World};
 
 fn run(p: &[(&str, ParamValue)], ev: &EventKind, setup: impl FnOnce(&mut World)) -> World {
@@ -33,7 +33,7 @@ fn run(p: &[(&str, ParamValue)], ev: &EventKind, setup: impl FnOnce(&mut World))
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let me = ctx
         .spawn(kind, Real::ZERO, Real::ZERO, SpawnInit::default())

@@ -20,8 +20,8 @@ use iwbtg_sim::motion::MotionEvents;
 use iwbtg_sim::num::{Real, to_int_round};
 use iwbtg_sim::room::RoomRequest;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::test_support::tick::{self, EventRun, Hooks};
 use iwbtg_sim::world::{Ctx, Flow, InstId, KindState, SpawnInit, Value, World};
 
@@ -176,7 +176,7 @@ impl Fx {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 

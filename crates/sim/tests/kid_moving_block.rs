@@ -11,8 +11,8 @@ use iwbtg_sim::kid::collisions::moving_block::MovingBlockRun;
 use iwbtg_sim::kid::{self, KidAction, KidCollisionRun, KidState, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, KindState, SpawnInit, World};
 
 fn r(v: f64) -> Real {
@@ -78,7 +78,7 @@ fn run(case: Case) -> (f64, f64, f64, bool, bool) {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let kid: InstId = ctx
         .spawn(kidk, r(case.kid_x), r(case.kid_previous_y), SpawnInit::default())

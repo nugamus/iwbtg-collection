@@ -4,9 +4,9 @@ use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{Builtin, GameDef, KindId, NameId, RoomDef, RoomId};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::save::{Checkpoint, CheckpointError, SaveSlot, set_point};
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, SpawnInit, World};
 
 /// One room with one placed `save` object, optionally named.
@@ -39,7 +39,7 @@ fn with_ctx<T>(def: &GameDef, w: &mut World, f: impl FnOnce(&mut Ctx) -> T) -> T
         rules: &rules,
         w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     f(&mut ctx)
 }

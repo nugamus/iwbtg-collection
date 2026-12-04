@@ -11,7 +11,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use iwbtg_sim::script::PreparedScripts;
 use iwbtg_sim::sim::{Sim, SimOptions};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{InstId, SimStatus};
 
 mod hud;
@@ -536,7 +535,7 @@ pub(crate) fn new_run(
         } else {
             0
         },
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode,
         map: map.map(str::to_owned),
     };
@@ -1045,7 +1044,7 @@ pub(crate) fn test_world_in(pkg: &Package, mode: iwbtg_sim::stripped::PlayMode) 
     let options = SimOptions {
         start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
         seed: 0,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode,
         map: None,
     };
@@ -1546,7 +1545,7 @@ mod tests {
             let options = SimOptions {
                 start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: iwbtg_sim::stripped::PlayMode::Original,
                 map: None,
             };

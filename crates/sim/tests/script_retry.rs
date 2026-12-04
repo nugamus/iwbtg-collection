@@ -6,6 +6,7 @@
 //!
 //! The measurement that motivated the work is `tests/script_prep.rs` (ignored harness).
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::sync::Arc;
 
 use iwbtg_sim::def::testing::GameDefBuilder;
@@ -16,7 +17,6 @@ use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::sim::{Sim, SimOptions};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::SimStatus;
 
@@ -42,7 +42,7 @@ fn options(seed: u32) -> SimOptions {
     SimOptions {
         start: StartPoint::NewGame { difficulty: 0 },
         seed,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
         mode: PlayMode::Original,
         map: None,
     }
