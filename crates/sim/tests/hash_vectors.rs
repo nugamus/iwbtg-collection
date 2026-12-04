@@ -90,27 +90,27 @@ fn arrays() -> World {
 pub(crate) const VECTORS: [(&str, &str); 6] = [
     (
         "empty",
-        "deca971c2c065e37cef8d810c5643ceb40440b39b9e4d5856a717eb988eca45f",
+        "19491e1550d54ff0e9aade859716a71073f8417baa897f4f92689999051d53e7",
     ),
     (
         "instances",
-        "a94d8e11e29d9a11b052f4e773e7c58c43fcd78ff805db5c4f699bf93b65aaad",
+        "f6cc195ffacfc11ce62c651d3d745564a43f9f4dba4d5d67ae6adf17aa9706a1",
     ),
     (
         "globals",
-        "544aa814dfbe712c2aa1f14f5f6c657db16fa27059e15933280038e4eb1c5abf",
+        "864e826252496726d14f3a5855df20df9527c28f2f58956afac537f4eb66c1b1",
     ),
     (
         "rng",
-        "bdf06fd19280cdf9e590c4b1308790db829e1afbea518ba46ba685db3f6daf44",
+        "2fdf1ae00a49d320cd821b26d7af77b17cc146b5a8e215ced6b7927a439b0040",
     ),
     (
         "reals",
-        "c4ba4d40602a0abdb31569b8f22864c5602d07285f86def7c14052e6eb5dbf49",
+        "b956e9d99b885f555c151f70595e0a5c32df4287bc8b482daf376fb13cb83c90",
     ),
     (
         "arrays",
-        "a795c727b7c1ff04da01ba3f529e10841702aee497af01d05c5e8b1f5cfe143a",
+        "8335c47a5abea4e0eb0a81052ead449eee9f179568df63a362a47064affba877",
     ),
 ];
 

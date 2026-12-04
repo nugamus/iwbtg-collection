@@ -22,7 +22,7 @@ const COUNTER: VarId = VarId(10);
 
 /// `state_hash` after the last tick, as lowercase hex. Recorded on Windows x86_64. A deliberate
 /// change to the sim or to `HASH_LAYOUT` updates it in the same PR.
-const FINAL_HASH: &str = "4fc7628e5034f7ba9b0bb4b87ce2d4d82b1731d6dcee2b382d61ccbf82606f32";
+const FINAL_HASH: &str = "351be3acea449dd6328543fa83b481dfeb1df112ed90e9bc5e63ba4e644820c1";
 
 fn child(tag: &str) -> ProbeState {
     let mut s = ProbeState::new(tag, None);

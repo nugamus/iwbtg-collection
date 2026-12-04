@@ -298,6 +298,19 @@ pub fn stop_all(ctx: &mut Ctx) {
     emit(ctx, SoundOutput::StopAll { adapter: false, tick });
 }
 
+/// Sends a built-in sound's volume to the client. Hashed state does not change.
+fn emit_volume(ctx: &mut Ctx, s: SoundId, value: Real) {
+    let tick = ctx.w.tick;
+    emit(
+        ctx,
+        SoundOutput::Volume {
+            target: SoundTarget::Builtin(s),
+            value,
+            tick,
+        },
+    );
+}
+
 /// GML `sound_volume`: output only. It changes no sim state; MULTIMEDIA sounds ignore it. A
 /// non-finite value is an error (N15).
 pub fn volume(ctx: &mut Ctx, s: SoundId, value: Real) -> Result<(), SimError> {
@@ -305,16 +318,20 @@ pub fn volume(ctx: &mut Ctx, s: SoundId, value: Real) -> Result<(), SimError> {
         return Err(SimError::non_finite("sound_volume"));
     }
     if sound_def(ctx.def, s)?.kind == SoundKind::Normal {
-        let tick = ctx.w.tick;
-        emit(
-            ctx,
-            SoundOutput::Volume {
-                target: SoundTarget::Builtin(s),
-                value,
-                tick,
-            },
-        );
+        emit_volume(ctx, s, value);
     }
+    Ok(())
+}
+
+/// The volume the kaenbyou `death_sound` sets on the music: the original calls `SS_SetSoundVol`,
+/// not GML `sound_volume`, so a MULTIMEDIA (music) target gets it too. Output only; a non-finite
+/// value is an error.
+pub fn music_volume(ctx: &mut Ctx, s: SoundId, value: Real) -> Result<(), SimError> {
+    if !value.is_finite() {
+        return Err(SimError::non_finite("music_volume"));
+    }
+    let _ = sound_def(ctx.def, s)?;
+    emit_volume(ctx, s, value);
     Ok(())
 }
 
