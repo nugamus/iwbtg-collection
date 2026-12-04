@@ -74,7 +74,7 @@ pub fn run_restart(ctx: &mut Ctx, world: InstId) -> Result<Flow, SimError> {
         }
     }
     kid_steps_before(ctx, model.kid_steps)?;
-    let slot = ctx.w.save.clone();
+    let slot = ctx.w.save().cloned();
     match model.kind {
         RestartKind::GameRestartViaBoot => {
             let Some(slot) = slot else {
@@ -230,7 +230,7 @@ pub fn boot_step(ctx: &mut Ctx) -> Result<Flow, SimError> {
     if !load {
         return Ok(Flow::Continue);
     }
-    let Some(slot) = ctx.w.save.clone() else {
+    let Some(slot) = ctx.w.save().cloned() else {
         return Ok(Flow::Continue);
     };
     save::load_into(ctx, &slot)?;

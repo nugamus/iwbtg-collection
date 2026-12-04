@@ -685,7 +685,7 @@ pub(crate) fn practice_start(
     use iwbtg_sim::room::StartPoint;
     use iwbtg_sim::save::{Checkpoint, RoomKey};
     let difficulty = w.engine.run.difficulty;
-    if let Some(slot) = &w.save
+    if let Some(slot) = w.save()
         && let Some(room) = def.room(slot.room)
         && let Ok(checkpoint) = Checkpoint::from_parts(def, RoomKey(room.name.clone()), slot)
     {
@@ -1947,7 +1947,7 @@ mod tests {
         let game = world.non_send::<Game>();
         let def = game.sim.def();
         let mut w = game.sim.world().clone();
-        w.save = None;
+        w.set_save(None).expect("clear");
         w.timing.stages_done = 0;
         assert_eq!(
             practice_start(def, &w),
@@ -1962,7 +1962,7 @@ mod tests {
             other => panic!("{other:?}"),
         }
         let room = iwbtg_sim::def::RoomId(goal as u32);
-        w.save = Some(iwbtg_sim::save::SaveSlot {
+        w.set_save(Some(iwbtg_sim::save::SaveSlot {
             room,
             x: iwbtg_sim::num::Real::new(32.0),
             y: iwbtg_sim::num::Real::new(64.0),
@@ -1978,7 +1978,8 @@ mod tests {
             clear: false,
             flags: Default::default(),
             saved_globals: Default::default(),
-        });
+        }))
+        .expect("slot");
         assert!(
             matches!(practice_start(def, &w), StartPoint::FromSave(_)),
             "the save wins"

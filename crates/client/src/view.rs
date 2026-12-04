@@ -385,16 +385,18 @@ fn run_start(
     if mode == iwbtg_sim::stripped::PlayMode::Stripped {
         StartPoint::NewGame { difficulty: 0 }
     } else {
-        match crate::savefile::classic_slot(def) {
-            Some(save) => StartPoint::RoomWithSave {
+        let saves = crate::savefile::classic_slots(def);
+        if saves.is_empty() {
+            StartPoint::Room {
                 room: def.start_room,
                 difficulty: 0,
-                save,
-            },
-            None => StartPoint::Room {
+            }
+        } else {
+            StartPoint::RoomWithSave {
                 room: def.start_room,
                 difficulty: 0,
-            },
+                saves,
+            }
         }
     }
 }

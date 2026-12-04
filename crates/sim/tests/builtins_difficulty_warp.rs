@@ -15,7 +15,7 @@ fn difficulty_warp_starts_a_new_game() {
         vec![k]
     });
     let mut w = World::new(g.room2, 1);
-    w.save = Some(iwbtg_sim::save::SaveSlot {
+    w.saves.slots[0] = Some(iwbtg_sim::save::SaveSlot {
         room: g.room2,
         x: r(1.0),
         y: r(1.0),
@@ -40,7 +40,7 @@ fn difficulty_warp_starts_a_new_game() {
     let flow = fire(&g, &mut w, dw, &touch(kid));
     assert_eq!(flow, Flow::AbortTick);
     assert_eq!(w.engine.run.difficulty, 2);
-    assert!(w.save.is_none(), "the save is deleted");
+    assert!(w.save().is_none(), "the save is deleted");
     assert_eq!((w.engine.run.deaths, w.engine.run.time), (0, 0));
     assert_eq!(
         w.pending,

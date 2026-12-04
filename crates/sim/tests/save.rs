@@ -72,7 +72,7 @@ fn save_now_stores_room_position_counters_and_flags() {
         c.w.get_mut(kid).unwrap().img.set_xscale(r(-1.0)).unwrap();
         save_now(c, kid, SavedPosition::XyBase100Bytes, None).unwrap();
     });
-    let s = w.save.clone().unwrap();
+    let s = w.save().cloned().unwrap();
     assert_eq!((s.room, s.x, s.y), (g.play, r(567.0), r(200.0)));
     assert_eq!((s.facing, s.flipped, s.difficulty), (-1, false, 1));
     assert_eq!(
@@ -91,16 +91,10 @@ fn save_now_previous_fixed_and_flipped_class() {
         m.set_xprevious(r(1.5)).unwrap();
         m.set_yprevious(r(2.5)).unwrap();
         save_now(c, kid, SavedPosition::XyPrevious, None).unwrap();
-        assert_eq!(
-            (c.w.save.as_ref().unwrap().x, c.w.save.as_ref().unwrap().y),
-            (r(1.5), r(2.5))
-        );
+        assert_eq!((c.w.save().unwrap().x, c.w.save().unwrap().y), (r(1.5), r(2.5)));
         assert!(save_now(c, kid, SavedPosition::FixedPoint, None).is_err());
         save_now(c, kid, SavedPosition::FixedPoint, Some((r(3.0), r(4.0)))).unwrap();
-        assert_eq!(
-            (c.w.save.as_ref().unwrap().x, c.w.save.as_ref().unwrap().y),
-            (r(3.0), r(4.0))
-        );
+        assert_eq!((c.w.save().unwrap().x, c.w.save().unwrap().y), (r(3.0), r(4.0)));
     });
     let kid2 = spawn(
         &g,
@@ -111,7 +105,7 @@ fn save_now_previous_fixed_and_flipped_class() {
     );
     with(&g, &mut w, |c| {
         save_now(c, kid2, SavedPosition::XyBase100Bytes, None).unwrap();
-        assert!(c.w.save.as_ref().unwrap().flipped);
+        assert!(c.w.save().unwrap().flipped);
     });
 }
 
@@ -128,7 +122,7 @@ fn floor_nudge_follows_the_three_checks() {
         // The 4x4 box at x 7 reaches pixel 10, which the block holds, so every check
         // fails: step 1 gives x 8.5, step 2 gives y 1, step 3 adds 1 to both, then floor.
         save_now(c, kid, SavedPosition::FloorNudge, None).unwrap();
-        let s = c.w.save.clone().unwrap();
+        let s = c.w.save().cloned().unwrap();
         assert_eq!((s.x, s.y), (r(9.0), r(2.0)));
     });
 }
@@ -137,13 +131,13 @@ fn floor_nudge_follows_the_three_checks() {
 fn counters_only_save_keeps_the_spot() {
     let g = game(|_| {});
     let mut w = World::new(g.play, 1);
-    w.save = Some(slot(g.play));
+    w.set_save(Some(slot(g.play))).expect("slot");
     with(&g, &mut w, |c| {
         c.w.engine.run.deaths = 6;
         c.w.engine.run.time = 10;
         save_counters(c).unwrap();
     });
-    let s = w.save.unwrap();
+    let s = w.save().cloned().unwrap();
     assert_eq!(
         (s.deaths, s.time, s.x, s.y, s.items),
         (6, 10, r(49.0), r(119.0), 4)
@@ -189,7 +183,7 @@ fn save_now_records_the_precision() {
     with(&g, &mut w, |c| {
         save_now(c, kid, SavedPosition::XyBase256Bytes, None).unwrap()
     });
-    let slot = w.save.clone().unwrap();
+    let slot = w.save().cloned().unwrap();
     assert_eq!(slot.precision, SavePrecision::XyBase256Bytes);
 
     // The precision is runtime provenance, not part of the serialized slot (and so not of the
@@ -197,7 +191,7 @@ fn save_now_records_the_precision() {
     let mut other = slot;
     other.precision = SavePrecision::XyBase100Bytes;
     assert_eq!(
-        postcard::to_allocvec(&w.save).unwrap(),
+        postcard::to_allocvec(&w.save()).unwrap(),
         postcard::to_allocvec(&Some(other)).unwrap()
     );
 }
@@ -373,7 +367,7 @@ fn save_now_captures_the_declared_globals() {
     with(&g, &mut w, |c| {
         save_now(c, kid, SavedPosition::XyBase100Bytes, None).unwrap()
     });
-    let s = w.save.clone().unwrap();
+    let s = w.save().cloned().unwrap();
     assert_eq!(s.saved_globals.len(), 2);
     assert_eq!(s.saved_globals.get("flag1"), Some(&SavedGlobal::Real(r(1.0))));
     assert_eq!(
@@ -397,7 +391,7 @@ fn an_undeclared_global_is_not_saved() {
         save_now(c, kid, SavedPosition::XyBase100Bytes, None).unwrap()
     });
     assert!(
-        w.save.unwrap().saved_globals.is_empty(),
+        w.save().unwrap().saved_globals.is_empty(),
         "only the package's declared names are captured"
     );
 }

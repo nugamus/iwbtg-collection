@@ -110,7 +110,7 @@ fn a_save_reads_flipped_and_facing_from_the_kid_state() {
         kstate(ctx, id).flipped = true;
         kstate(ctx, id).facing = -1;
         save_now(ctx, id, SavedPosition::XyBase100Bytes, None).unwrap();
-        let s = ctx.w.save.clone().unwrap();
+        let s = ctx.w.save().cloned().unwrap();
         assert!(s.flipped);
         assert_eq!(s.facing, -1, "state.facing, although image_xscale is still 1");
         assert!(api::flipped(ctx.w, id));
@@ -152,7 +152,7 @@ fn b_retry(def: &mut GameDef) {
 fn family_b_retry_adds_two_to_the_timer_saves_it_and_clears_frozen() {
     let (def, kid) = game(b_retry);
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         ctx.w.engine.run.time = 10;
         ctx.w.engine.run.deaths = 3;
         ctx.w.engine.kid.frozen = true;
@@ -161,7 +161,7 @@ fn family_b_retry_adds_two_to_the_timer_saves_it_and_clears_frozen() {
         kstate(ctx, old).frozen = true;
         run_restart(ctx, old).unwrap();
         assert_eq!(ctx.w.engine.run.time, 12, "+2");
-        assert_eq!(ctx.w.save.as_ref().unwrap().time, 12, "saveDeathTime wrote it");
+        assert_eq!(ctx.w.save().unwrap().time, 12, "saveDeathTime wrote it");
         assert_eq!(ctx.w.engine.run.deaths, 3, "B counts no death on R");
         assert!(!ctx.w.engine.kid.frozen && !ctx.w.engine.kid.frozen2);
         let kids = live_kids(ctx, kid);
@@ -183,7 +183,7 @@ fn r_does_nothing_in_a_no_restart_room() {
     let start = def.start_room;
     def.rooms[start.0 as usize].no_restart = true;
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         let old = ctx.spawn(kid, r(1.0), r(2.0), SpawnInit::default()).unwrap();
         run_restart(ctx, old).unwrap();
         assert_eq!(ctx.w.get(old).unwrap().m.x(), r(1.0), "the kid stays");
@@ -199,14 +199,14 @@ fn a_death_only_save_without_a_death_is_save_death_time_on_game_restart_via_boot
         d.restart.kid_steps.save_death_time = true;
     });
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         ctx.w.engine.run.time = 10;
         ctx.w.engine.run.deaths = 3;
         let old = ctx.spawn(kid, r(1.0), r(2.0), SpawnInit::default()).unwrap();
         run_restart(ctx, old).unwrap();
         assert_eq!(ctx.w.engine.run.deaths, 3, "no death");
-        assert_eq!(ctx.w.save.as_ref().unwrap().time, 10, "the time is saved");
-        assert_eq!(ctx.w.save.as_ref().unwrap().deaths, 3, "and the deaths");
+        assert_eq!(ctx.w.save().unwrap().time, 10, "the time is saved");
+        assert_eq!(ctx.w.save().unwrap().deaths, 3, "and the deaths");
     });
 }
 
@@ -214,7 +214,7 @@ fn a_death_only_save_without_a_death_is_save_death_time_on_game_restart_via_boot
 fn the_steps_are_off_unless_the_model_asks() {
     let (def, kid) = game(|d| d.restart.kind = RestartKind::RoomGotoSaved);
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         ctx.w.engine.run.time = 10;
         ctx.w.engine.kid.frozen = true;
         let old = ctx.spawn(kid, r(1.0), r(2.0), SpawnInit::default()).unwrap();
@@ -240,7 +240,7 @@ fn showdown_retry(def: &mut GameDef) {
 fn showdown_retry_clears_every_trigger_array() {
     let (def, kid) = game(showdown_retry);
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         ctx.spawn(kid, r(1.0), r(2.0), SpawnInit::default()).unwrap();
         ctx.w.engine.mech.global_triggered = r(3.0);
         ctx.w.engine.mech.trigger_flags.insert(4);
@@ -257,7 +257,7 @@ fn showdown_retry_clears_every_trigger_array() {
         d.restart.kid_steps.clear_triggers = false;
     });
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         ctx.spawn(kid, r(1.0), r(2.0), SpawnInit::default()).unwrap();
         ctx.w.engine.mech.trigger_flags.insert(4);
         run_restart(ctx, InstId(1)).unwrap();
@@ -269,7 +269,7 @@ fn showdown_retry_clears_every_trigger_array() {
 fn showdown_retry_clears_frozen_adds_a_death_and_resets_the_jump_values() {
     let (def, kid) = game(showdown_retry);
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         ctx.w.engine.run.deaths = 3;
         let old = ctx.spawn(kid, r(1.0), r(2.0), SpawnInit::default()).unwrap();
         // A speed zone changed the old kid's numbers; the retry must not carry them over.
@@ -284,7 +284,7 @@ fn showdown_retry_clears_frozen_adds_a_death_and_resets_the_jump_values() {
         kstate(ctx, old).frozen = true;
         run_restart(ctx, old).unwrap();
         assert_eq!(ctx.w.engine.run.deaths, 4);
-        assert_eq!(ctx.w.save.as_ref().unwrap().deaths, 4);
+        assert_eq!(ctx.w.save().unwrap().deaths, 4);
         let kids = live_kids(ctx, kid);
         assert_eq!(kids.len(), 1);
         let s = kstate(ctx, kids[0]).clone();
@@ -322,22 +322,22 @@ fn showdown_counts_one_death_per_live_kid_and_none_without() {
     let (def, kid, kid2) = game2(showdown_retry);
     // Zero kids: no death, no save write.
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         ctx.w.engine.run.deaths = 3;
         ctx.w.engine.run.time = 77;
         run_restart(ctx, InstId(1)).unwrap();
         assert_eq!(ctx.w.engine.run.deaths, 3);
-        assert_eq!(ctx.w.save.as_ref().unwrap().time, 10, "no death-only save either");
+        assert_eq!(ctx.w.save().unwrap().time, 10, "no death-only save either");
         assert_eq!(live_kids(ctx, kid).len(), 1, "the load still makes a kid");
     });
     // Two kids, one of each kind: two deaths.
     with_ctx(&def, |ctx| {
-        ctx.w.save = Some(slot(false, 1));
+        ctx.w.set_save(Some(slot(false, 1))).expect("slot");
         ctx.w.engine.run.deaths = 3;
         ctx.spawn(kid, r(1.0), r(2.0), SpawnInit::default()).unwrap();
         ctx.spawn(kid2, r(5.0), r(6.0), SpawnInit::default()).unwrap();
         run_restart(ctx, InstId(1)).unwrap();
         assert_eq!(ctx.w.engine.run.deaths, 5);
-        assert_eq!(ctx.w.save.as_ref().unwrap().deaths, 5);
+        assert_eq!(ctx.w.save().unwrap().deaths, 5);
     });
 }

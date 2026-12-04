@@ -54,9 +54,13 @@ pub(crate) struct G {
     pub(crate) blood: KindId,
     pub(crate) emitter: KindId,
     pub(crate) block: KindId,
+    pub(crate) platform: KindId,
+    pub(crate) fake_block: KindId,
+    pub(crate) moving_platform: KindId,
 }
 
-/// A game with a kid, blood, an emitter taking `emitter_params`, a block, and `extra` kinds.
+/// A game with a kid, blood, an emitter taking `emitter_params`, a block, the other solids blood
+/// can stop on (platform, fake block, moving platform), and `extra` kinds.
 pub(crate) fn game(emitter_params: Params, extra: impl FnOnce() -> Vec<KindDef>) -> G {
     let mut b = GameDefBuilder::new("wp6a-c");
     let spr32 = b.sprite_rect((32, 32), (0, 0));
@@ -76,6 +80,20 @@ pub(crate) fn game(emitter_params: Params, extra: impl FnOnce() -> Vec<KindDef>)
     blk.classes = ClassMask::BLOCK;
     blk.sprite = Some(spr32);
     let block = b.kind(blk);
+    let mut plat = KindDef::new("platform", Builtin::Platform);
+    plat.classes = ClassMask::PLATFORM | ClassMask::BLOCK;
+    plat.sprite = Some(spr32);
+    let platform = b.kind(plat);
+    let mut fake = KindDef::new("fake_block", Builtin::FakeBlock);
+    fake.classes = ClassMask::FAKE_BLOCK;
+    fake.sprite = Some(spr32);
+    let fake_block = b.kind(fake);
+    let mut mover = KindDef::new("moving_platform", Builtin::MovingPlatform);
+    // The class a package adds with `counts_as` so blood can name moving platforms apart from
+    // platforms (#1956).
+    mover.classes = ClassMask::PLATFORM | ClassMask::BLOCK | ClassMask::MOVING_BLOCK;
+    mover.sprite = Some(spr32);
+    let moving_platform = b.kind(mover);
     b.engine_kind(EngineKind::Kid, kid);
     b.engine_kind(EngineKind::Blood, blood);
     b.engine_kind(EngineKind::BloodEmitter, emitter);
@@ -99,6 +117,9 @@ pub(crate) fn game(emitter_params: Params, extra: impl FnOnce() -> Vec<KindDef>)
         blood,
         emitter,
         block,
+        platform,
+        fake_block,
+        moving_platform,
     }
 }
 

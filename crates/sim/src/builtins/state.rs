@@ -120,4 +120,6 @@ pub enum BuiltinState {
     TimeLimit(time_limit::TimeLimitState),
     /// `particle_system` (#765).
     ParticleSystem(particle_system::ParticleSystemState),
+    /// `edge_warp` per-edge table in `marker` mode: applies only over the placed marker.
+    MarkerTable(edge_warp::EdgeTable),
 }

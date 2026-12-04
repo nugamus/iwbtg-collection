@@ -12,6 +12,10 @@
 //!   [`EdgeTable::target`] answers for the edge the kid crossed: left when `x < 0`, right when
 //!   `x > room_width`, up when `y < 0`, down when `y > room_height`, checked in that order; an
 //!   unset edge is `None` (the kid kills, or at the top does nothing; that is the kid rule).
+//!   A table counts room-wide (the NY roomout is not placed on the edge). `mode = "marker"`
+//!   (outsideroomChanger, little_trap) keeps the same table in `BuiltinState::MarkerTable`: it
+//!   applies only when the kid's mask overlaps the placed instance, as the original's
+//!   `place_meeting(x, y, outsideroomChanger)`, so the marker's position and mask decide.
 //!
 //! `mode = "room_assign"` (spook house oRoomSwitch, K10): a kid touch queues the room change like
 //! `room_goto` and puts the kid at `warp_x` (and at `warp_y` when it is not 0), keeping his
@@ -34,7 +38,7 @@ use crate::num::Real;
 use crate::room::RoomRequest;
 use crate::world::{Ctx, Flow, InstId};
 
-const MODES: &[&str] = &["boundary", "room_assign"];
+const MODES: &[&str] = &["boundary", "room_assign", "marker"];
 
 const fn room(name: &'static str) -> ParamSpec {
     ParamSpec {
@@ -169,7 +173,8 @@ pub fn init_state(params: &Params) -> Result<BuiltinState, ParamError> {
     let zero = Real::ZERO;
     let x = param_real(params, "warp_x")?.unwrap_or(zero);
     let y = param_real(params, "warp_y")?.unwrap_or(zero);
-    if param_enum(params, "mode", MODES)? == Some("room_assign") {
+    let mode = param_enum(params, "mode", MODES)?;
+    if mode == Some("room_assign") {
         return Ok(match room_to {
             Some(room_to) => BuiltinState::RoomAssign(RoomAssign { room_to, x, y }),
             None => BuiltinState::Stateless,
@@ -197,6 +202,7 @@ pub fn init_state(params: &Params) -> Result<BuiltinState, ParamError> {
             moves: super::warp::WarpMove::default(),
             gate: None,
         })),
+        (None, false) if mode == Some("marker") => Ok(BuiltinState::MarkerTable(table)),
         (None, false) => Ok(BuiltinState::EdgeTable(table)),
         (None, true) => Err(param_error(
             "room_to",

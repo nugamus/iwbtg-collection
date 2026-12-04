@@ -205,7 +205,7 @@ fn retry_after_death_returns_to_the_checkpoint_after_the_delay() {
     assert_eq!(sim.world().tick, 4);
     assert_eq!(sim.world().engine.run.deaths, 1, "the death is counted");
     assert_eq!(kid_count(sim.world()), 0);
-    let checkpoint = sim.world().save.clone().expect("the death-only save");
+    let checkpoint = sim.world().save().cloned().expect("the death-only save");
     assert_eq!(checkpoint.room, f.play);
     assert_eq!(checkpoint.deaths, 1, "the checkpoint holds the counter");
 
@@ -216,7 +216,7 @@ fn retry_after_death_returns_to_the_checkpoint_after_the_delay() {
     assert_eq!(sim.world().room, f.boot, "game_restart enters the Boot room");
     assert_eq!(kid_count(sim.world()), 0);
     assert_eq!(
-        sim.world().save.as_ref().map(|s| s.room),
+        sim.world().save().map(|s| s.room),
         Some(f.play),
         "the checkpoint file survives the restart"
     );

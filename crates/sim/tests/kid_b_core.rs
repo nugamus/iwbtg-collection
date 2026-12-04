@@ -531,7 +531,7 @@ fn a_retry_creates_the_new_kid_with_the_old_reverse_and_then_loads_the_saved_one
         scripts: &scripts,
         dll_mode: DllMode::Stub,
     };
-    ctx.w.save = Some(slot(false)); // the save says: not reversed
+    ctx.w.set_save(Some(slot(false))).expect("slot"); // the save says: not reversed
     ctx.w.engine.kid.b.reverse = true; // but the player is reversed when R is pressed
     let old = ctx.spawn(kid.kid, r(1.0), r(2.0), SpawnInit::default()).unwrap();
     run_restart(&mut ctx, old).unwrap();

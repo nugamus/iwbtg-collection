@@ -285,8 +285,11 @@ pub enum ParamType {
     Text,
     /// A particle system definition (`particles/<id>.toml`).
     Particles,
+    /// A collision class by its package name (`block`, `platform`, ...).
+    Class,
     /// A list of values of the inner type (`system = ["a", "b"]`); a single value is a list of
-    /// one, and an empty list is a load error.
+    /// one, and an empty list is a load error, except for a list of [`ParamType::Class`], where
+    /// empty says "none" (blood `stops_on`).
     List(&'static ParamType),
 }
 

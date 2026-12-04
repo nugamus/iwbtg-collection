@@ -189,16 +189,17 @@ pub enum StartPoint {
         difficulty: u8,
     },
     /// Classic at the game's own start with the client's save file installed before the first
-    /// room's Create (#1748). The slot is on the world, so the game's own menu can Continue
-    /// (`rLoad`'s `LoadGame` action reads it) or delete it (New game); the run itself enters
-    /// `room` and never resumes at the slot. A run with no save uses [`StartPoint::Room`].
+    /// room's Create (#1748). The slots are on the world, so the game's own menu can Continue
+    /// (`rLoad`'s `LoadGame` action reads the one `global.savenum` names) or delete one (New
+    /// game); the run itself enters `room` and never resumes at a slot. A run with no saves uses
+    /// [`StartPoint::Room`].
     RoomWithSave {
         /// The room to enter (the game's own start).
         room: RoomId,
         /// Difficulty index.
         difficulty: u8,
-        /// The file's slot, installed before any room's Create runs.
-        save: SaveSlot,
+        /// The game's three slots, installed before any room's Create runs.
+        saves: crate::save::SaveSlots,
     },
     /// From a persisted checkpoint (practice, route testing): the save file a client wrote or a
     /// replay's `FromSave` payload. The checkpoint names its room by the package name
@@ -355,7 +356,7 @@ fn start_inner<H: RoomHost + ?Sized>(
             // the spawn policy is `room_start`, and the definition names that room.
             let new_game = ctx.def.lifecycle().new_game;
             if new_game.reset_scope == crate::def::game::ResetScope::Run {
-                ctx.w.save = None;
+                ctx.w.set_save(None)?;
             }
             ctx.w.engine.run.difficulty = *difficulty;
             match ctx.w.mode {
@@ -370,12 +371,12 @@ fn start_inner<H: RoomHost + ?Sized>(
         StartPoint::RoomWithSave {
             room,
             difficulty,
-            save,
+            saves,
         } => {
-            // The client's save is on the world before the start room's Create, but the run
-            // still starts at the room: nothing resumes at the slot (#1748). The game's own
-            // load room reads it; its New game deletes it through the normal reset path.
-            ctx.w.save = Some(save.clone());
+            // The client's saves are on the world before the start room's Create, but the run
+            // still starts at the room: nothing resumes at a slot (#1748). The game's own
+            // load room reads them; its New game deletes one through the normal reset path.
+            ctx.w.saves = saves.clone();
             ctx.w.engine.run.difficulty = *difficulty;
             redirect(ctx, *room)
         }
@@ -383,7 +384,7 @@ fn start_inner<H: RoomHost + ?Sized>(
             // The stable room name resolves here, inside the room sequence: no byte of the
             // checkpoint is ever a `RoomId` before this lookup (#1238).
             let slot = checkpoint_slot(ctx.def, checkpoint)?;
-            ctx.w.save = Some(slot.clone());
+            ctx.w.set_save(Some(slot.clone()))?;
             let target = redirect(ctx, slot.room);
             let room = room_def(ctx, target)?;
             set_room_state(ctx, target, room);
@@ -572,7 +573,7 @@ fn load_slot<H: RoomHost + ?Sized>(ctx: &mut Ctx, host: &mut H, slot: &SaveSlot)
 /// `game_restart` recreates it in the saved room.
 fn load_the_save<H: RoomHost + ?Sized>(ctx: &mut Ctx, host: &mut H) -> Result<(), SimError> {
     let slot =
-        ctx.w.save.clone().ok_or_else(|| {
+        ctx.w.save().cloned().ok_or_else(|| {
             SimError::unsupported("load_game: the run has no save (check save_exists first)")
         })?;
     load_slot(ctx, host, &slot)
@@ -1096,7 +1097,7 @@ fn run_action<H: RoomHost + ?Sized>(
             // kaenbyou and eat-the-lemon rLoad: loadGame creates the kid at the saved spot and
             // requests the saved room (rooms Confirmed); R23 decides when that change happens.
             let slot =
-                ctx.w.save.clone().ok_or_else(|| {
+                ctx.w.save().cloned().ok_or_else(|| {
                     SimError::unsupported("LoadGame in room creation code with no save (R23)")
                 })?;
             load_slot(ctx, host, &slot)?;
@@ -1268,10 +1269,7 @@ fn save_game(ctx: &mut Ctx) -> Result<(), SimError> {
     let fixed = rules.fixed.map(|[x, y]| (x, y));
     match ctx.w.kid(&ctx.rules.tick) {
         Some(kid) => save::save_now(ctx, kid, model, fixed),
-        None => {
-            save::save_without_kid(ctx);
-            Ok(())
-        }
+        None => save::save_without_kid(ctx),
     }
 }
 
