@@ -314,6 +314,7 @@ mod tests {
                 .collect(),
             tricks: Vec::new(),
             details: Details::default(),
+            preview: None,
         }
     }
 

@@ -13,6 +13,7 @@ use bevy::input_focus::tab_navigation::TabIndex;
 use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
+use bevy::window::PrimaryWindow;
 
 use super::fonts::Type;
 use super::icons::{Icon, icon};
@@ -23,8 +24,13 @@ use super::widgets::text;
 
 /// The toolbar's height, logical px (40 of 768 in osu!, 56 of 1080 here).
 pub const HEIGHT: f32 = 56.0;
-/// The clock shows from this toolbar width up (logical px), as on the artboard.
+/// The clock shows from this window width up (logical px), as on the artboard.
 const CLOCK_FROM: f32 = 1600.0;
+/// The now-playing item shows from this window width up, and caps at the wide/narrow width
+/// (`Toolbar.dc.html`: 1280, 360 and 230 px).
+const NP_FROM: f32 = 1280.0;
+const NP_WIDE: f32 = 360.0;
+const NP_NARROW: f32 = 230.0;
 /// The mode labels: 17 px, 700 when picked, 500 when not.
 const MODE_ON: Type = Type::barlow(17.0, 700);
 const MODE_OFF: Type = Type::barlow(17.0, 500);
@@ -35,6 +41,7 @@ const LINE: f32 = 3.0;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Mode>()
+        .init_resource::<NowPlaying>()
         .add_systems(Update, (tabs, save_line_follows, clock, wide))
         .add_observer(on_activate);
 }
@@ -69,6 +76,19 @@ pub enum ToolbarButton {
     Settings,
     SignIn,
 }
+
+/// The now-playing item: `<game> · <track>` while game select previews a picked game's music
+/// (#49). Game select sets it; the toolbar shows the item only while there is one.
+#[derive(Resource, Clone, Debug, Default, PartialEq, Eq)]
+pub struct NowPlaying(pub Option<String>);
+
+/// The now-playing item's slot, its detail line and its bars icon.
+#[derive(Component)]
+struct NowPlayingSlot;
+#[derive(Component)]
+struct NowPlayingDetail;
+#[derive(Component)]
+struct NowPlayingIcon;
 
 /// The clock and the session time under it.
 #[derive(Component)]
@@ -112,6 +132,7 @@ pub fn toolbar(mode: Mode) -> impl Bundle {
                 ..default()
             },
             update_button(),
+            now_playing(),
             clock_block(),
             square(ToolbarButton::Notifications, Icon::Bell),
             square(ToolbarButton::Settings, Icon::Gear),
@@ -192,6 +213,45 @@ fn save_line_follows(
     for mut line in &mut lines {
         line.0 = styled.clone();
     }
+}
+
+/// The now-playing item (`Toolbar.dc.html`): the music bars in the mode's accent, `NOW PLAYING`
+/// and the game and track. Hidden until game select sets [`NowPlaying`], and on a narrow window.
+fn now_playing() -> impl Bundle {
+    (
+        NowPlayingSlot,
+        Node {
+            display: Display::None,
+            flex_shrink: 0.0,
+            align_items: AlignItems::Center,
+            column_gap: Val::Px(12.0),
+            padding: UiRect::horizontal(Val::Px(16.0)),
+            max_width: Val::Px(NP_NARROW),
+            overflow: Overflow::clip_x(),
+            ..default()
+        },
+        children![
+            (icon(Icon::MusicBars, 18.0, tokens::MUTED), NowPlayingIcon),
+            (
+                Node {
+                    flex_direction: FlexDirection::Column,
+                    min_width: Val::Px(0.0),
+                    ..default()
+                },
+                children![
+                    (
+                        text(crate::locale::text("now_playing"), Type::LABEL, tokens::MUTED),
+                        TextLayout::no_wrap()
+                    ),
+                    (
+                        text("", Type::barlow(14.0, 600), tokens::INK),
+                        NowPlayingDetail,
+                        TextLayout::no_wrap()
+                    ),
+                ],
+            ),
+        ],
+    )
 }
 
 fn clock_block() -> impl Bundle {
@@ -378,22 +438,56 @@ fn session_time(secs: u64) -> String {
     format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
 }
 
-/// The clock shows only on a wide toolbar.
+/// The clock shows only on a wide toolbar; the now-playing item shows only on a wide enough
+/// window, and its cap follows the mockup's breakpoints (`Toolbar.dc.html`).
 fn wide(
     bars: Query<&ComputedNode, (With<Toolbar>, Changed<ComputedNode>)>,
-    mut clocks: Query<&mut Node, With<Clock>>,
+    windows: Query<&Window, With<PrimaryWindow>>,
+    np: Res<NowPlaying>,
+    mode: Option<Res<Mode>>,
+    mut clocks: Query<&mut Node, (With<Clock>, Without<NowPlayingSlot>)>,
+    mut slots: Query<&mut Node, (With<NowPlayingSlot>, Without<Clock>)>,
+    mut details: Query<&mut Text, With<NowPlayingDetail>>,
+    mut icons: Query<&mut ImageNode, With<NowPlayingIcon>>,
 ) {
     for bar in &bars {
         let w = bar.size().x * bar.inverse_scale_factor();
-        let want = if w >= CLOCK_FROM {
+        let clock = if w >= CLOCK_FROM {
             Display::Flex
         } else {
             Display::None
         };
         for mut node in &mut clocks {
-            if node.display != want {
-                node.display = want;
+            if node.display != clock {
+                node.display = clock;
             }
+        }
+    }
+    let Some(window) = windows.iter().next() else {
+        return;
+    };
+    let width = window.size().x;
+    let show = np.0.is_some() && width >= NP_FROM;
+    let display = if show { Display::Flex } else { Display::None };
+    let cap = Val::Px(if width >= CLOCK_FROM { NP_WIDE } else { NP_NARROW });
+    for mut node in &mut slots {
+        if node.display != display {
+            node.display = display;
+        }
+        if node.max_width != cap {
+            node.max_width = cap;
+        }
+    }
+    let detail = np.0.as_deref().unwrap_or_default();
+    for mut text in &mut details {
+        if text.0 != detail {
+            text.0 = detail.to_owned();
+        }
+    }
+    let ink = super::mode::accent(mode.as_deref());
+    for mut image in &mut icons {
+        if image.color != ink {
+            image.color = ink;
         }
     }
 }

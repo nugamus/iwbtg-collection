@@ -37,6 +37,7 @@ pub mod library;
 pub mod list;
 pub mod mod_sheet;
 pub mod practice;
+pub mod preview;
 pub mod ranking;
 
 use collections::Collections;
@@ -273,6 +274,8 @@ impl Plugin for SelectPlugin {
                     .chain()
                     .run_if(in_state(AppScreen::Select)),
             );
+        // The picked game's music preview (#49), and the toolbar's now-playing item.
+        preview::plugin(app);
     }
 }
 
@@ -660,6 +663,11 @@ mod tests {
         let mut app = App::new();
         app.add_plugins((MinimalPlugins, AssetPlugin::default(), StatesPlugin))
             .init_asset::<Image>()
+            .init_asset::<bevy::audio::AudioSource>()
+            .insert_resource(crate::audio::Levels {
+                music: 1.0,
+                sound: 1.0,
+            })
             .init_resource::<ButtonInput<KeyCode>>()
             .init_resource::<bevy::input_focus::InputFocus>()
             .init_resource::<UiScale>()
@@ -1305,5 +1313,59 @@ mod tests {
             3,
             "the next click works as before"
         );
+    }
+
+    /// The preview voices' start positions.
+    fn preview_starts(app: &mut App) -> Vec<f64> {
+        let world = app.world_mut();
+        world
+            .query::<&bevy::audio::PlaybackSettings>()
+            .iter(world)
+            .map(|s| s.start_position.map_or(0.0, |d| d.as_secs_f64()))
+            .collect()
+    }
+
+    /// #49: the pick's `[preview]` plays from its start; a new pick replaces it, and leaving
+    /// select stops it.
+    #[test]
+    fn the_pick_plays_its_preview_and_leaving_stops_it() {
+        let mut app = screen();
+        let wait = |app: &mut App, want: &[f64]| {
+            for _ in 0..2000 {
+                app.update();
+                if preview_starts(app) == want {
+                    return;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            panic!("the preview never played {want:?}: {:?}", preview_starts(app));
+        };
+        // The first fixture, `audio.pkg`, starts at 12 s.
+        wait(&mut app, &[12.0]);
+        assert_eq!(
+            app.world()
+                .resource::<crate::ui::toolbar::NowPlaying>()
+                .0
+                .as_deref(),
+            Some("Demo room · theme")
+        );
+        // `rooms.pkg` replaces it with its own clip.
+        app.world_mut().resource_mut::<Selection>().game = 5;
+        wait(&mut app, &[3.0]);
+        assert_eq!(
+            app.world()
+                .resource::<crate::ui::toolbar::NowPlaying>()
+                .0
+                .as_deref(),
+            Some("Rooms fixture · theme")
+        );
+        // Leaving select stops it and clears the item.
+        app.world_mut()
+            .resource_mut::<NextState<AppScreen>>()
+            .set(AppScreen::Menu);
+        app.update();
+        app.update();
+        assert!(preview_starts(&mut app).is_empty(), "no voice is left");
+        assert_eq!(app.world().resource::<crate::ui::toolbar::NowPlaying>().0, None);
     }
 }

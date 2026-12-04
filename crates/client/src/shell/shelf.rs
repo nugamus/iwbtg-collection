@@ -1664,6 +1664,7 @@ mod tests {
             }],
             tricks: Vec::new(),
             details: library::Details::default(),
+            preview: None,
         };
         assert!(classic_route(&game(0), &Facts::default()).is_none());
         let fresh = classic_route(&game(3), &Facts::default()).unwrap();
