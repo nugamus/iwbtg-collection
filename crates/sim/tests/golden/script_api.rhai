@@ -20,6 +20,8 @@ fn room_start() {
 fn room_end() {
     stop_music();
     stop_sounds();
+    // Nothing is playing after `stop_sounds`, so this calls the host function and queues nothing.
+    stop_sound("blip");
 }
 
 fn begin_step() {

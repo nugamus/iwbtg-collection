@@ -530,6 +530,8 @@ fn start_timeline(_: Instance, _: string) -> ();
 
 fn stop_music() -> ();
 
+fn stop_sound(_: string) -> ();
+
 fn stop_sounds() -> ();
 
 fn stop_timeline(_: Instance) -> ();

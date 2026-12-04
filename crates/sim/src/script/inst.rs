@@ -1723,9 +1723,9 @@ fn sound_id(def: &crate::def::GameDef, name: &str) -> Res<crate::def::SoundId> {
         .ok_or_else(|| runtime_error(format!("unknown sound `{name}`")))
 }
 
-/// `play_sound`, `play_music`, `stop_music`, `stop_sounds` and `shake` (#402, #1950). Sounds go
-/// through the same `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying`
-/// agree.
+/// `play_sound`, `stop_sound`, `play_music`, `stop_music`, `stop_sounds` and `shake` (#402,
+/// #1950, #1998). Sounds go through the same `sound` module as the built-ins, so MULTIMEDIA
+/// rules and `sound_isplaying` agree.
 fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     let s = Rc::clone(shared);
     docs.add(
@@ -1736,6 +1736,18 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
         s.with_ctx(|ctx| {
             let id = sound_id(ctx.def, &name)?;
             crate::sound::play(ctx, id, false, 0).map_err(sim_err)
+        })?
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "stop_sound",
+        "Stops every copy of a package sound (GML `sound_stop`), leaving its music and other sounds alone. An unknown name is an error.",
+    );
+    engine.register_fn("stop_sound", move |name: ImmutableString| -> Res<()> {
+        s.with_ctx(|ctx| {
+            let id = sound_id(ctx.def, &name)?;
+            crate::sound::stop(ctx, id);
+            Ok(())
         })?
     });
     let s = Rc::clone(shared);
