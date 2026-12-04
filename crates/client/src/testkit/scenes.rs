@@ -77,6 +77,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_card_preview,
         ),
         (
+            "profile.overlay",
+            "testkit::scenes::profile_overlay",
+            build_profile_overlay,
+        ),
+        (
             "script-error.page",
             "testkit::scenes::script_error_page",
             build_script_error,
@@ -539,6 +544,22 @@ pub(crate) fn build_card_preview() -> Scene {
     scene
 }
 
+/// The profile overlay (`profile.overlay`, m5 C16, #60) over the real main menu host, on the
+/// artboard's sample data so the picture is the same on every machine.
+pub(crate) fn build_profile_overlay() -> Scene {
+    let mut scene = shell_menu(Default::default());
+    scene.id = "profile.overlay";
+    scene.min_nodes = 120;
+    crate::profile::Registration::add(
+        &mut scene.app,
+        crate::profile::ProfileArgs {
+            profile_preview: state("profile.overlay").profile,
+        },
+        &Startup::default(),
+    );
+    scene
+}
+
 /// The script error page (`script-error.page`) with the fixture's sample error (#101).
 pub(crate) fn build_script_error() -> Scene {
     let mut scene = run_scene("script-error.page", 20);
@@ -830,6 +851,21 @@ mod tests {
     #[test]
     fn card_preview() {
         checked(build_card_preview()).finish();
+    }
+
+    #[test]
+    fn profile_overlay() {
+        let mut scene = checked(build_profile_overlay());
+        scene.settle();
+        let snapshot = scene.snapshot();
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|n| n.text.as_deref().is_some_and(|t| t.contains("Time Attack"))),
+            "the profile's Time Attack panel"
+        );
+        scene.finish();
     }
 
     #[test]
