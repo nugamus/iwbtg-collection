@@ -62,6 +62,7 @@ fn run(params: &[(&str, ParamValue)], jump: (bool, bool), f: impl FnOnce(&mut Ct
         held: 0,
         pressed: if jump.0 { bit } else { 0 },
         released: if jump.1 { bit } else { 0 },
+        ..InputFrame::EMPTY
     });
     builtins::on_event(
         &mut ctx,
@@ -152,6 +153,7 @@ fn release_same_tick_cuts_the_jump_only_on_a_release() {
             held: 0,
             pressed: 0,
             released: if released { Action::Jump.bit() } else { 0 },
+            ..InputFrame::EMPTY
         });
         builtins::on_event(
             &mut ctx,

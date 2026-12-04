@@ -9,7 +9,7 @@
 //! calls when it closes, so keys pressed while it was open lose their edges while still-held keys
 //! stay held (`input/pause_edges`).
 
-use iwbtg_sim::input::{Action, InputFrame, vk};
+use iwbtg_sim::input::{Action, InputFrame, KEY_WORDS, MouseButton, vk};
 
 use crate::bindings::{Bindings, ClientKey, PadInput, oem};
 
@@ -21,10 +21,23 @@ pub struct Collector {
     bindings: Bindings,
     /// Keys that are down, by virtual-key code.
     down: [bool; 256],
+    /// Keys that went down (respectively up) since the last frame, as bitsets. They are mapped
+    /// to actions when the frame is taken, from the bindings current then.
+    key_pressed: [u64; KEY_WORDS],
+    key_released: [u64; KEY_WORDS],
+    /// The last key that went down since the last frame (GML `keyboard_lastkey`), 0 when none.
+    last_key: u8,
     /// Controller inputs that are down.
     pad_down: [bool; PadInput::ALL.len()],
+    /// The action edges the pads and `press_action` made since the last frame.
     pressed: u32,
     released: u32,
+    /// The mouse, in room pixels, and its button edges since the last frame.
+    mouse_x: i32,
+    mouse_y: i32,
+    mouse_down: u8,
+    mouse_pressed: u8,
+    mouse_released: u8,
     /// The frame the last tick took, for the overlay.
     last: InputFrame,
     /// A quick-retry input went down since `take_quick_retry`. A client key: never part of an
@@ -42,9 +55,17 @@ impl Collector {
         Collector {
             bindings,
             down: [false; 256],
+            key_pressed: [0; KEY_WORDS],
+            key_released: [0; KEY_WORDS],
+            last_key: 0,
             pad_down: [false; PadInput::ALL.len()],
             pressed: 0,
             released: 0,
+            mouse_x: 0,
+            mouse_y: 0,
+            mouse_down: 0,
+            mouse_pressed: 0,
+            mouse_released: 0,
             last: InputFrame::EMPTY,
             quick_retry: false,
             skip: false,
@@ -105,11 +126,15 @@ impl Collector {
 
     /// A key went down.
     pub fn press(&mut self, key: u8) {
-        self.down[usize::from(key)] = true;
-        self.client_press(self.bindings.client_key(key));
-        if let Some(action) = self.bindings.key_action(key) {
-            self.pressed |= action.bit();
+        // Escape is the pause menu's key only (#758): it opens or closes the menu and never
+        // reaches the sim, as a raw key either.
+        if key == vk::ESCAPE {
+            return;
         }
+        self.down[usize::from(key)] = true;
+        set_key(&mut self.key_pressed, key);
+        self.last_key = key;
+        self.client_press(self.bindings.client_key(key));
     }
 
     /// A press of `action` for the next frame, as if one of its keys went down and up again
@@ -120,9 +145,32 @@ impl Collector {
 
     /// A key went up.
     pub fn release(&mut self, key: u8) {
+        if key == vk::ESCAPE {
+            return;
+        }
         self.down[usize::from(key)] = false;
-        if let Some(action) = self.bindings.key_action(key) {
-            self.released |= action.bit();
+        set_key(&mut self.key_released, key);
+    }
+
+    /// Where the mouse is, in room pixels (GM `mouse_x`, `mouse_y`).
+    pub fn set_mouse_position(&mut self, x: i32, y: i32) {
+        self.mouse_x = x;
+        self.mouse_y = y;
+    }
+
+    /// A mouse button's state since the last call: `pressed` and `released` are this frame's
+    /// edges, `down` the state after them, so a tap inside one tick keeps both edges.
+    pub fn set_mouse_button(&mut self, button: MouseButton, down: bool, pressed: bool, released: bool) {
+        if pressed {
+            self.mouse_pressed |= button.bit();
+        }
+        if released {
+            self.mouse_released |= button.bit();
+        }
+        if down {
+            self.mouse_down |= button.bit();
+        } else {
+            self.mouse_down &= !button.bit();
         }
     }
 
@@ -152,14 +200,26 @@ impl Collector {
     }
 
     /// The frame for the next tick: the actions held now (any of their inputs down) and the edges
-    /// since the last frame. Clears the edges.
+    /// since the last frame, mapped through the current bindings, plus the raw keys and mouse for
+    /// the scripts. Clears the edges.
     pub fn take_frame(&mut self) -> InputFrame {
         let mut held = 0;
+        let mut pressed = self.pressed;
+        let mut released = self.released;
         for key in 0..=255u8 {
             if self.down[usize::from(key)]
                 && let Some(action) = self.bindings.key_action(key)
             {
                 held |= action.bit();
+            }
+            let Some(action) = self.bindings.key_action(key) else {
+                continue;
+            };
+            if key_bit(&self.key_pressed, key) {
+                pressed |= action.bit();
+            }
+            if key_bit(&self.key_released, key) {
+                released |= action.bit();
             }
         }
         for input in PadInput::ALL {
@@ -169,16 +229,46 @@ impl Collector {
                 held |= action.bit();
             }
         }
+        let mut keys_down = [0u64; KEY_WORDS];
+        for (key, down) in self.down.iter().enumerate() {
+            if *down {
+                set_key(&mut keys_down, key as u8);
+            }
+        }
         let frame = InputFrame {
             held,
-            pressed: self.pressed,
-            released: self.released,
+            pressed,
+            released,
+            keys_down,
+            keys_pressed: self.key_pressed,
+            keys_released: self.key_released,
+            last_key: self.last_key,
+            mouse_x: self.mouse_x,
+            mouse_y: self.mouse_y,
+            mouse_down: self.mouse_down,
+            mouse_pressed: self.mouse_pressed,
+            mouse_released: self.mouse_released,
         };
         self.pressed = 0;
         self.released = 0;
+        self.key_pressed = [0; KEY_WORDS];
+        self.key_released = [0; KEY_WORDS];
+        self.last_key = 0;
+        self.mouse_pressed = 0;
+        self.mouse_released = 0;
         self.last = frame;
         frame
     }
+}
+
+/// Sets `code`'s bit in a 256-key bitset.
+fn set_key(bits: &mut [u64; KEY_WORDS], code: u8) {
+    bits[usize::from(code / 64)] |= 1u64 << (code % 64);
+}
+
+/// Whether `code`'s bit is set in a 256-key bitset.
+fn key_bit(bits: &[u64; KEY_WORDS], code: u8) -> bool {
+    bits[usize::from(code / 64)] & (1u64 << (code % 64)) != 0
 }
 
 /// Turns one stick axis into a press. A pad that rests away from the centre (an axis the OS maps
@@ -657,6 +747,11 @@ mod tests {
         assert_eq!(pad_down(&reader.read(&[(e, &g)])), ["south", "stick-down"]);
     }
 
+    /// The frame sets no action bit (raw keys and client keys are not actions).
+    fn no_action(f: &InputFrame) -> bool {
+        (f.held | f.pressed | f.released) == 0
+    }
+
     #[test]
     fn the_overlay_text_names_what_the_last_tick_saw() {
         let mut c = Collector::new(Bindings::default());
@@ -776,20 +871,21 @@ mod tests {
         assert!(f.is_held(Action::Jump) && f.was_released(Action::Jump));
     }
 
-    /// The quick-retry key (and a bound controller input) asks for a retry but leaves the frame
-    /// empty: it is a client key and never reaches the sim or a replay.
+    /// The quick-retry key (and a bound controller input) asks for a retry but sets no action:
+    /// it is a client key. Its raw key is still in the frame, as every key is, so a game's own
+    /// controls screen can bind it.
     #[test]
-    fn the_quick_retry_key_never_reaches_an_input_frame() {
+    fn the_quick_retry_key_sets_no_action() {
         let mut config = crate::bindings::Config::default();
         config.set("quick-retry=pad:select").unwrap();
         let mut c = Collector::new(Bindings::from_config(&config).unwrap());
         assert!(!c.take_quick_retry());
         c.press(oem::BACKQUOTE);
         c.set_pad(PadInput::Select, true);
-        assert_eq!(c.take_frame(), InputFrame::EMPTY);
+        assert!(no_action(&c.take_frame()));
         c.release(oem::BACKQUOTE);
         c.set_pad(PadInput::Select, false);
-        assert_eq!(c.take_frame(), InputFrame::EMPTY);
+        assert!(no_action(&c.take_frame()));
         assert!(c.take_quick_retry());
         assert!(!c.take_quick_retry(), "one request per press");
         // A pad press alone counts too, and the sim's keys do not.
@@ -799,27 +895,27 @@ mod tests {
         assert!(!c.take_quick_retry());
     }
 
-    /// The frame-advance key counts its presses and, like quick-retry, never reaches a frame.
+    /// The frame-advance key counts its presses and, like quick-retry, sets no action.
     #[test]
-    fn the_frame_advance_key_counts_presses_and_never_reaches_an_input_frame() {
+    fn the_frame_advance_key_counts_presses_and_sets_no_action() {
         let mut c = Collector::new(Bindings::default());
         assert_eq!(c.take_advance(), 0);
         c.press(b'F');
         c.release(b'F');
         c.press(b'F');
-        assert_eq!(c.take_frame(), InputFrame::EMPTY);
+        assert!(no_action(&c.take_frame()));
         assert_eq!(c.take_advance(), 2, "one step per press");
         assert_eq!(c.take_advance(), 0);
         assert!(!c.take_skip() && !c.take_quick_retry());
     }
 
-    /// The skip-cutscene key asks for a skip and, like quick-retry, never reaches a frame.
+    /// The skip-cutscene key asks for a skip and, like quick-retry, sets no action.
     #[test]
-    fn the_skip_cutscene_key_never_reaches_an_input_frame() {
+    fn the_skip_cutscene_key_sets_no_action() {
         let mut c = Collector::new(Bindings::default());
         assert!(!c.take_skip());
         c.press(vk::BACKSPACE);
-        assert_eq!(c.take_frame(), InputFrame::EMPTY);
+        assert!(no_action(&c.take_frame()));
         assert!(c.take_skip());
         assert!(!c.take_skip(), "one request per press");
         assert!(!c.take_quick_retry(), "not a quick-retry");
@@ -835,10 +931,52 @@ mod tests {
         assert_eq!(key_code(K::Backquote), Some(oem::BACKQUOTE));
     }
 
+    /// An unbound key sets no action, but its raw key is in the frame for the scripts (#1954).
     #[test]
-    fn unbound_keys_do_nothing() {
+    fn unbound_keys_set_no_action() {
         let mut c = Collector::new(Bindings::default());
         c.press(b'X');
-        assert_eq!(c.take_frame(), InputFrame::EMPTY);
+        let f = c.take_frame();
+        assert!(no_action(&f));
+        assert!(f.key_down(b'X') && f.key_pressed(b'X'));
+    }
+
+    /// The frame carries the raw keys and `keyboard_lastkey` for a controls screen (#1954), with
+    /// the per-input edges the action bits use.
+    #[test]
+    fn raw_keys_and_the_last_key_are_in_the_frame() {
+        let mut c = Collector::new(Bindings::default());
+        c.press(b'K');
+        c.press(b'L');
+        let f = c.take_frame();
+        assert!(f.key_down(b'K') && f.key_pressed(b'K'));
+        assert!(f.key_down(b'L') && f.key_pressed(b'L'));
+        assert_eq!(f.last_key, b'L', "the last key pressed");
+        assert!(f.any_key_pressed());
+        let f = c.take_frame();
+        assert!(f.key_down(b'K') && !f.key_pressed(b'K'));
+        assert_eq!(f.last_key, 0, "no key went down this tick");
+        assert!(!f.any_key_pressed());
+        c.release(b'K');
+        let f = c.take_frame();
+        assert!(!f.key_down(b'K') && f.key_released(b'K'));
+    }
+
+    /// The mouse's room position and the button edges are in the frame (#1954).
+    #[test]
+    fn the_mouse_position_and_button_edges_are_in_the_frame() {
+        let mut c = Collector::new(Bindings::default());
+        c.set_mouse_position(120, 45);
+        c.set_mouse_button(MouseButton::Left, true, true, false);
+        let f = c.take_frame();
+        assert_eq!((f.mouse_x, f.mouse_y), (120, 45));
+        assert!(f.mouse_held(MouseButton::Left) && f.mouse_was_pressed(MouseButton::Left));
+        assert!(!f.mouse_was_released(MouseButton::Left));
+        // Holding sets no new edge.
+        let f = c.take_frame();
+        assert!(f.mouse_held(MouseButton::Left) && !f.mouse_was_pressed(MouseButton::Left));
+        c.set_mouse_button(MouseButton::Left, false, false, true);
+        let f = c.take_frame();
+        assert!(!f.mouse_held(MouseButton::Left) && f.mouse_was_released(MouseButton::Left));
     }
 }

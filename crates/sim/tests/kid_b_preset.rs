@@ -82,6 +82,7 @@ fn the_b_lists_run_in_order_without_unsupported_actions() {
         held: Action::Right.bit(),
         pressed: 0,
         released: 0,
+        ..InputFrame::EMPTY
     });
     kid::on_event(&mut ctx, kid, &EventKind::Step).expect("step");
     assert_eq!(ctx.w.get(kid).unwrap().m.hspeed(), r(3.0));

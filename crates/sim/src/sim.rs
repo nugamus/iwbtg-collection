@@ -257,6 +257,12 @@ impl Sim {
         &self.world
     }
 
+    /// The world, writable: test stand-ins adjust state the client sets through frames (#1954).
+    #[cfg(any(test, feature = "test_support"))]
+    pub fn world_mut(&mut self) -> &mut World {
+        &mut self.world
+    }
+
     /// The game.
     pub fn def(&self) -> &GameDef {
         &self.def

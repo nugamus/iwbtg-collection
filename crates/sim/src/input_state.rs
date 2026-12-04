@@ -18,7 +18,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::input::{Action, InputFrame};
+use crate::input::{Action, InputFrame, MouseButton};
 
 /// The input frame of the tick plus one latch bit per action.
 #[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -64,6 +64,41 @@ impl InputState {
         self.frame.was_released(a)
     }
 
+    /// GML `keyboard_check_pressed(vk_anykey)`: whether any raw key went down this tick.
+    pub fn any_key_pressed(&self) -> bool {
+        self.frame.any_key_pressed()
+    }
+
+    /// GML `keyboard_lastkey`: the last raw key that went down this tick, 0 when none did.
+    pub fn last_key(&self) -> u8 {
+        self.frame.last_key
+    }
+
+    /// GML `mouse_x` in room pixels.
+    pub fn mouse_x(&self) -> i32 {
+        self.frame.mouse_x
+    }
+
+    /// GML `mouse_y` in room pixels.
+    pub fn mouse_y(&self) -> i32 {
+        self.frame.mouse_y
+    }
+
+    /// GML `mouse_check_button`.
+    pub fn mouse_held(&self, button: MouseButton) -> bool {
+        self.frame.mouse_held(button)
+    }
+
+    /// GML `mouse_check_button_pressed`.
+    pub fn mouse_pressed(&self, button: MouseButton) -> bool {
+        self.frame.mouse_was_pressed(button)
+    }
+
+    /// GML `mouse_check_button_released`.
+    pub fn mouse_released(&self, button: MouseButton) -> bool {
+        self.frame.mouse_was_released(button)
+    }
+
     /// GML `keyboard_check_direct`: held, or latched since the last direct read of this action;
     /// consumes the latch. Two calls in one Step can differ (ladder code reads Up twice).
     pub fn direct(&mut self, a: Action) -> bool {
@@ -88,6 +123,7 @@ mod tests {
             held,
             pressed,
             released,
+            ..InputFrame::EMPTY
         }
     }
 

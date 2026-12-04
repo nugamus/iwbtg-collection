@@ -117,7 +117,11 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 
 - `abs(?) -> float` (can fail) (cost: 1): Absolute value.
 - `abs(int) -> float` (cost: 1): Absolute value.
+- `any_key_pressed(Input) -> bool` (can fail) (cost: 1): `input.any_key_pressed()`: true when any raw key went down this tick, bound to an action or not (GML `keyboard_check_pressed(vk_anykey)`). Read only.
 - `arctan2(?, ?) -> float` (can fail) (cost: 1): Angle in radians of the point (`x`, `y`) (software libm).
+- `bind(Input, string, float) -> ()` (can fail) (cost: 1): `input.bind(action, key)`: binds the virtual-key code `key` (0 to 255; 0 clears the binding) to `action`. The action's input now comes from that key from the next tick on, replacing whatever the player's client bindings gave it; an action without a binding keeps the client's map. This is how a package's own controls screen rebinds its keys. Persist the key in the package's save model if it must outlive the run.
+- `bind(Input, string, int) -> ()` (can fail) (cost: 1): `input.bind(action, key)`: binds the virtual-key code `key` (0 to 255; 0 clears the binding) to `action`. The action's input now comes from that key from the next tick on, replacing whatever the player's client bindings gave it; an action without a binding keeps the client's map. This is how a package's own controls screen rebinds its keys. Persist the key in the package's save model if it must outlive the run.
+- `binding(Input, string) -> float` (can fail) (cost: 1): `input.binding(action)`: the virtual-key code bound to `action` (see `held` for the names), 0 when it has none. A script binding set with `input.bind` wins; otherwise it is the engine's default key. Read only.
 - `ceil(?) -> float` (can fail) (cost: 1): Smallest integer not below `x`.
 - `choose(array) -> ?` (can fail) (cost: 1): One element of the array, picked by the run's one RNG; an empty array is an error.
 - `chr(?) -> string` (can fail) (cost: 1): `chr(code)`: the character with code 0 to 255 (a one-character string).
@@ -171,6 +175,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `irandom_range(?, ?) -> float` (can fail) (cost: 1): An integer between `a` and `b` inclusive, from the run's one RNG.
 - `kid() -> ?` (can fail) (cost: 1): The kid's instance, or `()` when there is none.
 - `kill_kid() -> ()` (can fail) (cost: 1): Kills the kid as a script death.
+- `last_key(Input) -> float` (can fail) (cost: 1): `input.last_key()`: the virtual-key code of the last raw key that went down this tick (GML `keyboard_lastkey`), 0 when none did. A package's controls screen pairs it with `any_key_pressed` to rebind a key. Read only.
 - `len(VarArray) -> int` (cost: 1): `a.len()` or `len(a)`: the number of elements of an array, a stored one included (an INT).
 - `lengthdir_x(?, ?) -> float` (can fail) (cost: 1): Horizontal part of a vector of length `len` toward `dir` degrees.
 - `lengthdir_y(?, ?) -> float` (can fail) (cost: 1): Vertical part of a vector of length `len` toward `dir` degrees (up is negative, as GML).
@@ -182,6 +187,11 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `min(?, ?) -> float` (can fail) (cost: 1): The smaller of two numbers (GML tie rules).
 - `min(int, int) -> float` (cost: 1): The smaller of two numbers (GML tie rules).
 - `mod(?, ?) -> float` (can fail) (cost: 1): GML `a mod b`: `a - (a div b) * b`; a zero divisor is an error.
+- `mouse_held(Input, string) -> bool` (can fail) (cost: 1): `input.mouse_held(button)`: true while the mouse button is down this tick (GML `mouse_check_button`). `button` is `"left"` or `"right"`. Read only.
+- `mouse_pressed(Input, string) -> bool` (can fail) (cost: 1): `input.mouse_pressed(button)`: true on the tick the mouse button went down (GML `mouse_check_button_pressed`). `button` is `"left"` or `"right"`. Read only.
+- `mouse_released(Input, string) -> bool` (can fail) (cost: 1): `input.mouse_released(button)`: true on the tick the mouse button went up (GML `mouse_check_button_released`). `button` is `"left"` or `"right"`. Read only.
+- `mouse_x(Input) -> float` (can fail) (cost: 1): `input.mouse_x()`: the mouse's room x in pixels (GML `mouse_x`), the same room space as `this.x`. Read only.
+- `mouse_y(Input) -> float` (can fail) (cost: 1): `input.mouse_y()`: the mouse's room y in pixels (GML `mouse_y`), the same room space as `this.y`. Read only.
 - `move_bounce(Instance, ?, bool) -> ()` (can fail) (cost: 1): `i.move_bounce(target, precise)`: the Bounce action against a collision target: a role (`"block"`, `"killer"`), `"all"`, a kind (with the kinds derived from it) or an instance, as `place_meeting` takes. A sample point is blocked when the instance's mask there meets the target, so `"all"` is `move_bounce_all`; `move_bounce_solid` tests the solid flag instead. As the other two, only `hspeed` and `vspeed` change, never the position, and a literal target is checked at load.
 - `move_bounce_all(Instance, bool) -> ()` (can fail) (cost: 1): `i.move_bounce_all(precise)`: as `move_bounce_solid`, against every instance (`place_empty`).
 - `move_bounce_solid(Instance, bool) -> ()` (can fail) (cost: 1): `i.move_bounce_solid(precise)`: GML `move_bounce_solid`, the Bounce action against solid instances. Changes only `hspeed` and `vspeed`, never the position; the tick's motion then moves by the new speed. Not precise negates `hspeed` when (`x + hspeed`, `y`) is blocked, `vspeed` when (`x`, `y + vspeed`) is, both when only the diagonal is; precise picks a new direction (a multiple of 10) from 36 samples at radius `speed`.

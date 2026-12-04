@@ -48,7 +48,15 @@ fn abs(_: ?) -> float;
 
 fn abs(_: int) -> float;
 
+fn any_key_pressed(_: Input) -> bool;
+
 fn arctan2(_: ?, _: ?) -> float;
+
+fn bind(_: Input, _: string, _: float) -> ();
+
+fn bind(_: Input, _: string, _: int) -> ();
+
+fn binding(_: Input, _: string) -> float;
 
 fn ceil(_: ?) -> float;
 
@@ -286,6 +294,8 @@ fn kid() -> ?;
 
 fn kill_kid() -> ();
 
+fn last_key(_: Input) -> float;
+
 fn len(_: VarArray) -> int;
 
 fn lengthdir_x(_: ?, _: ?) -> float;
@@ -307,6 +317,16 @@ fn min(_: ?, _: ?) -> float;
 fn min(_: int, _: int) -> float;
 
 fn mod(_: ?, _: ?) -> float;
+
+fn mouse_held(_: Input, _: string) -> bool;
+
+fn mouse_pressed(_: Input, _: string) -> bool;
+
+fn mouse_released(_: Input, _: string) -> bool;
+
+fn mouse_x(_: Input) -> float;
+
+fn mouse_y(_: Input) -> float;
 
 fn move_bounce(_: Instance, _: ?, _: bool) -> ();
 

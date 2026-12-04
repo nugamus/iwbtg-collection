@@ -1051,6 +1051,7 @@ mod tests {
             held: Action::Right.bit(),
             pressed: 0,
             released: 0,
+            ..InputFrame::EMPTY
         };
         for _ in 0..300 {
             sim.step(right);

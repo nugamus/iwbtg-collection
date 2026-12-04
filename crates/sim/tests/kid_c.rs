@@ -151,6 +151,7 @@ fn input(ctx: &mut Ctx, held: &[Action], pressed: &[Action], released: &[Action]
         held: bits(held),
         pressed: bits(pressed),
         released: bits(released),
+        ..InputFrame::EMPTY
     });
 }
 

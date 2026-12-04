@@ -506,6 +506,7 @@ mod tests {
             held: bit,
             pressed: bit,
             released: 0,
+            ..InputFrame::EMPTY
         };
         (b.build().unwrap(), frames)
     }
@@ -567,8 +568,8 @@ mod tests {
     }
 
     /// A format-7 replay's `FromSave` carries a checkpoint; a format-6 replay's carries a raw
-    /// slot. Both decode, and each starts from its save. The two layouts are identical apart
-    /// from the opaque payload, so a format-6 file is the format-7 bytes with the version byte.
+    /// slot. Both decode, and each starts from its save. Formats 6 and 7 share the action-frame
+    /// layout, which `encode_action_frame` writes.
     #[test]
     fn a_from_save_replay_reads_both_payload_versions() {
         use iwbtg_sim::replay::{Header, MAGIC, REPLAY_FORMAT, SAVE_SLOT_FORMAT, Trailer};
@@ -627,10 +628,9 @@ mod tests {
             "the checkpoint reaches the sim unresolved (#1238)"
         );
 
-        let mut bytes = replay(StartMode::FromSave(postcard::to_stdvec(&slot).unwrap()))
-            .encode()
-            .unwrap();
-        bytes[4] = u8::try_from(SAVE_SLOT_FORMAT).unwrap();
+        let mut legacy = replay(StartMode::FromSave(postcard::to_stdvec(&slot).unwrap()));
+        legacy.header.replay_format = SAVE_SLOT_FORMAT;
+        let bytes = iwbtg_sim::replay::encode_action_frame(&legacy);
         let input = replay_input(&bytes, "legacy slot").unwrap();
         assert_eq!(input.save, Some(StartSave::LegacySlot(slot.clone())));
         assert_eq!(
@@ -756,16 +756,19 @@ mod tests {
             held: jump,
             pressed: jump,
             released: 0,
+            ..InputFrame::EMPTY
         };
         replay.inputs[11] = InputFrame {
             held: jump,
             pressed: 0,
             released: 0,
+            ..InputFrame::EMPTY
         };
         replay.inputs[12] = InputFrame {
             held: jump,
             pressed: 0,
             released: 0,
+            ..InputFrame::EMPTY
         };
         replay.trailer.splits = vec![(1, 5), (2, 40)];
         replay.trailer.ranked_ticks = 30;

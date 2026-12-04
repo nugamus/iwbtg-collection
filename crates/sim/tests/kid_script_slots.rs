@@ -167,6 +167,7 @@ fn press(action: Action) -> InputFrame {
         held: 0,
         pressed: action.bit(),
         released: 0,
+        ..InputFrame::EMPTY
     }
 }
 
@@ -429,6 +430,7 @@ fn leave_room() { room_goto("r2"); }
         held: Action::Right.bit(),
         pressed: 0,
         released: 0,
+        ..InputFrame::EMPTY
     });
     let flow = kid::on_event(&mut c, kid, &EventKind::Step).expect("step");
     assert_eq!(flow, Flow::AbortTick, "the slot's room request stops the list");

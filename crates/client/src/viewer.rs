@@ -928,6 +928,7 @@ fn preview_replay_in(world: &mut World, store: &Store) -> Option<String> {
             held: Action::Right.bit() | if jump { Action::Jump.bit() } else { 0 },
             pressed: if jump { Action::Jump.bit() } else { 0 },
             released: if t % 40 == 6 { Action::Jump.bit() } else { 0 },
+            ..InputFrame::EMPTY
         };
         let step = sim.step(frame);
         inputs.push(frame);
@@ -1035,6 +1036,7 @@ mod tests {
                 held: Action::Right.bit() | if jump { Action::Jump.bit() } else { 0 },
                 pressed: if jump { Action::Jump.bit() } else { 0 },
                 released: if t % 40 == 6 { Action::Jump.bit() } else { 0 },
+                ..InputFrame::EMPTY
             };
             let step = sim.step(frame);
             inputs.push(frame);

@@ -132,6 +132,7 @@ fn jump() -> InputFrame {
         held: 0,
         pressed: Action::Jump.bit(),
         released: 0,
+        ..InputFrame::EMPTY
     }
 }
 

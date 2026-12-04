@@ -4,7 +4,7 @@
 
 use iwbtg_sim::def::{GameDef, ScriptDef, ScriptId, VarId};
 use iwbtg_sim::events::EventKind;
-use iwbtg_sim::input::{Action, InputFrame};
+use iwbtg_sim::input::{Action, InputFrame, KEY_WORDS, MouseButton, vk};
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
@@ -21,6 +21,17 @@ fn user(n) {
     else if n == 2 { this.res = if input.released("jump") { 1.0 } else { 0.0 }; }
     else if n == 3 { let bad = "jup" + "m"; this.res = if input.held(bad) { 1.0 } else { 0.0 }; }
     else if n == 4 { this.res = if input.held("JUMP") { 1.0 } else { 0.0 }; }
+    else if n == 5 { this.res = input.mouse_x(); }
+    else if n == 6 { this.res = input.mouse_y(); }
+    else if n == 7 { this.res = input.last_key(); }
+    else if n == 8 { this.res = if input.any_key_pressed() { 1.0 } else { 0.0 }; }
+    else if n == 9 { this.res = input.binding("jump"); }
+    else if n == 10 { input.bind("jump", 75.0); }
+    else if n == 11 { input.bind("jump", 0.0); }
+    else if n == 12 { this.res = if input.mouse_pressed("left") { 1.0 } else { 0.0 }; }
+    else if n == 13 { this.res = if input.mouse_released("right") { 1.0 } else { 0.0 }; }
+    else if n == 14 { this.res = if input.mouse_held("left") { 1.0 } else { 0.0 }; }
+    else if n == 15 { let bad = "ba" + "d"; this.res = if input.mouse_pressed(bad) { 1.0 } else { 0.0 }; }
 }
 "#;
 
@@ -101,6 +112,7 @@ fn the_readers_see_the_latched_frame() {
         held: Action::Jump.bit(),
         pressed: Action::Jump.bit(),
         released: 0,
+        ..InputFrame::EMPTY
     });
     user(&g.def, &rules, &scripts, &mut w, me, 0).expect("held");
     assert_eq!(res(&w, me), 1.0, "jump is held");
@@ -113,6 +125,7 @@ fn the_readers_see_the_latched_frame() {
         held: 0,
         pressed: 0,
         released: Action::Jump.bit(),
+        ..InputFrame::EMPTY
     });
     user(&g.def, &rules, &scripts, &mut w, me, 2).expect("released");
     assert_eq!(res(&w, me), 1.0, "jump was released this tick");
@@ -131,6 +144,7 @@ fn the_readers_do_not_consume_the_direct_latch() {
         held: Action::Jump.bit(),
         pressed: Action::Jump.bit(),
         released: 0,
+        ..InputFrame::EMPTY
     });
     user(&g.def, &rules, &scripts, &mut w, me, 0).expect("held");
     user(&g.def, &rules, &scripts, &mut w, me, 1).expect("pressed");
@@ -152,6 +166,7 @@ fn an_unknown_action_is_an_error_that_lists_every_action() {
         held: Action::Jump.bit(),
         pressed: 0,
         released: 0,
+        ..InputFrame::EMPTY
     });
     let e = user(&g.def, &rules, &scripts, &mut w, me, 3).expect_err("jupm is no action");
     assert!(e.contains("unknown input action \"jupm\""), "{e}");
@@ -200,5 +215,97 @@ fn a_fresh_world_has_no_action_down() {
     for n in 0..=2 {
         user(&g.def, &rules, &scripts, &mut w, me, n).expect("read");
         assert_eq!(res(&w, me), 0.0);
+    }
+}
+
+/// #1954: the raw-key and mouse readers see the frame the client built, in the same room space
+/// as `this.x`/`this.y`. They are readers: the frame and the direct latch are unchanged.
+#[test]
+fn the_mouse_and_raw_key_readers_see_the_frame() {
+    let (g, rules, scripts) = scripted();
+    let mut w = World::new(g.play, 1);
+    let me = spawn(&g, &rules, &scripts, &mut w);
+    let mut keys = [0u64; KEY_WORDS];
+    keys[75 / 64] |= 1u64 << (75 % 64);
+    w.input.latch(InputFrame {
+        keys_pressed: keys,
+        last_key: 75,
+        mouse_x: 120,
+        mouse_y: 45,
+        mouse_down: MouseButton::Left.bit(),
+        mouse_pressed: MouseButton::Left.bit(),
+        mouse_released: MouseButton::Right.bit(),
+        ..InputFrame::EMPTY
+    });
+    for (n, expected) in [
+        (5, 120.0),
+        (6, 45.0),
+        (7, 75.0),
+        (8, 1.0),
+        (12, 1.0),
+        (13, 1.0),
+        (14, 1.0),
+    ] {
+        user(&g.def, &rules, &scripts, &mut w, me, n).expect("read");
+        assert_eq!(res(&w, me), expected, "user({n})");
+    }
+    // A bad computed button is a runtime error that lists the buttons.
+    let e = user(&g.def, &rules, &scripts, &mut w, me, 15).expect_err("no such button");
+    assert!(e.contains("unknown mouse button \"bad\""), "{e}");
+    for b in MouseButton::ALL {
+        assert!(e.contains(b.name()), "the error lists `{}`: {e}", b.name());
+    }
+}
+
+/// #1954: `input.binding` reads the key an action has (the engine default until a script binds
+/// one) and `input.bind` sets the package's key. Row 0 derives the action from the raw key.
+#[test]
+fn binding_reads_the_key_and_bind_sets_the_packages_key() {
+    let (g, rules, scripts) = scripted();
+    let mut w = World::new(g.play, 1);
+    let me = spawn(&g, &rules, &scripts, &mut w);
+    user(&g.def, &rules, &scripts, &mut w, me, 9).expect("read binding");
+    assert_eq!(res(&w, me), f64::from(vk::SHIFT), "jump defaults to Shift");
+    user(&g.def, &rules, &scripts, &mut w, me, 10).expect("bind");
+    assert_eq!(w.input_bindings.key(Action::Jump), Some(75));
+    user(&g.def, &rules, &scripts, &mut w, me, 9).expect("read binding");
+    assert_eq!(res(&w, me), 75.0, "the script binding wins");
+    user(&g.def, &rules, &scripts, &mut w, me, 11).expect("clear");
+    assert_eq!(w.input_bindings.key(Action::Jump), Some(vk::SHIFT));
+    assert!(!w.input_bindings.is_bound(Action::Jump), "0 gives it back");
+}
+
+/// The validator refuses a literal action or button that names nothing for the new functions.
+#[test]
+fn the_validator_refuses_unknown_binding_and_button_names() {
+    let (mut g, _, _) = scripted();
+    for (src, needle) in [
+        (
+            "fn step() { input.bind(\"jupm\", 75.0); }",
+            "unknown input action",
+        ),
+        (
+            "fn step() { let k = input.binding(\"jupm\"); }",
+            "unknown input action",
+        ),
+        (
+            "fn step() { if input.mouse_held(\"mid\") { } }",
+            "unknown mouse button",
+        ),
+        (
+            "fn step() { if input.mouse_pressed(\"mid\") { } }",
+            "unknown mouse button",
+        ),
+        (
+            "fn step() { if input.mouse_released(\"mid\") { } }",
+            "unknown mouse button",
+        ),
+    ] {
+        g.def.scripts[0].source = src.into();
+        let issues = validate(&g.def);
+        assert!(
+            issues.iter().any(|i| i.message.contains(needle)),
+            "{src}: {issues:?}"
+        );
     }
 }

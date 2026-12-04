@@ -515,7 +515,7 @@ impl Plugin for ViewPlugin {
             .add_systems(OnExit(AppScreen::Run), leave.in_set(RunSteps::Core))
             .add_systems(
                 RunFixedMainLoop,
-                (collect_input, collect_pad)
+                (collect_input, collect_pad, collect_mouse)
                     .in_set(RunFixedMainLoopSystems::BeforeFixedMainLoop)
                     .run_if(in_state(AppScreen::Run)),
             )
@@ -837,6 +837,38 @@ fn collect_input(keys: Res<ButtonInput<KeyCode>>, mut collector: ResMut<Collecto
     }
     for key in keys.get_just_released().filter_map(|k| key_code(*k)) {
         collector.release(key);
+    }
+}
+
+/// Feeds the cursor and the mouse buttons to the collector (#1954). The cursor is mapped through
+/// the game camera into room pixels, the space the sim's `mouse_x`/`mouse_y` use. A cursor outside
+/// the window keeps its last room position.
+fn collect_mouse(
+    window: Single<&Window, With<bevy::window::PrimaryWindow>>,
+    camera: Single<(&Camera, &GlobalTransform), With<GameCamera>>,
+    room: Res<RoomSize>,
+    buttons: Res<ButtonInput<bevy::input::mouse::MouseButton>>,
+    mut collector: ResMut<Collector>,
+) {
+    let (camera, transform) = *camera;
+    if let Some(cursor) = window.cursor_position()
+        && let Ok(world) = camera.viewport_to_world_2d(transform, cursor)
+    {
+        let x = world.x + room.0.x / 2.0;
+        let y = room.0.y / 2.0 - world.y;
+        collector.set_mouse_position(x.round() as i32, y.round() as i32);
+    }
+    use bevy::input::mouse::MouseButton as BevyButton;
+    for (button, sim_button) in [
+        (BevyButton::Left, iwbtg_sim::input::MouseButton::Left),
+        (BevyButton::Right, iwbtg_sim::input::MouseButton::Right),
+    ] {
+        collector.set_mouse_button(
+            sim_button,
+            buttons.pressed(button),
+            buttons.just_pressed(button),
+            buttons.just_released(button),
+        );
     }
 }
 

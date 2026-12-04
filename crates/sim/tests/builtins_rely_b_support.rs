@@ -128,6 +128,7 @@ pub(crate) fn frame(w: &mut World, pressed: &[Action]) {
         held: bits,
         pressed: bits,
         released: 0,
+        ..InputFrame::EMPTY
     });
 }
 
