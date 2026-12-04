@@ -5,8 +5,9 @@ name: Release
 # the workflow can be validated without publishing anything.
 #
 # The public repository holds no game. The five starter games (#51, picked by an agent at release
-# time) come from the private games repository; that step is the remaining box on #71. No installer is built:
-# the artifact is a zip the user extracts and runs.
+# time) come from the private games repository; that step is the remaining box on #71. Windows also
+# ships a per-user installer that registers `.iwbz` with the shell (#647); Linux ships the desktop
+# file, shared-mime-info entry and `install.sh` in its zip.
 on:
   push:
     tags: ['v*']
@@ -56,6 +57,11 @@ jobs:
           else
             cp target/release/iwbtg-client "$stage/"
           fi
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            # .iwbz file association for this user's desktop (#647).
+            cp packaging/linux/iwbtg-client.desktop packaging/linux/iwbtg-collection.xml \
+              packaging/linux/install.sh "$stage/"
+          fi
           cargo about generate --locked -c docs/legal/about.toml --output-file "$stage/THIRD_PARTY_LICENSES" docs/legal/about.hbs
           cp NOTICE LICENSE "$stage/"
           cp docs/legal/licenses/*.txt "$stage/LICENSES/"
@@ -65,6 +71,12 @@ jobs:
 
           Run:  iwbtg-client <game>.iwbz   (or with no argument: the main menu on this folder)
 
+          Windows: run IWBTG-Collection-setup.exe (a separate download beside this zip) to
+          register .iwbz: double-clicking a package then opens it, or hands it to the client
+          already running.
+
+          Linux: run  sh install.sh  in this folder once to register .iwbz with your desktop.
+
           On Linux the binary needs the usual windowing and
           audio libraries (Wayland or X11, libxkbcommon, libxcursor, libxi, libxrandr, libudev,
           libasound); install your distribution's equivalents.
@@ -72,6 +84,18 @@ jobs:
           Licences: LICENSE (this project), NOTICE (fonts and game content),
           THIRD_PARTY_LICENSES (Rust crates) and LICENSES/ (licence texts).
           TXT
+      - name: Build the Windows installer
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          ARTIFACT: ${{ matrix.artifact }}
+          APP_VERSION: ${{ startsWith(github.ref, 'refs/tags/') && github.ref_name || 'development' }}
+        run: |
+          $stage = (Resolve-Path "dist\$env:ARTIFACT").Path
+          $output = (Resolve-Path "dist").Path
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" `
+            "/DStage=$stage" "/DOutputDir=$output" "/DAppVersion=$env:APP_VERSION" `
+            "packaging/windows/iwbtg-client.iss"
       - name: Pack the release zip
         shell: bash
         env:
@@ -85,7 +109,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
-          path: dist/${{ matrix.artifact }}.zip
+          path: |
+            dist/${{ matrix.artifact }}.zip
+            dist/IWBTG-Collection-setup.exe
+          # The installer exists on Windows only.
+          if-no-files-found: ignore
           # Long enough to inspect a dispatch run; a tag also publishes the same zip.
           retention-days: 7
 
@@ -110,4 +138,4 @@ jobs:
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --generate-notes
-          gh release upload "$tag" dist/*.zip --clobber
+          gh release upload "$tag" dist/*.zip dist/*.exe --clobber

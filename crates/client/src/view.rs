@@ -290,9 +290,9 @@ impl std::str::FromStr for FrameCap {
     }
 }
 
-/// Frames blend between the last two ticks with `--interpolate`. Off by default: the originals
-/// draw every step, so a blended frame shows positions the game never had. `pos` is where each
-/// instance was before the last tick.
+/// Frames blend between the last two ticks when the render option is on (`[display] interpolate`
+/// or `--interpolate`). Off by default: the originals draw every step, so a blended frame shows
+/// positions the game never had. `pos` is where each instance was before the last tick.
 #[derive(Resource, Default)]
 pub(crate) struct Previous {
     on: bool,
@@ -318,6 +318,30 @@ fn blend(prev: Option<(f64, f64)>, cur: (f64, f64), alpha: f64) -> (f64, f64) {
             (px + (cur.0 - px) * alpha, py + (cur.1 - py) * alpha)
         }
         _ => cur,
+    }
+}
+
+/// The room position of every live instance, the render state interpolation starts from.
+fn positions(world: &iwbtg_sim::world::World) -> BTreeMap<InstId, (f64, f64)> {
+    world
+        .instances()
+        .iter()
+        .filter(|i| i.alive)
+        .map(|i| (i.id, (i.m.x().get(), i.m.y().get())))
+        .collect()
+}
+
+/// The drawn position of an instance this frame: its place after the tick, or `alpha` of the way
+/// from where it was before it when interpolation is on. Off draws the tick exactly.
+fn drawn_position(previous: &Previous, id: InstId, cur: (f64, f64), same_room: bool) -> (f64, f64) {
+    if previous.on {
+        blend(
+            previous.pos.get(&id).copied().filter(|_| same_room),
+            cur,
+            previous.alpha,
+        )
+    } else {
+        cur
     }
 }
 
@@ -389,8 +413,9 @@ pub struct ViewArgs {
     /// ticks at the game's rate either way.
     #[arg(long, value_name = "FPS")]
     pub fps: Option<FrameCap>,
-    /// Blend frames between the last two ticks for smoother motion on fast displays. Off by
-    /// default: the originals draw every step, so a blended frame shows positions the game never had.
+    /// Blend frames between the last two ticks for smoother motion on fast displays, as if
+    /// `[display] interpolate` in the settings file were on for this run. Off by default: the
+    /// originals draw every step, so a blended frame shows positions the game never had.
     #[arg(long)]
     pub interpolate: bool,
     /// Play Time Attack (the stripped, ranked mode): always a new game, never the save file
@@ -709,6 +734,8 @@ pub(crate) fn build(
     } = args;
     // `--fps` for this run, else the settings' frame limit (#1664).
     let cap = cap.unwrap_or_else(|| FrameCap::from_setting(crate::settings::get().frame_limit));
+    // The flag forces interpolation on for one run; the declared option is the default (#1194).
+    let interpolate = interpolate || crate::settings::get().interpolate;
     let view = ViewPlugin {
         ranked,
         fresh_seed: true,
@@ -1068,12 +1095,7 @@ pub(crate) fn tick(
             .def()
             .room(world.room)
             .map(|d| view_of(world, Vec2::new(d.width as f32, d.height as f32)));
-        previous.pos = world
-            .instances()
-            .iter()
-            .filter(|i| i.alive)
-            .map(|i| (i.id, (i.m.x().get(), i.m.y().get())))
-            .collect();
+        previous.pos = positions(world);
         if let (Some(draw), Some(clock)) = (phases.as_deref_mut(), clock) {
             draw.snapshot += clock.elapsed().as_secs_f64();
         }
@@ -1207,7 +1229,6 @@ fn sync_instances(
     let Some(textures) = textures else { return };
     let def = game.sim.def();
     let world = game.sim.world();
-    let alpha = previous.alpha;
     let same_room = previous.room == Some(world.room);
     let stamp = drawn.stamp.wrapping_add(1);
     drawn.stamp = stamp;
@@ -1238,15 +1259,7 @@ fn sync_instances(
         let frame = u32::from(inst.img.subimage(sprite_def.frames).unwrap_or(0));
         let cur = (inst.m.x().get(), inst.m.y().get());
         let blend_clock = (previous.on && phases.is_some()).then(Instant::now);
-        let (px, py) = if previous.on {
-            blend(
-                previous.pos.get(&inst.id).copied().filter(|_| same_room),
-                cur,
-                alpha,
-            )
-        } else {
-            cur
-        };
+        let (px, py) = drawn_position(&previous, inst.id, cur, same_room);
         if let (Some(draw), Some(clock)) = (phases.as_deref_mut(), blend_clock) {
             draw.blend += clock.elapsed().as_secs_f64();
         }
@@ -1492,6 +1505,66 @@ mod tests {
         assert_eq!(blend(Some((0.0, 0.0)), (10.0, 20.0), 0.0), (0.0, 0.0));
         assert_eq!(blend(None, (10.0, 20.0), 0.5), (10.0, 20.0));
         assert_eq!(blend(Some((0.0, 0.0)), (300.0, 0.0), 0.5), (300.0, 0.0));
+    }
+
+    /// Off draws the tick exactly; on blends by the fixed clock's overstep fraction (#1194).
+    #[test]
+    fn interpolation_off_draws_the_tick_exactly_and_on_blends_by_the_clock_fraction() {
+        use bevy::ecs::system::RunSystemOnce;
+        let id = InstId(1);
+        let cur = (20.0, 8.0);
+        let mut fixed = Time::<Fixed>::from_hz(50.0);
+        fixed.accumulate_overstep(Duration::from_millis(5));
+        let mut world = World::new();
+        world.insert_resource(fixed);
+        world.init_resource::<Previous>();
+        world.resource_mut::<Previous>().on = true;
+        world.resource_mut::<Previous>().pos.insert(id, (0.0, 0.0));
+        world.run_system_once(set_alpha).unwrap();
+        let previous = world.resource::<Previous>();
+        assert_eq!(previous.alpha, 0.25, "5 ms into a 20 ms tick");
+        assert_eq!(
+            drawn_position(previous, id, cur, true),
+            (5.0, 2.0),
+            "a quarter of the way there"
+        );
+        world.resource_mut::<Previous>().on = false;
+        assert_eq!(
+            drawn_position(world.resource::<Previous>(), id, cur, true),
+            cur,
+            "off draws the last tick exactly"
+        );
+    }
+
+    /// Snapshotting the positions for interpolation reads the sim and writes nothing, so the
+    /// state hash of a run that remembers them is the same as one that does not (#1194).
+    #[test]
+    fn interpolation_leaves_the_state_hash_unchanged() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
+        let pkg = crate::package::open(&dir, false).unwrap();
+        let run = |remember: bool| {
+            let options = SimOptions {
+                start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
+                seed: 0,
+                dll_mode: DllMode::Model,
+                mode: iwbtg_sim::stripped::PlayMode::Original,
+                map: None,
+            };
+            let prepared = Sim::prepare(&pkg.def).unwrap();
+            let mut sim = Sim::new_prepared(Arc::clone(&pkg.def), options, &prepared).unwrap();
+            let mut remembered = 0;
+            for _ in 0..30 {
+                if remember {
+                    remembered = positions(sim.world()).len();
+                }
+                sim.step(iwbtg_sim::input::InputFrame::EMPTY);
+            }
+            (remembered, sim.state_hash())
+        };
+        let (remembered, on) = run(true);
+        let (_, off) = run(false);
+        assert!(remembered > 0, "there were instances to remember");
+        assert_eq!(on, off);
     }
 
     #[test]

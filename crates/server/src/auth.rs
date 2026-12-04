@@ -20,7 +20,8 @@
 //!
 //! Passwords are Argon2id at the documented OWASP parameters (m=19456 KiB, t=2, p=1) and only the
 //! PHC string is stored. Hashing runs on a blocking worker: it is deliberately expensive, and the
-//! async runtime must keep serving the other requests meanwhile.
+//! async runtime must keep serving the other requests meanwhile. A password of 8-14 characters is
+//! accepted only when it is not in the committed breach list (#1475); 15 or more needs no check.
 //!
 //! A sign-in creates a new session: 32 random bytes are the opaque token, only its SHA-256 is
 //! stored, and the row expires after 30 days. A sign-out deletes the row and clears the cookie;
@@ -75,11 +76,15 @@ const ARGON2_M_COST: u32 = 19_456;
 const ARGON2_T_COST: u32 = 2;
 const ARGON2_P_COST: u32 = 1;
 
-/// The documented minimum is 15 characters, or 8 plus a breached-password check. No breach list
-/// exists yet, so the safe branch applies and 15 is the floor. The upper bound caps the work a
-/// hostile request can ask for.
-const MIN_PASSWORD_CHARS: usize = 15;
+/// The documented minimum is 15 characters, or 8 plus a breached-password check (#1475). The
+/// upper bound caps the work a hostile request can ask for.
+const MIN_PASSWORD_CHARS: usize = 8;
+const STRONG_PASSWORD_CHARS: usize = 15;
 const MAX_PASSWORD_BYTES: usize = 1024;
+
+/// A committed breach list, so registration makes no third-party request with the password or its
+/// hash: the Probable-Wordlists v2 top 12,000, lowercase, entries of 8-14 characters only.
+const BREACHED_PASSWORDS: &str = include_str!("breached_passwords.txt");
 
 /// A valid salt for the timing-equalizing hash of an unknown account. It is never stored.
 const DUMMY_SALT: &str = "c29tZXNhbHRzb21lc2FsdA";
@@ -996,7 +1001,8 @@ fn render_register(error: Option<&str>, csrf: &str) -> String {
          <input id=\"email\" name=\"email\" type=\"email\" autocomplete=\"email\">\
          <label for=\"password\">Password</label>\
          <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"new-password\" \
-         required minlength=\"15\"><p class=\"hint\">At least 15 characters.</p>\
+         required minlength=\"8\"><p class=\"hint\">At least 15 characters, or 8 if not a known \
+         breached password.</p>\
          <button type=\"submit\">Create account</button></form>\
          <p>Already registered? <a href=\"/login\">Sign in</a>.</p>"
     );
@@ -1071,7 +1077,8 @@ fn render_reset_code(error: Option<&str>, csrf: &str) -> String {
          pattern=\"[0-9]{{6}}\" required>\
          <label for=\"password\">New password</label>\
          <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"new-password\" \
-         required minlength=\"15\"><p class=\"hint\">At least 15 characters.</p>\
+         required minlength=\"8\"><p class=\"hint\">At least 15 characters, or 8 if not a known \
+         breached password.</p>\
          <button type=\"submit\">Set new password</button></form>\
          <p>Need a code? <a href=\"/reset\">Request one</a>.</p>"
     );
@@ -1226,15 +1233,36 @@ fn normalize_email(raw: Option<&str>) -> Result<Option<String>, AuthError> {
     Ok(Some(email))
 }
 
-/// The documented minimum, with a cap so a huge body cannot turn into a long Argon2 run.
+/// The documented rule, with a cap so a huge body cannot turn into a long Argon2 run.
+///
+/// 15 or more characters is always accepted; 8-14 only when the password is not in the breach
+/// list. A hit answers the same JSON `400` as the length rule and never echoes the password
+/// (#1475).
 fn validate_password(password: &str) -> Result<(), AuthError> {
-    if password.chars().count() < MIN_PASSWORD_CHARS {
-        return Err(AuthError::BadRequest("password must be at least 15 characters"));
-    }
     if password.len() > MAX_PASSWORD_BYTES {
         return Err(AuthError::BadRequest("password is too long"));
     }
+    let length = password.chars().count();
+    if length < MIN_PASSWORD_CHARS {
+        return Err(AuthError::BadRequest(
+            "password must be at least 15 characters, or 8 if it is not a known breached password",
+        ));
+    }
+    if length < STRONG_PASSWORD_CHARS && is_breached_password(password) {
+        return Err(AuthError::BadRequest(
+            "password is a known breached password; use 15 characters or more, or a different one",
+        ));
+    }
     Ok(())
+}
+
+/// Whether the password is in the committed breach list, ignoring case.
+fn is_breached_password(password: &str) -> bool {
+    let password = password.to_lowercase();
+    BREACHED_PASSWORDS
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .any(|line| line == password)
 }
 
 /// Argon2id at the documented parameters.
@@ -1852,8 +1880,8 @@ fn render_oidc_password(error: Option<&str>, csrf: &str) -> String {
          <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
          <label for=\"password\">Password <span class=\"hint\">(optional)</span></label>\
          <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"new-password\">\
-         <p class=\"hint\">At least 15 characters. Skip it to sign in to the client with the \
-         device code instead.</p>\
+         <p class=\"hint\">At least 15 characters, or 8 if not a known breached password. Skip it \
+         to sign in to the client with the device code instead.</p>\
          <button type=\"submit\" name=\"action\" value=\"save\">Save password</button>\
          <button type=\"submit\" name=\"action\" value=\"skip\" formnovalidate>Skip for now</button>\
          </form>"
@@ -1928,9 +1956,18 @@ mod tests {
     }
 
     #[test]
-    fn passwords_need_fifteen_characters_and_are_capped() {
-        assert!(validate_password("fourteen chars").is_err());
-        assert!(validate_password("fifteen chars!!").is_ok());
+    fn passwords_of_eight_to_fourteen_need_a_clean_breach_check() {
+        assert!(validate_password("seven77").is_err());
+        assert!(validate_password("cleanpass8").is_ok());
+        assert!(validate_password("password123").is_err());
+        assert!(
+            validate_password("PASSWORD123").is_err(),
+            "the check ignores case"
+        );
+        assert!(
+            validate_password("password123456789").is_ok(),
+            "15+ needs no check"
+        );
         assert!(validate_password(&"x".repeat(1025)).is_err());
     }
 

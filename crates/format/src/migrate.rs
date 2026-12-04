@@ -10,9 +10,9 @@
 //! writes down what the package already plays under, it never chooses a behavior. `pkg upgrade`
 //! loads the rewritten files again and requires the same `GameDef`.
 //!
-//! The gameplay hash is not part of a step. Whether an upgraded package keeps its
-//! `gameplay_hash` is #928: the canonical form the hash reads can call [`upgrade_manifest`] on a
-//! format-0 manifest (or normalize a newer one back), without touching the steps.
+//! The gameplay hash is not part of a step: the hash reads `game.toml` in one canonical,
+//! format-0 spelling whatever its `format` ([`crate::load::gameplay_hash`]), so an upgraded
+//! package keeps its hash (#928).
 
 use toml_edit::{DocumentMut, Item, Key, Table, value};
 

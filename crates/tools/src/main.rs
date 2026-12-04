@@ -259,6 +259,9 @@ enum PkgCommand {
         #[arg(long)]
         check: bool,
     },
+    /// Bakes the optional `[collider]` table of every sprite sidecar from its PNG art.
+    #[command(subcommand)]
+    Collider(ColliderCommand),
     /// Rewrites a package folder to the current format (docs/format/v1.md); the game plays the same.
     Upgrade {
         /// Package folder.
@@ -291,6 +294,18 @@ enum PkgCommand {
         /// Load converter output: unmapped script kinds become inert.
         #[arg(long)]
         trace_mode: bool,
+    },
+}
+
+#[derive(Subcommand)]
+enum ColliderCommand {
+    /// Writes or refreshes `[collider]` in every `sprites/<id>.toml` from the sprite's PNG art.
+    Bake {
+        /// Package folder.
+        pkg: PathBuf,
+        /// Change nothing: list a missing or stale table and exit 1 if there is one.
+        #[arg(long)]
+        check: bool,
     },
 }
 
@@ -438,6 +453,17 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
         Command::Pkg(PkgCommand::Fmt { pkg, check }) => pkg_cmd(&pkg, |files, out| {
             iwbtg_format::pkg_cmd::fmt(&pkg, files, check, out)
         }),
+        Command::Pkg(PkgCommand::Collider(ColliderCommand::Bake { pkg, check })) => {
+            if pack_cmd::is_iwbz(&pkg) {
+                return Err(ToolError::Message(format!(
+                    "{}: bake the collider in the package folder, then pack it again",
+                    pkg.display()
+                )));
+            }
+            pkg_cmd(&pkg, |files, out| {
+                iwbtg_format::pkg_cmd::collider_bake(&pkg, files, check, out)
+            })
+        }
         Command::Pkg(PkgCommand::Upgrade {
             pkg,
             check,

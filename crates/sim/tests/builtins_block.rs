@@ -1,4 +1,4 @@
-//! block: the overrides, the visual collider and the slip and blood sticks.
+//! block: the overrides, the visual collider and the slip, slide and blood sticks.
 
 use iwbtg_sim::builtins;
 use iwbtg_sim::def::{Builtin, ParamValue};
@@ -73,4 +73,16 @@ fn block_slip_and_blood_sticks_are_readable() {
     assert_eq!(builtins::block::slip_of(&w, plain), r(0.0));
     assert!(builtins::block::blood_sticks(&w, ice));
     assert!(!builtins::block::blood_sticks(&w, plain));
+}
+
+#[test]
+fn block_slide_is_readable_and_must_be_a_real() {
+    let g = game(|_, _| vec![], |_| {});
+    let mut w = World::new(g.room, 1);
+    let slide = spawn_at(&g, &mut w, g.block, 0.0, 0.0, params(&[("slide", real(2.0))]));
+    let plain = spawn(&g, &mut w, g.block, 32.0, 0.0);
+    assert_eq!(builtins::block::slide_of(&w, slide), r(2.0));
+    assert_eq!(builtins::block::slide_of(&w, plain), r(0.0));
+    let p = params(&[("slide", ParamValue::Bool(true))]);
+    assert!(builtins::init_state(Builtin::Block, &p).is_err());
 }

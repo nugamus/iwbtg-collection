@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=IWBTG Collection
+Comment=Play I Wanna Be The Guy fangames
+Exec="@EXE@" %f
+MimeType=application/x-iwbz;
+Terminal=false
+Categories=Game;
+StartupNotify=true
