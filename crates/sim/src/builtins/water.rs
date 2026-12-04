@@ -36,9 +36,8 @@
 //! - `destroy_outside_room` (mizu01 Outside Room): the instance is destroyed once its box is
 //!   completely outside the room (the run-time copies from object879 and object924 drift out).
 //!
-//! The spinning water's collision needs its precise mask at any angle, which the sim rejects
-//! (C3, `collide/xform.rs`; research#16, #630): a turned water with a sprite stops the run with
-//! `Unsupported` the first time its mask is placed.
+//! The spinning water's collision uses its precise mask at any angle, the general pixel mapping
+//! (C3, `collide/xform.rs`; research#140, #630).
 
 use serde::{Deserialize, Serialize};
 

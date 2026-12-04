@@ -7,22 +7,21 @@
 //!
 //! Default (engine_rev 0):
 //!
-//! - **Mirror** (C4): a pixel at offset `d` from the origin goes to `-d` (Confirmed (recorder)
-//!   for the kid's rectangle mask; the precise mask under mirror is still UNKNOWN).
-//! - **Rotation** (C3): multiples of 90 degrees rotate pixel offsets exactly, counter-clockwise
-//!   on screen, `(u, v) -> (u cos a + v sin a, -u sin a + v cos a)`. This is the corner rule the
-//!   spec Confirms (recorder) for rotated bboxes (wanna mask-rotate.csv). OpenGMK's rotated
-//!   precise spike masks are not exact rotations (544, 539, 544 and 538 pixels at 0, 180, 90 and
-//!   270 degrees, kaenbyou famb-spike-mask-a), so precise pixels under rotation stay UNKNOWN.
-//!   Any other angle is `SimError::Unsupported` in engine_rev 0.
-//! - **Scale** other than ±1 (C3, Design): a room pixel at offset `u` samples the sprite pixel
-//!   `floor(u / |scale|)`, and the box is exactly the set of offsets that sample inside the
-//!   mask. Scale 0 has no pixels. Order: scale and mirror first, then rotation.
+//! - **Precise pixels at any angle and scale** (C3, Confirmed (recorder): kaenbyou rot-mask-a/b,
+//!   famb-spike-mask-a/d, wanna mask-rotate.csv): [`map_pixel`] rotates the room offset, divides
+//!   by the scale, adds the origin and floors, all in binary64, with no quarter-turn shortcut.
+//!   `xf.at` is `round(x)`/`round(y)` (ties to even), and the caller clips to the reported box.
+//! - **Boxes** ([`offset_box`]): scale and mirror first, then rotation, so the corner rule the
+//!   spec Confirms (recorder) holds (poronkusema t-col-09, wanna mask-rotate.csv). Only
+//!   multiples of 90 degrees are exact; any other angle is `SimError::Unsupported` for a
+//!   rectangle mask.
+//! - **Scale** other than ±1 in a box: a room offset `u` samples the sprite pixel
+//!   `floor(u / |scale|)`. Scale 0 covers no pixels (and a precise mask at scale 0 has none).
 //!
 
 use crate::def::IRect;
 use crate::error::SimError;
-use crate::num::{Real, to_int_trunc};
+use crate::num::{Real, dcos, dsin, to_int_trunc};
 
 /// Placement transform of one mask: integer origin in room space, sprite origin, scale, angle.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -43,7 +42,7 @@ pub struct Xform {
 type Span = (i64, i64);
 
 /// Counter-clockwise quarter turns for an angle that is an exact multiple of 90 degrees.
-/// Any other angle is `Unsupported` (C3).
+/// Any other angle is `Unsupported` (C3): only a rectangle's box needs this.
 pub fn quarter_turns(angle: Real) -> Result<u8, SimError> {
     if !angle.is_finite() {
         return Err(SimError::non_finite("image_angle"));
@@ -56,7 +55,7 @@ pub fn quarter_turns(angle: Real) -> Result<u8, SimError> {
         r if r == Real::new(180.0) => Ok(2),
         r if r == Real::new(270.0) => Ok(3),
         _ => Err(SimError::unsupported(format!(
-            "collision mask at image_angle {angle} (only multiples of 90 degrees; C3, MASK-ROTATE)"
+            "rectangle collision mask at image_angle {angle} (only multiples of 90 degrees; C3, MASK-ROTATE)"
         ))),
     }
 }
@@ -120,24 +119,6 @@ fn axis_range(lo: i64, hi: i64, scale: Real) -> Result<Option<(i64, i64)>, SimEr
     }
 }
 
-/// The sprite offset a room offset `u` samples on one axis (inverse of [`axis_range`]), or
-/// `None` for scale 0.
-fn axis_sample(u: i64, scale: Real) -> Result<Option<i64>, SimError> {
-    if !scale.is_finite() {
-        return Err(SimError::non_finite("image scale"));
-    }
-    let s = scale.get();
-    if s == 0.0 {
-        return Ok(None);
-    }
-    let u = if s < 0.0 { neg(u)? } else { u };
-    if unit(scale) {
-        return Ok(Some(u));
-    }
-    let v = (u as f64 / s.abs()).floor();
-    Ok(Some(int_of(v, "scaled mask sample")?))
-}
-
 /// Rotates an offset box by `turns` quarter turns counter-clockwise on screen.
 fn rotate_box(x: Span, y: Span, turns: u8) -> Result<(Span, Span), SimError> {
     Ok(match turns {
@@ -193,24 +174,47 @@ pub fn map_box(b: IRect, xf: &Xform) -> Result<IRect, SimError> {
 
 /// The sprite-space pixel that a room pixel samples, or `None` when no sprite pixel maps there
 /// (scale 0). The caller checks the result against the mask's box.
+///
+/// "Precise masks at any angle and scale" (CLONE_SPEC collision, Confirmed (recorder)):
+/// `u = (dx cos a - dy sin a) / xscale + origin_x`, the same for `v`, then `floor`, with
+/// `(dx, dy) = (px, py) - (round(x), round(y))` and cos/sin in binary64. There is no
+/// quarter-turn shortcut: at 180 and 270 degrees the sine is a tiny non-zero residue.
 pub fn map_pixel(x: i64, y: i64, xf: &Xform) -> Result<Option<(i64, i64)>, SimError> {
-    let turns = quarter_turns(xf.angle)?;
+    if !xf.angle.is_finite() {
+        return Err(SimError::non_finite("image_angle"));
+    }
     let dx = sub(x, xf.at.0)?;
     let dy = sub(y, xf.at.1)?;
-    // Inverse of rotate_box.
-    let (u, v) = match turns {
-        1 => (neg(dy)?, dx),
-        2 => (neg(dx)?, neg(dy)?),
-        3 => (dy, neg(dx)?),
-        _ => (dx, dy),
-    };
-    let (Some(su), Some(sv)) = (axis_sample(u, xf.xscale)?, axis_sample(v, xf.yscale)?) else {
+    let (c, s) = (dcos(xf.angle), dsin(xf.angle));
+    let u = real(dx) * c - real(dy) * s;
+    let v = real(dx) * s + real(dy) * c;
+    let (Some(su), Some(sv)) = (
+        sprite_coord(u, xf.xscale, xf.origin.0)?,
+        sprite_coord(v, xf.yscale, xf.origin.1)?,
+    ) else {
         return Ok(None);
     };
-    Ok(Some((
-        add(su, i64::from(xf.origin.0))?,
-        add(sv, i64::from(xf.origin.1))?,
-    )))
+    Ok(Some((su, sv)))
+}
+
+/// `floor(rotated / scale + origin)`; `None` when the scale is 0 (no pixels). The origin is
+/// added before the floor: at a quarter turn the rotated value is a tiny residue, and it
+/// absorbs or crosses the integer at the origin's exponent, not at zero.
+fn sprite_coord(rotated: Real, scale: Real, origin: i32) -> Result<Option<i64>, SimError> {
+    if !scale.is_finite() {
+        return Err(SimError::non_finite("image scale"));
+    }
+    if scale.get() == 0.0 {
+        return Ok(None);
+    }
+    let at_origin = rotated / scale + real(i64::from(origin));
+    int_of(at_origin.get().floor(), "scaled mask sample").map(Some)
+}
+
+/// An i64 as a real. Room coordinates are far below 2^53, so this is exact.
+fn real(v: i64) -> Real {
+    #[allow(clippy::cast_precision_loss, reason = "room coordinates are far below 2^53")]
+    Real::new(v as f64)
 }
 
 #[cfg(test)]
@@ -299,29 +303,21 @@ mod tests {
     }
 
     #[test]
-    fn map_pixel_inverts_map_box_corners() {
-        for scale in [
-            (1.0, 1.0),
-            (-1.0, 1.0),
-            (1.0, -1.0),
-            (-1.0, -1.0),
-            (2.0, 0.5),
-            (-0.5, 3.0),
-        ] {
-            for angle in [0.0, 90.0, 180.0, 270.0] {
-                let t = xf(scale, angle);
-                let b = map_box(KID, &t).unwrap();
-                for y in b.top - 2..=b.bottom + 2 {
-                    for x in b.left - 2..=b.right + 2 {
-                        let inside = (b.left..=b.right).contains(&x) && (b.top..=b.bottom).contains(&y);
-                        let (sx, sy) = map_pixel(x, y, &t).unwrap().unwrap();
-                        let hits =
-                            (KID.left..=KID.right).contains(&sx) && (KID.top..=KID.bottom).contains(&sy);
-                        assert_eq!(inside, hits, "scale {scale:?} angle {angle} at ({x}, {y})");
-                    }
-                }
-            }
-        }
+    fn map_pixel_scales_after_rotating() {
+        // Scale applies to the sprite offset before rotation (the reported-bbox corner rule), so
+        // the inverse divides the rotated room offset by the scale.
+        let t = Xform {
+            at: (0, 0),
+            origin: (0, 0),
+            xscale: Real::new(2.0),
+            yscale: Real::ONE,
+            angle: Real::new(90.0),
+        };
+        // (0, 7): u = -7 / 2 floored = -4, v = 7 * cos(90) floored = 0.
+        assert_eq!(map_pixel(0, 7, &t).unwrap(), Some((-4, 0)));
+        // (0, -10): u = 5, but v = -10 * cos(90) is just below 0, so it floors to -1: there is
+        // no exact quarter-turn shortcut (the 180 and 270 degree spike counts prove it).
+        assert_eq!(map_pixel(0, -10, &t).unwrap(), Some((5, -1)));
     }
 
     #[test]

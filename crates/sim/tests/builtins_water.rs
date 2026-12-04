@@ -2,17 +2,20 @@
 //! form and the djump params.
 
 use iwbtg_sim::builtins;
-use iwbtg_sim::def::{Builtin, ClassMask, Params};
+use iwbtg_sim::def::testing::GameDefBuilder;
+use iwbtg_sim::def::{Builtin, ClassMask, EngineKind, GameDef, KindDef, Params, RoomDef};
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::input::InputFrame;
+use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
+use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::test_support::tick;
-use iwbtg_sim::world::{SpawnInit, World};
+use iwbtg_sim::world::{Ctx, SpawnInit, World};
 
 use crate::builtins_playerface_water_support::*;
 
 /// showdown hidariSuityuu02 (kid/yuutu-showdown.md, Spinning water): Create's `image_angle = 1` is the
-/// instance angle, and each tick's Step adds `angle_step` with no wrap. The kind has no sprite
-/// here: a sprite turned off the quarter turns is refused when its mask is placed (C3).
+/// instance angle, and each tick's Step adds `angle_step` with no wrap.
 #[test]
 fn water_angle_step_turns_the_sprite_every_step() {
     for (step, sign) in [(1.0, 1.0), (-1.0, -1.0)] {
@@ -41,6 +44,69 @@ fn water_angle_step_turns_the_sprite_every_step() {
     assert!(
         !g.def.kinds[kind_id(&g, "water").0 as usize].events.step,
         "no Step without a turn"
+    );
+}
+
+/// showdown's spinning water uses a precise mask, so it collides at any image_angle
+/// (CLONE_SPEC collision, "Precise masks at any angle and scale"; research#140, #630). The sprite
+/// is the 32x32 up-spike triangle with a centre origin, like kaenbyou's sprSpikeM.
+#[test]
+fn spinning_water_collides_with_its_precise_mask_at_any_angle() {
+    let mut b = GameDefBuilder::new("water-rotate");
+    let rows = crate::collide_support::spike_rows();
+    let rows: Vec<&str> = rows.iter().map(String::as_str).collect();
+    let water_sprite = b.sprite_bits(&rows, (16, 16));
+    let kid_sprite = b.sprite_rect((11, 21), (5, 12));
+    let mut kd = KindDef::new("kid", Builtin::Inert);
+    kd.classes = ClassMask::KID;
+    kd.sprite = Some(kid_sprite);
+    let kid_kind = b.kind(kd);
+    let mut kd = KindDef::new("water", Builtin::Water);
+    kd.params = params(&[("angle_step", real(1.0))]);
+    kd.sprite = Some(water_sprite);
+    let water_kind = b.kind(kd);
+    let room = b.room(RoomDef::new("r", 800, 608));
+    b.engine_kind(EngineKind::Kid, kid_kind);
+    let mut def: GameDef = b.build().unwrap();
+    for k in &mut def.kinds {
+        k.events = builtins::event_set(k.base, &k.clone());
+    }
+
+    let rules = RunnerRules::default();
+    let scripts = ScriptRuntime::default();
+    let mut w = World::new(room, 1);
+    let mut ctx = Ctx {
+        def: &def,
+        rules: &rules,
+        w: &mut w,
+        scripts: &scripts,
+        sound_model: Some(SoundModel::Stub),
+    };
+    // Angle 1 on Create, +1 each Step: the first collision runs at 2 degrees.
+    let water = ctx
+        .spawn(
+            water_kind,
+            r(336.0),
+            r(304.0),
+            SpawnInit {
+                angle: r(1.0),
+                ..SpawnInit::default()
+            },
+        )
+        .unwrap();
+    let kid = ctx
+        .spawn(kid_kind, r(336.0), r(316.0), SpawnInit::default())
+        .unwrap();
+    ctx.w.get_mut(kid).unwrap().m.set_vspeed(r(9.0)).unwrap();
+    for _ in 0..3 {
+        tick::run_tick(&mut ctx, InputFrame::EMPTY).unwrap();
+    }
+    assert_eq!(ctx.w.get(water).unwrap().img.angle(), r(4.0));
+    // The kid's box touches the triangle's base, so the cap applies every tick.
+    assert_eq!(
+        ctx.w.get(kid).unwrap().m.vspeed(),
+        r(2.0),
+        "the water's fall cap reached the kid at a non-right angle"
     );
 }
 

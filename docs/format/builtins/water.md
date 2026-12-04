@@ -17,6 +17,5 @@ Collision with either kid (one event per kid). In this order: `fall_cap`, then `
 | `ground_jump` | bool | false | Accepted. The full jump from 1 px above the water is the kid's: it tests the class (`water1` allows it, `water2` and `water3` do not), set by the loader. |
 
 OPEN, not done:
-- A water turned off the quarter turns can't collide yet: the sim refuses a mask at an angle that is not a multiple of 90 (C3; research#16, #630), so a spinning water with a sprite stops the run the first time its mask is placed. showdown room044 needs it.
 - NY's `area` edge handling is untested in the recorder (kid-a4-water stayed inside).
 - The double-jump sound is the client's.

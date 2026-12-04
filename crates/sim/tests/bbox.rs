@@ -212,19 +212,31 @@ fn standard_reports_the_one_collider_box() {
     );
 }
 
-/// Plan 12: spike pixel counts. The up triangle has 544 pixels (CLONE_SPEC collision,
-/// Confirmed). Exact right-angle rotation (C3 default) keeps 544 at every angle; OpenGMK's
-/// rotated sprSpikeM has 539 and 538 at 180 and 270 (kaenbyou famb-spike-mask-a), which
-/// this default does not reproduce (UNKNOWN, kept for MASK-ROTATE).
+/// Precise mask pixel counts at any angle and scale (CLONE_SPEC collision, "Precise masks at any
+/// angle and scale", Confirmed (recorder): kaenbyou famb-spike-mask-a and rot-mask-a/b). There is
+/// no quarter-turn shortcut: the binary64 sine residue costs 5 and 6 pixels at 180 and 270, and
+/// other angles resample the triangle (527 at 0.5 and 1, 543 at 30, 540 at 45, 529 at 359).
 #[test]
 fn spike_pixel_counts() {
     let mut g = game(800, 608);
+    let centre = Img::sprite(g.spike_centre_sprite);
+    let outer = Img::sprite(g.spike_sprite);
     let cases = [
-        (Img::sprite(g.spike_sprite), 544),
-        (Img::sprite(g.spike_sprite).xscale(-1.0), 544),
-        (Img::sprite(g.spike_centre_sprite).angle(90.0), 544),
-        (Img::sprite(g.spike_centre_sprite).angle(180.0), 544),
-        (Img::sprite(g.spike_centre_sprite).angle(270.0), 544),
+        (outer, 544),
+        (outer.xscale(-1.0), 544),
+        (centre.angle(90.0), 544),
+        (centre.angle(180.0), 539),
+        (centre.angle(270.0), 538),
+        (centre.angle(30.0), 543),
+        (centre.angle(45.0), 540),
+        (centre.angle(0.5), 527),
+        (centre.angle(1.0), 527),
+        (centre.angle(359.0), 529),
+        (outer.xscale(2.0), 1088),
+        (outer.xscale(1.5).yscale(0.5), 408),
+        (outer.xscale(-2.0), 1088),
+        (outer.xscale(-1.5).yscale(-0.5), 408),
+        (centre.xscale(-1.0).yscale(1.3), 700),
         (Img::sprite(g.spike_sprite).xscale(0.5).yscale(0.5), 136),
     ];
     let mut ids = Vec::new();
