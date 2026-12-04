@@ -501,7 +501,7 @@ These stay in the kind until the shared script library (#797) can carry the diff
 | `warp.zero_axis` | `set`, `keep` | `set` | eat-the-lemon, eat-the-new-year, kaenbyou | - | keep |
 | `edge_warp.down_room` | room | - | - | eat-the-new-year | move |
 | `edge_warp.left_room` | room | - | - | eat-the-new-year | move |
-| `edge_warp.mode` | `boundary`, `room_assign` | `boundary` | - | go-the-spook-house | move |
+| `edge_warp.mode` | `boundary`, `room_assign`, `marker` | `boundary` | - | go-the-spook-house | move |
 | `edge_warp.right_room` | room | - | - | eat-the-new-year | move |
 | `edge_warp.room_to` | room, real, real | - | - | - | keep |
 | `edge_warp.up_room` | room | - | - | eat-the-new-year | move |
