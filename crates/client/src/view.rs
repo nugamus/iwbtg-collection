@@ -124,6 +124,14 @@ impl ViewRect {
     }
 }
 
+/// Whether a sprite drawn at `at` (room position, GM y down) with its unscaled `size` and `scale`
+/// covers the whole view `view`. The ports draw a full-screen flash as a 1×1 sprite scaled over
+/// the view, so this is how `[accessibility] flashes` off finds it (#106).
+fn covers_view(view: ViewRect, at: Vec2, size: Vec2, scale: Vec2) -> bool {
+    let (w, h) = ((size.x * scale.x).abs(), (size.y * scale.y).abs());
+    at.x <= view.x && at.y <= view.y && at.x + w >= view.x + view.w && at.y + h >= view.y + view.h
+}
+
 /// The fixed-clock systems that advance the sim (the tick and the clock retune). Other modules
 /// gate them with a run condition, as Sudden Death does when the run is over (mods.rs).
 #[derive(SystemSet, Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -1057,6 +1065,7 @@ fn sync_instances(
     game: NonSend<Game>,
     textures: Option<Res<Textures>>,
     room: Res<RoomSize>,
+    view: Res<ViewRect>,
     mut drawn: ResMut<Drawn>,
     previous: Res<Previous>,
     ladder: Option<Res<order::Ladder>>,
@@ -1072,6 +1081,8 @@ fn sync_instances(
     drawn.stamp = stamp;
     let none = order::Ladder::default();
     let ladder = ladder.as_deref().unwrap_or(&none);
+    // `[accessibility] flashes` off hides the ports' screen flash (#106).
+    let flashes = crate::settings::get().flashes();
     // `--perf`: time the draw order and, below, the loop (with the interpolation lookups inside
     // it) and the removal pass (#1524).
     let clock = phases.is_some().then(Instant::now);
@@ -1107,12 +1118,24 @@ fn sync_instances(
         if let (Some(draw), Some(clock)) = (phases.as_deref_mut(), blend_clock) {
             draw.blend += clock.elapsed().as_secs_f64();
         }
+        let scale = Vec2::new(inst.img.xscale().get() as f32, inst.img.yscale().get() as f32);
+        if !flashes
+            && covers_view(
+                *view,
+                Vec2::new(px as f32, py as f32),
+                Vec2::new(sprite_def.size.0 as f32, sprite_def.size.1 as f32),
+                scale,
+            )
+        {
+            // Skipped before the stamp: the removal pass despawns last frame's sprite.
+            continue;
+        }
         let (rect, transform) = place_sprite(
             sprite_def,
             frame,
             strip.as_vec2(),
             Vec2::new(px as f32, py as f32),
-            Vec2::new(inst.img.xscale().get() as f32, inst.img.yscale().get() as f32),
+            scale,
             inst.img.angle().get() as f32,
             z,
             room.0,
@@ -1396,6 +1419,35 @@ mod tests {
             h: 608.0,
             angle: 0.0,
         }
+    }
+
+    /// The ports' screen flash is a full-view sprite; anything smaller is drawn (#106).
+    #[test]
+    fn a_sprite_covering_the_view_is_a_flash_and_a_smaller_one_is_not() {
+        let room = view(0.0, 0.0);
+        let whole = ViewRect::whole(Vec2::new(room.w, room.h));
+        let one = Vec2::ONE;
+        assert!(covers_view(whole, Vec2::ZERO, one, Vec2::new(whole.w, whole.h)));
+        assert!(!covers_view(
+            whole,
+            Vec2::ZERO,
+            one,
+            Vec2::new(whole.w / 2.0, whole.h)
+        ));
+        // A view scrolled into the room: the flash starts at the view, not the room.
+        let scrolled = view(100.0, 50.0);
+        assert!(covers_view(
+            scrolled,
+            Vec2::new(100.0, 50.0),
+            one,
+            Vec2::new(scrolled.w, scrolled.h)
+        ));
+        assert!(!covers_view(
+            scrolled,
+            Vec2::ZERO,
+            one,
+            Vec2::new(scrolled.w, scrolled.h)
+        ));
     }
 
     #[test]

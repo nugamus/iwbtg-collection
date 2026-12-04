@@ -4,5 +4,26 @@ sizes = ["1920x1080", "800x608"]
 steps = [
   { expect = { text = "Language" } },
   { expect = { text = "Graphics" } },
+  { expect = { no_text = "Key bindings" } },
   { audit = true },
+  # The two rows the settings audit wired (#1931): Tab to Gameplay, walk down to each toggle,
+  # and the setting the client reads (shake gate, flash predicate) changes at once.
+  { press = "Tab" },
+  { press = "Tab" },
+  { press = "Tab" },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "ArrowRight" },
+  { expect = { setting = "accessibility.shake", value = "false" } },
+  { press = "ArrowDown" },
+  { press = "ArrowRight" },
+  { expect = { setting = "accessibility.flashes", value = "false" } },
+  # Back to the defaults, so the rest of the run sees them on.
+  { press = "ArrowRight" },
+  { expect = { setting = "accessibility.flashes", value = "true" } },
+  { press = "ArrowUp" },
+  { press = "ArrowRight" },
+  { expect = { setting = "accessibility.shake", value = "true" } },
 ]
