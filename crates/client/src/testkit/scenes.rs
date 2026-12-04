@@ -142,12 +142,20 @@ fn shell_menu(settings: crate::settings_screen::SettingsScreenArgs) -> Scene {
     let mut scene = Scene::empty(WINDOW);
     scene.id = "shell.menu";
     scene.min_nodes = 20;
+    // The player's collections would make a capture depend on this machine; the screen inserts an
+    // empty set when none is there (its own tests do the same).
+    scene
+        .app
+        .world_mut()
+        .insert_resource(crate::shell::select::collections::Collections::default());
+    // Game select is reachable from the menu, so the scene has it to leave from and come back to.
     scene.app.add_plugins((
         crate::shell::ShellPlugin {
             library: Some(library()),
             trace_mode: false,
             start: AppScreen::Menu,
         },
+        crate::shell::select::SelectPlugin(Some(library()), false, false, false),
         crate::shell::menu::MenuPlugin { preview: state.menu },
     ));
     crate::settings_screen::Registration::add(&mut scene.app, settings, &Startup::default());
@@ -451,14 +459,13 @@ pub(crate) fn build_script_error() -> Scene {
 
 /// The settings overlay's gamepad calibration sheet (`settings.calibrate`).
 pub(crate) fn build_settings_calibrate() -> Scene {
-    let mut scene = build_shell_menu();
-    scene.id = "settings.calibrate";
-    scene.min_nodes = 80;
     let args = crate::settings_screen::SettingsScreenArgs {
         calibrate_preview: state("settings.calibrate").calibrate,
         ..default()
     };
-    crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
+    let mut scene = shell_menu(args);
+    scene.id = "settings.calibrate";
+    scene.min_nodes = 80;
     scene
 }
 

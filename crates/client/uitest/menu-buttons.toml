@@ -16,11 +16,11 @@ steps = [
   { expect = { screen = "Select" } },
   { press = "Escape" },
   { expect = { screen = "Menu" } },
-  # Classic opens the shelf.
+  # Classic opens game select in Classic's mode.
   { press = "ArrowRight" },
   { expect = { text = "The game as it was made" } },
   { press = "Enter" },
-  { expect = { screen = "Shelf" } },
+  { expect = { screen = "Select" } },
   { press = "Escape" },
   { expect = { screen = "Menu" } },
   # Back returns to the top level.

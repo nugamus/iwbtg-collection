@@ -11,8 +11,8 @@
 //! Hover or focus widens a button 1.5x and fills it with its own colour. Escape steps back a
 //! level; at the top it exits.
 //!
-//! Every button does something: Settings opens the settings overlay, Time Attack opens game
-//! select, Classic the shelf (m5 A4, `shelf.rs`). Browse, Replays and Race come back with their
+//! Every button does something: Settings opens the settings overlay, and both modes open game
+//! select in their own mode (`super::mode_home`). Browse, Replays and Race come back with their
 //! screens (#50, C13, phase F).
 
 use bevy::camera::visibility::RenderLayers;
