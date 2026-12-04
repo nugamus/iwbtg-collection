@@ -108,8 +108,8 @@ The entry the client sees at `/catalog.json` ([server](../ARCHITECTURE.md#server
 | `release_date` | package | `pkg publish` (#1050) | proposed |
 | `tags` | package | `pkg publish` | exists |
 | `custom_physics` | package, derived | `pkg publish` from `LoadReport::physics` | exists (#969) |
-| `port_status` (Beta, Ranked, Loved) | server | the server, from the database | proposed (#62) |
-| `fidelity` (state, counts, check date) | server | the server, from the ranking job | proposed (#62) |
+| `port_status` (Beta, Ranked, Loved) | server | the server, from the database | exists (#62) |
+| `fidelity` (state, counts, check date) | server | the server, set with the status action | exists (#62) |
 | `free_tags` | server | the server, from the community tags | proposed |
 | `known_differences` (`[{ text, tier }]`) | server | generated from the deviation log | proposed |
 | `stars` (per map) | server | play data (#111) | proposed |
@@ -130,6 +130,21 @@ Values: `beta`, `ranked`, `loved` ([content](../content.md#lifecycle)).
 - **Loved**: fun to play, not suited to leaderboards; playable with no public boards.
 
 Status is per game, never package data: a game does not change status by shipping a new version. The server records who set it and when, and the change of status is a moderation action (#62). The Status filter and the game list mark read only this field.
+
+#### Curation criteria
+
+What a game needs, and the split of that work, is #83. Adding a game and accepting it for boards are two decisions, both the owner's (2026-12-03).
+
+- **Added**: a GM8 or GMS fangame that ports faithfully — playable, with its known differences logged. The owner approves every addition, and a creator's removal request is honoured at once (#68).
+- **Ranked** requires all of:
+  - the [fidelity proof](#fidelity-proof) below;
+  - a game that suits a leaderboard: a defined stripped start and end, deterministic physics, and no RNG or softlock that would force a restart;
+  - the owner's acceptance, recorded by the admin status action (`set_by`, `set_at`);
+  - no outstanding removal request.
+- **Loved**: a faithful, fun port that does not suit a leaderboard. It has no public boards.
+- **Beta**: playable and not yet proven; player clears count as clearability proof. It has no public boards.
+
+Public boards belong to Ranked games only: a board read for a game whose status is not `ranked` finds nothing, so a Beta or Loved run never appears publicly. Player ratings (#112), star difficulty (#111), clear counts and performance class are not curation criteria.
 
 #### Fidelity proof
 

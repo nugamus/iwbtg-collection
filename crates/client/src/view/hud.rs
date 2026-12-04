@@ -10,6 +10,9 @@ use iwbtg_sim::world::KindState;
 
 use super::order::Hud;
 use super::{Game, RoomSize};
+use crate::package::Package;
+use crate::settings::Language;
+use crate::shell::LoadedPackage;
 
 /// What the sign box shows. A tick that raises `BuiltinOutput::TextBox` starts (or restarts) the
 /// latch for the duration the sign sent (`textbox_ticks`, default 150 ticks in the sim), so an
@@ -143,17 +146,24 @@ pub fn setup(mut commands: Commands, room: Res<RoomSize>) {
     ));
 }
 
+/// The text the sign box shows: the package's translation for `language`, else the original.
+fn display<'a>(pkg: Option<&'a Package>, language: Language, original: &'a str) -> &'a str {
+    pkg.map_or(original, |p| p.spoken(language, original))
+}
+
 /// Shows the sign box while a sign speaks.
 pub fn show_sign(
     sign: Res<SignText>,
+    pkg: Option<Res<LoadedPackage>>,
     mut panel: Single<&mut Visibility, With<SignBox>>,
     mut label: Single<&mut Text2d, With<SignLabel>>,
 ) {
     match sign.text() {
         Some(text) => {
             **panel = Visibility::Inherited;
-            if label.0 != *text {
-                label.0.clone_from(text);
+            let shown = display(pkg.as_deref().map(|p| &p.pkg), crate::locale::language(), text);
+            if label.0 != shown {
+                label.0 = shown.to_owned();
             }
         }
         None => **panel = Visibility::Hidden,
@@ -229,6 +239,15 @@ mod tests {
             text_height <= BOX_HEIGHT - 2.0 * PAD_Y,
             "three lines at {TEXT_SIZE} px ({text_height}) do not fit the text area"
         );
+    }
+
+    #[test]
+    fn the_sign_box_shows_the_pack_translation_or_the_original() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/text.pkg");
+        let pkg = crate::package::open(&dir, false).unwrap();
+        assert_eq!(display(Some(&pkg), Language::En, "ようこそ"), "Welcome");
+        assert_eq!(display(Some(&pkg), Language::Ja, "ようこそ"), "ようこそ");
+        assert_eq!(display(None, Language::En, "ようこそ"), "ようこそ");
     }
 
     /// The one output event a sign raises in a tick.

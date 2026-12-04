@@ -559,14 +559,18 @@ impl Overlay {
     }
 }
 
-/// Whether the overlay is closed (other screens' keys wait while it, the About page or the
-/// room check is open).
+/// Whether the overlay is closed (other screens' keys wait while it, the profile overlay, the
+/// About page or the room check is open).
 pub fn closed(
     o: Option<Res<Overlay>>,
     about: Option<Res<about::About>>,
+    profile: Option<Res<crate::profile::Profile>>,
     room_check: Option<Res<crate::room_check::RoomCheck>>,
 ) -> bool {
-    !o.is_some_and(|o| o.open) && about::closed(about) && crate::room_check::closed(room_check)
+    !o.is_some_and(|o| o.open)
+        && about::closed(about)
+        && !profile.is_some_and(|p| p.open)
+        && crate::room_check::closed(room_check)
 }
 
 /// The toolbar's gear opens it.

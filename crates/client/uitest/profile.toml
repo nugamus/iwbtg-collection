@@ -1,0 +1,15 @@
+# The profile overlay (m5 C16, #60) over the main menu: both modes, the showcase and the
+# milestones. Escape closes it and the menu underneath is unchanged.
+scene = "profile.overlay"
+sizes = ["1920x1080", "800x608"]
+steps = [
+  { expect = { text = "Time Attack" } },
+  { expect = { text = "Classic" } },
+  { expect = { text = "SHOWCASE" } },
+  { expect = { text = "MILESTONES" } },
+  { expect = { screen = "Menu" } },
+  { audit = true },
+  { press = "Escape" },
+  { expect = { no_text = "SHOWCASE" } },
+  { expect = { screen = "Menu" } },
+]

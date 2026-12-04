@@ -54,6 +54,7 @@ client_modules! {
     hud,
     ui,
     card,
+    profile,
     package,
     savefile,
     audio,

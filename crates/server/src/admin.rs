@@ -122,6 +122,8 @@ pub fn app(state: AppState, config: AdminConfig) -> Router {
         .route("/", get(queue_page))
         .route("/unlock", post(unlock))
         .route("/review/{run_id}", post(review))
+        .route("/status", post(status_form))
+        .route("/status/{package_id}", post(status_path))
         .with_state(state)
         .layer(Extension(config))
 }
@@ -147,14 +149,17 @@ async fn queue_page(
         Err(err) => return internal(err, "check the admin session"),
     }
     match load_queue(&state.pool).await {
-        Ok(rows) => {
-            let token = random_hex(32);
-            html_page(
-                StatusCode::OK,
-                render_queue(&rows, &token),
-                Some(csrf_cookie(&token)),
-            )
-        }
+        Ok(rows) => match load_reports(&state.pool).await {
+            Ok(reports) => {
+                let token = random_hex(32);
+                html_page(
+                    StatusCode::OK,
+                    render_queue(&rows, &reports, &token),
+                    Some(csrf_cookie(&token)),
+                )
+            }
+            Err(err) => internal(err, "load the fidelity reports"),
+        },
         Err(err) => internal(err, "load the review queue"),
     }
 }
@@ -295,6 +300,133 @@ struct ReviewForm {
     csrf: String,
 }
 
+#[derive(Deserialize)]
+struct StatusForm {
+    /// The form on the queue page carries the id; the path route names it instead.
+    package_id: Option<String>,
+    status: String,
+    /// Empty or missing means no fidelity proof (the catalog leaves the field absent).
+    fidelity_state: Option<String>,
+    trace_cases: Option<String>,
+    verified_clears: Option<String>,
+    csrf: String,
+}
+
+/// `POST /status/{package_id}`: set one game's status and fidelity proof (#62).
+async fn status_path(
+    State(state): State<AppState>,
+    Extension(config): Extension<AdminConfig>,
+    headers: HeaderMap,
+    UrlPath(package_id): UrlPath<String>,
+    session: Result<Session, auth::AuthError>,
+    Form(form): Form<StatusForm>,
+) -> Response {
+    apply_status(state, config, headers, session, package_id, form).await
+}
+
+/// `POST /status`: the same action from the queue page's form, which carries the id.
+async fn status_form(
+    State(state): State<AppState>,
+    Extension(config): Extension<AdminConfig>,
+    headers: HeaderMap,
+    session: Result<Session, auth::AuthError>,
+    Form(form): Form<StatusForm>,
+) -> Response {
+    let Some(package_id) = form.package_id.clone().filter(|id| !id.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, "a package id is required").into_response();
+    };
+    apply_status(state, config, headers, session, package_id, form).await
+}
+
+/// The status is per game and server-owned; setting it never touches a run. The account and the
+/// moment are recorded with it.
+async fn apply_status(
+    state: AppState,
+    config: AdminConfig,
+    headers: HeaderMap,
+    session: Result<Session, auth::AuthError>,
+    package_id: String,
+    form: StatusForm,
+) -> Response {
+    let Ok(session) = session else {
+        return Redirect::to("/login").into_response();
+    };
+    if !config.allows(session.account_id) {
+        return (StatusCode::FORBIDDEN, "this account is not an administrator").into_response();
+    }
+    match admin_session_valid(&state.pool, &headers, session.account_id).await {
+        Ok(true) => {}
+        Ok(false) => return Redirect::to("/").into_response(),
+        Err(err) => return internal(err, "check the admin session"),
+    }
+    if !csrf_matches(&headers, &form.csrf) {
+        return (StatusCode::FORBIDDEN, "Your form expired. Please try again.").into_response();
+    }
+    if !crate::lifecycle::STATUSES.contains(&form.status.as_str()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            format!("unknown status {:?}", form.status),
+        )
+            .into_response();
+    }
+    let fidelity_state = form
+        .fidelity_state
+        .as_deref()
+        .map(str::trim)
+        .filter(|state| !state.is_empty());
+    if let Some(state) = fidelity_state
+        && !crate::lifecycle::FIDELITY_STATES.contains(&state)
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            format!("unknown fidelity state {state:?}"),
+        )
+            .into_response();
+    }
+    let trace_cases = match count(&form.trace_cases) {
+        Ok(count) => count,
+        Err(value) => {
+            return (StatusCode::BAD_REQUEST, format!("invalid trace_cases {value:?}")).into_response();
+        }
+    };
+    let verified_clears = match count(&form.verified_clears) {
+        Ok(count) => count,
+        Err(value) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                format!("invalid verified_clears {value:?}"),
+            )
+                .into_response();
+        }
+    };
+    let fidelity = fidelity_state.map(|state| (state, trace_cases, verified_clears));
+    if let Err(err) = crate::lifecycle::set(
+        &state.pool,
+        &package_id,
+        &form.status,
+        fidelity,
+        session.account_id,
+    )
+    .await
+    {
+        return internal(err, "store the port status");
+    }
+    Redirect::to("/").into_response()
+}
+
+/// A non-negative count form field: `None` when empty, an error for anything else.
+fn count(value: &Option<String>) -> Result<Option<i64>, String> {
+    match value.as_deref().map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(text) => text
+            .parse::<i64>()
+            .ok()
+            .filter(|count| *count >= 0)
+            .map(Some)
+            .ok_or_else(|| text.to_owned()),
+    }
+}
+
 /// One queue entry: a flagged run or a board's leading verified run.
 #[derive(sqlx::FromRow)]
 struct QueueRow {
@@ -340,6 +472,29 @@ async fn load_queue(pool: &SqlitePool) -> Result<Vec<QueueRow>, sqlx::Error> {
          LIMIT ?2",
     )
     .bind(TOP_RUNS_PER_BOARD)
+    .bind(QUEUE_LIMIT)
+    .fetch_all(pool)
+    .await
+}
+
+/// One NOT SAFE engine-upgrade report (#62).
+#[derive(sqlx::FromRow)]
+struct ReportRow {
+    package_id: String,
+    from_revision: i64,
+    to_revision: i64,
+    differences: Option<String>,
+}
+
+/// The engine-upgrade reports that need a human: a revision whose stored runs no longer reproduce.
+async fn load_reports(pool: &SqlitePool) -> Result<Vec<ReportRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT package_id, from_revision, to_revision, differences
+         FROM upgrade_verdicts
+         WHERE verdict = 'not-safe'
+         ORDER BY checked_at DESC, id DESC
+         LIMIT ?1",
+    )
     .bind(QUEUE_LIMIT)
     .fetch_all(pool)
     .await
@@ -413,7 +568,7 @@ fn render_unlock(error: Option<&str>, csrf: &str) -> String {
     )
 }
 
-fn render_queue(rows: &[QueueRow], csrf: &str) -> String {
+fn render_queue(rows: &[QueueRow], reports: &[ReportRow], csrf: &str) -> String {
     let mut body = String::from("<h1>Review queue</h1>");
     if rows.is_empty() {
         body.push_str("<p>Nothing is waiting for review.</p>");
@@ -462,6 +617,45 @@ fn render_queue(rows: &[QueueRow], csrf: &str) -> String {
         }
         body.push_str("</tbody></table>");
     }
+    body.push_str("<h2>Engine upgrade reports</h2>");
+    if reports.is_empty() {
+        body.push_str("<p>No game failed an engine revision check.</p>");
+    } else {
+        body.push_str(
+            "<table><thead><tr><th>Game</th><th>Revisions</th><th>Differences</th></tr></thead><tbody>",
+        );
+        for report in reports {
+            body.push_str(&format!(
+                "<tr><td>{package}</td><td>{from} to {to}</td><td>{differences}</td></tr>",
+                package = escape_html(&report.package_id),
+                from = report.from_revision,
+                to = report.to_revision,
+                differences = report.differences.as_deref().map(escape_html).unwrap_or_default(),
+            ));
+        }
+        body.push_str("</tbody></table>");
+    }
+    body.push_str(
+        "<h2>Set a game's status</h2>\
+         <form method=\"post\" action=\"/status\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"",
+    );
+    body.push_str(csrf);
+    body.push_str(
+        "\">\
+         <label>Package id <input name=\"package_id\" required></label>\
+         <label>Status <select name=\"status\">\
+         <option value=\"beta\">Beta</option>\
+         <option value=\"ranked\">Ranked</option>\
+         <option value=\"loved\">Loved</option></select></label>\
+         <label>Fidelity <select name=\"fidelity_state\">\
+         <option value=\"\">unknown</option>\
+         <option value=\"proven\">proven</option>\
+         <option value=\"unproven\">unproven</option></select></label>\
+         <label>Trace cases <input name=\"trace_cases\" inputmode=\"numeric\" size=\"4\"></label>\
+         <label>Verified clears <input name=\"verified_clears\" inputmode=\"numeric\" size=\"4\"></label>\
+         <button type=\"submit\">Save</button></form>",
+    );
     page("Review queue", &body)
 }
 
