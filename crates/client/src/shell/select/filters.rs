@@ -377,6 +377,8 @@ mod tests {
     fn the_ranked_chip_follows_the_time_attack_clears() {
         let games = library();
         let mut recs = records(&[true, false, false, false]);
+        recs[3].cleared = true;
+        recs[3].clears = 1;
         recs[3].ranked_cleared = true;
         recs[3].ranked_clears = 1;
         let only = |clears| order(&rows(&games, &recs, &Filters { clears, ..default() }));
