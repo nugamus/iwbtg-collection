@@ -272,6 +272,35 @@ fn save_info_reads_any_slot_and_an_empty_slot_reads_zero() {
     );
 }
 
+/// #100/#1987: `save_info(slot)` also carries the slot's 16 boss and item flags, which a file
+/// select draws (bit `k` is `global.boss[k]`); an empty slot reads all false.
+#[test]
+fn save_info_reads_the_boss_and_item_flags() {
+    let mut first = slot(RoomId(1));
+    first.bosses = 0b0000_0101;
+    first.items = 0b1000_0000;
+    let mut s = sim(
+        "fn step() { \
+             let a = save_info(1); \
+             this.hp = if a.bosses[0] { 1.0 } else { 0.0 }; \
+             this.hp = this.hp + (if a.bosses[1] { 10.0 } else { 0.0 }); \
+             this.hp = this.hp + (if a.bosses[2] { 100.0 } else { 0.0 }); \
+             this.hp = this.hp + (if a.items[7] { 1000.0 } else { 0.0 }); \
+             if save_info(1).bosses[8] { this.hp = -1.0; } \
+             if save_info(2).bosses[0] { this.hp = -1.0; } \
+         }",
+        StartPoint::RoomWithSave {
+            room: RoomId(0),
+            difficulty: 0,
+            saves: SaveSlots {
+                slots: [Some(first), None, None],
+            },
+        },
+    );
+    s.step(InputFrame::EMPTY);
+    assert_eq!(menu_hp(&s), Some(1101.0), "slot 1's boss and item flags");
+}
+
 /// #100: `delete_save` clears the slot `global.savenum` names, not the others.
 #[test]
 fn delete_save_uses_the_slot_savenum_names() {
