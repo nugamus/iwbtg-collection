@@ -183,8 +183,19 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
                             ..default()
                         },
                         children![
-                            text(crate::locale::text("select_scope"), Type::barlow(14.0, 400), tokens::MUTED),
-                            (text(crate::locale::text("select_scope_local"), Type::barlow(14.0, 600), tokens::INK), ScopeLabel),
+                            text(
+                                crate::locale::text("select_scope"),
+                                Type::barlow(14.0, 400),
+                                tokens::MUTED
+                            ),
+                            (
+                                text(
+                                    crate::locale::text("select_scope_local"),
+                                    Type::barlow(14.0, 600),
+                                    tokens::INK
+                                ),
+                                ScopeLabel
+                            ),
                         ],
                     ),
                 ),
@@ -250,7 +261,14 @@ pub(super) fn follow(
 ) {
     let stats_changed = stats.as_ref().is_some_and(|s| s.is_changed());
     let mode_changed = mode.as_ref().is_some_and(|m| m.is_changed());
-    if !tab.is_changed() && !scope.is_changed() && !sel.is_changed() && !lib.is_changed() && !mods.is_changed() && !stats_changed && !mode_changed {
+    if !tab.is_changed()
+        && !scope.is_changed()
+        && !sel.is_changed()
+        && !lib.is_changed()
+        && !mods.is_changed()
+        && !stats_changed
+        && !mode_changed
+    {
         return;
     }
     // Classic has no ranking: only Details shows, with no Ranking tab and no scope switch.
@@ -305,7 +323,11 @@ pub(super) fn follow(
             }
             _ => continue,
         };
-        vis.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        vis.set_if_neq(if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         if *part == Part::RankingPanel {
             crate::ui::live::queue_refresh(&mut commands, e, board.clone(), panel);
         }
@@ -353,10 +375,18 @@ fn header() -> impl Bundle {
                 width: w.map_or(Val::Auto, Val::Px),
                 flex_grow: if w.is_none() { 1.0 } else { 0.0 },
                 flex_shrink: 0.0,
-                justify_content: if end { JustifyContent::FlexEnd } else { JustifyContent::FlexStart },
+                justify_content: if end {
+                    JustifyContent::FlexEnd
+                } else {
+                    JustifyContent::FlexStart
+                },
                 ..default()
             },
-            children![text(crate::locale::text(key), crate::ui::notice::HEADING, tokens::MUTED)],
+            children![text(
+                crate::locale::text(key),
+                crate::ui::notice::HEADING,
+                tokens::MUTED
+            )],
         )
     };
     (
@@ -422,7 +452,14 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                 flex_shrink: 0.0,
                 ..default()
             };
-            c.spawn((cell(56.0), children![text(&format!("#{}", r.rank), Type::condensed(22.0, 700).italic(), rank_ink)]));
+            c.spawn((
+                cell(56.0),
+                children![text(
+                    &format!("#{}", r.rank),
+                    Type::condensed(22.0, 700).italic(),
+                    rank_ink
+                )],
+            ));
             c.spawn((
                 Node {
                     width: Val::Px(30.0),
@@ -461,7 +498,11 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                             });
                         if pb {
                             c.spawn((
-                                text(crate::locale::text("select_your_pb_tag"), Type::LABEL, tokens::MUTED),
+                                text(
+                                    crate::locale::text("select_your_pb_tag"),
+                                    Type::LABEL,
+                                    tokens::MUTED,
+                                ),
                                 TextLayout::no_wrap(),
                                 Node {
                                     flex_shrink: 0.0,
@@ -472,8 +513,14 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                     }
                 })),
             ));
-            c.spawn((cell(130.0), children![text(&r.time, Type::barlow(18.0, 700), tokens::INK)]));
-            c.spawn((cell(90.0), children![text(&r.deaths, Type::barlow(15.0, 500), tokens::SOFT)]));
+            c.spawn((
+                cell(130.0),
+                children![text(&r.time, Type::barlow(18.0, 700), tokens::INK)],
+            ));
+            c.spawn((
+                cell(90.0),
+                children![text(&r.deaths, Type::barlow(15.0, 500), tokens::SOFT)],
+            ));
             c.spawn((
                 Node {
                     width: Val::Px(70.0),
@@ -519,7 +566,9 @@ mod tests {
     fn no_runs_is_the_empty_line_and_the_list_is_capped() {
         assert_eq!(rows(&[], 50, "x"), Board::Empty);
         let many: Vec<_> = (0..10).map(|i| run(1000 + i, 0)).collect();
-        let Board::Rows(r) = rows(&many, 50, "x") else { panic!() };
+        let Board::Rows(r) = rows(&many, 50, "x") else {
+            panic!()
+        };
         assert_eq!(r.len(), MAX_ROWS);
     }
 }

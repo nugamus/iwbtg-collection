@@ -133,7 +133,9 @@ pub fn layout(route: &Route, width: f32) -> Drawing {
         let done = i < route.reached || route.finished;
         let now = current == Some(i);
         let color = match route.reading {
-            Reading::Deaths => route.accent.with_alpha(0.12 + 0.88 * sec.deaths as f32 / most as f32),
+            Reading::Deaths => route
+                .accent
+                .with_alpha(0.12 + 0.88 * sec.deaths as f32 / most as f32),
             Reading::Splits if done => match sec.delta {
                 Some(d) if d < 0.0 => tokens::AHEAD.with_alpha(0.55),
                 Some(d) if d > 0.0 => tokens::BEHIND.with_alpha(0.55),
@@ -164,7 +166,11 @@ pub fn layout(route: &Route, width: f32) -> Drawing {
                 Reading::Splits if now => (crate::locale::text("route_now").to_owned(), tokens::INK),
                 Reading::Deaths => (
                     crate::card::grouped(u64::from(sec.deaths)),
-                    if sec.deaths == most { tokens::INK } else { tokens::MUTED },
+                    if sec.deaths == most {
+                        tokens::INK
+                    } else {
+                        tokens::MUTED
+                    },
                 ),
                 Reading::Progress if now && !blocks => {
                     (crate::locale::text("route_you_are_here").to_owned(), tokens::INK)
@@ -191,7 +197,11 @@ pub fn layout(route: &Route, width: f32) -> Drawing {
     }
     let line_h = if blocks { BLOCK_H } else { THIN_H };
     let top = if blocks { 6.0 } else { 18.0 };
-    let head = if route.label.is_empty() && route.summary.is_empty() { 0.0 } else { HEAD_H };
+    let head = if route.label.is_empty() && route.summary.is_empty() {
+        0.0
+    } else {
+        HEAD_H
+    };
     Drawing {
         blocks,
         segs,
@@ -227,20 +237,20 @@ pub fn route_line(route: &Route, width: f32) -> impl Bundle + use<> {
         Children::spawn(bevy::ecs::spawn::SpawnWith(move |c: &mut ChildSpawner| {
             if !headless {
                 c.spawn((
-                Node {
-                    position_type: PositionType::Absolute,
-                    left: Val::Px(0.0),
-                    right: Val::Px(0.0),
-                    top: Val::Px(0.0),
-                    justify_content: JustifyContent::SpaceBetween,
-                    align_items: AlignItems::Baseline,
-                    column_gap: Val::Px(16.0),
-                    ..default()
-                },
-                children![
-                    text(&label, Type::LABEL, tokens::MUTED),
-                    text(&summary, Type::barlow(14.0, 400), tokens::SOFT),
-                ],
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Px(0.0),
+                        right: Val::Px(0.0),
+                        top: Val::Px(0.0),
+                        justify_content: JustifyContent::SpaceBetween,
+                        align_items: AlignItems::Baseline,
+                        column_gap: Val::Px(16.0),
+                        ..default()
+                    },
+                    children![
+                        text(&label, Type::LABEL, tokens::MUTED),
+                        text(&summary, Type::barlow(14.0, 400), tokens::SOFT),
+                    ],
                 ));
             }
             if empty {
@@ -322,14 +332,23 @@ pub fn route_line(route: &Route, width: f32) -> impl Bundle + use<> {
                     ));
                 };
                 for &(x, done) in &d.pips {
-                    pip(line, x, -1.0, if done { tokens::INK } else { tokens::white(0.35) });
+                    pip(
+                        line,
+                        x,
+                        -1.0,
+                        if done { tokens::INK } else { tokens::white(0.35) },
+                    );
                 }
                 if let Some(x) = d.here {
                     pip(
                         line,
                         x,
                         -14.0,
-                        if reading == Reading::Splits { tokens::INK } else { accent },
+                        if reading == Reading::Splits {
+                            tokens::INK
+                        } else {
+                            accent
+                        },
                     );
                 }
             });
@@ -337,11 +356,19 @@ pub fn route_line(route: &Route, width: f32) -> impl Bundle + use<> {
                 c.spawn((
                     Node {
                         position_type: PositionType::Absolute,
-                        left: Val::Px(if l.centred { l.x - LABEL_W / 2.0 } else { l.x - LABEL_W }),
+                        left: Val::Px(if l.centred {
+                            l.x - LABEL_W / 2.0
+                        } else {
+                            l.x - LABEL_W
+                        }),
                         top: Val::Px(label_top),
                         width: Val::Px(LABEL_W),
                         flex_direction: FlexDirection::Column,
-                        align_items: if l.centred { AlignItems::Center } else { AlignItems::FlexEnd },
+                        align_items: if l.centred {
+                            AlignItems::Center
+                        } else {
+                            AlignItems::FlexEnd
+                        },
                         row_gap: Val::Px(1.0),
                         ..default()
                     },
@@ -396,13 +423,20 @@ mod tests {
         assert_eq!(d.segs.len(), 7);
         assert_eq!(d.labels.len(), 7);
         let end = d.segs.last().map(|s| s.x + s.w).unwrap();
-        assert!((end - (640.0 - 2.0 * INSET)).abs() < 0.5, "they fill the line: {end}");
+        assert!(
+            (end - (640.0 - 2.0 * INSET)).abs() < 0.5,
+            "they fill the line: {end}"
+        );
         let d = layout(&route(48, Reading::Progress, 27), 640.0);
         assert!(!d.blocks);
         assert_eq!(d.labels.len(), 6, "only the six landmarks are named");
         assert_eq!(d.pips.len(), 6);
         assert!(d.here.is_some(), "the current section is marked");
-        assert_eq!(d.ticks.len(), 47 - 5, "no tick after a landmark: its pip marks it");
+        assert_eq!(
+            d.ticks.len(),
+            47 - 5,
+            "no tick after a landmark: its pip marks it"
+        );
     }
 
     /// Splits colour done sections green ahead and red behind with a signed delta; the current
@@ -426,7 +460,11 @@ mod tests {
         let mut r = route(2, Reading::Deaths, 0);
         r.sections[1].weight = 2.0;
         let d = layout(&r, 2.0 * INSET + GAP + 300.0);
-        assert!((d.segs[0].w - 100.0).abs() < 0.01 && (d.segs[1].w - 200.0).abs() < 0.01, "{:?}", d.segs);
+        assert!(
+            (d.segs[0].w - 100.0).abs() < 0.01 && (d.segs[1].w - 200.0).abs() < 0.01,
+            "{:?}",
+            d.segs
+        );
         assert_eq!(d.labels[1].note, "10", "deaths read as numbers");
     }
 }

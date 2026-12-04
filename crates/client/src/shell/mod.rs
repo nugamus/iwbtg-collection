@@ -216,12 +216,7 @@ impl crate::registration::ClientModule for Registration {
                 library: args.select,
                 keep: true,
             },
-            select::SelectPlugin(
-                library,
-                args.mod_select_preview,
-                args.practice_preview,
-                true,
-            ),
+            select::SelectPlugin(library, args.mod_select_preview, args.practice_preview, true),
             menu::MenuPlugin {
                 preview: args.menu_preview,
             },

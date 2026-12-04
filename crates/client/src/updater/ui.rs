@@ -6,6 +6,9 @@
 //! dialog is upright, not sheared, because it holds paragraphs (`MenuDialog.dc.html`); it names
 //! the build's version and lists the PR titles `build.json` carries under "What's new".
 
+use bevy::input::ButtonInput;
+use bevy::input::keyboard::KeyCode;
+use bevy::input_focus::{FocusCause, InputFocus};
 use bevy::prelude::*;
 use bevy::text::LineBreak;
 use bevy::ui_widgets::Activate;
@@ -196,6 +199,34 @@ pub(super) fn spawn_dialog(commands: &mut Commands, ready: &ReadyUpdate, expande
             ));
         }
     });
+}
+
+/// The dialog opens with **Later** focused, so Enter or Space dismisses it instead of restarting
+/// the client by accident (#1935).
+pub(super) fn focus_button(mut focus: ResMut<InputFocus>, buttons: Query<(Entity, &Action), Added<Action>>) {
+    if let Some((entity, _)) = buttons.iter().find(|(_, action)| **action == Action::Later) {
+        focus.set(entity, FocusCause::Navigated);
+    }
+}
+
+/// While the dialog shows it is modal: Escape dismisses it and no key reaches the screen behind
+/// (#1935). Enter and Space are the focused button's, through the widget's own `Activate`.
+pub(super) fn hold_keys(
+    mut keys: ResMut<ButtonInput<KeyCode>>,
+    shown: Query<Entity, With<UpdateDialog>>,
+    mut dialog: ResMut<Dialog>,
+    mut commands: Commands,
+) {
+    if shown.is_empty() {
+        return;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
+        dialog.dismissed = true;
+        for entity in &shown {
+            commands.entity(entity).despawn();
+        }
+    }
+    keys.clear();
 }
 
 /// A click (or Enter/Space) on any updater button.

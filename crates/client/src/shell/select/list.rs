@@ -74,11 +74,7 @@ pub struct ListDim(pub bool);
 
 /// Asks for the previews of the shown games around the pick (the visible window and its
 /// neighbours); the library then loads them off the UI thread (#1593).
-pub(super) fn want_previews(
-    sel: Res<Selection>,
-    shown: Res<Shown>,
-    lib: Option<ResMut<Library>>,
-) {
+pub(super) fn want_previews(sel: Res<Selection>, shown: Res<Shown>, lib: Option<ResMut<Library>>) {
     let Some(mut lib) = lib else {
         return;
     };
@@ -176,7 +172,10 @@ pub(super) struct Frame;
 
 /// Each game's map rows under it when picked: none in Classic, which plays the whole game.
 pub(super) fn map_counts(lib: &Library, classic: bool) -> Vec<usize> {
-    lib.games.iter().map(|g| if classic { 0 } else { g.maps.len() }).collect()
+    lib.games
+        .iter()
+        .map(|g| if classic { 0 } else { g.maps.len() })
+        .collect()
 }
 
 /// How lit a panel is by the pointer, 0 to 1: it rises fast and falls slowly (osu!'s panels:
@@ -192,15 +191,35 @@ pub(super) fn hover(
     time: Res<Time>,
     reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
     sel: Res<Selection>,
-    mut games: Query<(&GamePanel, &bevy::picking::hover::Hovered, &mut HoverLight, &mut Shape), Without<MapPanel>>,
-    mut maps: Query<(&MapPanel, &bevy::picking::hover::Hovered, &mut HoverLight, &mut Shape), Without<GamePanel>>,
+    mut games: Query<
+        (
+            &GamePanel,
+            &bevy::picking::hover::Hovered,
+            &mut HoverLight,
+            &mut Shape,
+        ),
+        Without<MapPanel>,
+    >,
+    mut maps: Query<
+        (
+            &MapPanel,
+            &bevy::picking::hover::Hovered,
+            &mut HoverLight,
+            &mut Shape,
+        ),
+        Without<GamePanel>,
+    >,
 ) {
     let dt = time.delta_secs();
     let still = reduced.is_some_and(|r| r.0);
     let ease = |h: &mut HoverLight, on: bool| -> bool {
         let to = if on { 1.0 } else { 0.0 };
         let rate = if on { 30.0 } else { 3.5 };
-        let next = if still { to } else { h.0 + (to - h.0) * (1.0 - (-dt * rate).exp()) };
+        let next = if still {
+            to
+        } else {
+            h.0 + (to - h.0) * (1.0 - (-dt * rate).exp())
+        };
         let next = if (next - to).abs() < 0.01 { to } else { next };
         let moved = (next - h.0).abs() > f32::EPSILON;
         h.0 = next;
@@ -228,7 +247,11 @@ pub(super) fn hover(
     for (p, hovered, mut light, mut shape) in &mut maps {
         if ease(&mut light, hovered.get()) || sel.is_changed() {
             let on = p.0 == sel.game && p.1 == sel.map;
-            let base = if on { tokens::white(0.26) } else { tokens::dark(tokens::CARD_SOLID, 0.82) };
+            let base = if on {
+                tokens::white(0.26)
+            } else {
+                tokens::dark(tokens::CARD_SOLID, 0.82)
+            };
             let want = tokens::over(Color::WHITE, 0.1 * light.0, base);
             if shape.fill != want {
                 shape.fill = want;
@@ -354,7 +377,14 @@ fn row_node() -> Node {
 
 /// Spawns the list for `lib` with `sel` picked and `shown` rows; its parts take their selected
 /// look in `looks` and their places in `arrange`.
-pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Selection, shown: &Shown, classic: bool) {
+pub fn spawn(
+    commands: &mut Commands,
+    camera: Entity,
+    lib: &Library,
+    sel: Selection,
+    shown: &Shown,
+    classic: bool,
+) {
     let maps = map_counts(lib, classic);
     let accent = if classic { tokens::CLASSIC } else { tokens::ACCENT };
     let placed = place(&shown.rows, &maps, sel);
@@ -437,41 +467,39 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
                 HoverLight::default(),
                 UiTransform::default(),
                 Tween::<OffsetX>::at_rest(0.0, tokens::motion::SELECT, Ease::OutQuint),
-                children![
-                    (
-                        Node {
-                            flex_direction: FlexDirection::Column,
-                            row_gap: Val::Px(2.0),
-                            width: Val::Px(520.0),
-                            min_width: Val::Px(0.0),
-                            flex_shrink: 0.0,
-                            ..default()
-                        },
-                        children![
-                            ellipsis_text(&game.title, Type::barlow(23.0, 700), tokens::INK),
-                            // The creator, then a dot per map in its star colour (osu!'s
-                            // difficulty spread under a set's title).
-                            (
-                                Node {
-                                    column_gap: Val::Px(12.0),
-                                    align_items: AlignItems::Center,
-                                    ..default()
-                                },
-                                children![
-                                    text(&game.creator, Type::barlow(14.0, 400), tokens::ON_ART),
-                                    (
-                                        Node {
-                                            column_gap: Val::Px(4.0),
-                                            align_items: AlignItems::Center,
-                                            ..default()
-                                        },
-                                        Children::spawn(SpawnIter(dots.into_iter().map(dot))),
-                                    ),
-                                ],
-                            ),
-                        ],
-                    ),
-                ],
+                children![(
+                    Node {
+                        flex_direction: FlexDirection::Column,
+                        row_gap: Val::Px(2.0),
+                        width: Val::Px(520.0),
+                        min_width: Val::Px(0.0),
+                        flex_shrink: 0.0,
+                        ..default()
+                    },
+                    children![
+                        ellipsis_text(&game.title, Type::barlow(23.0, 700), tokens::INK),
+                        // The creator, then a dot per map in its star colour (osu!'s
+                        // difficulty spread under a set's title).
+                        (
+                            Node {
+                                column_gap: Val::Px(12.0),
+                                align_items: AlignItems::Center,
+                                ..default()
+                            },
+                            children![
+                                text(&game.creator, Type::barlow(14.0, 400), tokens::ON_ART),
+                                (
+                                    Node {
+                                        column_gap: Val::Px(4.0),
+                                        align_items: AlignItems::Center,
+                                        ..default()
+                                    },
+                                    Children::spawn(SpawnIter(dots.into_iter().map(dot))),
+                                ),
+                            ],
+                        ),
+                    ],
+                ),],
             ))
             .id();
         if records.cleared {
@@ -493,7 +521,11 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
                             Ink(Color::WHITE),
                             FruitMark(g),
                         ),
-                        text(crate::locale::text("select_cleared_tag"), Type::PILL_CAPS, Color::WHITE),
+                        text(
+                            crate::locale::text("select_cleared_tag"),
+                            Type::PILL_CAPS,
+                            Color::WHITE
+                        ),
                     ],
                 ))
                 .id();
@@ -819,7 +851,10 @@ pub(super) fn settle(
 #[allow(clippy::type_complexity, reason = "game and map panels alike")]
 pub(super) fn arc(
     frame: Query<(&ComputedNode, &UiGlobalTransform), With<Frame>>,
-    mut panels: Query<(&UiGlobalTransform, &Tween<OffsetX>, &mut UiTransform), Or<(With<GamePanel>, With<MapPanel>)>>,
+    mut panels: Query<
+        (&UiGlobalTransform, &Tween<OffsetX>, &mut UiTransform),
+        Or<(With<GamePanel>, With<MapPanel>)>,
+    >,
 ) {
     let Ok((list, at)) = frame.single() else {
         return;
@@ -902,9 +937,15 @@ mod tests {
     #[test]
     fn the_list_curves_away_from_its_middle() {
         assert_eq!(curve(0.0), 0.0);
-        assert!((curve(1.0) - (3.0 - 8f32.sqrt())).abs() < 1e-6, "osu!'s edge offset");
+        assert!(
+            (curve(1.0) - (3.0 - 8f32.sqrt())).abs() < 1e-6,
+            "osu!'s edge offset"
+        );
         assert_eq!(curve(-0.5), curve(0.5), "the same above and below");
-        assert!(curve(0.5) < curve(1.0) / 2.0, "flat near the middle, steeper at the edges");
+        assert!(
+            curve(0.5) < curve(1.0) / 2.0,
+            "flat near the middle, steeper at the edges"
+        );
     }
 
     #[test]

@@ -190,7 +190,13 @@ fn draw_flashlight(
                 ))
                 .id()
         };
-        [spawn(Some(hole)), spawn(None), spawn(None), spawn(None), spawn(None)]
+        [
+            spawn(Some(hole)),
+            spawn(None),
+            spawn(None),
+            spawn(None),
+            spawn(None),
+        ]
     });
     // World coordinates: the room's centre is the origin, y up.
     let c = Vec2::new(at.x - room.0.x / 2.0, room.0.y / 2.0 - at.y);
@@ -199,8 +205,14 @@ fn draw_flashlight(
     let far = room.0.x.max(room.0.y) * 2.0 + 4096.0;
     let rects = [
         (c, Vec2::splat(2.0 * r)),
-        (Vec2::new(c.x, c.y + r + far / 2.0), Vec2::new(2.0 * r + 2.0 * far, far)),
-        (Vec2::new(c.x, c.y - r - far / 2.0), Vec2::new(2.0 * r + 2.0 * far, far)),
+        (
+            Vec2::new(c.x, c.y + r + far / 2.0),
+            Vec2::new(2.0 * r + 2.0 * far, far),
+        ),
+        (
+            Vec2::new(c.x, c.y - r - far / 2.0),
+            Vec2::new(2.0 * r + 2.0 * far, far),
+        ),
         (Vec2::new(c.x - r - far / 2.0, c.y), Vec2::new(far, 2.0 * r)),
         (Vec2::new(c.x + r + far / 2.0, c.y), Vec2::new(far, 2.0 * r)),
     ];
