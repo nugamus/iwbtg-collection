@@ -3,7 +3,8 @@
 use super::*;
 
 /// `game.toml` keys that cannot change the sim (docs/format/versioning.md).
-const COSMETIC_MANIFEST_KEYS: [&str; 13] = [
+const COSMETIC_MANIFEST_KEYS: [&str; 14] = [
+    "previous_ids",
     "title",
     "version",
     "source_version",
