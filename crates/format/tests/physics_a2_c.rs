@@ -119,6 +119,8 @@ fn the_slope_examples_load_with_their_models() {
     );
     let p = presets::apply(&mut draft(PORONKUSEMA));
     assert_eq!(p.slope.downhill, Downhill::Por);
+    // A1-153: the Step's `nanameOn = fase` (fase reads 0) hides the fall sprite on a slope.
+    assert_eq!(p.slope.air_sprite_probe, iwbtg_sim::num::Real::new(1.0));
     // playerJump: the single jump also counts a nanameblock 1 px below (kid/yuutu.md poronkusema).
     assert_eq!(
         p.jump.ground_classes,

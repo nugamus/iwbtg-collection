@@ -19,3 +19,5 @@ ground_classes = ["block", "slope"]
 
 [slope]
 downhill = "por"
+# A1-153: the Step's `nanameOn = fase` test (fase reads 0) shows no fall sprite on a slope.
+air_sprite_probe = 1.0
