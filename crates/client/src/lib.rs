@@ -18,6 +18,8 @@
 #![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
 
 mod input;
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+mod instance;
 mod locale;
 mod logging;
 mod registration;
@@ -83,6 +85,12 @@ client_modules! {
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run() -> ExitCode {
     let mut args = Args::parse();
+    // A second double-click hands its package to the running client and exits (#647).
+    if let Some(package) = args.package.package.as_deref()
+        && instance::hand_off(package)
+    {
+        return ExitCode::SUCCESS;
+    }
     // A double-click has no package and no mode: open the main menu on the folder beside the
     // client, the way a desktop app starts, instead of printing a missing-argument error to a
     // console nobody sees (#1606). Explicit `--select` and standalone modes keep their meaning.
@@ -131,6 +139,8 @@ pub fn run() -> ExitCode {
     }
     let first = args.package.package.clone();
     let trace_mode = args.package.trace_mode;
+    // Only a client that will show the normal UI takes a hand-off; a standalone mode ignores it.
+    instance::serve();
     let result = view::run(first.as_deref(), args.view.clone(), trace_mode, move |app| {
         // Developer builds answer the Bevy Remote Protocol on 127.0.0.1:15702 (`cargo xtask
         // live`), and only while the resolved developer mode is on (#1204).
@@ -175,5 +185,22 @@ mod tests {
     #[test]
     fn the_command_line_is_consistent() {
         super::Args::command().debug_assert();
+    }
+
+    /// The release metadata is the only thing that registers `.iwbz` with the OS; a typo there
+    /// is otherwise found only after an install (#647).
+    #[test]
+    fn release_metadata_registers_iwbz() {
+        let windows = include_str!("../../../packaging/windows/iwbtg-client.iss");
+        assert!(windows.contains(r#"Subkey: "Software\Classes\.iwbz""#));
+        assert!(windows.contains(r#"ValueData: "IWBTGCollection.iwbz""#));
+        assert!(windows.contains("DefaultIcon"));
+        assert!(windows.contains(r#"ValueData: """{app}\iwbtg-client.exe"" ""%1""""#));
+
+        let desktop = include_str!("../../../packaging/linux/iwbtg-client.desktop");
+        assert!(desktop.contains("MimeType=application/x-iwbz;"));
+        let mime = include_str!("../../../packaging/linux/iwbtg-collection.xml");
+        assert!(mime.contains(r#"<mime-type type="application/x-iwbz">"#));
+        assert!(mime.contains(r#"<glob pattern="*.iwbz"/>"#));
     }
 }
