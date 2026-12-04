@@ -61,7 +61,7 @@ Part of [format v0](v0.md).
 - **Backgrounds and tilesets:** `backgrounds/<id>.png`, with a sidecar for tile size and separation when used as a tileset (see Rooms).
 - **Audio:** Ogg Vorbis. Sound effects in `sounds/`, music in `music/`. Loop points and preview start in `music/<id>.toml`. FMOD and SuperSound calls in originals become plain sound and music ids. Audio never affects the sim.
 - **Fonts:** bitmap PNG plus sidecar.
-- **Package size:** at most 512 MB. At most 50,000 instances per room.
+- **Package size:** at most 512 MB. At most 50,000 instances per room, a server-safety limit, not a design cap; changing it follows the [versioning](versioning.md) contract (#783).
 - Every file that is not the creator's own work or ours is listed in `[[third_party]]`.
 
 ## Tags

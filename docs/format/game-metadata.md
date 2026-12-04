@@ -98,7 +98,7 @@ start_seconds = 42
 
 ### Catalog
 
-The entry the client sees at `/catalog.json` ([server](../server.md#game-downloads)). The package half is written at publish; the server half is overlaid when serving.
+The entry the client sees at `/catalog.json` ([server](../ARCHITECTURE.md#server-crateserver)). The package half is written at publish; the server half is overlaid when serving.
 
 | Field | Half | Source | Status |
 |---|---|---|---|
@@ -165,7 +165,7 @@ Known differences are **generated** from the per-game deviation log (#784); ther
 
 - **Star difficulty** per map: deaths and time per stage across players, like osu!'s star rating ([content](../content.md#game-list-data)); computed and stored by the server (#111), copied to the catalog.
 - **Clear stats** (average clear time, global clear rate) are live aggregates over the boards, served by the board API (#57), not the catalog: they change every run and the catalog is cached for a minute.
-- **Performance class**: measured from the package's stored clear replays at publish time (`iwbtg profile --summary`), never hand-written; absent when no stored replay exists ([server](../server.md#game-downloads)).
+- **Performance class**: measured from the package's stored clear replays at publish time (`iwbtg profile --summary`), never hand-written; absent when no stored replay exists ([server](../ARCHITECTURE.md#server-crateserver)).
 
 ## Edit rules
 

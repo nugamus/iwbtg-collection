@@ -92,6 +92,9 @@ pub struct MechGlobals {
     /// The music flag (`global.music`, true is muted); the `world` built-in flips it on a Mute
     /// press and music objects read it.
     pub music_muted: bool,
+    /// The sound flag (`global.audio_sound_muted`, true is muted); the kaenbyou `death_sound`
+    /// reads it before playing. The original takes it from options.ini and no game toggles it.
+    pub sound_muted: bool,
 }
 
 impl MechGlobals {

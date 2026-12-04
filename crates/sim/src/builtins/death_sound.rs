@@ -12,15 +12,24 @@
 //!   start is 0 instead: the stubbed SuperSound handle check fails and the death code uses 0
 //!   (kaenbyou audio-supersound-deathfade-a: `start_vol` = `now_vol` = 0 throughout), so the fade
 //!   never moves.
-//! - Step, while music is not muted (`MechGlobals::music_muted`): the music volume is set from
-//!   `now_vol` (sent before the decrement: the first Step sends full volume), then `now_vol`
-//!   drops by 100 while it is at least 2000. Below that it stays (the original would pause a
-//!   non-streamed music there; `stream_music` games, kaenbyou, never do: not built).
-//! - Alarm 0: plays the death sound unless it is already playing.
+//! - Step, while music is not muted (`MechGlobals::music_muted`, the original's
+//!   `global.audio_music_muted`): the music volume is set from `now_vol` (sent before the
+//!   decrement: the first Step sends full volume), then `now_vol` drops by 100 while it is at
+//!   least 2000. Below that it stays (the original would pause a non-streamed music there;
+//!   `stream_music` games, kaenbyou, never do: not built).
+//! - Alarm 0: plays the death sound unless it is already playing or sound is muted
+//!   (`MechGlobals::sound_muted`, the original's `global.audio_sound_muted`).
 //! - `release` (the retry): stops the death sound, restores the music volume and destroys it.
 //!
-//! The volume is output only: `now_vol / start_volume` goes to `sound::volume` on the `music`
-//! sound (a linear stand-in for the original's dB scale, which the client maps).
+//! The volume is output only: `now_vol / start_volume` goes to `sound::music_volume` on the
+//! `music` sound (a linear stand-in for the original's dB scale, which the client maps). It
+//! reaches a MULTIMEDIA track too: the original sets it through the DLL, not `sound_volume`.
+//!
+//! The start volume is the current music volume the DLL reports (`SS_GetSoundVol(curMusic)`,
+//! SND-037), 0 if the handle is invalid. The port does not model the game's music-volume setting
+//! (the client owns loudness), so the package's `start_volume` carries the original's value; its
+//! default 10000 is the shipped options.ini's `music_volume=100` as `2000 + 80 * 100`
+//! (SND-076, trace audio-supersound-deathfade-b).
 //!
 //! The probe reads `start_vol` and `now_vol` (the original's names) through [`probe_field`].
 
@@ -152,6 +161,9 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
             }
         }
         EventKind::Alarm(0) => {
+            if ctx.w.engine.mech.sound_muted {
+                return Ok(Flow::Continue);
+            }
             if let Some(sound) = s.sound
                 && !sound::is_playing(ctx.w, ctx.def, sound, &ctx.rules.sound)
             {
@@ -163,7 +175,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
                 return Ok(Flow::Continue);
             }
             if let Some(music) = s.music {
-                sound::volume(ctx, music, fraction(&s))?;
+                sound::music_volume(ctx, music, fraction(&s))?;
             }
             let n = &ctx.rules.num;
             if num::gm_ge(s.now, Real::new(FLOOR), n)
@@ -195,7 +207,7 @@ pub fn release(ctx: &mut Ctx) -> Result<(), SimError> {
             sound::stop(ctx, sd);
         }
         if let Some(music) = s.music {
-            sound::volume(ctx, music, Real::ONE)?;
+            sound::music_volume(ctx, music, Real::ONE)?;
         }
         let _ = ctx.destroy(id);
     }
