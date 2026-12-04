@@ -11,6 +11,7 @@ pub mod db;
 pub mod health;
 pub mod mail;
 pub mod oidc;
+pub mod profile;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
@@ -113,6 +114,8 @@ pub fn app_with_oidc(
             "/auth/oidc/{provider}/password",
             get(auth::oidc_password_page).post(auth::oidc_password_form),
         )
+        // A public, read-only profile page (#60): Time Attack boards only.
+        .route("/u/{username}", get(profile::page))
         .route("/removals.json", get(removal::removals))
         // The per-route cap applies before the handler: an over-limit body never reaches the
         // decoder (#162; docs/ARCHITECTURE.md, Replays).

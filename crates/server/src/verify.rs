@@ -237,7 +237,7 @@ pub async fn verify_child(
 /// What one verification found.
 enum Outcome {
     /// Every trailer claim reproduced; `run_time` is the ranked ticks plus the claimed pauses.
-    Verified { run_time: u64 },
+    Verified { run_time: u64, deaths: u32 },
     /// The replay is bad: `runs.status = 'rejected'`.
     Rejected { reason: String },
     /// We could not verify it (missing package): the job fails, the run stays `pending`.
@@ -248,14 +248,15 @@ enum Outcome {
 async fn finish(pool: &SqlitePool, run_id: i64, outcome: Outcome) -> Result<(), sqlx::Error> {
     let mut transaction = pool.begin().await?;
     match outcome {
-        Outcome::Verified { run_time } => {
+        Outcome::Verified { run_time, deaths } => {
             sqlx::query(
                 "UPDATE runs
-                 SET status = 'verified', ticks = ?1,
+                 SET status = 'verified', ticks = ?1, deaths = ?2,
                      verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                 WHERE id = ?2",
+                 WHERE id = ?3",
             )
             .bind(i64::try_from(run_time).unwrap_or(i64::MAX))
+            .bind(i64::from(deaths))
             .bind(run_id)
             .execute(&mut *transaction)
             .await?;
@@ -335,6 +336,7 @@ fn verify_replay(catalog_dir: &Path, package_id: &str, bytes: &[u8]) -> Outcome 
     match verify(&files, bytes, "the replay") {
         Ok(result) if result.verified => Outcome::Verified {
             run_time: result.run_time,
+            deaths: result.summary.as_ref().map_or(0, |summary| summary.deaths),
         },
         Ok(result) => Outcome::Rejected {
             reason: result

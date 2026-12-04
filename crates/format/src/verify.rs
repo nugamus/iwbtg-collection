@@ -205,6 +205,8 @@ impl RunInput {
 pub struct ReplaySummary {
     /// Ticks run.
     pub ticks: u64,
+    /// The run's death counter after its last tick.
+    pub deaths: u32,
     /// Splits from the `[timing]` triggers.
     pub splits: Vec<Split>,
     /// Ranked time in ticks (`Sim::ranked_ticks`).
@@ -354,6 +356,7 @@ pub fn run_def(
     };
     Ok(ReplaySummary {
         ticks: sim.world().tick,
+        deaths: sim.world().engine.run.deaths,
         splits,
         missing_required,
         ranked_ticks: sim.ranked_ticks(),
@@ -403,6 +406,7 @@ mod tests {
     fn a_summary_renders_the_seven_lines() {
         let summary = ReplaySummary {
             ticks: 12,
+            deaths: 0,
             splits: Vec::new(),
             missing_required: Vec::new(),
             ranked_ticks: 10,

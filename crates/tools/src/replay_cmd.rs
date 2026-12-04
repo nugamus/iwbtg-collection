@@ -370,6 +370,7 @@ mod tests {
     fn lines_have_the_three_prefixes() {
         let s = ReplaySummary {
             ticks: 12,
+            deaths: 4,
             splits: vec![Split { index: 0, tick: 1 }, Split { index: 1, tick: 12 }],
             missing_required: Vec::new(),
             ranked_ticks: 8,
