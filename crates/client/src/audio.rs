@@ -633,9 +633,9 @@ pub struct MusicSync {
     length: f64,
     /// No checks before this tick.
     settle_until: f64,
-    /// A fresh voice is being started (a web restart): re-anchor when it appears, so the stall
-    /// spent skipping to the position is not read back as drift.
-    restarting: bool,
+    /// A fresh voice is being started (a web restart) at this track position; its sink reports
+    /// from zero, so this is what zero means. Cleared when the sink appears.
+    restart_at: Option<f64>,
 }
 
 impl MusicSync {
@@ -649,7 +649,7 @@ impl MusicSync {
             paused: false,
             length,
             settle_until: tick + SETTLE_TICKS,
-            restarting: false,
+            restart_at: None,
         }
     }
 
@@ -673,26 +673,26 @@ impl MusicSync {
         self.settle_until = tick + SETTLE_TICKS;
     }
 
-    /// A fresh voice is about to play at the loop position the caller gave it (#1650).
+    /// A fresh voice is about to play the loop from `at` track seconds (#1650).
     #[cfg_attr(
         not(all(target_arch = "wasm32", target_os = "unknown")),
         allow(dead_code, reason = "used by the browser build and a test")
     )]
-    fn restart(&mut self) {
-        self.restarting = true;
+    fn restart(&mut self, at: f64) {
+        self.restart_at = Some(at);
     }
 
     /// The fresh voice is here, reading `actual` seconds into the loop (a new sink reports from
-    /// zero): count the tune's position from here, so the stall before it started is not drift.
+    /// zero): the tune is at the start position it was given plus `actual`. Re-anchor there so
+    /// the stall spent decoding is not read back as drift.
     #[cfg_attr(
         not(all(target_arch = "wasm32", target_os = "unknown")),
         allow(dead_code, reason = "used by the browser build and a test")
     )]
     fn restarted(&mut self, tick: f64, actual: f64) {
+        self.anchor_pos = self.restart_at.take().unwrap_or(0.0) + actual;
         self.anchor_tick = tick;
-        self.anchor_pos = actual;
         self.settle_until = tick + SETTLE_TICKS;
-        self.restarting = false;
     }
 
     /// The pitch changed: later time counts at the new speed.
@@ -1014,9 +1014,9 @@ pub fn sync_music(
     let clock = clock.map_or(1.0, |c| c.0 as f32);
     let def = game.sim.def();
     for (entity, sink, voice, mut settings, mut sync) in &mut tunes {
-        // The fresh voice shows up a frame later: anchor the sync to where it actually reads,
-        // which absorbs the time the skip spent decoding.
-        if sync.restarting {
+        // The fresh voice shows up a frame later: anchor the sync to the position it was given
+        // plus what it has played, which absorbs the time the skip spent decoding.
+        if sync.restart_at.is_some() {
             sync.restarted(now_tick, sink.position().as_secs_f64());
             continue;
         }
@@ -1029,10 +1029,13 @@ pub fn sync_music(
         };
         let default_volume = start_volume(def, voice.0);
         *settings = restart_settings(voice, &sounds.mixer, default_volume, clock, to);
-        sync.restart();
+        sync.restart(to);
         commands.entity(entity).remove::<AudioSink>();
         // The smoke check reads this line: a drifted tune was re-synced without a seek (#1650).
-        info!("web music resync: restarting the tune at {to:.2}s");
+        info!(
+            "web music resync: {:.2}s at tick {now_tick:.0} -> {to:.2}s",
+            sink.position().as_secs_f64()
+        );
     }
 }
 
@@ -1374,24 +1377,29 @@ mod tests {
         assert_eq!(m.correction(499.5, RATE, 0.0), None);
     }
 
-    /// A restarted tune is re-anchored when its fresh sink appears, which reports its position
-    /// from zero; the decode stall before it started is not counted as drift (#1650).
+    /// A restarted tune is re-anchored when its fresh sink appears, at the start position it was
+    /// given plus what the sink has played: the decode stall is absorbed and the tune keeps its
+    /// absolute position for the next correction (#1650).
     #[test]
     fn a_restarted_tune_is_re_anchored_to_its_fresh_sink() {
         let mut m = MusicSync::new(100.0, 2.0, 1.0, 10.0);
         assert!((m.expected(400.0, RATE) - 8.0).abs() < 1e-9);
-        m.restart();
-        assert!(m.restarting);
+        m.restart(8.0);
+        assert_eq!(m.restart_at, Some(8.0));
         // The new sink shows up one tick later, a hair into the loop.
         m.restarted(401.0, 0.01);
-        assert!(!m.restarting);
-        assert!((m.expected(401.0, RATE) - 0.01).abs() < 1e-9);
+        assert!(m.restart_at.is_none());
+        assert!((m.expected(401.0, RATE) - 8.01).abs() < 1e-9);
         assert_eq!(
             m.correction(402.0, RATE, 0.01),
             None,
             "settling after the restart"
         );
-        assert!((m.expected(451.0, RATE) - 1.01).abs() < 1e-9);
+        assert!((m.expected(451.0, RATE) - 9.01).abs() < 1e-9);
+        // A later correction still names the tune's absolute position, not the sink's zero.
+        m.restart(9.01);
+        m.restarted(452.0, 0.02);
+        assert!((m.expected(452.0, RATE) - 9.03).abs() < 1e-9);
     }
 
     /// The browser's restart keeps the voice's gain and pitch and starts it at the expected
