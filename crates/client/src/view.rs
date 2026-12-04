@@ -93,6 +93,76 @@ struct Drawn {
 #[derive(Resource)]
 pub(crate) struct RoomSize(pub(crate) Vec2);
 
+/// The visible instances of each room the run entered, as they were after the room's first tick
+/// (#757), by package room id. The results heatmap draws its room picture from this, so
+/// instances that room creation code or an object's Create/Room Start spawned are in it. The
+/// first entry wins; a room the run never entered has no entry.
+#[derive(Resource, Default)]
+pub(crate) struct RoomStills {
+    rooms: BTreeMap<String, Vec<Still>>,
+    /// The room recorded last, so each room is recorded once.
+    at: Option<iwbtg_sim::def::RoomId>,
+}
+
+/// One instance to draw in a room picture: its sprite, frame and draw values. A room-file
+/// placement and a recorded instance share this.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) struct Still {
+    pub(crate) sprite: iwbtg_sim::def::SpriteId,
+    pub(crate) frame: u32,
+    pub(crate) x: f32,
+    pub(crate) y: f32,
+    pub(crate) xscale: f32,
+    pub(crate) yscale: f32,
+    pub(crate) angle: f32,
+    pub(crate) alpha: f32,
+    pub(crate) depth: f64,
+}
+
+impl RoomStills {
+    /// Records the sim's room after a tick when the run has just entered it: the instances the
+    /// sim draws, with their current frame, position and depth. The kid is left out (the heatmap
+    /// is about the room, and its dots already say where the player died).
+    pub(crate) fn record(&mut self, sim: &Sim) {
+        let world = sim.world();
+        if self.at == Some(world.room) {
+            return;
+        }
+        let def = sim.def();
+        let Some(room) = def.room(world.room) else {
+            return;
+        };
+        self.at = Some(world.room);
+        let kid = def.engine_kind(iwbtg_sim::def::EngineKind::Kid);
+        let stills =
+            iwbtg_sim::events::draw_order(world, |i| i.img.sprite().is_some() && Some(i.kind) != kid)
+                .into_iter()
+                .filter_map(|id| {
+                    let inst = world.get(id)?;
+                    let sprite = inst.img.sprite()?;
+                    let frames = def.sprite(sprite)?.frames;
+                    Some(Still {
+                        sprite,
+                        frame: u32::from(inst.img.subimage(frames).unwrap_or(0)),
+                        x: inst.m.x().get() as f32,
+                        y: inst.m.y().get() as f32,
+                        xscale: inst.img.xscale().get() as f32,
+                        yscale: inst.img.yscale().get() as f32,
+                        angle: inst.img.angle().get() as f32,
+                        alpha: inst.img.alpha().get() as f32,
+                        depth: inst.depth.get(),
+                    })
+                })
+                .collect();
+        self.rooms.entry(room.name.clone()).or_insert(stills);
+    }
+
+    /// The still recorded for the room named `room`, if the run entered it.
+    pub(crate) fn get(&self, room: &str) -> Option<&[Still]> {
+        self.rooms.get(room).map(Vec::as_slice)
+    }
+}
+
 /// What the screen shows of the room: view 0's rectangle in room pixels (GM coordinates, y down)
 /// and its angle in degrees, or the whole room when the room has no enabled, visible view 0.
 /// `w` and `h` are the size the game is scaled to fit in the window.
@@ -545,6 +615,7 @@ fn enter(world: &mut World) {
     let speed = world.get_resource::<ClockSpeed>().copied().unwrap_or_default();
     world.insert_resource(RoomSize(size));
     world.insert_resource(ViewRect::whole(size));
+    world.init_resource::<RoomStills>();
     world.init_resource::<Drawn>();
     world.insert_resource(Previous {
         on: config.interpolate,
@@ -570,6 +641,7 @@ fn leave(world: &mut World) {
     world.remove_resource::<Drawn>();
     world.remove_resource::<RoomSize>();
     world.remove_resource::<ViewRect>();
+    world.remove_resource::<RoomStills>();
     world.remove_resource::<Previous>();
     world.remove_resource::<hud::SignText>();
     world.remove_resource::<transition::Transition>();
@@ -978,6 +1050,7 @@ pub(crate) fn tick(
     mut transition: ResMut<transition::Transition>,
     mut replay: Option<ResMut<crate::replays::Recorder>>,
     mut phases: Option<ResMut<crate::perf::Phases>>,
+    mut stills: ResMut<RoomStills>,
 ) {
     if previous.on {
         let clock = phases.is_some().then(Instant::now);
@@ -1016,6 +1089,9 @@ pub(crate) fn tick(
             true,
         );
     }
+    // After the tick the room is in, its creation code and its instances' Create/Room Start have
+    // run: record it once for the results heatmap (#757).
+    stills.record(&game.sim);
 }
 
 /// The ticks per second the sim's current room speed asks for: `room_speed` as the room file or
