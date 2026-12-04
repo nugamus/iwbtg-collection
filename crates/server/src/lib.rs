@@ -6,6 +6,7 @@
 
 pub mod admin;
 pub mod auth;
+pub mod boards;
 pub mod catalog;
 pub mod db;
 pub mod health;
@@ -115,6 +116,9 @@ pub fn app_with_oidc(
             get(auth::oidc_password_page).post(auth::oidc_password_form),
         )
         .route("/removals.json", get(removal::removals))
+        // Ranked reads (#57): one board, and the map's boards across gameplay hashes.
+        .route("/boards/{package_id}/{map_id}", get(boards::board))
+        .route("/boards/{package_id}/{map_id}/versions", get(boards::versions))
         // The per-route cap applies before the handler: an over-limit body never reaches the
         // decoder (#162; docs/ARCHITECTURE.md, Replays).
         .route(

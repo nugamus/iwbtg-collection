@@ -169,7 +169,6 @@ pub fn summary(scenario: Scenario, room: Option<(String, Vec2)>) -> Summary {
         death_log: death_log(segments, &deaths, if pb { 17 } else { 29 }, room.as_ref()),
     };
     let mut board = board(scenario);
-    let rec = board.add(run.clone());
     let mut card = crate::card::preview::sample();
     if !pb {
         // `ProfileCard.dc.html`, scenario `slower`.
@@ -193,7 +192,20 @@ pub fn summary(scenario: Scenario, room: Option<(String, Vec2)>) -> Summary {
         rate: RATE,
         ranked: true,
     };
-    let mut s = Summary::new(about, &run, &rec, &board, card, None);
+    let mut s = if scenario == Scenario::NotClear {
+        // A shortcut to the goal skipped the last stage and the boss room, so the run is not
+        // a clear and is not on the board (#1938).
+        Summary::failed(
+            about,
+            &run,
+            &board,
+            card,
+            vec!["Stage 6".to_owned(), "Boss".to_owned()],
+        )
+    } else {
+        let rec = board.add(run.clone());
+        Summary::new(about, &run, &rec, &board, card, None)
+    };
     for (stage, name) in s.stages.iter_mut().zip(NAMES) {
         stage.name = name.to_owned();
     }

@@ -80,6 +80,12 @@ covers = ["crates/client/src/results/*.rs"]
 test = "testkit::scenes::results_pb"
 
 [[scenes]]
+id = "results.not-clear"
+state = { start = "run", package = true, results = "not_clear" }
+covers = ["crates/client/src/results/*.rs"]
+test = "testkit::scenes::results_not_clear"
+
+[[scenes]]
 id = "pause.continue"
 state = { start = "run", package = true, pause = "continue" }
 covers = [
