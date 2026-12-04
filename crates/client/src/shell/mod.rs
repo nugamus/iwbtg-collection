@@ -26,6 +26,7 @@ use iwbtg_sim::stripped::PlayMode;
 use crate::package::{self, OpenError, Package, SpriteImage};
 
 pub mod classic;
+pub mod browse;
 pub mod menu;
 pub mod select;
 
@@ -38,6 +39,8 @@ pub enum AppScreen {
     /// The main menu (`menu.rs`): where a client started on a library opens, and where Back
     /// leads from game select.
     Menu,
+    /// The catalog (`browse.rs`, m5 C15, #50).
+    Browse,
     /// Play the [`LoadedPackage`].
     Run,
 }
@@ -180,6 +183,9 @@ pub struct ShellArgs {
     /// Classic replaced the A4 shelf, #1962).
     #[arg(skip)]
     pub select_preview: Option<SelectPreview>,
+    /// The `browse.catalog` scene: open Browse instead of the main menu (m5 C15).
+    #[arg(skip)]
+    pub browse_preview: bool,
 }
 
 /// The mode game select opens in (`select.*` scenes' state).
@@ -204,7 +210,9 @@ impl crate::registration::ClientModule for Registration {
         if classic {
             app.insert_resource(crate::ui::mode::Mode::Classic);
         }
-        let start = if on_select {
+        let start = if args.browse_preview {
+            AppScreen::Browse
+        } else if on_select {
             AppScreen::Select
         } else {
             AppScreen::Menu
@@ -220,6 +228,7 @@ impl crate::registration::ClientModule for Registration {
             menu::MenuPlugin {
                 preview: args.menu_preview,
             },
+            browse::BrowsePlugin,
         ));
     }
 }

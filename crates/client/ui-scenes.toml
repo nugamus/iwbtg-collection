@@ -23,6 +23,15 @@ all_sizes = [
 ]
 
 [[scenes]]
+id = "browse.catalog"
+state = { start = "browse" }
+covers = [
+    "crates/client/src/shell/browse.rs",
+    "crates/client/src/catalog.rs",
+]
+test = "testkit::scenes::browse_catalog"
+
+[[scenes]]
 id = "shell.menu"
 state = { start = "menu", library = true, menu = "initial" }
 covers = [

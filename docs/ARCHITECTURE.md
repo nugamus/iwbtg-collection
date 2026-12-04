@@ -77,7 +77,8 @@ file-name or working-folder check, so a copied or renamed build behaves the same
 still forces the F3 panel for one run.
 
 **Screens.** `AppScreen` state: `Select` (game select, Time Attack's or Classic's by `ui::mode::Mode`), `Menu`,
-`Run`; `RunScreen` sub-state: `Loading`, `Playing`, `Paused`, `Results`, `Session`, `Error`.
+`Browse` (the catalog, m5 C15, #50), `Run`; `RunScreen` sub-state: `Loading`, `Playing`,
+`Paused`, `Results`, `Session`, `Error`.
 Settings, the mod and practice sheets, the updater dialog, the first-launch notice and the replay
 viewer are overlays.
 
@@ -124,6 +125,18 @@ A signed-in library client keeps a Classic save on the account through
 two sides shared at the last sync; a conflict uploads the local save and keeps the remote bytes at
 `saves/<id>.save.conflict`, never overwriting the local save. The client half waits on its
 sign-in (#59); the routes are in the server today (#61).
+
+**Catalog and downloads.** `catalog.rs` reads `GET /catalog.json` from `--catalog <URL>` (and
+keeps the last read under the data store's `catalog/` for an offline start). Browse lists every
+entry; its button downloads the package into `library/<id>.iwbz` one at a time, resuming a
+`library/<id>.iwbz.part` with a `Range` request, checking the finished file's SHA-256 against
+`content_hash`, and renaming it into place only then. A bad hash deletes the part and installs
+nothing. A newer catalog `version` offers Update and replaces the installed file; the browser
+shell keeps packages in Cache Storage (`catalog-files/`) and hands them to
+`package::from_iwbz_bytes`, with its UI hookup left to #1127. The signed removal list beside the
+catalog (`GET /removals.json`) is verified with the client's embedded public key before any
+library copy is deleted; until the production key ships, the client embeds none and fails closed
+(404, 503, a bad signature or being offline deletes nothing).
 
 The settings file is written once per edit, never per frame: a change updates memory
 (`settings::set_memory`), and the file is written when a slider is released, after 250 ms without a

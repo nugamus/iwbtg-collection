@@ -33,6 +33,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
     vec![
         ("shell.menu", "testkit::scenes::shell_menu", build_shell_menu),
         (
+            "browse.catalog",
+            "testkit::scenes::browse_catalog",
+            build_browse_catalog,
+        ),
+        (
             "select.time-attack",
             "testkit::scenes::select_time_attack",
             build_select_time_attack,
@@ -174,6 +179,27 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
 /// its Settings button opens.
 pub(crate) fn build_shell_menu() -> Scene {
     shell_menu(Default::default())
+}
+
+/// Browse, the catalog (`browse.catalog`): the fixture's six games and one removal.
+pub(crate) fn build_browse_catalog() -> Scene {
+    init();
+    let mut scene = Scene::empty(WINDOW);
+    scene.id = "browse.catalog";
+    scene.min_nodes = 60;
+    scene.app.add_plugins((
+        crate::shell::ShellPlugin {
+            library: Some(library()),
+            trace_mode: false,
+            start: AppScreen::Browse,
+        },
+        crate::catalog::CatalogPlugin {
+            url: None,
+            preview: true,
+        },
+        crate::shell::browse::BrowsePlugin,
+    ));
+    scene
 }
 
 /// The menu scene with its settings overlay, opened at `settings` (closed when `None`).
@@ -948,6 +974,64 @@ mod tests {
     #[test]
     fn shell_menu() {
         checked(build_shell_menu()).finish();
+    }
+
+    /// Browse opens on the fixture: the search field has the focus, six cards and the detail
+    /// panel exist, and moving the focus to another card moves no card (UI foundation, #1681).
+    #[test]
+    fn browse_catalog() {
+        use crate::shell::browse::{BrowseState, Card, DetailPanel};
+        use crate::ui::widgets::SearchField;
+        use bevy::input_focus::InputFocus;
+        use bevy::ui::UiGlobalTransform;
+
+        fn card_bounds(world: &mut World) -> Vec<(usize, Rect)> {
+            let mut query = world.query::<(&Card, &ComputedNode, &UiGlobalTransform)>();
+            let mut rows: Vec<(usize, Rect)> = query
+                .iter(world)
+                .map(|(card, node, transform)| {
+                    let (scale, _, centre) = transform.to_scale_angle_translation();
+                    (card.0, Rect::from_center_size(centre, node.size() * scale.abs()))
+                })
+                .collect();
+            rows.sort_by_key(|(index, _)| *index);
+            rows
+        }
+
+        let mut scene = build_browse_catalog();
+        scene.settle();
+        let world = scene.app.world_mut();
+        assert_eq!(
+            world.resource::<State<AppScreen>>().get(),
+            &AppScreen::Browse,
+            "the scene is Browse"
+        );
+        let field = {
+            let mut query = world.query_filtered::<Entity, With<SearchField>>();
+            query.single(world).expect("the search field")
+        };
+        assert_eq!(
+            world.resource::<InputFocus>().get(),
+            Some(field),
+            "search comes first and has the focus"
+        );
+        let cards = {
+            let mut query = world.query::<&Card>();
+            query.iter(world).count()
+        };
+        assert_eq!(cards, 6, "six cards");
+        let detail = {
+            let mut query = world.query_filtered::<Entity, With<DetailPanel>>();
+            query.iter(world).next().is_some()
+        };
+        assert!(detail, "the focused game's details on the right");
+        let before = card_bounds(world);
+        assert_eq!(before.len(), 6);
+        world.resource_mut::<BrowseState>().focused = 1;
+        scene.frames(4);
+        let after = card_bounds(scene.app.world_mut());
+        assert_eq!(before, after, "moving the focus moves no card");
+        checked(scene).finish();
     }
 
     #[test]

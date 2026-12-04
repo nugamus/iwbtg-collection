@@ -4,7 +4,7 @@
 //!
 //! Three levels, after osu!'s button system in our look. **Initial:** the delicious fruit alone in
 //! the middle and "Press any key". Any key or a click opens **Top**: the fruit slides left and
-//! shrinks while the band of buttons opens to its right: Play, Settings, Exit.
+//! shrinks while the band of buttons opens to its right: Play, Browse, Settings, Exit.
 //! **Play** swaps the band for the modes: Back, Time Attack, Classic. The mode is
 //! picked here, once (docs/decisions/0006-product.md, Two ways to play each game). Focusing a mode
 //! previews it on the menu alone (its button and the glow); choosing it sets [`Mode`] and opens
@@ -12,9 +12,9 @@
 //! Hover or focus widens a button 1.5x and fills it with its own colour. Escape steps back a
 //! level; at the top it exits.
 //!
-//! Every button does something: Settings opens the settings overlay, and both modes open game
-//! select in their own mode (`super::mode_home`). Browse, Replays and Race come back with their
-//! screens (#50, C13, phase F).
+//! Every button does something: Browse opens the catalog (m5 C15, #50), Settings opens the
+//! settings overlay, and both modes open game select in their own mode (`super::mode_home`).
+//! Replays and Race come back with their screens (#C13, phase F).
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::input_focus::InputFocus;
@@ -108,6 +108,7 @@ pub struct MainMenu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Play,
+    Browse,
     Settings,
     Exit,
     Back,
@@ -118,6 +119,7 @@ impl Action {
     fn label(self) -> &'static str {
         match self {
             Action::Play => crate::locale::text("menu_play"),
+            Action::Browse => crate::locale::text("menu_browse"),
             Action::Settings => crate::locale::text("menu_settings"),
             Action::Exit => crate::locale::text("menu_exit"),
             Action::Back => crate::locale::text("menu_back"),
@@ -128,6 +130,7 @@ impl Action {
     fn icon(self) -> Icon {
         match self {
             Action::Play => Icon::MenuPlay,
+            Action::Browse => Icon::MenuBrowse,
             Action::Settings => Icon::MenuSettings,
             Action::Exit => Icon::MenuExit,
             Action::Back => Icon::MenuBack,
@@ -185,7 +188,7 @@ impl Action {
 pub fn buttons(level: Level) -> &'static [Action] {
     match level {
         Level::Initial => &[],
-        Level::Top => &[Action::Play, Action::Settings, Action::Exit],
+        Level::Top => &[Action::Play, Action::Browse, Action::Settings, Action::Exit],
         Level::Play => &[
             Action::Back,
             Action::Mode(Mode::TimeAttack),
@@ -1237,7 +1240,7 @@ fn choose(
     post(match action {
         Action::Back => UiSound::Back,
         Action::Mode(m) => UiSound::mode(m),
-        Action::Play | Action::Exit | Action::Settings => UiSound::Select,
+        Action::Play | Action::Exit | Action::Settings | Action::Browse => UiSound::Select,
     });
     match action {
         Action::Play => {
@@ -1258,6 +1261,9 @@ fn choose(
                 *mode = m;
             }
             next.set(super::mode_home(Some(m)));
+        }
+        Action::Browse => {
+            next.set(AppScreen::Browse);
         }
         Action::Exit => ask_quit(commands),
         Action::Settings => {

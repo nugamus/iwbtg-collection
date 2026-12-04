@@ -13,7 +13,8 @@ doctest = false
 
 [dependencies]
 iwbtg-sim.workspace = true
-iwbtg-format.workspace = true
+# `removal`: verify the client's removal list with its embedded public key (#50).
+iwbtg-format = { workspace = true, features = ["removal"] }
 # Features picked by hand: 2D rendering, windowing and bevy_ui (docs/decisions/0003-ui-toolkit.md),
 # gamepads (bevy_gilrs), no 3D yet (those pull system libraries); audio is Ogg Vorbis only.
 clap.workspace = true
@@ -67,6 +68,8 @@ bevy = { version = "0.20.1", default-features = false, features = ["web"] }
 web-sys = { version = "0.3", features = [
   "Window", "Storage", "console", "Gamepad", "GamepadEvent", "GamepadMappingType",
   "Location", "Response", "Document", "Element", "Node",
+  # Packages are far past localStorage's limit: the catalog store uses Cache Storage (#50).
+  "Cache", "CacheStorage", "Request",
 ] }
 # Reads the page's audio-unlock flag (audio/unlock.rs, #472). Already in the tree through web-sys.
 js-sys = "0.3"
