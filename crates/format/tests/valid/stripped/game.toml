@@ -14,6 +14,7 @@ object_order = [
   "world", "kid", "kid_bullet", "bow", "blood", "blood_emitter", "game_over", "playerface",
   "warp", "@sign", "@textbox", "@cutscene",
 ]
+tags = ["adventure"]
 
 [engine]
 new_game_room = "intro"

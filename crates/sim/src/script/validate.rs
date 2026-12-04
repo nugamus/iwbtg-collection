@@ -103,9 +103,14 @@ pub const STATE_FNS: &[&str] = &[
     "room_goto_next",
     "room_goto_previous",
     "room_restart",
+    // They replace or continue from the game's save (#100).
+    "load_game",
+    "delete_save",
     "play_sound",
     "play_music",
     "stop_music",
+    // It ends every built-in sound copy (GML `sound_stop_all`, #1950).
+    "stop_sounds",
     "shake",
     // The draw queue methods of a `draw(d)` event are effects for the client this tick (#1385),
     // so they are not allowed to short-circuit.
@@ -257,6 +262,8 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     "flag",
     // The current room id read (#1789).
     "room",
+    // Whether the game's save exists (#100).
+    "save_exists",
 ];
 
 /// Instance properties that read as a real number.

@@ -1091,11 +1091,10 @@ fn activating_a_button_on_the_select_screen_does_not_panic() {
     );
 }
 
-/// The toolbar's mode switch on a mode's screen opens the other mode's screen: Classic goes to
-/// the shelf, Time Attack back to game select (m5 A1, B8; #1618). Leaving a run goes to the
-/// mode's screen.
+/// The toolbar's mode switch on game select builds it again in the other mode: both modes share
+/// the screen. Leaving a run goes to it.
 #[test]
-fn the_mode_switch_moves_between_game_select_and_the_shelf() {
+fn the_mode_switch_rebuilds_game_select_in_the_new_mode() {
     use crate::ui::mode::Mode;
     let mut app = app();
     app.world_mut().insert_resource(Mode::TimeAttack);
@@ -1104,7 +1103,8 @@ fn the_mode_switch_moves_between_game_select_and_the_shelf() {
     frames(&mut app, 2);
     assert_eq!(
         *app.world().resource::<State<AppScreen>>().get(),
-        AppScreen::Shelf
+        AppScreen::Select,
+        "Classic is game select in its own mode"
     );
     *app.world_mut().resource_mut::<Mode>() = Mode::TimeAttack;
     frames(&mut app, 2);
@@ -1112,7 +1112,7 @@ fn the_mode_switch_moves_between_game_select_and_the_shelf() {
         *app.world().resource::<State<AppScreen>>().get(),
         AppScreen::Select
     );
-    assert_eq!(mode_home(Some(Mode::Classic)), AppScreen::Shelf);
+    assert_eq!(mode_home(Some(Mode::Classic)), AppScreen::Select);
     assert_eq!(mode_home(None), AppScreen::Select);
 }
 

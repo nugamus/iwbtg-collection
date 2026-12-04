@@ -42,7 +42,8 @@ pub const COLLECTION_GAMES: usize = 20;
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Variant {
-    /// 420x108, bottom right of game select.
+    /// 540x72, wide and low, at the right end of game select's footer bar: the identity on the
+    /// left, the collection bar on the right.
     Footer,
     /// 620x280, on results at 16:9 and wider.
     Results,
@@ -63,12 +64,12 @@ impl Variant {
     fn dims(self) -> Dims {
         match self {
             Variant::Footer => Dims {
-                size: Vec2::new(420.0, 108.0),
-                pad: [12.0, 24.0, 12.0, 18.0],
-                gap: 8.0,
-                avatar: 52.0,
-                avatar_font: 26.0,
-                name: 19.0,
+                size: Vec2::new(540.0, 72.0),
+                pad: [10.0, 22.0, 10.0, 12.0],
+                gap: 18.0,
+                avatar: 46.0,
+                avatar_font: 23.0,
+                name: 18.0,
                 line: 13.0,
                 bar: 5.0,
                 cols: 0,
@@ -150,7 +151,15 @@ pub struct RunChange {
 impl Card {
     /// The card from the stats book: account totals, the collection out of `games_total`.
     pub fn from_book(book: &Book, name: &str, games_total: usize) -> Card {
-        let t = book.totals();
+        Card::from_totals(book.totals(), name, games_total)
+    }
+
+    /// The card for one mode (`ranked`: Time Attack, else Classic): what you did in it only.
+    pub fn from_book_mode(book: &Book, name: &str, games_total: usize, ranked: bool) -> Card {
+        Card::from_totals(book.mode_totals(ranked), name, games_total)
+    }
+
+    fn from_totals(t: crate::stats::Totals, name: &str, games_total: usize) -> Card {
         Card {
             name: name.to_owned(),
             games_cleared: t.games_cleared,
@@ -305,17 +314,21 @@ fn cells(card: &Card, cols: usize) -> Vec<[String; 3]> {
 pub fn card(card: &Card, variant: Variant) -> impl Bundle + use<> {
     let d = variant.dims();
     let card = card.clone();
+    let footer = variant == Variant::Footer;
     (
         Node {
             width: Val::Px(d.size.x),
             height: Val::Px(d.size.y),
+            // The footer's card is one row: who, then the collection beside it.
+            flex_direction: if footer { FlexDirection::Row } else { FlexDirection::Column },
+            align_items: if footer { AlignItems::Center } else { AlignItems::Stretch },
+            column_gap: Val::Px(d.gap),
             padding: UiRect {
                 top: Val::Px(d.pad[0]),
                 right: Val::Px(d.pad[1]),
                 bottom: Val::Px(d.pad[2]),
                 left: Val::Px(d.pad[3]),
             },
-            flex_direction: FlexDirection::Column,
             row_gap: Val::Px(d.gap),
             flex_shrink: 0.0,
             ..default()
@@ -335,8 +348,25 @@ pub fn card(card: &Card, variant: Variant) -> impl Bundle + use<> {
             })
             .with_shadow(12.0, 36.0, tokens::black(0.4)),
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn(identity(&card, variant, &d));
-            c.spawn(collection(&card, &d));
+            if footer {
+                c.spawn(identity(&card, variant, &d)).insert(Node {
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(12.0),
+                    flex_grow: 1.0,
+                    min_width: Val::Px(0.0),
+                    ..default()
+                });
+                c.spawn(collection(&card, &d)).insert(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(6.0),
+                    width: Val::Px(FOOTER_COLLECTION),
+                    flex_shrink: 0.0,
+                    ..default()
+                });
+            } else {
+                c.spawn(identity(&card, variant, &d));
+                c.spawn(collection(&card, &d));
+            }
             if d.cols > 0 {
                 let inner = d.size.x - d.pad[1] - d.pad[3];
                 c.spawn(changes(&card, &d, inner));
@@ -345,7 +375,11 @@ pub fn card(card: &Card, variant: Variant) -> impl Bundle + use<> {
     )
 }
 
-/// Avatar, name and the lines under it.
+/// The footer card's collection column, design px.
+const FOOTER_COLLECTION: f32 = 200.0;
+
+/// Avatar, name and the lines under it (the footer's: the name and one line of totals; its
+/// collection column says what was cleared).
 fn identity(card: &Card, variant: Variant, d: &Dims) -> impl Bundle + use<> {
     let initial = card
         .name
@@ -411,10 +445,12 @@ fn identity(card: &Card, variant: Variant, d: &Dims) -> impl Bundle + use<> {
                         text(&name, Type::barlow(name_size, 700), tokens::INK),
                         TextLayout::no_wrap(),
                     ));
-                    c.spawn((
-                        text(&cleared, Type::barlow(line, 400), tokens::SOFT),
-                        TextLayout::no_wrap(),
-                    ));
+                    if !footer {
+                        c.spawn((
+                            text(&cleared, Type::barlow(line, 400), tokens::SOFT),
+                            TextLayout::no_wrap(),
+                        ));
+                    }
                     if footer {
                         let soft = Type::barlow(13.0, 400);
                         let bold = Type::barlow(13.0, 600);
@@ -644,6 +680,6 @@ mod tests {
         assert_eq!(Variant::for_results(4.0 / 3.0), Variant::ResultsCompact);
         assert_eq!(Variant::for_results(16.0 / 10.0), Variant::Results);
         assert_eq!(Variant::for_results(16.0 / 9.0), Variant::Results);
-        assert_eq!(Variant::Footer.size(), Vec2::new(420.0, 108.0));
+        assert_eq!(Variant::Footer.size(), Vec2::new(540.0, 72.0));
     }
 }
