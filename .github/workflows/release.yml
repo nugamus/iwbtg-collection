@@ -1,8 +1,9 @@
 name: Release
 # Tagged release builds for Windows and Linux (#71). A `v*` tag builds the client, packages it
-# with the licence files, and uploads both zips to that tag's GitHub
-# release. `workflow_dispatch` runs the same builds and artifacts without creating a release, so
-# the workflow can be validated without publishing anything.
+# with the licence files, and uploads both zips, `sha256.txt` and `build.json` to that tag's
+# GitHub release, so the client's Releases update channel can verify and describe it (#1633).
+# `workflow_dispatch` runs the same builds and artifacts without creating a release, so the
+# workflow can be validated without publishing anything.
 #
 # The public repository holds no game. The five starter games (#51, picked by an agent at release
 # time) come from the private games repository; that step is the remaining box on #71. Windows also
@@ -40,6 +41,13 @@ jobs:
         with:
           # A tag build ships; keep its cache generation. Dispatch runs only restore.
           save-if: ${{ startsWith(github.ref, 'refs/tags/') }}
+      # Read at compile time by `updater::BUILD_COMMIT` / `BUILD_DATE` (`option_env!`), as the
+      # latest workflow does, so a release build can describe itself and update itself.
+      - name: Note the build's commit and date
+        shell: bash
+        run: |
+          echo "IWBTG_GIT_SHA=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "IWBTG_BUILD_DATE=$(git show -s --format=%cI HEAD)" >> "$GITHUB_ENV"
       - run: cargo build -p iwbtg-client --release --locked
       - uses: taiki-e/install-action@v2
         with:
@@ -127,15 +135,64 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v5
+        with:
+          # Full history and tags, to find the previous `v*` release to compare against.
+          fetch-depth: 0
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
-      - name: Upload the zips to the tagged release
+      - name: Write sha256.txt and build.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          head=$(git rev-parse HEAD)
+          # Windows first: the updater verifies its zip against the first digest in sha256.txt.
+          python3 - <<'PY'
+          import hashlib, pathlib
+          zips = sorted(pathlib.Path("dist").glob("*.zip"), key=lambda p: "windows" not in p.name)
+          lines = [f"{hashlib.sha256(zip.read_bytes()).hexdigest()}  {zip.name}" for zip in zips]
+          pathlib.Path("dist/sha256.txt").write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+          if base=$(git describe --tags --abbrev=0 --match 'v*' "${head}^" 2>/dev/null); then
+            gh api "repos/$GH_REPO/compare/$base...$head" > compare.json
+          else
+            # The first tagged release: the last 20 commits stand in, as in the latest workflow.
+            gh api "repos/$GH_REPO/commits?sha=$head&per_page=20" > compare.json
+          fi
+          HEAD_SHA="$head" python3 - <<'PY'
+          import json, os, re, subprocess, tomllib
+          data = json.load(open("compare.json", encoding="utf-8"))
+          commits = data.get("commits", []) if isinstance(data, dict) else data
+          numbers = []
+          for commit in commits:
+              # A squash commit is `<PR title> (#issue) (#PR)`; the last number is the PR.
+              found = re.findall(r"\(#(\d+)\)", commit["commit"]["message"].splitlines()[0])
+              if found and int(found[-1]) not in numbers:
+                  numbers.append(int(found[-1]))
+          titles = []
+          for number in numbers:
+              out = subprocess.run(
+                  ["gh", "api", f"repos/{os.environ['GH_REPO']}/pulls/{number}", "--jq", ".title"],
+                  capture_output=True, text=True)
+              if out.returncode == 0 and out.stdout.strip():
+                  titles.append(out.stdout.strip())
+          head = os.environ["HEAD_SHA"]
+          date = subprocess.run(["git", "show", "-s", "--format=%cI", head],
+                                capture_output=True, text=True, check=True).stdout.strip()
+          version = tomllib.load(open("Cargo.toml", "rb"))["workspace"]["package"]["version"]
+          payload = {"commit": head, "date": date, "version": version, "prs": titles}
+          with open("dist/build.json", "w", encoding="utf-8") as out:
+              out.write(json.dumps(payload, indent=2) + "\n")
+          PY
+      - name: Upload the release assets
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           tag="$GITHUB_REF_NAME"
           gh release view "$tag" >/dev/null 2>&1 || gh release create "$tag" --title "$tag" --generate-notes
-          gh release upload "$tag" dist/*.zip dist/*.exe --clobber
+          gh release upload "$tag" dist/*.zip dist/*.exe dist/sha256.txt dist/build.json --clobber
