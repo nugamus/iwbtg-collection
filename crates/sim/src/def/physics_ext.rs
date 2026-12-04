@@ -80,8 +80,8 @@ pub struct SlopeModel {
     /// `slope_jump`: with a slope or mirrored slope within this many pixels below a Jump press
     /// forces a single jump (rainbow, rori, fairy-tale: 2). 0 means off.
     pub jump_probe: Real,
-    /// `air_sprite`: no fall sprite while a slope lies this many pixels below (rori, fairy-tale: 2).
-    /// 0 means off.
+    /// `air_sprite`: no fall sprite while a slope lies this many pixels below (rori, fairy-tale: 2;
+    /// poronkusema: 1). 0 means off.
     pub air_sprite_probe: Real,
     /// `walk` keeps `hspeed` while a slope is 1 px below and the key points downhill
     /// (eat-the-new-year, kid/yuutu-machinary.md).

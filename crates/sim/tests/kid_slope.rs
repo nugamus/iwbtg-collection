@@ -4,7 +4,9 @@
 
 use iwbtg_sim::def::physics::{BlockSlopeStep, Downhill, KidCollision, MirrorContact};
 use iwbtg_sim::def::testing::GameDefBuilder;
-use iwbtg_sim::def::{Builtin, ClassMask, GameDef, KidFamily, KindDef, KindId, PhysicsProfile, RoomDef};
+use iwbtg_sim::def::{
+    Builtin, ClassMask, GameDef, KidFamily, KindDef, KindId, PhysicsProfile, RoomDef, SpriteId,
+};
 use iwbtg_sim::input::{Action, InputFrame};
 use iwbtg_sim::kid::actions::common::CommonAction;
 use iwbtg_sim::kid::actions::slope::SlopeAction;
@@ -20,17 +22,29 @@ fn r(v: f64) -> Real {
     Real::new(v)
 }
 
+struct Sprites {
+    idle: SpriteId,
+    running: SpriteId,
+    fall: SpriteId,
+}
+
 struct Kinds {
     kid: KindId,
     slope: KindId,
     mirror: KindId,
     floor: KindId,
+    sprites: Sprites,
 }
 
 fn game(tweak: impl FnOnce(&mut PhysicsProfile)) -> (GameDef, Kinds) {
     let mut b = GameDefBuilder::new("wp5c-slope");
     let mask = b.sprite_rect((11, 21), (5, 12));
     let tile = b.sprite_rect((32, 32), (0, 0));
+    let sprites = Sprites {
+        idle: b.sprite_rect((11, 21), (5, 12)),
+        running: b.sprite_rect((11, 21), (5, 12)),
+        fall: b.sprite_rect((11, 21), (5, 12)),
+    };
     let mut k = KindDef::new("kid", Builtin::Kid);
     k.sprite = Some(mask);
     k.classes = ClassMask::KID;
@@ -51,6 +65,9 @@ fn game(tweak: impl FnOnce(&mut PhysicsProfile)) -> (GameDef, Kinds) {
     let room = b.room(RoomDef::new("r", 800, 608));
     b.start_room(room);
     let mut p = presets::defaults(KidFamily::A1);
+    p.sprites.idle = Some(sprites.idle);
+    p.sprites.running = Some(sprites.running);
+    p.sprites.fall = Some(sprites.fall);
     tweak(&mut p);
     b.physics(p);
     let mut def = b.build().expect("game builds");
@@ -64,6 +81,7 @@ fn game(tweak: impl FnOnce(&mut PhysicsProfile)) -> (GameDef, Kinds) {
             slope,
             mirror,
             floor,
+            sprites,
         },
     )
 }
@@ -100,6 +118,14 @@ fn speeds(ctx: &mut Ctx, id: InstId, hs: f64, vs: f64) {
 fn at(ctx: &Ctx, id: InstId) -> (f64, f64, f64) {
     let m = &ctx.w.get(id).unwrap().m;
     (m.x().get(), m.y().get(), m.hspeed().get())
+}
+
+fn sprite(ctx: &Ctx, id: InstId) -> Option<SpriteId> {
+    ctx.w.get(id).unwrap().img.sprite()
+}
+
+fn set_sprite(ctx: &mut Ctx, id: InstId, s: SpriteId) {
+    ctx.w.get_mut(id).unwrap().img.change_sprite(Some(s), 0);
 }
 
 fn kstate<'a>(ctx: &'a mut Ctx, id: InstId) -> &'a mut KidState {
@@ -526,6 +552,89 @@ fn por_snap_needs_the_slope_last_step_and_remembers_it() {
             assert!(kstate(ctx, kid).on_slope_last, "a slope is 1 px below now");
         },
     );
+}
+
+#[test]
+fn por_snap_sets_the_running_sprite_while_a_direction_is_held() {
+    with_kid(
+        |p| p.slope.downhill = Downhill::Por,
+        |ctx, kid, k| {
+            put(ctx, k.slope, 90.0, 112.0);
+            kstate(ctx, kid).on_slope_last = true;
+            input(ctx, &[Action::Left], &[]);
+            speeds(ctx, kid, 3.0, 0.0);
+            set_sprite(ctx, kid, k.sprites.fall);
+            snap(ctx, kid);
+            assert_eq!(sprite(ctx, kid), Some(k.sprites.running));
+        },
+    );
+}
+
+#[test]
+fn por_snap_sets_the_idle_sprite_with_no_direction() {
+    with_kid(
+        |p| p.slope.downhill = Downhill::Por,
+        |ctx, kid, k| {
+            put(ctx, k.slope, 90.0, 112.0);
+            kstate(ctx, kid).on_slope_last = true;
+            speeds(ctx, kid, 0.0, 0.0);
+            set_sprite(ctx, kid, k.sprites.fall);
+            snap(ctx, kid);
+            assert_eq!(sprite(ctx, kid), Some(k.sprites.idle));
+        },
+    );
+}
+
+#[test]
+fn por_snap_picks_the_sprite_from_hspeed_not_the_keys() {
+    // A1-152 (POR Objects/player.events/End Step.xml): `if(hspeed != 0)` running, else idle.
+    for (held, hs, running) in [(Some(Action::Left), 0.0, false), (None, 3.0, true)] {
+        with_kid(
+            |p| p.slope.downhill = Downhill::Por,
+            |ctx, kid, k| {
+                put(ctx, k.slope, 90.0, 112.0);
+                kstate(ctx, kid).on_slope_last = true;
+                if let Some(a) = held {
+                    input(ctx, &[a], &[]);
+                }
+                speeds(ctx, kid, hs, 0.0);
+                snap(ctx, kid);
+                let want = if running {
+                    k.sprites.running
+                } else {
+                    k.sprites.idle
+                };
+                assert_eq!(sprite(ctx, kid), Some(want), "held {held:?}, hspeed {hs}");
+            },
+        );
+    }
+}
+
+#[test]
+fn por_slope_fall_sprite_matches_the_original() {
+    // A1-153: `nanameOn = fase` compares with the undefined `fase` (0), so the fall sprite is set
+    // only off a slope. `air_sprite_probe = 1` is the Poronkusema profile's slope 1 px below.
+    let por = |p: &mut PhysicsProfile| {
+        p.slope.downhill = Downhill::Por;
+        p.slope.air_sprite_probe = r(1.0);
+    };
+    with_kid(por, |ctx, kid, k| {
+        put(ctx, k.slope, 90.0, 109.0);
+        set_sprite(ctx, kid, k.sprites.idle);
+        speeds(ctx, kid, 0.0, 1.0);
+        kid::run_action(ctx, kid, &KidAction::Common(CommonAction::AirSprite)).unwrap();
+        assert_eq!(
+            sprite(ctx, kid),
+            Some(k.sprites.idle),
+            "on a slope: no fall sprite"
+        );
+    });
+    with_kid(por, |ctx, kid, k| {
+        set_sprite(ctx, kid, k.sprites.idle);
+        speeds(ctx, kid, 0.0, 1.0);
+        kid::run_action(ctx, kid, &KidAction::Common(CommonAction::AirSprite)).unwrap();
+        assert_eq!(sprite(ctx, kid), Some(k.sprites.fall), "off a slope: fall sprite");
+    });
 }
 
 #[test]

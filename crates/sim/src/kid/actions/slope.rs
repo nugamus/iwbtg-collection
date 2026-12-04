@@ -10,7 +10,7 @@ use crate::def::ClassMask;
 use crate::def::physics::Downhill;
 use crate::error::SimError;
 use crate::input::Action;
-use crate::num::{Real, gm_ge};
+use crate::num::{Real, gm_ge, gm_ne};
 use crate::world::{Ctx, Flow, InstId};
 
 const BOTH: ClassMask = ClassMask(ClassMask::SLOPE.0 | ClassMask::SLOPE_MIRROR.0);
@@ -85,8 +85,9 @@ fn downhill_snap(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
                 && place_meeting(ctx, me, x, y + Real::new(12.0), Target::Class(ClassMask::SLOPE))?
             {
                 snap(ctx, me, 12.0)?;
-                let moving = ctx.w.input.held(Action::Left) || ctx.w.input.held(Action::Right);
-                let spr = if moving {
+                // A1-152, POR Objects/player.events/End Step.xml: `hspeed != 0` picks running.
+                let hs = ctx.w.get(me).ok_or_else(missing)?.m.hspeed();
+                let spr = if gm_ne(hs, Real::ZERO, n) {
                     phys.sprites.running
                 } else {
                     phys.sprites.idle
