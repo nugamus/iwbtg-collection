@@ -1635,18 +1635,19 @@ fn built_in_defaults_carry_visible_and_depth_and_an_instance_overrides_them() {
         },
     )
     .expect("the sim starts");
-    let at = |name: &str, x: f64| -> &iwbtg_sim::world::Instance {
+    let at = |name: &str, nth: usize| -> &iwbtg_sim::world::Instance {
         let (kind, _) = kind_named(sim.def(), name);
         sim.world()
             .instances()
             .iter()
-            .find(|i| i.kind == kind && i.m.x().get() == x)
-            .unwrap_or_else(|| panic!("no {name} at x {x}"))
+            .filter(|i| i.kind == kind)
+            .nth(nth)
+            .unwrap_or_else(|| panic!("no {name} number {nth}"))
     };
-    assert!(!at("camera", 100.0).visible);
-    let plain = at("water", 132.0);
+    assert!(!at("camera", 0).visible);
+    let plain = at("water", 0);
     assert_eq!((plain.visible, plain.depth), (false, Real::new(-50.0)));
-    let over = at("water", 164.0);
+    let over = at("water", 1);
     assert_eq!(
         (over.visible, over.depth),
         (true, Real::new(-20.0)),
