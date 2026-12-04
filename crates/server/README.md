@@ -66,6 +66,20 @@ never decoded. Each route needs a `Session` and is scoped to its account, so an 
 and another account's package both answer `404`; a `DELETE` is idempotent (`204`). Requests are
 limited per `CF-Connecting-IP`; `X-Forwarded-For` is never read.
 
+## Privacy, export and deletion
+
+`GET /privacy` is public: it says what the server stores (player name, optional email, Argon2id
+password hash, 30-day sessions, linked Google/Discord subjects, submitted runs with their replay
+bytes) and that `/account` is where to export or delete. `GET /account` (a `Session`) shows the
+name, email, an export link and a CSRF-protected delete form. `GET /account/export` returns the
+caller's account, identities, sessions and run metadata as an `account-export.json` attachment
+with `Cache-Control: no-store`; replay blobs, `token_hash` and `password_hash` never leave the
+server. `POST /account/delete` (a `Session` plus the CSRF pair) sets `deleted_at`, clears the email
+and removes the account's `sessions`, `admin_sessions`, `password_credentials`, `identities` and
+`password_resets` rows. The `accounts` row and its `runs` stay: the username is reserved and the
+boards keep their entries, while the freed email can register a new account; a deleted account
+cannot sign in.
+
 ## Sign-in
 
 The native client asks for a player name and password and signs in with `POST /auth/login` (JSON),

@@ -15,6 +15,13 @@
 //! - `GET /reset`, `GET /reset/code`: the reset request and code forms (#1545)
 //! - `POST /reset`, `POST /reset/confirm`: form-encoded, the same reset code as the JSON paths
 //!
+//! Privacy and account self-service (#69):
+//!
+//! - `GET /privacy`: public; what the server stores, what deletion removes and keeps
+//! - `GET /account`: signed-in; the name, email, export link and delete form
+//! - `GET /account/export`: signed-in; the caller's JSON export as an attachment
+//! - `POST /account/delete`: signed-in; CSRF-protected soft delete that frees the email
+//!
 //! Google and Discord sign in on the website only (#158): `GET /auth/oidc/{provider}` and its
 //! `callback`, `name` and `password` routes; the protocol lives in [`crate::oidc`].
 //!
@@ -68,6 +75,7 @@ use sqlx::SqlitePool;
 use tokio::sync::{Semaphore, SemaphorePermit};
 
 use crate::AppState;
+use crate::admin::escape_html;
 use crate::oidc::{self, Provider};
 use crate::rate_limit::ClientIp;
 
@@ -845,6 +853,281 @@ fn clear_session_cookie() -> String {
     format!("{SESSION_COOKIE}=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0")
 }
 
+// --- Privacy, export and deletion (#69; docs/ARCHITECTURE.md, Server) ---
+
+/// The `POST /account/delete` form body: the CSRF pair is all it carries.
+#[derive(Deserialize)]
+pub struct DeleteAccountForm {
+    csrf: String,
+}
+
+#[derive(Serialize)]
+struct AccountExport {
+    account: ExportAccount,
+    has_password: bool,
+    identities: Vec<ExportIdentity>,
+    sessions: Vec<ExportSession>,
+    runs: Vec<ExportRun>,
+}
+
+#[derive(Serialize)]
+struct ExportAccount {
+    id: i64,
+    username: String,
+    email: Option<String>,
+    created_at: String,
+    email_verified: bool,
+}
+
+#[derive(Serialize)]
+struct ExportIdentity {
+    provider: String,
+    subject: String,
+    created_at: String,
+}
+
+#[derive(Serialize)]
+struct ExportSession {
+    created_at: String,
+    expires_at: String,
+}
+
+/// The export's run row as stored: hashes and the seed stay raw bytes until serialized.
+type RunRow = (
+    i64,
+    String,
+    String,
+    i64,
+    Vec<u8>,
+    Vec<u8>,
+    Option<i64>,
+    String,
+    String,
+    Option<String>,
+    Option<Vec<u8>>,
+    i64,
+);
+
+#[derive(Serialize)]
+struct ExportRun {
+    id: i64,
+    package_id: String,
+    map_id: String,
+    mods: i64,
+    gameplay_hash: String,
+    replay_sha256: String,
+    ticks: Option<i64>,
+    status: String,
+    submitted_at: String,
+    verified_at: Option<String>,
+    rng_seed: Option<String>,
+    replay_bytes: i64,
+}
+
+/// `GET /privacy`: public, in the same style as the account forms.
+pub(crate) async fn privacy_page() -> Response {
+    html_page(StatusCode::OK, render_privacy(), None)
+}
+
+/// `GET /account`: the signed-in player's account, with the export link and the delete form.
+pub(crate) async fn account_page(
+    State(state): State<AppState>,
+    session: Session,
+) -> Result<Response, AuthError> {
+    let (username, email): (String, Option<String>) =
+        sqlx::query_as("SELECT username, email FROM accounts WHERE id = ?1")
+            .bind(session.account_id)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|err| database_error(err, "read account page"))?;
+    let token = random_hex(32);
+    Ok(html_page(
+        StatusCode::OK,
+        render_account(&username, email.as_deref(), &token),
+        Some(csrf_cookie(&token)),
+    ))
+}
+
+/// `GET /account/export`: the caller's account, sign-ins, sessions and run metadata as JSON.
+///
+/// Replay blobs are withheld (each can reach 1 MiB); only their length is given. Session tokens
+/// and password hashes never leave the server.
+pub(crate) async fn account_export(
+    State(state): State<AppState>,
+    session: Session,
+) -> Result<Response, AuthError> {
+    let account = sqlx::query_as::<_, (i64, String, Option<String>, String, i64)>(
+        "SELECT id, username, email, created_at, email_verified FROM accounts WHERE id = ?1",
+    )
+    .bind(session.account_id)
+    .fetch_one(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "export account"))?;
+    let has_password: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM password_credentials WHERE account_id = ?1")
+            .bind(session.account_id)
+            .fetch_one(&state.pool)
+            .await
+            .map_err(|err| database_error(err, "export password state"))?;
+    let identities: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT provider, subject, created_at FROM identities WHERE account_id = ?1 ORDER BY id",
+    )
+    .bind(session.account_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "export identities"))?;
+    let sessions: Vec<(String, String)> = sqlx::query_as(
+        "SELECT created_at, expires_at FROM sessions WHERE account_id = ?1 ORDER BY created_at",
+    )
+    .bind(session.account_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "export sessions"))?;
+    let runs: Vec<RunRow> = sqlx::query_as(
+        "SELECT id, package_id, map_id, mods, gameplay_hash, replay_sha256, ticks, status,
+                    submitted_at, verified_at, rng_seed, length(replay)
+             FROM runs WHERE account_id = ?1 ORDER BY id",
+    )
+    .bind(session.account_id)
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "export runs"))?;
+
+    let export = AccountExport {
+        account: ExportAccount {
+            id: account.0,
+            username: account.1,
+            email: account.2,
+            created_at: account.3,
+            email_verified: account.4 != 0,
+        },
+        has_password: has_password > 0,
+        identities: identities
+            .into_iter()
+            .map(|(provider, subject, created_at)| ExportIdentity {
+                provider,
+                subject,
+                created_at,
+            })
+            .collect(),
+        sessions: sessions
+            .into_iter()
+            .map(|(created_at, expires_at)| ExportSession {
+                created_at,
+                expires_at,
+            })
+            .collect(),
+        runs: runs
+            .into_iter()
+            .map(
+                |(
+                    id,
+                    package_id,
+                    map_id,
+                    mods,
+                    gameplay_hash,
+                    replay_sha256,
+                    ticks,
+                    status,
+                    submitted_at,
+                    verified_at,
+                    rng_seed,
+                    replay_bytes,
+                )| ExportRun {
+                    id,
+                    package_id,
+                    map_id,
+                    mods,
+                    gameplay_hash: hex(&gameplay_hash),
+                    replay_sha256: hex(&replay_sha256),
+                    ticks,
+                    status,
+                    submitted_at,
+                    verified_at,
+                    rng_seed: rng_seed.as_deref().map(hex),
+                    replay_bytes,
+                },
+            )
+            .collect(),
+    };
+
+    let mut response = Json(export).into_response();
+    response
+        .headers_mut()
+        .insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    response.headers_mut().insert(
+        header::CONTENT_DISPOSITION,
+        HeaderValue::from_static("attachment; filename=\"account-export.json\""),
+    );
+    Ok(response)
+}
+
+/// `POST /account/delete` (docs/ARCHITECTURE.md, Server): a soft delete that frees the email.
+///
+/// The `accounts` row and its runs stay, so the username remains reserved and the boards keep
+/// their entries. Every row tied to the credentials, sign-ins and sessions is removed.
+pub(crate) async fn account_delete(
+    State(state): State<AppState>,
+    session: Session,
+    headers: HeaderMap,
+    Form(form): Form<DeleteAccountForm>,
+) -> Response {
+    if !csrf_matches(&headers, &form.csrf) {
+        return html_page(StatusCode::FORBIDDEN, notice_page(CSRF_ERROR), None);
+    }
+    if let Err(error) = purge_account(&state.pool, session.account_id).await {
+        return html_page(error.status(), notice_page(error.message()), None);
+    }
+    let mut response = html_page(
+        StatusCode::OK,
+        success_page("Your account was deleted.", "/privacy", "Privacy"),
+        None,
+    );
+    set_cookie(&mut response, &clear_session_cookie());
+    response
+}
+
+/// One transaction: clear the address, mark the row deleted, remove the per-account rows.
+async fn purge_account(pool: &SqlitePool, account_id: i64) -> Result<(), AuthError> {
+    let mut transaction = pool
+        .begin()
+        .await
+        .map_err(|err| database_error(err, "begin account deletion"))?;
+    sqlx::query(
+        "UPDATE accounts
+         SET deleted_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), email = NULL, email_verified = 0
+         WHERE id = ?1",
+    )
+    .bind(account_id)
+    .execute(&mut *transaction)
+    .await
+    .map_err(|err| database_error(err, "mark account deleted"))?;
+    // The account row and its runs stay; the credentials, sign-ins and sessions do not.
+    for statement in [
+        "DELETE FROM sessions WHERE account_id = ?1",
+        "DELETE FROM admin_sessions WHERE account_id = ?1",
+        "DELETE FROM password_credentials WHERE account_id = ?1",
+        "DELETE FROM identities WHERE account_id = ?1",
+        "DELETE FROM password_resets WHERE account_id = ?1",
+    ] {
+        sqlx::query(statement)
+            .bind(account_id)
+            .execute(&mut *transaction)
+            .await
+            .map_err(|err| database_error(err, "delete account rows"))?;
+    }
+    transaction
+        .commit()
+        .await
+        .map_err(|err| database_error(err, "commit account deletion"))?;
+    Ok(())
+}
+
+/// 32 raw bytes as lowercase hex, for the export's hashes and seed.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
 /// `GET /reset`: the reset-request form with a fresh token and its cookie (#1545).
 pub(crate) async fn reset_page() -> Response {
     let token = random_hex(32);
@@ -1004,7 +1287,8 @@ fn render_register(error: Option<&str>, csrf: &str) -> String {
          required minlength=\"8\"><p class=\"hint\">At least 15 characters, or 8 if not a known \
          breached password.</p>\
          <button type=\"submit\">Create account</button></form>\
-         <p>Already registered? <a href=\"/login\">Sign in</a>.</p>"
+         <p>Already registered? <a href=\"/login\">Sign in</a>.</p>\
+         <p><a href=\"/privacy\">Privacy</a></p>"
     );
     page(
         "Create an account",
@@ -1028,7 +1312,7 @@ fn render_login(error: Option<&str>, csrf: &str) -> String {
         "Sign in",
         &format!(
             "<h1>Sign in</h1>{}{form}<p>Forgot your password? \
-             <a href=\"/reset\">Reset it</a>.</p>",
+             <a href=\"/reset\">Reset it</a>.</p><p><a href=\"/privacy\">Privacy</a></p>",
             error_paragraph(error)
         ),
     )
@@ -1085,6 +1369,53 @@ fn render_reset_code(error: Option<&str>, csrf: &str) -> String {
     page(
         "Enter your reset code",
         &format!("<h1>Enter your reset code</h1>{}{form}", error_paragraph(error)),
+    )
+}
+
+/// `GET /privacy` (#69): what is stored, what deletion removes, and what it leaves behind.
+fn render_privacy() -> String {
+    page(
+        "Privacy",
+        "<h1>Privacy</h1>\
+         <p>IWBTG Collection stores, for each account:</p>\
+         <ul>\
+         <li>the player name you chose and, optionally, your email address;</li>\
+         <li>your password as an Argon2id hash, never the password itself;</li>\
+         <li>sign-in sessions, which end after 30 days;</li>\
+         <li>a linked Google or Discord account, if you signed in that way;</li>\
+         <li>the runs you submit, with their replay files.</li>\
+         </ul>\
+         <p>You can export your account data as JSON and delete your account from \
+         <a href=\"/account\">your account page</a>.</p>\
+         <p>Deleting your account removes your email address, password, sessions and linked \
+         sign-ins. Your player name stays reserved so nobody can pose as you, and the runs you \
+         submitted stay on the boards with their replays.</p>",
+    )
+}
+
+/// `GET /account` (#69): the signed-in name and address, the export link and the delete form.
+fn render_account(username: &str, email: Option<&str>, csrf: &str) -> String {
+    let email = match email {
+        Some(email) => escape_html(email),
+        None => "not set".to_owned(),
+    };
+    let form = format!(
+        "<form method=\"post\" action=\"/account/delete\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+         <button type=\"submit\">Delete my account</button></form>"
+    );
+    page(
+        "Your account",
+        &format!(
+            "<h1>Your account</h1>\
+             <p>Player name: <strong>{}</strong></p>\
+             <p>Email: {email}</p>\
+             <p><a href=\"/account/export\">Export your data</a></p>\
+             <h2>Delete your account</h2>\
+             <p>This removes your email address, password, sessions and linked sign-ins. Your \
+             player name stays reserved and your submitted runs stay on the boards.</p>{form}",
+            escape_html(username)
+        ),
     )
 }
 

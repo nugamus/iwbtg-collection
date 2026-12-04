@@ -739,7 +739,7 @@ fn internal(error: sqlx::Error, context: &'static str) -> Response {
 }
 
 /// HTML-escape attacker-controlled text (replay header fields, usernames, notes).
-fn escape_html(text: &str) -> String {
+pub(crate) fn escape_html(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for character in text.chars() {
         match character {
