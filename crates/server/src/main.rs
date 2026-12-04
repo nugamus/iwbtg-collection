@@ -6,12 +6,15 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
-use clap::Parser;
+use clap::{Parser, Subcommand};
 use tokio::net::TcpListener;
 
 #[derive(Parser)]
 #[command(name = "iwbtg-server", version, about = "IWBTG Collection leaderboard server")]
 struct Cli {
+    #[command(subcommand)]
+    command: Option<Command>,
+
     /// Address to listen on (env: IWBTG_BIND).
     #[arg(long, env = "IWBTG_BIND", default_value = "127.0.0.1:8080")]
     bind: SocketAddr,
@@ -69,11 +72,37 @@ struct Cli {
     public_url: Option<String>,
 }
 
+#[derive(Subcommand)]
+enum Command {
+    /// Verify one queued run in this process (internal: the worker spawns it hardened, #163).
+    Verify {
+        /// SQLite database file (env: IWBTG_DB).
+        #[arg(long, env = "IWBTG_DB", default_value = iwbtg_server::db::DEFAULT_PATH)]
+        db: PathBuf,
+        /// Folder holding `catalog.json` and `files/<sha256>` (env: IWBTG_CATALOG_DIR).
+        #[arg(long, env = "IWBTG_CATALOG_DIR")]
+        catalog_dir: PathBuf,
+        /// Id of the `runs` row to verify.
+        #[arg(long)]
+        run: i64,
+    },
+}
+
 #[tokio::main]
 async fn main() -> ExitCode {
     // JSON logs on stdout (docs/ARCHITECTURE.md, Logs and monitoring).
     tracing_subscriber::fmt().json().init();
     let cli = Cli::parse();
+    if let Some(Command::Verify { db, catalog_dir, run }) = cli.command {
+        return match iwbtg_server::verify::verify_child(&db, &catalog_dir, run).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                tracing::error!(%error, "verification child");
+                eprintln!("iwbtg-server verify: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     if cli.admin_new_secret {
         let secret = iwbtg_server::admin::new_secret();
         println!("TOTP secret: {secret}");
@@ -163,6 +192,27 @@ async fn serve(
     match &catalog_dir {
         Some(dir) => tracing::info!(dir = %dir.display(), "serving catalog"),
         None => tracing::info!("catalog disabled (IWBTG_CATALOG_DIR unset)"),
+    }
+    // Verification runs in children of this binary, so it needs both halves of its own address
+    // (#163). Without a catalog there is nothing to verify against.
+    match &catalog_dir {
+        Some(dir) => match std::env::current_exe() {
+            Ok(executable) => {
+                let config = iwbtg_server::verify::WorkerConfig {
+                    executable,
+                    db: db.to_path_buf(),
+                    catalog_dir: dir.clone(),
+                    timeout: iwbtg_server::verify::CHILD_TIMEOUT,
+                };
+                tokio::spawn(iwbtg_server::verify::worker(pool.clone(), config));
+                tracing::info!("verification worker started");
+            }
+            Err(error) => tracing::error!(
+                %error,
+                "verification worker disabled: cannot find my own executable"
+            ),
+        },
+        None => tracing::info!("verification worker disabled (IWBTG_CATALOG_DIR unset)"),
     }
     // The check URL is not logged: it is a capability that can silence the check.
     match healthchecks_url {

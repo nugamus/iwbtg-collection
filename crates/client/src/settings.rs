@@ -84,6 +84,9 @@ pub struct Settings {
     pub music_volume: u32,
     /// Sound effect loudness in percent, on top of the master volume (`[audio] sound_volume`).
     pub sound_volume: u32,
+    /// Play the HUD's pass and pace-flash sting (`[audio] hud_sting`; off by default, file only:
+    /// the approved Audio artboard gives it no row).
+    pub hud_sting: bool,
     /// Scale the game by whole steps instead of filling its room (`--integer-scale`, this run only).
     pub integer_scale: bool,
     /// The debug overlay (F3) is shown. Off by default.
@@ -213,6 +216,7 @@ impl Default for Settings {
             master_volume: MAX_VOLUME,
             music_volume: MAX_VOLUME,
             sound_volume: MAX_VOLUME,
+            hud_sting: false,
             integer_scale: false,
             overlay: false,
             developer: None,
@@ -488,6 +492,8 @@ impl Settings {
                 ("master_volume" | "music_volume" | "sound_volume", _) => {
                     w.push(format!("audio.{key} must be an integer"));
                 }
+                ("hud_sting", Value::Boolean(b)) => self.hud_sting = *b,
+                ("hud_sting", _) => w.push("audio.hud_sting must be true or false".into()),
                 _ => w.push(format!("unknown entry `audio.{key}`, ignored")),
             }
         }
@@ -631,6 +637,7 @@ impl Settings {
         audio.insert("master_volume".into(), i64::from(self.master_volume).into());
         audio.insert("music_volume".into(), i64::from(self.music_volume).into());
         audio.insert("sound_volume".into(), i64::from(self.sound_volume).into());
+        audio.insert("hud_sting".into(), self.hud_sting.into());
         let mut hud = Table::new();
         hud.insert("overlay".into(), self.overlay.into());
         hud.insert("ui_scale".into(), i64::from(self.ui_scale).into());
@@ -1054,6 +1061,25 @@ sound_volume = \"loud\"
         );
         assert_eq!((s.master_volume, s.music_volume, s.sound_volume), (100, 100, 100));
         assert_eq!(w.len(), 3, "{w:?}");
+    }
+
+    #[test]
+    fn the_hud_sting_is_off_by_default_and_read_from_the_file() {
+        assert!(!Settings::default().hud_sting);
+        let (s, w) = parse("[audio]\nhud_sting = true\n");
+        assert!(s.hud_sting && w.is_empty(), "{w:?}");
+        let (s, w) = parse("[audio]\nhud_sting = 1\n");
+        assert!(!s.hud_sting, "a bad entry keeps the default");
+        assert_eq!(w.len(), 1, "{w:?}");
+        let mut out = Settings {
+            hud_sting: true,
+            ..Settings::default()
+        };
+        let text = out.to_toml();
+        let (back, w) = parse(&text);
+        assert!(back.hud_sting && w.is_empty());
+        out.hud_sting = false;
+        assert!(!parse(&out.to_toml()).0.hud_sting);
     }
 
     #[test]

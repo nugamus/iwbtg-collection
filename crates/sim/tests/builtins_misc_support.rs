@@ -2,6 +2,7 @@
 //! standing in for the kid.
 
 use iwbtg_sim::builtins;
+use iwbtg_sim::def::physics::{DeathStep, PhysicsProfile};
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{Builtin, ClassMask, GameDef, KindDef, KindId, ParamValue, Params, RoomDef};
 use iwbtg_sim::events::EventKind;
@@ -117,14 +118,22 @@ pub(crate) fn left(g: &G, id: InstId) -> (i64, i64, i64) {
 pub(crate) fn timer_game(p: &[(&str, ParamValue)]) -> G {
     let mut tp = vec![("role", word("timer"))];
     tp.extend_from_slice(p);
-    game(vec![
+    let mut flipped = kind_of("flipped_kid", Builtin::Kid, Params::default());
+    flipped.classes = ClassMask::KID_FLIPPED;
+    let mut g = game(vec![
         kind_of("timer", Builtin::TimeLimit, params(&tp)),
         kind_of(
             "zone",
             Builtin::TimeLimit,
             params(&[("role", word("start_zone"))]),
         ),
-    ])
+        flipped,
+    ]);
+    // Death destroys only the kid it is called on, so an expiry test can see which kind it picked.
+    let mut physics = PhysicsProfile::default();
+    physics.death.order = vec![DeathStep::DestroyKid];
+    g.def.physics = physics;
+    g
 }
 
 /// One alarm period: alarm 0 fires, then Step.
@@ -135,14 +144,19 @@ pub(crate) fn second(g: &mut G, t: InstId) {
     }
 }
 
-pub(crate) fn texts(g: &mut G) -> Vec<String> {
+/// Every text box raised this tick, with the duration the sign asked for.
+pub(crate) fn text_boxes(g: &mut G) -> Vec<(String, u32)> {
     g.w.output
         .drain(..)
         .filter_map(|e| match e {
-            OutputEvent::Builtin(builtins::BuiltinOutput::TextBox { text }) => Some(text),
+            OutputEvent::Builtin(builtins::BuiltinOutput::TextBox { text, ticks }) => Some((text, ticks)),
             _ => None,
         })
         .collect()
+}
+
+pub(crate) fn texts(g: &mut G) -> Vec<String> {
+    text_boxes(g).into_iter().map(|(text, _)| text).collect()
 }
 
 pub(crate) fn up_pressed(g: &mut G) {

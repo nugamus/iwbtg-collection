@@ -65,6 +65,7 @@ pub fn init() {
         // Initialises `LANGUAGE` from the isolated settings (en).
         let _ = crate::locale::language();
         crate::ui::notice::clear_queue_for_tests();
+        crate::audio::ui::clear_queue_for_tests();
     });
 }
 

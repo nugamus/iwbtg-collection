@@ -497,6 +497,7 @@ fn keys(
         && order.contains(&sel.game)
         && let Some(game) = lib.games.get(sel.game)
     {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Select);
         play(
             &mut commands,
             game.path.clone(),
@@ -506,6 +507,7 @@ fn keys(
         );
     }
     if keys.just_pressed(KeyCode::Escape) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         if naming {
             if let Some((entity, _)) = search.iter_mut().next() {
                 focus.set(entity, FocusCause::Navigated);
@@ -565,6 +567,7 @@ fn on_click(
         return;
     };
     if let Ok(game) = games.get(click.entity) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Select);
         if game.0 != sel.game {
             *sel = Selection { game: game.0, map: 0 };
         } else if is_classic(mode.as_deref())
@@ -580,6 +583,7 @@ fn on_click(
             );
         }
     } else if let Ok(map) = maps.get(click.entity) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Select);
         let picked = Selection {
             game: map.0,
             map: map.1,

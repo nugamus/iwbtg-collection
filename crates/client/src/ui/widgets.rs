@@ -852,6 +852,11 @@ pub fn switch(label: &str, hint: &str, on: bool) -> impl Bundle + use<> {
 fn flip_switch(activate: On<Activate>, mut switches: Query<&mut Switch>) {
     if let Ok(mut switch) = switches.get_mut(activate.entity) {
         switch.on = !switch.on;
+        crate::audio::ui::post(if switch.on {
+            crate::audio::ui::UiSound::ToggleOn
+        } else {
+            crate::audio::ui::UiSound::ToggleOff
+        });
     }
 }
 

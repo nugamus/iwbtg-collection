@@ -647,7 +647,7 @@ impl crate::registration::ClientModule for Registration {
 /// A clickable part: a row's control (with its choice), a slider's track, a value menu, a
 /// section icon, or the dim to close.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
-enum Hit {
+pub(crate) enum Hit {
     Row(usize, Option<usize>),
     Slider(usize),
     /// Option `j` of row `i`'s grouped options (or the tab that shows its group).
@@ -671,6 +671,12 @@ fn on_activate(
     };
     if !overlay.open {
         return;
+    }
+    // Navigation and listening change no setting, so `act` does not sound them.
+    if matches!(*hit, Hit::Section(_) | Hit::Close | Hit::Listen(_))
+        || (matches!(*hit, Hit::MenuPick(..)) && tabs.contains(activate.entity))
+    {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Select);
     }
     // Any other control shows the picked option's group again.
     if !matches!(hit, Hit::MenuPick(..)) {
@@ -756,6 +762,7 @@ fn keys(
     let shown = rows(&settings::get(), &overlay.query);
     let n = shown.len();
     if keys.just_pressed(KeyCode::Escape) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         if overlay.query.is_empty() {
             overlay.open = false;
             settings::flush();
@@ -844,6 +851,7 @@ fn keys(
                 if pick && let Id::Binding(b) = row.id {
                     overlay.bind_error = None;
                     overlay.listen = Some(binding_target(b));
+                    crate::audio::ui::post(crate::audio::ui::UiSound::Select);
                 }
             }
             Kind::Info(_) => {}
@@ -1055,6 +1063,7 @@ fn act(world: &mut World) {
         let mut o = world.resource_mut::<Overlay>();
         (o.pending.take(), o.jump.take(), o.frac.take())
     };
+    let before = settings::get();
     if let Some(section) = jump {
         let shown = rows(&settings::get(), &world.resource::<Overlay>().query);
         if let Some(i) = shown.iter().position(|r| r.section == section) {
@@ -1065,20 +1074,53 @@ fn act(world: &mut World) {
     }
     // A drag frame changes the value in memory; the file is written by `save_later`.
     if let Some((id, at)) = frac {
-        let new = change_fraction(settings::get(), id, at);
+        let new = change_fraction(before.clone(), id, at);
         if new != settings::get() {
             settings::set_memory(|s| *s = new.clone());
             apply_live(world, &new, id);
             mark_changed(world);
+            post_change_sound(id, &before, &new);
         }
     }
     let Some((id, step, chip)) = pending else {
         return;
     };
-    let new = change(settings::get(), id, step, chip);
+    let new = change(before.clone(), id, step, chip);
     settings::set_memory(|s| *s = new.clone());
     apply_live(world, &new, id);
     mark_changed(world);
+    post_change_sound(id, &before, &new);
+}
+
+/// The sound a settings change makes: a switch flips, a slider ticks on each 5 % boundary, and
+/// everything else is a select click.
+pub(super) fn post_change_sound(id: Id, before: &settings::Settings, after: &settings::Settings) {
+    use crate::audio::ui::{UiSound, post};
+    let value = |s: &settings::Settings| match id {
+        Id::Master => Some(s.master_volume),
+        Id::Music => Some(s.music_volume),
+        Id::Sounds => Some(s.sound_volume),
+        Id::BackgroundDim => Some(s.background_dim),
+        Id::UiScale => Some(s.ui_scale),
+        _ => None,
+    };
+    match id {
+        Id::Shake => post(if after.shake {
+            UiSound::ToggleOn
+        } else {
+            UiSound::ToggleOff
+        }),
+        Id::Flashes => post(if after.flashes {
+            UiSound::ToggleOn
+        } else {
+            UiSound::ToggleOff
+        }),
+        _ => match (value(before), value(after)) {
+            (Some(a), Some(b)) if a / 5 != b / 5 => post(UiSound::SliderTick),
+            (Some(_), Some(_)) => {}
+            _ => post(UiSound::Select),
+        },
+    }
 }
 
 /// Records that the in-memory settings changed; [`save_later`] writes the file after a short

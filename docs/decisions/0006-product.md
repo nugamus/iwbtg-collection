@@ -1,12 +1,15 @@
 # 0006: Product rules
 
-Status: items marked **owner** are owner-fixed (product decisions of 2026-11-02, -04 and -26);
-the rest is open.
+Status: items marked **owner** are owner-fixed (product decisions of 2026-11-02, -04, -26 and
+2026-12-03); the rest is open.
 
 - **owner** Two modes: **Time Attack** (cherry `#ff3d55`; no saves, ranked) and **Classic**
   (violet `#8f7bff`; the game's own saves, starts in its `start_room`).
-- **owner** Boards rank by ticks; a tie goes to the earlier submission. Ranked runs use a random
-  seed per run. Practice is never ranked.
+- **owner** Boards rank by ticks; a tie goes to the earlier submission. Practice is never ranked.
+- **owner** Ranked runs use a random RNG seed per run, as the originals do. For an online ranked
+  run the server issues that seed: signed, single-use, bound to the account, the map and the time.
+  An offline run keeps a local seed and stays pending for review instead of ranking at once. The
+  server flags reused seeds only within one player's runs (2026-12-03, #790).
 - **owner** Mods: Hitboxes is never ranked, Flashlight is ranked. Difficulty is not a mod.
 - **owner** `R` restarts from the save. Quick retry is the key left of `1` (a client key, never in
   the replay).
