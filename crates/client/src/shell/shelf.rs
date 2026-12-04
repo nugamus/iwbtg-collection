@@ -1322,9 +1322,9 @@ fn progress_line(f: &Facts, sections: bool) -> String {
     }
 }
 
-/// The five numbers on the left (m5 A4): time played, deaths, finished, furthest, last session.
-/// A save with no Classic stats yet shows dashes for the numbers it has none of, beside the
-/// `No stats yet` status (#1743).
+/// The six numbers on the left (m5 A4): time played, deaths, first-clear deaths, finished,
+/// furthest, last session. A save with no Classic stats yet shows dashes for the numbers it has
+/// none of, beside the `No stats yet` status (#1743).
 fn hero_stats(f: &Facts, now: u64) -> [(String, String); 6] {
     let no_stats = !f.played() && f.has_save;
     let finished = if f.finished == 0 {

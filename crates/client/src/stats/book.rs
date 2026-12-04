@@ -480,20 +480,20 @@ impl Book {
     }
 
     /// `game`'s Time Attack clear count (#1901). A book from before per-mode numbers keeps the
-    /// count on each `ranked/...` board.
+    /// clears on its `ranked/...` boards; a map replayed since keeps both, so the larger wins.
     pub fn game_ranked_clears(&self, game: &str) -> u32 {
         let key = mode_key(true);
         self.maps
             .values()
             .filter(|m| m.game == game)
-            .map(|m| match m.modes.get(key) {
-                Some(s) => s.finishes,
-                None => m
+            .map(|m| {
+                let boards = m
                     .boards
                     .iter()
                     .filter(|(k, _)| k.split('/').next() == Some(key))
                     .map(|(_, b)| b.clears)
-                    .fold(0, u32::saturating_add),
+                    .fold(0, u32::saturating_add);
+                m.modes.get(key).map_or(boards, |s| s.finishes.max(boards))
             })
             .fold(0, u32::saturating_add)
     }
@@ -810,6 +810,8 @@ play_seconds = 1.5
                 ..Board::default()
             },
         );
+        // Replayed since the per-mode numbers began: the older board clears survive.
+        old.mode_mut(true).finishes = 1;
         book.maps.insert(map_key("old", "main"), old);
         assert_eq!(book.game_ranked_clears("old"), 2);
         assert_eq!(
