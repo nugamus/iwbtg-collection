@@ -3,8 +3,10 @@
 //!
 //! Ranking lists the board of the picked map with the mods set now: in the Local scope your
 //! own runs from the stats book, fastest first, #1 in gold and your PB marked; the Global scope
-//! waits for the online boards (#484) and says so. Details holds the folder, the keys and the
-//! collections until its own design lands (#498).
+//! waits for the online boards (#484) and says so. Details is the game's own page (m5 C11,
+//! #498): the stages with your best segment and deaths, the changelog, the credits and the
+//! port's version, read from the package. Catalog-only fields (the description, port status and
+//! known differences) wait for the online catalog (#806).
 //!
 //! The list is a `ui::live` part keyed on the rows it shows, so moving through the game list
 //! rebuilds it only when the board differs.
@@ -85,6 +87,116 @@ pub fn rows(runs: &[crate::stats::Run], rate: u32, name: &str) -> Board {
     )
 }
 
+/// One stage of the Details tab's table.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct DetailStage {
+    /// `1`, `2`, … or `Boss`.
+    pub label: String,
+    /// The stage's name; empty for the segment after the last stage.
+    pub name: String,
+    /// Your best segment, formatted; `None` before the first clear.
+    pub best: Option<String>,
+    /// The deaths your PB took in it; `None` before the first clear.
+    pub deaths: Option<u64>,
+}
+
+/// What the Details tab shows of the picked game (#498).
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct DetailData {
+    pub stages: Vec<DetailStage>,
+    /// The picked map's name, for the gold note.
+    pub map: String,
+    /// Sum of the best segments, formatted.
+    pub sum_of_best: Option<String>,
+    /// The right column: a heading and its lines.
+    pub facts: Vec<(String, Vec<String>)>,
+    pub changelog: Vec<(String, String, String)>,
+}
+
+/// The Details tab's data for map `map` of `game`, with the board of the mode and mods set
+/// now (`None` before the first clear) and its tick rate.
+pub fn detail_data(
+    game: &super::library::GameInfo,
+    map: usize,
+    board: Option<&crate::stats::Board>,
+    rate: u32,
+) -> DetailData {
+    let names = game.maps.get(map).map_or(&[][..], |m| m.stages.as_slice());
+    let best = board.map_or(&[][..], |b| b.best_segments.as_slice());
+    let deaths = board
+        .and_then(|b| b.pb())
+        .map_or(&[][..], |r| r.segment_deaths.as_slice());
+    let stages = if names.is_empty() {
+        Vec::new()
+    } else {
+        (0..=names.len())
+            .map(|i| DetailStage {
+                label: match names.get(i) {
+                    Some(name) if name.to_lowercase().contains("boss") => "Boss".to_owned(),
+                    _ => (i + 1).to_string(),
+                },
+                name: names.get(i).cloned().unwrap_or_default(),
+                best: best.get(i).map(|ticks| crate::stats::fmt_ticks(*ticks, rate)),
+                deaths: deaths.get(i).map(|d| u64::from(*d)),
+            })
+            .collect()
+    };
+    let mut facts = Vec::new();
+    if !game.creator.is_empty() {
+        facts.push((
+            crate::locale::text("select_details_made_by").to_owned(),
+            vec![game.creator.clone()],
+        ));
+    }
+    if !game.details.music.is_empty() {
+        facts.push((
+            crate::locale::text("set_music").to_owned(),
+            vec![game.details.music.clone()],
+        ));
+    }
+    if !game.details.third_party.is_empty() {
+        facts.push((
+            crate::locale::text("select_details_art").to_owned(),
+            game.details
+                .third_party
+                .iter()
+                .map(|(what, owner)| format!("{what} — {owner}"))
+                .collect(),
+        ));
+    }
+    let mut port = Vec::new();
+    if !game.details.version.is_empty() {
+        port.push(crate::locale::format(
+            "select_details_port_version",
+            &[("version", &game.details.version)],
+        ));
+    }
+    if let Some(version) = &game.details.source_version {
+        port.push(crate::locale::format(
+            "select_details_original_version",
+            &[("version", version)],
+        ));
+    }
+    if let Some(url) = &game.details.source {
+        port.push(crate::locale::format(
+            "select_details_original_page",
+            &[("url", url)],
+        ));
+    }
+    if !port.is_empty() {
+        facts.push((crate::locale::text("select_details_port").to_owned(), port));
+    }
+    DetailData {
+        stages,
+        map: game.maps.get(map).map_or_else(String::new, |m| m.name.clone()),
+        sum_of_best: board
+            .and_then(crate::stats::Board::sum_of_best)
+            .map(|ticks| crate::stats::fmt_ticks(ticks, rate)),
+        facts,
+        changelog: game.details.changelog.clone(),
+    }
+}
+
 /// A tab header, the scope switch and the panels.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::shell) enum Part {
@@ -94,6 +206,8 @@ pub(in crate::shell) enum Part {
     ScopeChoice(Scope),
     RankingPanel,
     DetailsPanel,
+    /// The Details tab's content under the folder and the collections header.
+    DetailsContent,
 }
 
 /// Spawns the tab bar and the two panels into `side`, the left side's column under the stage
@@ -202,10 +316,26 @@ pub(super) fn spawn(commands: &mut Commands, side: Entity, details: impl Bundle)
                 Node {
                     padding: UiRect::axes(Val::Px(18.0), Val::Px(14.0)),
                     flex_direction: FlexDirection::Column,
+                    flex_grow: 1.0,
+                    min_height: Val::Px(0.0),
                     ..default()
                 },
                 super::hero::card(),
-                children![details],
+                children![
+                    details,
+                    (
+                        Part::DetailsContent,
+                        Node {
+                            flex_grow: 1.0,
+                            min_height: Val::Px(0.0),
+                            flex_direction: FlexDirection::Column,
+                            // shortcut: a long stage list is clipped, add a wheel scroll when a
+                            // game needs it
+                            overflow: Overflow::clip(),
+                            ..default()
+                        },
+                    ),
+                ],
             )],
         ));
     });
@@ -291,28 +421,39 @@ pub(super) fn follow(
         color.0 = want;
         ink.0 = want;
     }
+    let empty = crate::stats::Book::default();
+    let book = stats.as_ref().map_or(&empty, |s| &s.book);
     let board = match *scope {
-        _ if super::is_classic(mode.as_deref()) => Board::Classic,
+        _ if classic => Board::Classic,
         Scope::Global => Board::Offline,
-        Scope::Local => {
-            let empty = crate::stats::Book::default();
-            let book = stats.as_ref().map_or(&empty, |s| &s.book);
-            lib.games
-                .get(sel.game)
-                .and_then(|g| {
-                    let map = g.maps.get(sel.map)?;
-                    let key = crate::stats::map_key(&g.id, &map.id);
-                    let rate = book.map(&key).map_or(50, |m| m.tick_rate);
-                    let b = book.board(&key, true, &mods.0.codes())?;
-                    Some(rows(&b.runs, rate, &crate::card::profile_name()))
-                })
-                .unwrap_or(Board::Empty)
-        }
+        Scope::Local => lib
+            .games
+            .get(sel.game)
+            .and_then(|g| {
+                let map = g.maps.get(sel.map)?;
+                let key = crate::stats::map_key(&g.id, &map.id);
+                let rate = book.map(&key).map_or(50, |m| m.tick_rate);
+                let b = book.board(&key, true, &mods.0.codes())?;
+                Some(rows(&b.runs, rate, &crate::card::profile_name()))
+            })
+            .unwrap_or(Board::Empty),
     };
+    let detail = lib.games.get(sel.game).map_or_else(DetailData::default, |g| {
+        let Some(map) = g.maps.get(sel.map) else {
+            return detail_data(g, sel.map, None, 50);
+        };
+        let key = crate::stats::map_key(&g.id, &map.id);
+        let rate = book.map(&key).map_or(50, |m| m.tick_rate);
+        detail_data(g, sel.map, book.board(&key, !classic, &mods.0.codes()), rate)
+    });
     for (e, part, mut node, shape) in &mut panels {
         let shown = match part {
             Part::RankingPanel => tab == Tab::Ranking,
             Part::DetailsPanel => tab == Tab::Details,
+            Part::DetailsContent => {
+                crate::ui::live::queue_refresh(&mut commands, e, detail.clone(), details);
+                continue;
+            }
             Part::TabButton(Tab::Ranking) | Part::ScopeSwitch => !classic,
             Part::ScopeChoice(s) => {
                 // The scope picked sits on a lit pill.
@@ -367,6 +508,225 @@ fn panel(c: &mut ChildSpawner, board: &Board) {
             }
         }
     }
+}
+
+/// The Details tab: on the left the stages with your best segment and deaths and the changelog;
+/// on the right who made it, the music, the art and the port's versions (m5 C11).
+fn details(c: &mut ChildSpawner, d: &DetailData) {
+    c.spawn(Node {
+        column_gap: Val::Px(30.0),
+        align_items: AlignItems::FlexStart,
+        min_height: Val::Px(0.0),
+        ..default()
+    })
+    .with_children(|c| {
+        c.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(14.0),
+            flex_grow: 1.0,
+            min_width: Val::Px(0.0),
+            ..default()
+        })
+        .with_children(|c| {
+            if !d.stages.is_empty() {
+                c.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(3.0),
+                    ..default()
+                })
+                .with_children(|c| {
+                    stage_header(c);
+                    for (i, stage) in d.stages.iter().enumerate() {
+                        stage_row(c, stage, i % 2 == 1);
+                    }
+                    let mut notes = vec![crate::locale::format("select_details_gold", &[("map", &d.map)])];
+                    if let Some(time) = &d.sum_of_best {
+                        notes.push(format!("{} {time}", crate::locale::text("results_sum_of_best")));
+                    }
+                    c.spawn((
+                        Node {
+                            flex_direction: FlexDirection::Column,
+                            row_gap: Val::Px(2.0),
+                            padding: UiRect::new(Val::Px(12.0), Val::Px(12.0), Val::Px(6.0), Val::Px(0.0)),
+                            ..default()
+                        },
+                        Children::spawn(SpawnIter(
+                            notes
+                                .into_iter()
+                                .map(|line| text(&line, Type::barlow(13.0, 500), tokens::MUTED)),
+                        )),
+                    ));
+                });
+            }
+            if !d.changelog.is_empty() {
+                c.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|c| {
+                    c.spawn(text(
+                        crate::locale::text("select_details_changelog"),
+                        Type::LABEL,
+                        tokens::MUTED,
+                    ));
+                    for (version, date, notes) in &d.changelog {
+                        c.spawn(text(
+                            &crate::locale::format(
+                                "select_details_changelog_line",
+                                &[("version", version), ("date", date), ("notes", notes)],
+                            ),
+                            Type::barlow(14.0, 500),
+                            tokens::SOFT,
+                        ));
+                    }
+                });
+            }
+        });
+        c.spawn(Node {
+            width: Val::Px(330.0),
+            flex_shrink: 0.0,
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(16.0),
+            ..default()
+        })
+        .with_children(|c| {
+            for (heading, lines) in &d.facts {
+                c.spawn(Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(4.0),
+                    ..default()
+                })
+                .with_children(|c| {
+                    c.spawn(text(heading, Type::LABEL, tokens::MUTED));
+                    for line in lines {
+                        c.spawn(text(line, Type::barlow(14.0, 500), tokens::INK));
+                    }
+                });
+            }
+        });
+    });
+}
+
+/// The Details tab's stage table header.
+fn stage_header(c: &mut ChildSpawner) {
+    c.spawn(Node {
+        column_gap: Val::Px(10.0),
+        padding: UiRect::new(Val::Px(12.0), Val::Px(12.0), Val::Px(0.0), Val::Px(4.0)),
+        align_items: AlignItems::Center,
+        ..default()
+    })
+    .with_children(|c| {
+        details_cell(
+            c,
+            64.0,
+            crate::locale::text("results_table_stage"),
+            JustifyContent::FlexStart,
+        );
+        c.spawn(Node {
+            flex_grow: 1.0,
+            min_width: Val::Px(0.0),
+            ..default()
+        })
+        .with_child(text(
+            crate::locale::text("select_details_name"),
+            Type::LABEL,
+            tokens::MUTED,
+        ));
+        details_cell(
+            c,
+            86.0,
+            crate::locale::text("select_details_best_seg"),
+            JustifyContent::FlexEnd,
+        );
+        details_cell(
+            c,
+            64.0,
+            crate::locale::text("hud_deaths"),
+            JustifyContent::FlexEnd,
+        );
+    });
+}
+
+/// One header cell: `width` wide, its label aligned `justify`.
+fn details_cell(c: &mut ChildSpawner, width: f32, label: &str, justify: JustifyContent) {
+    c.spawn((
+        Node {
+            width: Val::Px(width),
+            justify_content: justify,
+            ..default()
+        },
+        children![text(label, Type::LABEL, tokens::MUTED)],
+    ));
+}
+
+/// One stage of the Details tab's table.
+fn stage_row(c: &mut ChildSpawner, stage: &DetailStage, shade: bool) {
+    c.spawn((
+        Node {
+            height: Val::Px(32.0),
+            column_gap: Val::Px(10.0),
+            padding: UiRect::horizontal(Val::Px(12.0)),
+            align_items: AlignItems::Center,
+            border_radius: BorderRadius::all(Val::Px(8.0)),
+            ..default()
+        },
+        BackgroundColor(if shade {
+            Color::srgba(12.0 / 255.0, 14.0 / 255.0, 22.0 / 255.0, 0.5)
+        } else {
+            Color::NONE
+        }),
+    ))
+    .with_children(|c| {
+        c.spawn((
+            Node {
+                width: Val::Px(64.0),
+                ..default()
+            },
+            children![text(&stage.label, Type::condensed(18.0, 700), tokens::INK)],
+        ));
+        c.spawn(Node {
+            flex_grow: 1.0,
+            min_width: Val::Px(0.0),
+            flex_direction: FlexDirection::Column,
+            justify_content: JustifyContent::Center,
+            ..default()
+        })
+        .with_children(|c| {
+            c.spawn(ellipsis_text(&stage.name, Type::barlow(15.0, 500), tokens::SOFT));
+        });
+        c.spawn((
+            Node {
+                width: Val::Px(86.0),
+                justify_content: JustifyContent::FlexEnd,
+                ..default()
+            },
+            children![text(
+                &stage
+                    .best
+                    .as_deref()
+                    .map_or_else(|| "—".to_owned(), |t| format!("★ {t}")),
+                Type::barlow(15.0, 600),
+                if stage.best.is_some() {
+                    tokens::GOLD
+                } else {
+                    tokens::MUTED
+                }
+            )],
+        ));
+        c.spawn((
+            Node {
+                width: Val::Px(64.0),
+                justify_content: JustifyContent::FlexEnd,
+                ..default()
+            },
+            children![text(
+                &stage.deaths.map_or_else(|| "—".to_owned(), crate::card::grouped),
+                Type::barlow(14.0, 500),
+                tokens::MUTED
+            )],
+        ));
+    });
 }
 
 /// The medal colour of the top three ranks (gold, silver, bronze), others none.
@@ -546,5 +906,88 @@ mod tests {
             panic!()
         };
         assert_eq!(r.len(), MAX_ROWS);
+    }
+
+    fn details_game() -> super::super::library::GameInfo {
+        use super::super::library::{Details, GameInfo, MapInfo};
+        GameInfo {
+            path: "g".into(),
+            id: "g".into(),
+            title: "G".into(),
+            creator: "Kira".into(),
+            maps: vec![MapInfo {
+                id: "vh".into(),
+                name: "Very Hard".into(),
+                stars: None,
+                stages: vec!["Stage 1".into(), "Stage 2".into(), "Boss".into()],
+                stage_rooms: Vec::new(),
+            }],
+            tricks: Vec::new(),
+            details: Details {
+                music: "Composer".into(),
+                third_party: vec![("Sprites".into(), "Artist".into())],
+                changelog: vec![("1.2".into(), "2026-11-20".into(), "Fixed a softlock.".into())],
+                version: "1.2".into(),
+                source_version: Some("1.0".into()),
+                source: Some("https://example.invalid".into()),
+            },
+        }
+    }
+
+    /// #498: the Details tab reads the stages, your gold segments and deaths from the board and
+    /// the credits and changelog from the package.
+    #[test]
+    fn the_details_read_the_stages_your_segments_and_the_package() {
+        let pb = crate::stats::Run {
+            segment_deaths: vec![3, 2, 1, 3],
+            ..run(10_000, 9)
+        };
+        let board = crate::stats::Board {
+            clears: 1,
+            runs: vec![pb],
+            best_segments: vec![1_000, 2_000, 3_000, 4_000],
+        };
+        let d = detail_data(&details_game(), 0, Some(&board), 50);
+        assert_eq!(d.map, "Very Hard");
+        let labels: Vec<&str> = d.stages.iter().map(|s| s.label.as_str()).collect();
+        assert_eq!(labels, ["1", "2", "Boss", "4"]);
+        let names: Vec<&str> = d.stages.iter().map(|s| s.name.as_str()).collect();
+        assert_eq!(names, ["Stage 1", "Stage 2", "Boss", ""]);
+        assert_eq!(
+            d.stages[0].best.as_deref(),
+            Some(crate::stats::fmt_ticks(1_000, 50).as_str())
+        );
+        assert_eq!(
+            d.stages.iter().map(|s| s.deaths).collect::<Vec<_>>(),
+            [Some(3), Some(2), Some(1), Some(3)]
+        );
+        assert_eq!(
+            d.sum_of_best.as_deref(),
+            Some(crate::stats::fmt_ticks(10_000, 50).as_str()),
+            "the best segments add up"
+        );
+        let headings: Vec<&str> = d.facts.iter().map(|(h, _)| h.as_str()).collect();
+        assert_eq!(headings, ["Made by", "Music", "Art", "Port"]);
+        assert_eq!(d.facts[2].1, ["Sprites — Artist"]);
+        assert_eq!(
+            d.facts[3].1,
+            [
+                "Port 1.2",
+                "Original 1.0",
+                "Original page: https://example.invalid"
+            ]
+        );
+        assert_eq!(d.changelog.len(), 1);
+        assert_eq!(d.changelog[0].0, "1.2");
+    }
+
+    /// Before the first clear there are no gold segments, deaths or sum of best: the table keeps
+    /// its stage names and says nothing it does not know.
+    #[test]
+    fn the_details_before_a_clear_have_no_times() {
+        let d = detail_data(&details_game(), 0, None, 50);
+        assert_eq!(d.stages.len(), 4);
+        assert!(d.stages.iter().all(|s| s.best.is_none() && s.deaths.is_none()));
+        assert!(d.sum_of_best.is_none());
     }
 }

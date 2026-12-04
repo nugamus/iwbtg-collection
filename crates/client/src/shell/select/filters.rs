@@ -291,7 +291,7 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::shell::select::library::{MapInfo, Trick};
+    use crate::shell::select::library::{Details, MapInfo, Trick};
     use iwbtg_format::manifest::TrickSetting;
 
     fn game(title: &str, creator: &str, stars: &[Option<f32>]) -> GameInfo {
@@ -312,6 +312,7 @@ mod tests {
                 })
                 .collect(),
             tricks: Vec::new(),
+            details: Details::default(),
         }
     }
 

@@ -1654,6 +1654,7 @@ mod tests {
                 stage_rooms: (0..stages).map(|i| Some(format!("r{i}"))).collect(),
             }],
             tricks: Vec::new(),
+            details: library::Details::default(),
         };
         assert!(classic_route(&game(0), &Facts::default()).is_none());
         let fresh = classic_route(&game(3), &Facts::default()).unwrap();

@@ -1,0 +1,15 @@
+# The Details tab (#498, m5 C11): the picked map's stages with your best segment and deaths,
+# the sum of best, the changelog, and who made the game. Catalog-only fields (the description,
+# port status and known differences) wait for the online catalog (#806).
+scene = "select.ranked"
+sizes = ["1920x1080", "1280x1024", "1024x768"]
+steps = [
+  { click = "Details" },
+  { expect = { text = "BEST SEG." } },
+  { expect = { text = "Goal room" } },
+  { expect = { text = "Sum of best" } },
+  { expect = { text = "MADE BY" } },
+  { expect = { text = "Port 0.1.0" } },
+  { expect = { text = "Original page" } },
+  { audit = true },
+]
