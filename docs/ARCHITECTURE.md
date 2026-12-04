@@ -147,6 +147,23 @@ address, so the same person can register again (migration `0005`). Deployment: `
 Cloudflare Tunnel). Not built yet: server-issued ranked seeds and the client's
 networking.
 
+### Removal list
+
+A creator asks for a takedown through `GET /takedown`, which states the process and, when the
+deployment sets `IWBTG_TAKEDOWN_CONTACT`, shows it as a `mailto:` link (without the variable the
+link is left out; the address never enters this repository). `removals.json` at the repository
+root is the one unsigned source, in `UnsignedList`'s shape (`version`, `key_id`, `generated_at`,
+`removals`). The owner signs it with `iwbtg removals sign --key <600 key file> --in <unsigned>
+--out <catalog-dir>/removals.json`; the client embeds the matching public key and the signing key
+never reaches the server. The server serves the published bytes unchanged at
+`GET /removals.json` (404 no list, 503 a broken publish), drops listed ids from
+`GET /catalog.json`, and answers 404 for a `/files/<hash>` whose catalog entry belongs to a listed
+id. `iwbtg pkg publish` refuses a listed id and writes nothing, and the release and nightly zips
+leave listed packages out. A client verifies the list with `format::removal::verify` (and the
+key id it embeds) before deleting `library/<id>.iwbz`; a bad signature, an unknown `key_id`, a
+404, a 503 or being offline deletes nothing and keeps the last verified list. Saves and replays
+are never touched.
+
 ## CLI (`iwbtg`)
 
 `pkg check|fmt|collider bake|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,

@@ -2,11 +2,12 @@
 
 axum + SQLite: accounts, catalog downloads, replay intake, the admin review queue, account bans
 and the removal list. `cargo run -p iwbtg-server` listens on 127.0.0.1:8080 (`--bind`/`IWBTG_BIND`),
-database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`.
+database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`, takedown contact
+`IWBTG_TAKEDOWN_CONTACT` (unset, `GET /takedown` leaves the link out).
 
 - Entry: `src/main.rs` (config, listeners), `src/lib.rs` (router), one module per area (`auth`,
-  `admin`, `boards`, `catalog`, `submissions`, `verify`, `replays`, `removal`, `rate_limit`,
-  `mail`, `health`).
+  `admin`, `boards`, `catalog`, `submissions`, `verify`, `replays`, `removal`, `takedown`,
+  `pages`, `rate_limit`, `mail`, `health`).
 - Migrations: `migrations/` (run at startup). Deployment: `deploy/` (`docker compose up -d --build`
   in that folder; secrets only in `/srv/iwbtg/*.env`).
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).

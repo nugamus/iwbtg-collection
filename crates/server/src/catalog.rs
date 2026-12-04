@@ -21,18 +21,20 @@
 //! Responses stream from disk with an explicit `Content-Length`; a package is never buffered whole,
 //! so a 512 MB package costs socket buffers rather than its size (#1506).
 
-use std::io::SeekFrom;
+use std::io::{ErrorKind, SeekFrom};
 use std::path::Path;
 
 use axum::body::Body;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use serde_json::Value;
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
 
 use crate::AppState;
+use crate::removal::REMOVALS_FILE;
 
 /// The folder and file names inside the configured directory.
 const CATALOG_FILE: &str = "catalog.json";
@@ -51,6 +53,20 @@ pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCo
     let bytes = fs::read(dir.join(CATALOG_FILE))
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
+    let removed = removed_ids(dir).await?;
+    if removed.is_empty() {
+        return Ok(cached("application/json", CATALOG_CACHE, bytes));
+    }
+    let mut catalog: Value = serde_json::from_slice(&bytes).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    if let Some(files) = catalog.get_mut("files").and_then(Value::as_array_mut) {
+        files.retain(|entry| {
+            entry
+                .get("id")
+                .and_then(Value::as_str)
+                .is_none_or(|id| !removed.iter().any(|removed| removed.as_str() == id))
+        });
+    }
+    let bytes = serde_json::to_vec(&catalog).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     Ok(cached("application/json", CATALOG_CACHE, bytes))
 }
 
@@ -65,6 +81,9 @@ pub async fn file(
 ) -> Result<Response, StatusCode> {
     let dir = state.catalog_dir.as_ref().ok_or(StatusCode::NOT_FOUND)?;
     if !is_hashed_name(&name) {
+        return Err(StatusCode::NOT_FOUND);
+    }
+    if is_removed_file(dir, &name).await? {
         return Err(StatusCode::NOT_FOUND);
     }
     let path = dir.join(FILES_DIR).join(&name);
@@ -86,6 +105,68 @@ pub async fn file(
         }
         Some(ByteRange::Unsatisfiable) => Ok(range_not_satisfiable(len)),
     }
+}
+
+/// The ids on the published removal list beside the catalog (#68). No list means nothing is
+/// removed; a list that does not parse is a broken publish and answers 503, never "nothing removed".
+async fn removed_ids(dir: &Path) -> Result<Vec<String>, StatusCode> {
+    let path = dir.join(REMOVALS_FILE);
+    let bytes = match fs::read(&path).await {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(Vec::new()),
+        Err(err) => {
+            tracing::error!(%err, path = %path.display(), "cannot read the removal list");
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+    };
+    let list = iwbtg_format::removal::parse(&bytes).map_err(|reason| {
+        tracing::error!(
+            reason = %reason,
+            path = %path.display(),
+            "removal list is invalid; refusing to serve the catalog"
+        );
+        StatusCode::SERVICE_UNAVAILABLE
+    })?;
+    Ok(list
+        .removals
+        .into_iter()
+        .map(|removal| removal.package_id)
+        .collect())
+}
+
+/// Whether `name` belongs to a listed package, by the catalog entry's `filename` or
+/// `content_hash`. A missing catalog can attribute no file, so nothing is hidden; a broken one is
+/// 503 for the same reason as [`removed_ids`].
+async fn is_removed_file(dir: &Path, name: &str) -> Result<bool, StatusCode> {
+    let removed = removed_ids(dir).await?;
+    if removed.is_empty() {
+        return Ok(false);
+    }
+    let path = dir.join(CATALOG_FILE);
+    let bytes = match fs::read(&path).await {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == ErrorKind::NotFound => return Ok(false),
+        Err(err) => {
+            tracing::error!(%err, path = %path.display(), "cannot read the catalog");
+            return Err(StatusCode::SERVICE_UNAVAILABLE);
+        }
+    };
+    let catalog: Value = serde_json::from_slice(&bytes).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let hash = name.split_once('.').map_or(name, |(hash, _)| hash);
+    Ok(catalog
+        .get("files")
+        .and_then(Value::as_array)
+        .is_some_and(|files| {
+            files.iter().any(|entry| {
+                let listed = entry
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|id| removed.iter().any(|removed| removed.as_str() == id));
+                listed
+                    && (entry.get("filename").and_then(Value::as_str) == Some(name)
+                        || entry.get("content_hash").and_then(Value::as_str) == Some(hash))
+            })
+        }))
 }
 
 /// What a `Range` header asks for, already resolved against the file length.

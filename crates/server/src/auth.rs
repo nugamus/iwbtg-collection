@@ -69,6 +69,7 @@ use tokio::sync::{Semaphore, SemaphorePermit};
 
 use crate::AppState;
 use crate::oidc::{self, Provider};
+use crate::pages::{html_page, page};
 use crate::rate_limit::ClientIp;
 
 /// The documented OWASP parameters (docs/ARCHITECTURE.md, Accounts and sign-in).
@@ -954,34 +955,6 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
 fn csrf_cookie(token: &str) -> String {
     format!("{CSRF_COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax")
 }
-
-fn html_page(status: StatusCode, html: String, cookie: Option<String>) -> Response {
-    let mut response = html.into_response();
-    *response.status_mut() = status;
-    response.headers_mut().insert(
-        header::CONTENT_TYPE,
-        HeaderValue::from_static("text/html; charset=utf-8"),
-    );
-    if let Some(cookie) = cookie {
-        set_cookie(&mut response, &cookie);
-    }
-    response
-}
-
-fn page(title: &str, content: &str) -> String {
-    format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
-         <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-         <title>{title}</title><style>{PAGE_STYLE}</style></head>\
-         <body><main>{content}</main></body></html>"
-    )
-}
-
-const PAGE_STYLE: &str = "body{font-family:system-ui,sans-serif;max-width:22rem;margin:3rem auto;\
-padding:0 1rem;line-height:1.5}label{display:block;margin-top:.75rem}input{width:100%;box-sizing:\
-border-box;padding:.45rem;font:inherit}button{margin-top:1.25rem;padding:.5rem 1rem;font:inherit}\
-input:focus-visible,button:focus-visible,a:focus-visible{outline:2px solid #0b5fff;outline-offset:\
-2px}.error{color:#b00020}.hint{color:#555;font-size:.9em}";
 
 fn error_paragraph(error: Option<&str>) -> String {
     match error {

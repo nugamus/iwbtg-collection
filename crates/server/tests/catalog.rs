@@ -107,6 +107,80 @@ async fn a_file_with_an_extension_keeps_its_type() {
     assert_eq!(body, b"zipped");
 }
 
+/// A second content hash, for the package that stays.
+const KEPT: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+
+fn entry(id: &str, hash: &str) -> String {
+    format!(
+        r#"{{"id": "{id}", "filename": "{hash}.iwbz", "content_hash": "{hash}", "url": "/files/{hash}.iwbz"}}"#
+    )
+}
+
+/// A signed-shaped removal list naming one id. The server checks the shape and leaves the
+/// signature to the client, like `/removals.json`.
+fn removal_list(id: &str) -> String {
+    format!(
+        r#"{{
+  "version": 1,
+  "key_id": "2026-11",
+  "generated_at": "2026-11-24T12:00:00Z",
+  "removals": [{{"package_id": "{id}", "reason": "takedown", "at": "2026-11-20T00:00:00Z"}}],
+  "signature": "{}"
+}}"#,
+        "0".repeat(128)
+    )
+}
+
+/// A catalog with one removed and one kept package, and the list beside it.
+fn publish_with_removal(tag: &str) -> TempDir {
+    let dir = TempDir::new(tag);
+    std::fs::create_dir_all(dir.path().join("files")).expect("create files folder");
+    let catalog = format!(
+        r#"{{"files": [{}, {}]}}"#,
+        entry("removed.game", HASH),
+        entry("kept.game", KEPT)
+    );
+    std::fs::write(dir.path().join("catalog.json"), catalog).expect("write catalog");
+    std::fs::write(dir.path().join("removals.json"), removal_list("removed.game")).expect("write removals");
+    for hash in [HASH, KEPT] {
+        std::fs::write(
+            dir.path().join("files").join(format!("{hash}.iwbz")),
+            b"package bytes",
+        )
+        .expect("write file");
+    }
+    dir
+}
+
+#[tokio::test]
+async fn the_catalog_omits_a_removed_package() {
+    let dir = publish_with_removal("catalog-removed");
+    let (status, _, body) = get(Some(dir.path().to_path_buf()), "/catalog.json").await;
+
+    assert_eq!(status, StatusCode::OK);
+    let catalog: serde_json::Value = serde_json::from_slice(&body).expect("JSON catalog");
+    let ids: Vec<&str> = catalog["files"]
+        .as_array()
+        .expect("files array")
+        .iter()
+        .filter_map(|entry| entry["id"].as_str())
+        .collect();
+    assert_eq!(ids, vec!["kept.game"]);
+}
+
+#[tokio::test]
+async fn a_removed_packages_file_is_404() {
+    let dir = publish_with_removal("file-removed");
+
+    let (status, _, _) = get(Some(dir.path().to_path_buf()), &format!("/files/{HASH}.iwbz")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // The kept package's bytes are still served.
+    let (status, _, body) = get(Some(dir.path().to_path_buf()), &format!("/files/{KEPT}.iwbz")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, b"package bytes");
+}
+
 #[tokio::test]
 async fn the_catalog_is_404_without_a_configured_folder() {
     let dir = publish("unconfigured");

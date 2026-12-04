@@ -12,10 +12,12 @@ pub mod db;
 pub mod health;
 pub mod mail;
 pub mod oidc;
+pub mod pages;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
 pub mod submissions;
+pub mod takedown;
 pub mod verify;
 
 use std::path::PathBuf;
@@ -41,6 +43,8 @@ pub struct AppState {
     pub mailer: Arc<mail::Mailer>,
     /// Google/Discord sign-in; `None` leaves those routes answering 404 (#158).
     pub oidc: Option<Arc<oidc::OidcConfig>>,
+    /// Where creators ask for a takedown; `None` leaves the link off `GET /takedown` (#68).
+    pub takedown_contact: Option<String>,
 }
 
 /// The whole HTTP surface. Routes added later (accounts, submissions) go here, so the tests see
@@ -71,6 +75,7 @@ pub fn app_state_with_oidc(
         limiter: Arc::new(rate_limit::RateLimiter::new()),
         mailer: Arc::new(mailer),
         oidc: oidc.map(Arc::new),
+        takedown_contact: takedown::contact_from_env(),
     }
 }
 
@@ -88,6 +93,12 @@ pub fn app_with_oidc(
     mailer: mail::Mailer,
     oidc: Option<oidc::OidcConfig>,
 ) -> Router {
+    routes(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
+}
+
+/// The router for an already built state. Tests use it to set one field (the takedown contact)
+/// the environment would otherwise supply.
+pub fn routes(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/catalog.json", get(catalog::catalog))
@@ -115,6 +126,7 @@ pub fn app_with_oidc(
             get(auth::oidc_password_page).post(auth::oidc_password_form),
         )
         .route("/removals.json", get(removal::removals))
+        .route("/takedown", get(takedown::takedown))
         // Ranked reads (#57): one board, and the map's boards across gameplay hashes.
         .route("/boards/{package_id}/{map_id}", get(boards::board))
         .route("/boards/{package_id}/{map_id}/versions", get(boards::versions))
@@ -125,7 +137,7 @@ pub fn app_with_oidc(
             post(submissions::submit).layer(DefaultBodyLimit::max(submissions::MAX_REPLAY_BYTES)),
         )
         .route("/replays/{run_id}", get(replays::download))
-        .with_state(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
+        .with_state(state)
 }
 
 /// Liveness for healthchecks.io (docs/ARCHITECTURE.md, Logs and monitoring): unauthenticated, no IO.

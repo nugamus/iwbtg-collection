@@ -53,4 +53,5 @@ Issues and pull requests are welcome. Every PR needs a green `ci-ok`. To port a 
 
 Code: [MIT](LICENSE). Documentation in `docs/`: [CC BY 4.0](docs/legal/licenses/CC-BY-4.0.txt).
 Bundled fonts: SIL Open Font License 1.1. Game content belongs to its creators; this repository
-holds no game. Details: [NOTICE](NOTICE).
+holds no game. Details: [NOTICE](NOTICE). Creators can have a game removed: the process and the
+contact are published at `/takedown` on the project's download server.
