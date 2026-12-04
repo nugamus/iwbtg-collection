@@ -87,7 +87,9 @@ per tick; the frame also carries the raw keys and the mouse, which a package's o
 (#1954), while client keys such as quick retry set no action. `bindings.rs` maps the actions.
 Each visible
 instance is a Bevy sprite placed from the sim; sprites are decoded from the package in memory (no
-`AssetServer`). Runs are recorded as `.iwbr` replays.
+`AssetServer`). Frames can blend between the last two ticks when `[display] interpolate` (or
+`--interpolate` for one run) is on; it is off by default because the originals draw every step, and
+it changes the picture only, never the sim. Runs are recorded as `.iwbr` replays.
 
 **Results heatmap.** `results/room.rs` draws one picture per room the heatmap shows: the room
 colour, background layers, tiles and its visible instances, through a camera of its own. The
@@ -121,11 +123,13 @@ volumes do in a run is not in these numbers.
 
 ## Server (`crates/server`)
 
-axum + SQLite (WAL, migrations in `crates/server/migrations/`). Routes: accounts (Argon2id,
-sessions with sign-out and expiry cleanup, CSRF, rate limits, password reset by mail), Google and
-Discord sign-in for the website only (`GET /auth/oidc/{provider}`, its `.../callback`,
-`.../name` and `.../password`; authorization code + PKCE, `state` and `nonce`; absent client
-credentials answer 404), `GET /catalog.json` and
+axum + SQLite (WAL, migrations in `crates/server/migrations/`). Routes: accounts (username and
+password; the native client signs in with `POST /auth/login` or the device-code flow and keeps
+the refresh token in the OS keyring; Argon2id, sessions with sign-out and expiry cleanup, CSRF,
+rate limits, password reset by mail), Google and Discord sign-in for the website only
+(`GET /auth/oidc/{provider}`, its `.../callback`, `.../name` and `.../password`; authorization
+code + PKCE, `state` and `nonce`; a first sign-in picks a player name and may set a client
+password; absent client credentials answer 404), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
 `GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
@@ -133,11 +137,10 @@ by `iwbtg-server verify` children (at most two at once, cleared environment, rli
 never in the server process. A password needs 15 characters, or 8-14 when it is not in the
 committed breach list; 15 or more skips the check. A ranked online run's RNG seed comes from the
 server, not the client: the server issues it signed, single-use and bound to the account, the map
-and the time. A run
-carrying the client's own seed (an offline run) is held pending for review instead of ranking at
-once, and seed reuse is flagged only within one player's runs (#164, #790). A soft-deleted account
-keeps its username reserved, so nobody can pose as it, but clears its email address, so the same
-person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
+and the time. A run carrying the client's own seed (an offline run) is held pending for review
+instead of ranking at once, and seed reuse is flagged only within one player's runs (#164, #790).
+A soft-deleted account keeps its username reserved, so nobody can pose as it, but clears its email
+address, so the same person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
 Cloudflare Tunnel). Not built yet: board reads, server-issued ranked seeds and the client's
 networking.
 

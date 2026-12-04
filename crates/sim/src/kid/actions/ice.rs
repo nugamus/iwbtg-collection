@@ -5,7 +5,7 @@ use serde::Deserialize;
 
 use super::common::{down, state, state_mut};
 use crate::builtins::block::slip_of;
-use crate::collide::query::{Target, instance_position, place_meeting};
+use crate::collide::query::{Target, instance_place, place_meeting};
 use crate::def::ClassMask;
 use crate::error::SimError;
 use crate::num::{Real, gm_eq, gm_lt, gm_ne, sign};
@@ -41,8 +41,9 @@ pub(crate) fn on_ice(ctx: &mut Ctx, me: InstId, px: Real) -> Result<bool, SimErr
     place_meeting(ctx, me, x, y + dy, Target::Class(ClassMask::SLIP))
 }
 
-/// The slip value of the slip block at the point `ice.read` px in the gravity direction (0 when
-/// there is none).
+/// The slip value of the slip block the kid's mask finds `ice.read` px in the gravity direction
+/// (0 when there is none). The original reads `.slip` off `instance_place(x, y + read, ...)`, a
+/// mask test, so the read offset is applied to the mask too.
 pub(crate) fn slip_below(ctx: &mut Ctx, me: InstId) -> Result<Real, SimError> {
     let s = state(ctx, me)?;
     let Some(i) = ctx.w.get(me) else {
@@ -50,7 +51,7 @@ pub(crate) fn slip_below(ctx: &mut Ctx, me: InstId) -> Result<Real, SimError> {
     };
     let (x, y) = (i.m.x(), i.m.y());
     let dy = ctx.physics().ice.read * Real::new(f64::from(down(&s)));
-    let found = instance_position(ctx, x, y + dy, Target::Class(ClassMask::SLIP))?;
+    let found = instance_place(ctx, me, x, y + dy, Target::Class(ClassMask::SLIP))?;
     Ok(found.map_or(Real::ZERO, |b| slip_of(ctx.w, b)))
 }
 

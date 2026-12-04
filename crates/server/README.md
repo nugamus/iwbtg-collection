@@ -31,8 +31,10 @@ decided this policy; the issue route and the intake check are not built yet.
 
 ## Sign-in
 
-The native client signs in with `POST /auth/register` and `POST /auth/login` (JSON), or with the
-device code (#55). Google and Discord sign-in is website only and never inside the client:
+The native client asks for a player name and password and signs in with `POST /auth/login` (JSON),
+or with the device code that **Sign in with a browser or phone** offers under that button (#55);
+either way it keeps the refresh token in the OS keyring. Google and Discord sign-in is website only
+and never inside the client (m5 boards W1–W4):
 
 - `GET /auth/oidc/{provider}` (`google` or `discord`) redirects to the provider with a `state`, a
   `nonce` and a PKCE S256 challenge.
@@ -47,8 +49,10 @@ breach list (`src/breached_passwords.txt`, the Probable-Wordlists v2 top 12,000)
 accepted without the check. A breach hit answers the same JSON `400` as the length rule and never
 echoes the password. The check is offline, so no third party receives the password or its hash.
 
-A first sign-in creates the account; a second provider with the same verified email creates a
-separate account (no automatic linking). Each provider is enabled only when its pair is set:
+A first sign-in creates the account: the name page picks the player name and the password page
+sets an optional client password, so the account can sign in with `POST /auth/login` or the device
+code. A second provider with the same verified email creates a separate account (no automatic
+linking). Each provider is enabled only when its pair is set:
 `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET`, plus
 `IWBTG_PUBLIC_URL` for the callback origin. Otherwise the routes answer 404. The OAuth apps and
 the registered callback (`/auth/oidc/{provider}/callback`) live in `/srv/iwbtg/server.env` (#110).
