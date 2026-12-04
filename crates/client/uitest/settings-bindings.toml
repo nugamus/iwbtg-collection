@@ -1,0 +1,19 @@
+# #1932: an Input row shows the key a player presses and saves it to the settings' table, so a
+# restart reads it back (Tab: General, Graphics, Audio, Input; then down to Jump).
+scene = "settings.overlay"
+steps = [
+  { press = "Tab" },
+  { press = "Tab" },
+  { press = "Tab" },
+  { expect = { text = "Input" } },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { expect = { text = "Jump" } },
+  { press = "Enter" },
+  { expect = { text = "press a key…" } },
+  { press = "F1" },
+  { expect = { text = "F1" } },
+  { expect = { setting = "bindings.keys.jump", value = "[\"F1\"]" } },
+]

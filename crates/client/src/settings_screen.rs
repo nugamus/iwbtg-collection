@@ -44,14 +44,16 @@ pub enum Section {
     General,
     Graphics,
     Audio,
+    Input,
     Gameplay,
 }
 
 impl Section {
-    pub const ALL: [Section; 4] = [
+    pub const ALL: [Section; 5] = [
         Section::General,
         Section::Graphics,
         Section::Audio,
+        Section::Input,
         Section::Gameplay,
     ];
 
@@ -60,6 +62,7 @@ impl Section {
             Section::General => "set_general",
             Section::Graphics => "set_graphics",
             Section::Audio => "set_audio",
+            Section::Input => "set_input",
             Section::Gameplay => "set_gameplay",
         })
     }
@@ -69,6 +72,7 @@ impl Section {
             Section::General => Icon::SetGeneral,
             Section::Graphics => Icon::SetGraphics,
             Section::Audio => Icon::SetAudio,
+            Section::Input => Icon::SetInput,
             Section::Gameplay => Icon::SetGameplay,
         }
     }
@@ -90,6 +94,8 @@ pub enum Id {
     Music,
     Sounds,
     AudioOffset,
+    /// The `i`th row of the Input section: a global binding (see [`binding_target`]).
+    Binding(u8),
     HudElements,
     Shake,
     Flashes,
@@ -123,6 +129,11 @@ pub enum Kind {
     Action {
         value: String,
         button: String,
+    },
+    /// A global input binding's keys; Enter or a click listens for the next key (#1932).
+    Binding {
+        keys: Vec<String>,
+        listening: bool,
     },
 }
 
@@ -159,8 +170,11 @@ impl Id {
     fn section(self) -> Section {
         match self {
             Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates => Section::General,
-            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => Section::Graphics,
+            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => {
+                Section::Graphics
+            }
             Id::Master | Id::Music | Id::Sounds | Id::AudioOffset => Section::Audio,
+            Id::Binding(_) => Section::Input,
             Id::HudElements | Id::Shake | Id::Flashes => Section::Gameplay,
         }
     }
@@ -181,6 +195,7 @@ impl Id {
             Id::Music => ("set_music", "set_volume_desc"),
             Id::Sounds => ("set_sounds", "set_volume_desc"),
             Id::AudioOffset => ("set_audio_offset", "set_audio_offset_desc"),
+            Id::Binding(i) => (binding_target(i).label(), ""),
             Id::HudElements => ("set_hud_elements", "set_hud_elements_desc"),
             Id::Shake => ("set_shake", "set_shake_desc"),
             Id::Flashes => ("set_flashes", "set_flashes_desc"),
@@ -189,6 +204,10 @@ impl Id {
 
     /// The row as the settings read now.
     pub fn row(self, s: &settings::Settings) -> Row {
+        self.row_with(s, &bindings_of(s))
+    }
+
+    fn row_with(self, s: &settings::Settings, bindings: &crate::bindings::Bindings) -> Row {
         let pct = |v: u32, max: u32| (v as f32 / max.max(1) as f32, format!("{v}%"));
         let names = |keys: &[&str]| {
             keys.iter()
@@ -224,9 +243,7 @@ impl Id {
             },
             Id::WindowSize => {
                 let sizes = window_sizes(s);
-                let picked = s
-                    .window
-                    .unwrap_or(crate::screen::DEFAULT_WINDOW);
+                let picked = s.window.unwrap_or(crate::screen::DEFAULT_WINDOW);
                 let picked = sizes.iter().position(|p| *p == picked).unwrap_or(0);
                 Kind::Menu {
                     options: sizes.iter().map(|&(w, h)| size_label(w, h)).collect(),
@@ -260,6 +277,20 @@ impl Id {
                 value: format!("+{} ms", s.audio_offset_ms),
                 button: locale::text("calibrate_open").to_owned(),
             },
+            Id::Binding(i) => {
+                let (keys, pads) = binding_target(i).inputs(bindings);
+                let keys = keys
+                    .into_iter()
+                    .chain(
+                        pads.into_iter()
+                            .map(|p| locale::format("controls_pad", &[("pad", &p)])),
+                    )
+                    .collect();
+                Kind::Binding {
+                    keys,
+                    listening: false,
+                }
+            }
             Id::HudElements => {
                 let mut show = s.hud_show;
                 let on = HUD_NAMES
@@ -341,13 +372,41 @@ fn frame_label(l: settings::FrameLimit) -> String {
     }
 }
 
+/// The Input section's rows: every global binding the settings screen can rebind.
+const BINDING_ROWS: u8 = (crate::controls::GAME_ACTIONS.len() + crate::bindings::ClientKey::ALL.len()) as u8;
+
+/// The binding behind Input row `i`: a game action first, then a client key.
+fn binding_target(i: u8) -> crate::controls::Target {
+    let i = i as usize;
+    match crate::controls::GAME_ACTIONS.get(i) {
+        Some(action) => crate::controls::Target::Action(*action),
+        None => crate::controls::Target::Client(
+            crate::bindings::ClientKey::ALL[i - crate::controls::GAME_ACTIONS.len()],
+        ),
+    }
+}
+
+/// The settings' `[bindings]` table as the input layer reads it (the defaults for bad entries).
+fn bindings_of(s: &settings::Settings) -> crate::bindings::Bindings {
+    let mut warnings = Vec::new();
+    let config = crate::bindings::Config::from_table(&s.bindings, &mut warnings);
+    crate::bindings::Bindings::from_config(&config).unwrap_or_default()
+}
+
 /// The rows that match `query` (every word in the label or the description; all with none).
 pub fn rows(s: &settings::Settings, query: &str) -> Vec<Row> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    Id::ALL
-        .iter()
-        .filter(|id| id.available())
-        .map(|id| id.row(s))
+    let bindings = bindings_of(s);
+    let ids = Section::ALL.into_iter().flat_map(|section| match section {
+        Section::Input => (0..BINDING_ROWS).map(Id::Binding).collect::<Vec<_>>(),
+        _ => Id::ALL
+            .iter()
+            .copied()
+            .filter(|id| id.section() == section)
+            .collect(),
+    });
+    ids.filter(|id| id.available())
+        .map(|id| id.row_with(s, &bindings))
         .filter(|r| {
             let hay = format!("{} {} {}", r.label, r.desc, r.section.title()).to_lowercase();
             words.iter().all(|w| hay.contains(w))
@@ -386,7 +445,9 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
                 .iter()
                 .position(|p| *p == s.window.unwrap_or(crate::screen::DEFAULT_WINDOW))
                 .unwrap_or(0);
-            let i = chip.unwrap_or_else(|| (at as i32 + if step < 0 { -1 } else { 1 }).rem_euclid(sizes.len() as i32) as usize);
+            let i = chip.unwrap_or_else(|| {
+                (at as i32 + if step < 0 { -1 } else { 1 }).rem_euclid(sizes.len() as i32) as usize
+            });
             s.window = sizes.get(i).copied();
         }
         Id::FrameLimit => {
@@ -412,7 +473,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::HudElements => {}
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::Updates => {}
+        Id::ProfileName | Id::AudioOffset | Id::Binding(_) | Id::Updates => {}
     }
     s
 }
@@ -444,6 +505,10 @@ pub struct Overlay {
     pub right: bool,
     /// The focus moved under the pointer: it is not scrolled into view.
     hovered: bool,
+    /// The binding row waiting for the next key press.
+    listen: Option<crate::controls::Target>,
+    /// The last binding refused (a double binding, say), and why, shown on its row.
+    bind_error: Option<(crate::controls::Target, String)>,
 }
 
 impl Overlay {
@@ -462,6 +527,8 @@ impl Overlay {
         self.query.clear();
         self.menu = None;
         self.frac = None;
+        self.listen = None;
+        self.bind_error = None;
     }
 
     /// Opens it on the right side of the window (the pause menu's Options).
@@ -538,7 +605,17 @@ impl crate::registration::ClientModule for Registration {
             .add_observer(on_gear)
             .add_systems(
                 Update,
-                (keys, hover_focus, wheel, slide, act, draw, settings_looks, ease_scroll, save_later)
+                (
+                    keys,
+                    hover_focus,
+                    wheel,
+                    slide,
+                    act,
+                    draw,
+                    settings_looks,
+                    ease_scroll,
+                    save_later,
+                )
                     .chain()
                     .run_if(|o: Res<Overlay>| o.open || o.is_changed())
                     .run_if(calibrate::closed)
@@ -561,6 +638,8 @@ enum Hit {
     MenuPick(usize, usize),
     /// A stepper's back (-1) or forward (+1) arrow on row `i`.
     Step(usize, i32),
+    /// Binding row `i`'s keys: a click starts listening for the next key.
+    Listen(usize),
     Section(Section),
     Close,
 }
@@ -598,6 +677,13 @@ fn on_activate(
                 overlay.pending = Some((r.id, by, None));
             }
         }
+        Hit::Listen(i) => {
+            overlay.focus = i;
+            overlay.bind_error = None;
+            if let Some(Id::Binding(b)) = rows(&settings::get(), &overlay.query).get(i).map(|r| r.id) {
+                overlay.listen = Some(binding_target(b));
+            }
+        }
         Hit::Section(s) => overlay.jump = Some(s),
         Hit::Close => {
             overlay.open = false;
@@ -629,6 +715,25 @@ fn keys(
     mut overlay: ResMut<Overlay>,
 ) {
     if !overlay.open {
+        typed.clear();
+        return;
+    }
+    // A binding row takes the next key; Escape cancels and no other key is also typed (#1932).
+    if let Some(target) = overlay.listen {
+        if keys.just_pressed(KeyCode::Escape) {
+            keys.clear_just_pressed(KeyCode::Escape);
+            overlay.listen = None;
+            overlay.bind_error = None;
+        } else {
+            let pressed = keys
+                .get_just_pressed()
+                .filter_map(|c| crate::input::key_code(*c).map(|vk| (*c, vk)))
+                .next();
+            if let Some((code, vk)) = pressed {
+                keys.clear_just_pressed(code);
+                bind(&mut overlay, target, vk);
+            }
+        }
         typed.clear();
         return;
     }
@@ -718,6 +823,13 @@ fn keys(
                     overlay.pending = Some((row.id, step, None));
                 }
             }
+            // Enter or a click listens for the next key; Left and Right change nothing.
+            Kind::Binding { .. } => {
+                if pick && let Id::Binding(b) = row.id {
+                    overlay.bind_error = None;
+                    overlay.listen = Some(binding_target(b));
+                }
+            }
             Kind::Info(_) => {}
         }
     }
@@ -747,6 +859,34 @@ fn keys(
         overlay.query = query;
         overlay.focus = 0;
         overlay.chip = 0;
+    }
+}
+
+/// `config` with `target` bound to `vk`, checked by the same rules `--bind` uses: the old binding
+/// stays on error (a double binding, say).
+fn rebound(
+    config: &crate::bindings::Config,
+    target: crate::controls::Target,
+    vk: u8,
+) -> Result<crate::bindings::Config, String> {
+    let mut config = config.clone();
+    config.set(&format!("{}={}", target.name(), crate::bindings::key_name(vk)))?;
+    crate::bindings::Bindings::from_config(&config)?;
+    Ok(config)
+}
+
+/// Binds `vk` to `target` and writes the settings' `[bindings]` table at once, so a restart reads
+/// the new key; a refused binding keeps the old one and says why on its row (#1932).
+fn bind(overlay: &mut Overlay, target: crate::controls::Target, vk: u8) {
+    let mut warnings = Vec::new();
+    let config = crate::bindings::Config::from_table(&settings::get().bindings, &mut warnings);
+    match rebound(&config, target, vk) {
+        Ok(config) => {
+            crate::bindings::save_config(&config);
+            overlay.listen = None;
+            overlay.bind_error = None;
+        }
+        Err(e) => overlay.bind_error = Some((target, e)),
     }
 }
 
@@ -1080,6 +1220,21 @@ fn shown_rows(world: &World, query: &str, menu: Option<usize>, menu_at: usize) -
             };
         }
     }
+    // A listening row shows the prompt; the last refused binding says why on its row.
+    if let Some(o) = world.get_resource::<Overlay>() {
+        for row in &mut shown {
+            let Id::Binding(i) = row.id else { continue };
+            let target = binding_target(i);
+            if let Kind::Binding { listening, .. } = &mut row.kind {
+                *listening = o.listen == Some(target);
+            }
+            if let Some((refused, why)) = &o.bind_error
+                && *refused == target
+            {
+                row.desc = why.clone();
+            }
+        }
+    }
     shown
 }
 
@@ -1191,9 +1346,9 @@ fn slide_in_place(world: &mut World, e: Entity, row: &Row) -> bool {
     let Kind::Slider(f, value) = &row.kind else {
         return false;
     };
-    let same_row = world
-        .get::<crate::ui::live::Live<Row>>(e)
-        .is_some_and(|l| matches!(l.0.kind, Kind::Slider(..)) && l.0.label == row.label && l.0.desc == row.desc);
+    let same_row = world.get::<crate::ui::live::Live<Row>>(e).is_some_and(|l| {
+        matches!(l.0.kind, Kind::Slider(..)) && l.0.label == row.label && l.0.desc == row.desc
+    });
     if !same_row {
         return false;
     }
@@ -1274,7 +1429,10 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
                     ..default()
                 },
                 // Over the pause page only a light dim: the run's card stays readable beside it.
-                BackgroundColor(tokens::dark(Color::srgb_u8(5, 6, 10), if right { 0.25 } else { 0.4 })),
+                BackgroundColor(tokens::dark(
+                    Color::srgb_u8(5, 6, 10),
+                    if right { 0.25 } else { 0.4 },
+                )),
             ));
             // The drawer: the strip and the panel, sliding in from their edge on opening
             // (`motion::SCREEN`, OutQuint), as osu!'s settings do.
@@ -1534,15 +1692,22 @@ fn panel(
 /// Whether a row lays its choices out under its label (more than three choices, or an open size
 /// menu).
 fn wide(row: &Row) -> bool {
-    matches!(&row.kind, Kind::Chips { options, .. } if options.len() > 3) || matches!(row.kind, Kind::Menu { .. })
+    matches!(&row.kind, Kind::Chips { options, .. } if options.len() > 3)
+        || matches!(row.kind, Kind::Menu { .. })
 }
 
 /// The size `by` steps from option `at`, in the order the sizes show (tab by tab, each largest
 /// first); it stops at either end.
 fn size_step(options: &[String], at: usize, by: i32) -> usize {
-    let order: Vec<usize> = size_groups(options).into_iter().flat_map(|g| g.1.into_iter().map(|(j, _)| j)).collect();
+    let order: Vec<usize> = size_groups(options)
+        .into_iter()
+        .flat_map(|g| g.1.into_iter().map(|(j, _)| j))
+        .collect();
     let k = order.iter().position(|j| *j == at).unwrap_or(0) as i32;
-    order.get((k + by).clamp(0, order.len() as i32 - 1) as usize).copied().unwrap_or(at)
+    order
+        .get((k + by).clamp(0, order.len() as i32 - 1) as usize)
+        .copied()
+        .unwrap_or(at)
 }
 
 /// A tab of the size row (a click shows the tab's sizes).
@@ -1556,7 +1721,12 @@ fn monitor(now: Option<(u32, u32)>, accent: Color) -> impl Bundle {
     let (mw, mh) = (mw.max(1) as f32, mh.max(1) as f32);
     const W: f32 = 150.0;
     let h = (W * mh / mw).clamp(42.0, 112.0);
-    let (ww, wh) = now.map_or((W, h), |(w, hh)| ((w as f32 / mw * W).min(W - 6.0), (hh as f32 / mh * h).min(h - 6.0)));
+    let (ww, wh) = now.map_or((W, h), |(w, hh)| {
+        (
+            (w as f32 / mw * W).min(W - 6.0),
+            (hh as f32 / mh * h).min(h - 6.0),
+        )
+    });
     let caption = now.map(|(w, h)| match crate::screen::aspect_name(w, h) {
         Some(name) => format!("{} · {name}", size_label(w, h)),
         None => size_label(w, h),
@@ -1931,10 +2101,17 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                     justify_content: JustifyContent::FlexEnd,
                     ..default()
                 },
-                children![(text(value, Type::barlow(15.0, 600), tokens::INK), SliderPart::Value(id))],
+                children![(
+                    text(value, Type::barlow(15.0, 600), tokens::INK),
+                    SliderPart::Value(id)
+                )],
             ));
         }
-        Kind::Menu { options, picked, active } => {
+        Kind::Menu {
+            options,
+            picked,
+            active,
+        } => {
             // No dropdown: the row shows the monitor with the window drawn to scale, a tab per
             // shape (16:9, 21:9, 32:9, 4:3) and the sizes of the shown shape, largest first. A
             // click on a size applies it; a tab only shows its sizes.
@@ -1997,7 +2174,11 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                                 ..Shape::fill(fill)
                             },
                             Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-                                c.spawn(text(&name, Type::barlow(13.0, 700), if on { tokens::INK } else { tokens::MUTED }));
+                                c.spawn(text(
+                                    &name,
+                                    Type::barlow(13.0, 700),
+                                    if on { tokens::INK } else { tokens::MUTED },
+                                ));
                                 if g == home {
                                     c.spawn((
                                         Node {
@@ -2105,6 +2286,58 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                 children![text(button, Type::barlow(15.0, 700), tokens::INK)],
             ));
         }
+        Kind::Binding { keys, listening } => {
+            let (names, note): (Vec<String>, bool) = if *listening {
+                (vec![locale::text("controls_press_key").to_owned()], true)
+            } else if keys.is_empty() {
+                (vec![locale::text("controls_unbound").to_owned()], true)
+            } else {
+                (keys.clone(), false)
+            };
+            let rest = if *listening {
+                tokens::over(accent, 0.26, PANEL_FILL)
+            } else {
+                tokens::white(0.07)
+            };
+            let ink = if *listening {
+                accent
+            } else if note {
+                tokens::MUTED
+            } else {
+                tokens::INK
+            };
+            c.spawn((
+                Button,
+                Hovered::default(),
+                look(rest),
+                Hit::Listen(i),
+                Spot::Row(i, None),
+                crate::ui::focus::shape_ring(2.0, tokens::white(0.6)),
+                Node {
+                    min_height: Val::Px(34.0),
+                    padding: UiRect::axes(Val::Px(10.0), Val::Px(6.0)),
+                    column_gap: Val::Px(6.0),
+                    row_gap: Val::Px(4.0),
+                    align_items: AlignItems::Center,
+                    flex_wrap: FlexWrap::Wrap,
+                    ..default()
+                },
+                Shape {
+                    radius: 8.0,
+                    ..Shape::fill(rest)
+                },
+                Children::spawn(SpawnIter(names.into_iter().map(move |name| {
+                    crate::ui::widgets::pill(
+                        &name,
+                        Type::barlow(12.0, 600),
+                        if note { Color::NONE } else { tokens::KEY_IDLE },
+                        ink,
+                        22.0,
+                        8.0,
+                    )
+                }))),
+            ));
+        }
     });
 }
 
@@ -2206,9 +2439,12 @@ mod tests {
     #[test]
     fn the_search_keeps_matching_rows() {
         let s = settings::Settings::default();
-        assert_eq!(rows(&s, "").len(), Id::ALL.len());
+        assert_eq!(rows(&s, "").len(), Id::ALL.len() + BINDING_ROWS as usize);
         let hud = rows(&s, "blurred");
-        assert!(hud.iter().any(|r| r.id == Id::HudElements), "the HUD row names the blur it holds");
+        assert!(
+            hud.iter().any(|r| r.id == Id::HudElements),
+            "the HUD row names the blur it holds"
+        );
         assert!(hud.iter().all(|r| r.id != Id::Master));
         assert!(rows(&s, "zzzz").is_empty());
         let updates = rows(&s, "update");
@@ -2255,6 +2491,59 @@ mod tests {
             s,
             "the button changes no setting"
         );
+    }
+
+    /// #1932: the Input rows show the keys the bindings read now.
+    #[test]
+    fn the_input_rows_show_the_bound_keys() {
+        let s = settings::Settings::default();
+        let row = rows(&s, "jump")
+            .into_iter()
+            .find(|r| matches!(r.id, Id::Binding(_)))
+            .expect("the Jump row");
+        let Kind::Binding { keys, listening } = &row.kind else {
+            panic!("an Input row is a binding");
+        };
+        assert!(!*listening);
+        assert!(keys.contains(&"Shift".to_owned()), "{keys:?}");
+    }
+
+    /// #1932: a rebind lands in the `[bindings]` table and reads back the way a restart reads it;
+    /// a refused binding keeps the old one.
+    #[test]
+    fn a_rebind_survives_a_reload() {
+        use iwbtg_sim::input::Action;
+        let target = (0..BINDING_ROWS)
+            .map(binding_target)
+            .find(|t| *t == crate::controls::Target::Action(Action::Jump))
+            .expect("Jump has an Input row");
+        let f1 = crate::input::key_code(KeyCode::F1).unwrap();
+        let config = rebound(&crate::bindings::Config::default(), target, f1).unwrap();
+        // A restart reads the settings table back into the bindings.
+        let mut warnings = Vec::new();
+        let back = crate::bindings::Config::from_table(&config.to_table(), &mut warnings);
+        assert!(warnings.is_empty(), "{warnings:?}");
+        let bindings = crate::bindings::Bindings::from_config(&back).unwrap();
+        assert_eq!(bindings.keys_of(Action::Jump), vec![f1]);
+        // The row reads the reloaded table and shows the new key.
+        let reloaded = settings::Settings {
+            bindings: back.to_table(),
+            ..Default::default()
+        };
+        let row = rows(&reloaded, "jump")
+            .into_iter()
+            .find(|r| matches!(r.id, Id::Binding(_)))
+            .expect("the Jump row");
+        let Kind::Binding { keys, .. } = &row.kind else {
+            panic!("an Input row is a binding");
+        };
+        assert!(keys.contains(&"F1".to_owned()), "{keys:?}");
+        assert!(!keys.contains(&"Shift".to_owned()), "{keys:?}");
+        // Z shoots, so binding Jump to it is refused and the old binding stays.
+        let z = crate::input::key_code(KeyCode::KeyZ).unwrap();
+        let err = rebound(&config, target, z).unwrap_err();
+        assert!(err.contains('Z'), "{err}");
+        assert_eq!(bindings.keys_of(Action::Jump), vec![f1]);
     }
 
     /// The overlay's systems in a bare app, opened.
@@ -2370,7 +2659,10 @@ mod tests {
             tokens::white(0.085),
             "the focused row is lit"
         );
-        assert_eq!(app.world().get::<BackgroundColor>(before[0].1).unwrap().0, ROW_FILL);
+        assert_eq!(
+            app.world().get::<BackgroundColor>(before[0].1).unwrap().0,
+            ROW_FILL
+        );
     }
 
     #[test]
@@ -2419,7 +2711,10 @@ mod tests {
     fn the_window_menu_picks_a_size() {
         let d = settings::Settings::default();
         let sizes = window_sizes(&d);
-        assert!(sizes.contains(&crate::screen::DEFAULT_WINDOW), "the current size stays listed");
+        assert!(
+            sizes.contains(&crate::screen::DEFAULT_WINDOW),
+            "the current size stays listed"
+        );
         assert!(
             sizes.windows(2).all(|w| w[0].0 * w[0].1 >= w[1].0 * w[1].1),
             "largest first: {sizes:?}"
@@ -2429,9 +2724,18 @@ mod tests {
         // Left/Right keep cycling when no option is picked.
         let s = change(s, Id::WindowSize, 1, None);
         assert_eq!(s.window, Some(sizes[3]));
-        let groups = size_groups(&window_sizes(&s).iter().map(|&(w, h)| size_label(w, h)).collect::<Vec<_>>());
+        let groups = size_groups(
+            &window_sizes(&s)
+                .iter()
+                .map(|&(w, h)| size_label(w, h))
+                .collect::<Vec<_>>(),
+        );
         let names: Vec<&str> = groups.iter().map(|g| g.0.as_str()).collect();
-        assert_eq!(&names[..4], ["16:9", "21:9", "32:9", "4:3"], "grouped by shape: {names:?}");
+        assert_eq!(
+            &names[..4],
+            ["16:9", "21:9", "32:9", "4:3"],
+            "grouped by shape: {names:?}"
+        );
     }
 
     /// Left and Right walk the sizes in the order they show: through a shape's tab, then on into
@@ -2460,7 +2764,9 @@ mod tests {
             .init_resource::<InputFocus>()
             .add_systems(Update, hold_focus);
         let field = app.world_mut().spawn_empty().id();
-        app.world_mut().resource_mut::<InputFocus>().set(field, FocusCause::Navigated);
+        app.world_mut()
+            .resource_mut::<InputFocus>()
+            .set(field, FocusCause::Navigated);
         app.world_mut().resource_mut::<Overlay>().show();
         app.update();
         assert_eq!(app.world().resource::<InputFocus>().get(), None);

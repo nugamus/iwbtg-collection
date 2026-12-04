@@ -41,7 +41,7 @@ const ACTION_GAP: f32 = 4.0;
 
 /// The engine actions every game reads, in the panel's order; the four extras follow a game's
 /// `[controls]` labels instead.
-const GAME_ACTIONS: [Action; 15] = [
+pub(crate) const GAME_ACTIONS: [Action; 15] = [
     Action::Left,
     Action::Right,
     Action::Up,
@@ -138,14 +138,14 @@ impl GameRow {
 
 /// What a rebind row binds: a sim action or one of the client's own keys.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Target {
+pub(crate) enum Target {
     Action(Action),
     Client(ClientKey),
 }
 
 impl Target {
     /// The name the settings' `[bindings]` table and `--bind` use.
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Target::Action(a) => a.name(),
             Target::Client(k) => k.name(),
@@ -153,7 +153,7 @@ impl Target {
     }
 
     /// The name the panel shows.
-    fn label(self) -> &'static str {
+    pub(crate) fn label(self) -> &'static str {
         match self {
             Target::Action(a) => action_label(a),
             Target::Client(ClientKey::QuickRetry) => crate::locale::text("controls_client_quick_retry"),
@@ -163,7 +163,7 @@ impl Target {
     }
 
     /// The keys and controller inputs bound now, by name.
-    fn inputs(self, bindings: &Bindings) -> (Vec<String>, Vec<&'static str>) {
+    pub(crate) fn inputs(self, bindings: &Bindings) -> (Vec<String>, Vec<&'static str>) {
         let (keys, pads) = match self {
             Target::Action(a) => (bindings.keys_of(a), bindings.pads_of(a)),
             Target::Client(k) => (bindings.client_keys_of(k), bindings.client_pads_of(k)),
