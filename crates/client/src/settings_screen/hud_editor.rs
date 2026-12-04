@@ -96,15 +96,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_activate)
         .add_systems(
             Update,
-            (
-                keys,
-                drag,
-                take_backdrop,
-                draw,
-                sliders,
-                super::settings_looks,
-                run_info::show,
-            )
+            (keys, drag, take_backdrop, draw, sliders, super::settings_looks, run_info::show)
                 .chain()
                 .after(super::calibrate::Systems)
                 .run_if(|e: Res<Editor>, roots: Query<(), With<Preview>>| e.open || !roots.is_empty()),
@@ -173,8 +165,7 @@ fn keys(world: &mut World) {
     };
     let down = keys.just_pressed(KeyCode::ArrowDown);
     let up = keys.just_pressed(KeyCode::ArrowUp);
-    let side =
-        i32::from(keys.just_pressed(KeyCode::ArrowRight)) - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
+    let side = i32::from(keys.just_pressed(KeyCode::ArrowRight)) - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
     let enter = keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]);
     let close = keys.just_pressed(KeyCode::Escape);
     let mut editor = world.resource_mut::<Editor>();
@@ -220,12 +211,10 @@ fn drag(world: &mut World, mut held: Local<bool>) {
     let pressed: Option<(usize, f32)> = world
         .query::<(&Stop, &RelativeCursorPosition, Has<Pressed>)>()
         .iter(world)
-        .find_map(
-            |(stop, cursor, pressed)| match (*stop, pressed, cursor.normalized) {
-                (Stop::Slider(k), true, Some(p)) => Some((k, p.x + 0.5)),
-                _ => None,
-            },
-        );
+        .find_map(|(stop, cursor, pressed)| match (*stop, pressed, cursor.normalized) {
+            (Stop::Slider(k), true, Some(p)) => Some((k, p.x + 0.5)),
+            _ => None,
+        });
     match pressed {
         Some((k, f)) => {
             *held = true;
@@ -340,10 +329,7 @@ fn draw(world: &mut World) {
     };
     if !preview_ok {
         let backdrop = crate::ui::backdrop::front_material(world);
-        let fade = first
-            && !world
-                .get_resource::<crate::ui::motion::ReducedMotion>()
-                .is_some_and(|r| r.0);
+        let fade = first && !world.get_resource::<crate::ui::motion::ReducedMotion>().is_some_and(|r| r.0);
         build_preview(world, preview_key, &l, dpi, ui, to_ui, backdrop, fade);
     }
     if !panel_ok {
@@ -394,11 +380,7 @@ fn build_preview(
     let lead_w = hud_px(l.left) * 0.92;
     let info_w = hud_px(l.right) * 0.84;
     let density = l.density;
-    let mut live = leaderboard::Live::frozen(
-        leaderboard::Sample::Local.entries(50),
-        50,
-        leaderboard::Sample::Local.ticks(50),
-    );
+    let mut live = leaderboard::Live::frozen(leaderboard::Sample::Local.entries(50), 50, leaderboard::Sample::Local.ticks(50));
     live.frozen = false;
     let look = run_info::Look {
         show: settings::get().hud_show,
@@ -431,18 +413,9 @@ fn build_preview(
         c.spawn((
             at(game),
             BackgroundColor(tokens::black(0.55)),
-            BoxShadow::new(
-                tokens::black(0.6),
-                Val::Px(0.0),
-                Val::Px(0.0),
-                Val::Px(0.0),
-                Val::Px(60.0),
-            ),
+            BoxShadow::new(tokens::black(0.6), Val::Px(0.0), Val::Px(0.0), Val::Px(0.0), Val::Px(60.0)),
         ));
-        let column = |c: &mut ChildSpawner,
-                      r: Rect,
-                      hidden: bool,
-                      panel: Box<dyn FnOnce(&mut ChildSpawner) + Send + Sync>| {
+        let column = |c: &mut ChildSpawner, r: Rect, hidden: bool, panel: Box<dyn FnOnce(&mut ChildSpawner) + Send + Sync>| {
             c.spawn(Node {
                 justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
@@ -450,11 +423,7 @@ fn build_preview(
             })
             .with_children(|c| {
                 if hidden {
-                    c.spawn(text(
-                        locale::text("hud_editor_hidden"),
-                        Type::barlow(13.0, 600),
-                        tokens::MUTED,
-                    ));
+                    c.spawn(text(locale::text("hud_editor_hidden"), Type::barlow(13.0, 600), tokens::MUTED));
                     return;
                 }
                 c.spawn((Node::default(), UiTransform::from_scale(Vec2::splat(k))))
@@ -525,16 +494,8 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize), game: Rect) {
                 },
             ))
             .with_children(|c| {
-                c.spawn(text(
-                    locale::text("hud_editor_title"),
-                    Type::condensed(36.0, 700).italic(),
-                    tokens::INK,
-                ));
-                c.spawn(text(
-                    locale::text("hud_editor_hint"),
-                    Type::barlow(14.0, 500),
-                    tokens::MUTED,
-                ));
+                c.spawn(text(locale::text("hud_editor_title"), Type::condensed(36.0, 700).italic(), tokens::INK));
+                c.spawn(text(locale::text("hud_editor_hint"), Type::barlow(14.0, 500), tokens::MUTED));
                 c.spawn(section(locale::text("hud_editor_elements")));
                 // The elements, two to a line.
                 c.spawn(Node {
@@ -590,18 +551,9 @@ fn section(label: &str) -> impl Bundle + use<> {
 
 /// An element's switch: its name and a pill that says whether it shows.
 fn element(i: usize, label: &str, on: bool, focused: bool, accent: Color) -> impl Bundle + use<> {
-    let fill = if on {
-        tokens::over(accent, 0.22, tokens::CARD_SOLID)
-    } else {
-        tokens::white(0.05)
-    };
+    let fill = if on { tokens::over(accent, 0.22, tokens::CARD_SOLID) } else { tokens::white(0.05) };
     let label = label.to_owned();
-    let state = locale::text(if on {
-        "hud_editor_shown"
-    } else {
-        "hud_editor_hidden"
-    })
-    .to_owned();
+    let state = locale::text(if on { "hud_editor_shown" } else { "hud_editor_hidden" }).to_owned();
     (
         Button,
         Hovered::default(),
@@ -625,16 +577,8 @@ fn element(i: usize, label: &str, on: bool, focused: bool, accent: Color) -> imp
             }
         },
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn(text(
-                &label,
-                Type::barlow(15.0, 600),
-                if on { tokens::INK } else { tokens::MUTED },
-            ));
-            c.spawn(text(
-                &state,
-                Type::barlow(12.0, 700),
-                if on { accent } else { tokens::MUTED },
-            ));
+            c.spawn(text(&label, Type::barlow(15.0, 600), if on { tokens::INK } else { tokens::MUTED }));
+            c.spawn(text(&state, Type::barlow(12.0, 700), if on { accent } else { tokens::MUTED }));
         })),
     )
 }
@@ -805,11 +749,7 @@ mod tests {
         assert_eq!(app.world().resource::<Editor>().at, 1, "on the timer");
         press(&mut app, KeyCode::Enter);
         assert_eq!(settings::get().hud_show.timer, !before);
-        assert_eq!(
-            app.world().resource::<crate::hud::Shown>().0.timer,
-            !before,
-            "the HUD follows"
-        );
+        assert_eq!(app.world().resource::<crate::hud::Shown>().0.timer, !before, "the HUD follows");
         press(&mut app, KeyCode::Enter);
         assert_eq!(settings::get().hud_show.timer, before);
         // Down to the UI scale.

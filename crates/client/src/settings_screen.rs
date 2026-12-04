@@ -160,9 +160,7 @@ impl Id {
     fn section(self) -> Section {
         match self {
             Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates => Section::General,
-            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => {
-                Section::Graphics
-            }
+            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => Section::Graphics,
             Id::Master | Id::Music | Id::Sounds | Id::AudioOffset => Section::Audio,
             Id::HudElements | Id::Shake | Id::Flashes => Section::Gameplay,
         }
@@ -227,7 +225,9 @@ impl Id {
             },
             Id::WindowSize => {
                 let sizes = window_sizes(s);
-                let picked = s.window.unwrap_or(crate::screen::DEFAULT_WINDOW);
+                let picked = s
+                    .window
+                    .unwrap_or(crate::screen::DEFAULT_WINDOW);
                 let picked = sizes.iter().position(|p| *p == picked).unwrap_or(0);
                 Kind::Menu {
                     options: sizes.iter().map(|&(w, h)| size_label(w, h)).collect(),
@@ -388,9 +388,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
                 .iter()
                 .position(|p| *p == s.window.unwrap_or(crate::screen::DEFAULT_WINDOW))
                 .unwrap_or(0);
-            let i = chip.unwrap_or_else(|| {
-                (at as i32 + if step < 0 { -1 } else { 1 }).rem_euclid(sizes.len() as i32) as usize
-            });
+            let i = chip.unwrap_or_else(|| (at as i32 + if step < 0 { -1 } else { 1 }).rem_euclid(sizes.len() as i32) as usize);
             s.window = sizes.get(i).copied();
         }
         Id::FrameLimit => {
@@ -542,17 +540,7 @@ impl crate::registration::ClientModule for Registration {
             .add_observer(on_gear)
             .add_systems(
                 Update,
-                (
-                    keys,
-                    hover_focus,
-                    wheel,
-                    slide,
-                    act,
-                    draw,
-                    settings_looks,
-                    ease_scroll,
-                    save_later,
-                )
+                (keys, hover_focus, wheel, slide, act, draw, settings_looks, ease_scroll, save_later)
                     .chain()
                     .run_if(|o: Res<Overlay>| o.open || o.is_changed())
                     .run_if(calibrate::closed)
@@ -660,12 +648,10 @@ fn keys(
     // An open value menu takes the keys first.
     if let Some(menu) = overlay.menu {
         let shown = rows(&settings::get(), &overlay.query);
-        let (id, options) = shown
-            .get(menu)
-            .map_or((Id::WindowSize, Vec::new()), |r| match &r.kind {
-                Kind::Menu { options, .. } => (r.id, options.clone()),
-                _ => (r.id, Vec::new()),
-            });
+        let (id, options) = shown.get(menu).map_or((Id::WindowSize, Vec::new()), |r| match &r.kind {
+            Kind::Menu { options, .. } => (r.id, options.clone()),
+            _ => (r.id, Vec::new()),
+        });
         let count = options.len();
         if keys.just_pressed(KeyCode::Escape) {
             overlay.menu = None;
@@ -1250,9 +1236,9 @@ fn slide_in_place(world: &mut World, e: Entity, row: &Row) -> bool {
     let Kind::Slider(f, value) = &row.kind else {
         return false;
     };
-    let same_row = world.get::<crate::ui::live::Live<Row>>(e).is_some_and(|l| {
-        matches!(l.0.kind, Kind::Slider(..)) && l.0.label == row.label && l.0.desc == row.desc
-    });
+    let same_row = world
+        .get::<crate::ui::live::Live<Row>>(e)
+        .is_some_and(|l| matches!(l.0.kind, Kind::Slider(..)) && l.0.label == row.label && l.0.desc == row.desc);
     if !same_row {
         return false;
     }
@@ -1333,10 +1319,7 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
                     ..default()
                 },
                 // Over the pause page only a light dim: the run's card stays readable beside it.
-                BackgroundColor(tokens::dark(
-                    Color::srgb_u8(5, 6, 10),
-                    if right { 0.25 } else { 0.4 },
-                )),
+                BackgroundColor(tokens::dark(Color::srgb_u8(5, 6, 10), if right { 0.25 } else { 0.4 })),
             ));
             // The drawer: the strip and the panel, sliding in from their edge on opening
             // (`motion::SCREEN`, OutQuint), as osu!'s settings do.
@@ -1938,10 +1921,7 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                     justify_content: JustifyContent::FlexEnd,
                     ..default()
                 },
-                children![(
-                    text(value, Type::barlow(15.0, 600), tokens::INK),
-                    SliderPart::Value(id)
-                )],
+                children![(text(value, Type::barlow(15.0, 600), tokens::INK), SliderPart::Value(id))],
             ));
         }
         Kind::Menu {
@@ -1995,11 +1975,7 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                         {
                             c.spawn(text(name, Type::barlow(12.0, 700), tokens::MUTED));
                         }
-                        c.spawn(text(
-                            if open { "▴" } else { "▾" },
-                            Type::barlow(14.0, 600),
-                            tokens::SOFT,
-                        ));
+                        c.spawn(text(if open { "▴" } else { "▾" }, Type::barlow(14.0, 600), tokens::SOFT));
                     })),
                 ));
                 if !open {
@@ -2053,11 +2029,7 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                         .with_children(|c| {
                             for (g, (name, entries)) in groups.iter().enumerate() {
                                 let on = g == tab;
-                                let fill = if on {
-                                    tokens::over(accent, 0.35, MENU_FILL)
-                                } else {
-                                    Color::NONE
-                                };
+                                let fill = if on { tokens::over(accent, 0.35, MENU_FILL) } else { Color::NONE };
                                 c.spawn((
                                     Button,
                                     Hovered::default(),
@@ -2296,10 +2268,7 @@ mod tests {
         let s = settings::Settings::default();
         assert_eq!(rows(&s, "").len(), Id::ALL.len());
         let hud = rows(&s, "blurred");
-        assert!(
-            hud.iter().any(|r| r.id == Id::HudElements),
-            "the HUD row names the blur it holds"
-        );
+        assert!(hud.iter().any(|r| r.id == Id::HudElements), "the HUD row names the blur it holds");
         assert!(hud.iter().all(|r| r.id != Id::Master));
         assert!(rows(&s, "zzzz").is_empty());
         let updates = rows(&s, "update");
@@ -2461,10 +2430,7 @@ mod tests {
             tokens::white(0.085),
             "the focused row is lit"
         );
-        assert_eq!(
-            app.world().get::<BackgroundColor>(before[0].1).unwrap().0,
-            ROW_FILL
-        );
+        assert_eq!(app.world().get::<BackgroundColor>(before[0].1).unwrap().0, ROW_FILL);
     }
 
     #[test]
@@ -2513,10 +2479,7 @@ mod tests {
     fn the_window_menu_picks_a_size() {
         let d = settings::Settings::default();
         let sizes = window_sizes(&d);
-        assert!(
-            sizes.contains(&crate::screen::DEFAULT_WINDOW),
-            "the current size stays listed"
-        );
+        assert!(sizes.contains(&crate::screen::DEFAULT_WINDOW), "the current size stays listed");
         assert!(
             sizes.windows(2).all(|w| w[0].0 * w[0].1 >= w[1].0 * w[1].1),
             "largest first: {sizes:?}"
@@ -2526,18 +2489,9 @@ mod tests {
         // Left/Right keep cycling when no option is picked.
         let s = change(s, Id::WindowSize, 1, None);
         assert_eq!(s.window, Some(sizes[3]));
-        let groups = size_groups(
-            &window_sizes(&s)
-                .iter()
-                .map(|&(w, h)| size_label(w, h))
-                .collect::<Vec<_>>(),
-        );
+        let groups = size_groups(&window_sizes(&s).iter().map(|&(w, h)| size_label(w, h)).collect::<Vec<_>>());
         let names: Vec<&str> = groups.iter().map(|g| g.0.as_str()).collect();
-        assert_eq!(
-            &names[..4],
-            ["16:9", "21:9", "32:9", "4:3"],
-            "grouped by shape: {names:?}"
-        );
+        assert_eq!(&names[..4], ["16:9", "21:9", "32:9", "4:3"], "grouped by shape: {names:?}");
     }
 
     /// The size menu's keys: Up and Down stay in the shape's tab and wrap, Left and Right go to
@@ -2565,9 +2519,7 @@ mod tests {
             .init_resource::<InputFocus>()
             .add_systems(Update, hold_focus);
         let field = app.world_mut().spawn_empty().id();
-        app.world_mut()
-            .resource_mut::<InputFocus>()
-            .set(field, FocusCause::Navigated);
+        app.world_mut().resource_mut::<InputFocus>().set(field, FocusCause::Navigated);
         app.world_mut().resource_mut::<Overlay>().show();
         app.update();
         assert_eq!(app.world().resource::<InputFocus>().get(), None);
