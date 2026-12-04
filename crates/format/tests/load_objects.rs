@@ -1588,3 +1588,69 @@ fn an_object_file_can_unset_the_bows_persistent_default() {
     assert!(!kind_named(&def, "@bow_plain").1.persistent);
     assert!(kind_named(&def, "@kid_plain").1.persistent);
 }
+
+/// #1959: `[defaults.<builtin>]` may hide a bare built-in and give it a depth, and a placed
+/// instance's own `visible`/`depth` still overrides them.
+#[test]
+fn built_in_defaults_carry_visible_and_depth_and_an_instance_overrides_them() {
+    let order = ORDER.replace("\"playerface\",", "\"playerface\", \"camera\", \"water\",");
+    let files = package(|f| {
+        set(
+            f,
+            "game.toml",
+            manifest(
+                &order,
+                "\n[defaults.camera]\nvisible = false\n\n[defaults.water]\nvisible = false\ndepth = -50\n",
+            ),
+        );
+        let stage = STAGE1.replace(
+            "  { kind = \"warp\", x = 768, y = 512, room_to = \"title\" },\n",
+            concat!(
+                "  { kind = \"warp\", x = 768, y = 512, room_to = \"title\" },\n",
+                "  { kind = \"camera\", x = 100, y = 100 },\n",
+                "  { kind = \"water\", x = 132, y = 100 },\n",
+                "  { kind = \"water\", x = 164, y = 100, visible = true, depth = -20 },\n",
+            ),
+        );
+        set(f, "rooms/stage1.toml", stage);
+    });
+    let (def, _) = load_ok(&files, STRICT);
+    assert!(!kind_named(&def, "camera").1.visible);
+    let water = kind_named(&def, "water").1;
+    assert!(!water.visible);
+    assert_eq!(water.depth, Real::new(-50.0));
+
+    let stage = RoomId(def.rooms.iter().position(|r| r.name == "stage1").unwrap() as u32);
+    let sim = iwbtg_sim::Sim::new(
+        std::sync::Arc::new(def),
+        iwbtg_sim::SimOptions {
+            start: iwbtg_sim::StartPoint::Room {
+                room: stage,
+                difficulty: 0,
+            },
+            seed: 1,
+            dll_mode: iwbtg_sim::sound::DllMode::Stub,
+            mode: iwbtg_sim::stripped::PlayMode::Original,
+            map: None,
+        },
+    )
+    .expect("the sim starts");
+    let at = |name: &str, nth: usize| -> &iwbtg_sim::world::Instance {
+        let (kind, _) = kind_named(sim.def(), name);
+        sim.world()
+            .instances()
+            .iter()
+            .filter(|i| i.kind == kind)
+            .nth(nth)
+            .unwrap_or_else(|| panic!("no {name} number {nth}"))
+    };
+    assert!(!at("camera", 0).visible);
+    let plain = at("water", 0);
+    assert_eq!((plain.visible, plain.depth), (false, Real::new(-50.0)));
+    let over = at("water", 1);
+    assert_eq!(
+        (over.visible, over.depth),
+        (true, Real::new(-20.0)),
+        "the instance keys override the built-in's defaults"
+    );
+}

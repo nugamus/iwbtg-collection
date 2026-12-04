@@ -47,6 +47,8 @@ impl<'a> Loader<'a> {
                     .sprite_ref(s.get_ref(), MANIFEST_PATH, text, s.span())
                     .and_then(|s| self.mask_of(s));
             }
+            out.visible = d.visible;
+            out.depth = d.depth.as_ref().map(|depth| Real::new(depth.get_ref().0));
             for v in &d.variants {
                 let mut when = Vec::new();
                 let (mut sprite, mut mask) = (None, None);
@@ -79,6 +81,8 @@ impl<'a> Loader<'a> {
         if let Some(k) = self.kind_mut(kind) {
             k.sprite = d.sprite.or(k.sprite);
             k.mask = d.mask.or(k.mask);
+            k.visible = d.visible.unwrap_or(k.visible);
+            k.depth = d.depth.unwrap_or(k.depth);
         }
         self.defaults.insert(kind, d);
     }
