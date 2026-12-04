@@ -350,7 +350,7 @@ mod tests {
         // Two stages fire on the step that enters the goal room, inside the skip. The loader
         // always gives the package a map (even without `[[maps]]`), and the sim reads that
         // chain, so set it there (`def.timing` is only the map-less fallback).
-        let stages = ["a", "b"]
+        let stages: Vec<iwbtg_sim::timing::StageDef> = ["a", "b"]
             .into_iter()
             .map(|id| iwbtg_sim::timing::StageDef {
                 id: id.to_owned(),
