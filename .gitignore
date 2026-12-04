@@ -16,6 +16,3 @@ __pycache__/
 # Built packages belong in the games repo, never here. Test fixtures and fuzz seeds are the exception.
 *.iwbz
 !crates/**/*.iwbz
-
-# local UI test log
-ui-test.log
