@@ -39,14 +39,38 @@ fn bow_copies_the_kid_in_its_follow_phase_only() {
 }
 
 #[test]
-fn bow_keeps_its_place_without_a_kid() {
-    let g = bow_game(Params::default());
-    let mut w = World::new(g.room, 1);
-    let bow = spawn(&g, &mut w, kind_id(&g, "bow"), 11.0, 12.0);
-    fire(&g, &mut w, bow, &EventKind::Step);
-    let i = w.get(bow).unwrap();
-    assert!(i.alive);
-    assert_eq!((i.m.x(), i.m.y()), (r(11.0), r(12.0)));
+fn bow_vanishes_when_the_kid_dies_unless_it_keeps() {
+    // The originals read the missing player's fields as 0, so after the kid dies the next
+    // follow phase moves the bow to the origin at zero scales and alpha.
+    for (no_kid, expected) in [
+        (None, (r(0.0), r(0.0), r(0.0), r(0.0), r(0.0))),
+        (Some("keep"), (r(120.0), r(340.0), r(-1.0), r(1.0), r(0.5))),
+    ] {
+        let ps = match no_kid {
+            Some(w) => params(&[("no_kid", word(w))]),
+            None => Params::default(),
+        };
+        let g = bow_game(ps);
+        let mut w = World::new(g.room, 1);
+        let kid = spawn(&g, &mut w, g.kid, 120.0, 340.0);
+        {
+            let i = w.get_mut(kid).unwrap();
+            i.img.set_xscale(r(-1.0)).unwrap();
+            i.img.set_alpha(r(0.5)).unwrap();
+        }
+        let bow = spawn(&g, &mut w, kind_id(&g, "bow"), 0.0, 0.0);
+        fire(&g, &mut w, bow, &EventKind::Step);
+        assert_eq!(w.get(bow).unwrap().m.x(), r(120.0), "the copy before the death");
+        w.get_mut(kid).unwrap().alive = false;
+        fire(&g, &mut w, bow, &EventKind::Step);
+        let i = w.get(bow).unwrap();
+        assert!(i.alive);
+        assert_eq!(
+            (i.m.x(), i.m.y(), i.img.xscale(), i.img.yscale(), i.img.alpha()),
+            expected,
+            "no_kid = {no_kid:?}"
+        );
+    }
 }
 
 #[test]
