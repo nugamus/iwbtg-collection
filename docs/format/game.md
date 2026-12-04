@@ -21,6 +21,7 @@ object_order = [                 # event and collision order; every kind used mu
   "save", "warp", "platform", "trigger", "@boss1",
 ]
 room_order = ["title", "room_1", "room_2"]   # optional; GM room order for room_goto_next/previous
+tags = ["needle", "trap"]        # optional; 1 to 3 core genre tags (game-metadata.md, Core tags)
 
 [compat]                         # decision 0005; required from format 1
 profile = "gm8/a1@1"             # the package's family bundle; format 0 may leave it out (inferred from the physics preset)
@@ -40,6 +41,7 @@ uninit_reads_zero = true         # GM "treat uninitialized variables as 0"; defa
 float_model = "f64"              # runner number model; only f64 so far
 first_runtime_id = 105106        # GM8 id of the first instance created at run time; optional (see Rooms, gm_id)
 roles = { kid_bullet = "@bullet", bow = "none" }   # which kind the sim spawns for an engine role
+reset_globals_on_room_change = ["trigger", "trigger_ready"]   # package globals a room change clears (see Room-change globals)
 
 [engine.restart]                 # the retry key (R)
 kind = "room_goto_saved"         # game_restart_via_boot | room_goto_saved | showdown_load | recreate_in_place
@@ -127,6 +129,18 @@ status = "to-clear"              # cleared | to-clear | excluded-from-public
 [music.stage1]                   # optional per-track settings; may move to music/<id>.toml
 volume = 1.0
 
+[[changelog]]                    # optional; the port's history, newest first (game-metadata.md)
+version = "1.0.0"                # the package version it describes; the first entry is `version`
+date = 2026-11-20                # a date without a time
+notes = "First release."         # one line of display text
+
+[previews]                       # optional; one PNG per stage (game-metadata.md, Stage previews)
+"medium/stage1" = "art/previews/medium_stage1.png"   # key is <map>/<stage>
+
+[preview]                        # optional; the music clip on the game page
+track = "stage1"                 # a music id of the package, or engine:<pack>/<id>
+start_seconds = 42               # where the clip starts, 0 to 3600
+
 [key_art]                        # optional; see Key art
 image = "art/key.png"            # the game's art, 1920 x 1080 recommended
 maps = { hard = "art/key_hard.png" }   # optional per-map override, keyed by map id
@@ -154,7 +168,7 @@ Field rules:
 | `max_ticks` | yes | Upper bound for a replay. |
 | `object_order` | yes | Rank order of every kind placed or spawnable. An entry is a kind name or a selector `{ kind = "spike", dir = "up" }` that matches instances by their params, so originals that collapsed into one kind keep their original order (R2). A merged kind's directions are ordered with one selector each: `{ kind = "slope", shape = "rise_left" }` ranks the mirrored slope apart from plain `"slope"`, as the original's nanameblockR and nanameblockL do (COL-062). An instance takes the first matching selector of its kind, else the plain entry. The research converter emits it from the original's object order. |
 | `room_order` | no | GM room order for `room_goto_next` and `room_goto_previous`. Rooms not listed follow in path order. |
-| `[engine]` | no | `new_game_room`, `boot`, `uninit_reads_zero`, `float_model`, `first_runtime_id` (the GM8 instance id the first instance created at run time gets: the game file's last-instance-id + 1, above every `gm_id`; see [Rooms](rooms.md)), `roles` (engine role to kind: `world`, `kid`, `kid_flipped`, `kid_bullet`, `bow`, `blood`, `blood_emitter`, `game_over`, `playerface`, `death_sound`; `"none"` when the game never spawns one), `[engine.restart]` and `[engine.reset]` (restart and reset models, sim plan 4.3). |
+| `[engine]` | no | `new_game_room`, `boot`, `uninit_reads_zero`, `float_model`, `first_runtime_id` (the GM8 instance id the first instance created at run time gets: the game file's last-instance-id + 1, above every `gm_id`; see [Rooms](rooms.md)), `roles` (engine role to kind: `world`, `kid`, `kid_flipped`, `kid_bullet`, `bow`, `blood`, `blood_emitter`, `game_over`, `playerface`, `death_sound`; `"none"` when the game never spawns one), `[engine.restart]` and `[engine.reset]` (restart and reset models, sim plan 4.3), and `reset_globals_on_room_change` (package globals a room change clears; see [Room-change globals](#room-change-globals)). |
 | `[defaults.<kind>]` | no | Default `sprite` and `mask` of a bare built-in kind, plus `variants` tables that match param values (`dir = "down"`) and give their own `sprite` or `mask`. |
 | `[[creators]]` | yes, at least one | Name and role. |
 | `[source].url` | yes | Original game page. |
@@ -168,6 +182,10 @@ Field rules:
 | `[save]` | no | `globals`: the package globals the save file persists across a reload, by name. See [Save globals](#save-globals). Counts for the `gameplay_hash`. |
 | `[tricks]` | no | Trick switches and labels. The keys are the table in `research/specs/tricks.md`, section Format keys (`[tricks]`): a trick id without its `trick.`, `input.` or `bug.` prefix (`restart_glitch`, `ad_align`, `drift_28_second`). Each key has a type. A `switch` key is an engine behavior the package declares `on` or `off`. An `emergent` key follows from the physics profile, kid family and objects, so `on` and `required` only label it, and `off` is an error. A key that is not in the table, and a key of type `unknown` (`shift_buffering`), is an error. A switch marked `required` needs its switch on in the physics profile: the loader checks `dual_shift` and `restart_glitch`; the switches of `ad_align`, `disable_cancels`, `sub_frame_tap` are not in the profile yet, and `vdiet`, `coyote_time`, `jump_buffer`, `numpad_cancel`, `cactus_phantom_release`, `water_full_jump_1f`, `water1_low_check`, `restart_f2_same_frame` are never on. |
 | `[key_art]` | no | `image` (the game's key art) and `maps` (per-map overrides, map id to path). See [Key art](#key-art). |
+| `tags` | no | 1 to 3 core genre tags from the closed set `needle`, `avoidance`, `adventure`, `boss_rush`, `gimmick`, `trap`, `puzzle`, `medley` ([game metadata](game-metadata.md#core-tags)). Display-only. |
+| `[[changelog]]` | no | The port's history, newest first: `version` (semver, unique, the first entry is the package `version`), `date` (without a time) and `notes` (one line). See [Changelog](#changelog). Display-only. |
+| `[previews]` | no | One preview PNG per stage, keyed `<map>/<stage>`, following the [key art](#key-art) image rules. See [Stage previews](#stage-previews). Display-only. |
+| `[preview]` | no | `track` (a music id of the package, or `engine:<pack>/<id>`) and `start_seconds` (0 to 3600): the music clip on the game page. See [Music preview](#music-preview). Display-only. |
 | `[controls]` | no | A label for each generic extra action the game uses: `extra1` to `extra4`, one line of 1 to 24 characters ("Teleport", "Nudge left"). The client shows a game's labels where the player binds keys and in the HUD's input display, and shows only the extra actions a game labels. Every extra action the game reads (its physics `events.keys`, its scripts) should have one. Labels are cosmetic: they are not in the gameplay hash. |
 | `[[third_party]]` | yes, one per file that is not the creator's own work or ours | `path`, `what`, `owner`, `license`, `status`. Commercial music, Kayin's sprites and engine assets all go here. |
 
@@ -243,6 +261,21 @@ globals = ["flag1", "item1", "boss1"]   # the values a save captures and a load 
 - The declaration is **gameplay**: it changes what a retry-from-save and Classic's own Continue restore, so `[save]` is part of the `gameplay_hash`. A package that starts persisting a global is a new board. A package without `[save]` hashes exactly as before.
 - The values live in the one global store (`World::globals`) and are hashed there; the slot's and checkpoint's copy is the persistence for a reload (checkpoint format 3; a format 2 checkpoint reads with none). See [Save globals in the sim](../ARCHITECTURE.md).
 
+## Room-change globals
+
+The original's `roomChanger` (and `loadGame`, which a retry calls before it asks for the saved room) clears some of the game's own `global.*` buses, so a new room's objects rebuild them from zero. A port declares those names in `[engine]`; the sim clears each one from the global store on every room change, before the new room's creation code and Create events run (#333).
+
+```toml
+[engine]
+reset_globals_on_room_change = ["trigger", "trigger_ready", "reiza", "reiza_ready"]
+```
+
+- A cleared name reads as 0 until its objects set it again (the run's init policy: 0 under gm8). A name the run never set needs no clearing, and only the package's own names are cleared.
+- The run's first room entry (no room left) and `game_restart`'s boot room are not room changes; `game_restart` clears every global already.
+- It applies to every room change: a built-in `warp`, a script's `room_goto`, and a retry, which ends in a room request. A package that declares none is unchanged.
+- Names are GML variable names and are interned at load. The declaration is **gameplay** and counts for the `gameplay_hash`.
+- This list is for package globals. An engine store another mechanism clears — `[engine.restart] kid_steps.clear_triggers` clears `MechGlobals` — stays out of it.
+
 ## Key art
 
 Key art is the picture behind every screen of the background system (game select, loading, gameplay, pause, results; [product](../decisions/0006-product.md)) and on the game's panel in the game select list. It never changes the sim, so `[key_art]` and the image files are outside the `gameplay_hash`.
@@ -252,3 +285,47 @@ Key art is the picture behind every screen of the background system (game select
 - `maps` keys are map ids. A map with an entry shows that picture; every other map and the game itself show `image`. The loader rejects a key that is not a map id of the package (`main` when there is no `[[maps]]`).
 - **Fallback** when there is no key art for the game or map: the background of the first ranked room. That room is the `[timing].start` room when the start trigger is `enter_room`, else `[engine].new_game_room`, else `start_room`. Its first background layer behind the instances (the `background` key, or the first `backgrounds` entry without `foreground`; image `backgrounds/<id>.png`) is used if it has one, else its `background_color`, else the client's own default backdrop. `iwbtg_format::key_art::resolve` gives the client this choice.
 - `iwbtg pkg check` checks each path (inside the package, not under `tests/`, ends in `.png`, present), decodes the image, and checks its size.
+
+## Core tags
+
+```toml
+tags = ["needle", "trap"]        # 1 to 3, from the fixed set
+```
+
+- The closed set is `needle`, `avoidance`, `adventure`, `boss_rush`, `gimmick`, `trap`, `puzzle` and `medley`. A package names one to three of them; an unknown tag is an error.
+- Tags are package data, chosen by the porter. Free community tags belong to the server ([game metadata](game-metadata.md#free-tags)).
+- Display-only: `tags` is outside the `gameplay_hash`.
+
+## Changelog
+
+```toml
+[[changelog]]                    # newest first
+version = "1.2.0"                # the package version this entry describes
+date = 2026-11-20
+notes = "Fixed the boss softlock on the Hard map."
+```
+
+- `version` is a semver, unique in the list, and the first entry is the package's current `version`. `date` is a date without a time. `notes` is one line of plain display text.
+- The list covers the port's history, not the original's. Display-only, outside the `gameplay_hash`.
+
+## Stage previews
+
+```toml
+[previews]                       # one image per stage, optional
+"medium/stage1" = "art/previews/medium_stage1.png"
+```
+
+- The key is `<map id>/<stage id>`; the map is `main` when the package has no `[[maps]]`. Every key must resolve to a stage of that map.
+- The value follows the [key art](#key-art) image rules: a shipped PNG, not under `tests/`, at most 4096 px a side; 16:9 recommended. A stage without a preview shows the game's key art.
+- Display-only, outside the `gameplay_hash`.
+
+## Music preview
+
+```toml
+[preview]                        # the clip on the game page
+track = "stage1"                 # a music id of the package, or engine:<pack>/<id>
+start_seconds = 42               # 0 to 3600
+```
+
+- `track` resolves like every music reference: `music/<id>.ogg` in the package, or `engine:<pack>/<id>` in a bundled engine pack. `start_seconds` is 0 to 3600.
+- Audio only: it never touches the sim or a replay, and is outside the `gameplay_hash`.

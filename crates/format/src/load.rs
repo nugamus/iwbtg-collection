@@ -596,6 +596,7 @@ impl<'a> Loader<'a> {
             engine_kinds,
             var_names: vars,
             saved_globals: saved_globals(self.m),
+            reset_globals_on_room_change: reset_globals_on_room_change(self.m),
             names: std::mem::take(&mut self.names),
             groups: std::mem::take(&mut self.groups),
             physics,
@@ -845,6 +846,23 @@ fn saved_globals(m: &Manifest) -> Vec<String> {
         return Vec::new();
     };
     let mut names: Vec<String> = save.globals.iter().map(|n| n.get_ref().clone()).collect();
+    names.sort();
+    names.dedup();
+    names
+}
+
+/// The package globals a room change clears (`[engine] reset_globals_on_room_change`, #333),
+/// sorted and deduped. The manifest check refuses an invalid name; this keeps the valid ones.
+fn reset_globals_on_room_change(m: &Manifest) -> Vec<String> {
+    let Some(engine) = &m.engine else {
+        return Vec::new();
+    };
+    let mut names: Vec<String> = engine
+        .get_ref()
+        .reset_globals_on_room_change
+        .iter()
+        .map(|n| n.get_ref().clone())
+        .collect();
     names.sort();
     names.dedup();
     names

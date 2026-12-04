@@ -16,6 +16,7 @@ object_order = [
   "world", "kid", "kid_bullet", "bow", "blood", "blood_emitter", "game_over", "playerface",
   "block", "spike", "save", "warp", "platform", "trigger", "@boss1",
 ]
+tags = ["needle", "trap"]
 
 [[creators]]
 name = "Example Author"
@@ -91,3 +92,20 @@ maps = { hard_any = "art/key_hard.png" }
 [controls]
 extra1 = "Teleport"
 extra2 = "Nudge left"
+
+[[changelog]]
+version = "1.0.0-rc.1+build.7"
+date = 2026-11-20
+notes = "First release."
+
+[[changelog]]
+version = "0.9.0"
+date = 2026-11-01
+notes = "Beta."
+
+[previews]
+"medium/stage1" = "art/key.png"
+
+[preview]
+track = "stage1"
+start_seconds = 42
