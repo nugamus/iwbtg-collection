@@ -160,6 +160,8 @@ pub fn run_rows(ctx: &mut Ctx, input: InputFrame, hooks: &Hooks) -> Option<()> {
     // Row 0: the region step (ranked timer freeze, dialogue presses; #34), then the input.
     ctx.w.room_requests = 0;
     ctx.scripts.begin_tick();
+    // A script-bound action takes its bits from its key from this tick on (`input.bind`, #1954).
+    let input = ctx.w.input_bindings.apply(input);
     let input = stripped::begin_tick(ctx.w, ctx.def, input);
     ctx.w
         .input

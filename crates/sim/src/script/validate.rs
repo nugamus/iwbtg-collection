@@ -150,6 +150,8 @@ pub const STATE_FNS: &[&str] = &[
     "global_set",
     // It writes the saved progress flags (#1384).
     "set_flag",
+    // It writes the package's action-key bindings (#1954).
+    "bind",
 ];
 
 /// Registered functions that return a number.
@@ -212,6 +214,11 @@ pub const NUMBER_FNS: &[&str] = &[
     "random_range",
     "irandom",
     "irandom_range",
+    // The raw input reads that return a number (#1954).
+    "mouse_x",
+    "mouse_y",
+    "last_key",
+    "binding",
 ];
 
 /// Other registered functions without side effects (conversions, comparisons, queries).
@@ -239,10 +246,14 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     "len",
     // A parameter read (#1389): a number or a string, no side effect.
     "param",
-    // The input readers (#1185): pure reads of this tick's frame.
+    // The input readers (#1185, #1954): pure reads of this tick's frame.
     "held",
     "pressed",
     "released",
+    "mouse_held",
+    "mouse_pressed",
+    "mouse_released",
+    "any_key_pressed",
     // The view reads that do not return a number (#1531).
     "view_enabled",
     "view_visible",
@@ -1102,8 +1113,11 @@ fn check_node(cx: &mut Ctx, path: &[ASTNode]) {
     }
 }
 
-/// The `input` handle's readers (#1185); a literal argument must name an action.
-const INPUT_FNS: &[&str] = &["held", "pressed", "released"];
+/// The `input` handle's functions whose first string argument names an action (#1185, #1954).
+const INPUT_FNS: &[&str] = &["held", "pressed", "released", "binding", "bind"];
+
+/// The `input` handle's functions whose first string argument names a mouse button (#1954).
+const MOUSE_INPUT_FNS: &[&str] = &["mouse_held", "mouse_pressed", "mouse_released"];
 
 /// `input.held("jump")` and its siblings: an action name is the shared [`Action`] table, so a
 /// literal that names nothing is a load error listing every action. A computed name is checked
@@ -1111,17 +1125,27 @@ const INPUT_FNS: &[&str] = &["held", "pressed", "released"];
 fn check_input_call(cx: &mut Ctx, e: &Expr) {
     let Expr::Dot(b, _, _) = e else { return };
     let Expr::MethodCall(c, _) = &b.rhs else { return };
-    if !INPUT_FNS.contains(&c.name.as_str()) || !is_input_receiver(&b.lhs) {
+    if !is_input_receiver(&b.lhs) {
         return;
     }
-    if let Some(Expr::StringConstant(s, p)) = c.args.first()
-        && Action::from_name(s).is_none()
-    {
+    let Some(Expr::StringConstant(s, p)) = c.args.first() else {
+        return;
+    };
+    if INPUT_FNS.contains(&c.name.as_str()) && Action::from_name(s).is_none() {
         cx.error(
             *p,
             format!(
                 "unknown input action \"{s}\": the actions are {}",
                 super::input::action_names()
+            ),
+        );
+    }
+    if MOUSE_INPUT_FNS.contains(&c.name.as_str()) && crate::input::MouseButton::from_name(s).is_none() {
+        cx.error(
+            *p,
+            format!(
+                "unknown mouse button \"{s}\": the buttons are {}",
+                super::input::button_names()
             ),
         );
     }

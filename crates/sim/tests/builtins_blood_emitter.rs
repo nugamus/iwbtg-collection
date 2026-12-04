@@ -99,6 +99,7 @@ fn emitter_runs_19_steps_from_a_collision_phase_and_20_from_a_key_press() {
                 held: bit,
                 pressed: bit,
                 released: bit,
+                            ..InputFrame::EMPTY
             },
             &HOOKS,
         )

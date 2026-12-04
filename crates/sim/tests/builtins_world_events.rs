@@ -114,6 +114,7 @@ fn world_latch_clearing_consumes_the_tap() {
             held: 0,
             pressed: Action::Right.bit(),
             released: Action::Right.bit(),
+                    ..InputFrame::EMPTY
         });
     };
     // Without the param the latch survives the world's Step: the kid's later read sees it.

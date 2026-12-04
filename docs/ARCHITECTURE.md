@@ -81,8 +81,10 @@ still forces the F3 panel for one run.
 Settings, the mod and practice sheets, the updater dialog and the replay viewer are overlays.
 
 **Running the sim.** `view.rs` keeps the `Sim` as a non-Send resource and steps it in
-`FixedUpdate` at the room speed. `input.rs` turns keys and pads into one `InputFrame` per tick
-(client keys such as quick retry stay out of the replay); `bindings.rs` maps them. Each visible
+`FixedUpdate` at the room speed. `input.rs` turns keys, pads and the mouse into one `InputFrame`
+per tick; the frame also carries the raw keys and the mouse, which a package's own menus read
+(#1954), while client keys such as quick retry set no action. `bindings.rs` maps the actions.
+Each visible
 instance is a Bevy sprite placed from the sim; sprites are decoded from the package in memory (no
 `AssetServer`). Runs are recorded as `.iwbr` replays.
 

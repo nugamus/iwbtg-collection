@@ -52,6 +52,7 @@ impl Fixture {
                 held: bits(held) | reserved,
                 pressed: bits(pressed) | reserved,
                 released: bits(released) | reserved,
+                ..InputFrame::EMPTY
             })
             .tick
     }
@@ -143,6 +144,33 @@ fn a_press_moves_the_kid_on_the_tick_the_sim_latches_it() {
     );
 }
 
+/// #1954: a package's controls screen binds an action to a raw key, and the sim's input uses the
+/// new binding from the next tick. The frame carries the key press but no `Jump` action bit, as a
+/// client that does not know the package's binding would send it.
+#[test]
+fn a_bound_key_drives_the_action_from_the_next_tick() {
+    let key = b'K';
+    let mut f = fixture();
+    f.sim.world_mut().input_bindings.bind(Action::Jump, key);
+    let (_, y0, vs0) = f.kid();
+    assert_eq!(vs0, 0.0, "the kid is resting on the floor");
+    let down = {
+        let mut bits = [0u64; iwbtg_sim::input::KEY_WORDS];
+        bits[usize::from(key / 64)] |= 1u64 << (key % 64);
+        bits
+    };
+    f.sim.step(InputFrame {
+        keys_down: down,
+        keys_pressed: down,
+        last_key: key,
+        ..InputFrame::EMPTY
+    });
+    assert!(f.sim.world().input.held(Action::Jump), "the bound key holds jump");
+    let (_, y1, vs1) = f.kid();
+    assert!(vs1 < 0.0, "the jump set an upward speed: {vs1}");
+    assert!(y1 < y0, "the kid moved up on the response tick: {y0} -> {y1}");
+}
+
 /// `input/release_height`: a release while rising multiplies the upward speed by the profile's
 /// `release_mult`; the tick's motion then adds gravity.
 #[test]
@@ -228,6 +256,7 @@ fn only_action_bits_reach_the_latched_world() {
         held: 1 << 31,
         pressed: 1 << 31 | 1 << 19,
         released: 1 << 19,
+        ..InputFrame::EMPTY
     };
     f.sim.step(dirty);
     assert_eq!(f.sim.world().input.frame, InputFrame::EMPTY);
@@ -287,16 +316,19 @@ fn every_action_reaches_the_probe_by_name() {
             held: a.bit(),
             pressed: a.bit(),
             released: 0,
+            ..InputFrame::EMPTY
         });
         fx.tick(InputFrame {
             held: a.bit(),
             pressed: 0,
             released: 0,
+            ..InputFrame::EMPTY
         });
         fx.tick(InputFrame {
             held: 0,
             pressed: 0,
             released: a.bit(),
+            ..InputFrame::EMPTY
         });
     }
     let log = fx.log();
@@ -332,6 +364,7 @@ fn key_order_comes_from_the_rules() {
         held: Action::Jump.bit(),
         pressed: Action::Jump.bit(),
         released: Action::Jump.bit(),
+        ..InputFrame::EMPTY
     };
     let order = |fx: &mut crate::support::Fx| {
         fx.tick(frame);

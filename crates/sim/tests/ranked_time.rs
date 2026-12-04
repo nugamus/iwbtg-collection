@@ -150,6 +150,7 @@ fn press(bits: u32) -> InputFrame {
         held: bits,
         pressed: bits,
         released: 0,
+        ..InputFrame::EMPTY
     }
 }
 
@@ -291,6 +292,7 @@ fn a_real_press_resets_the_count_and_holding_does_not() {
             held: SHOOT,
             pressed: 0,
             released: 0,
+            ..InputFrame::EMPTY
         };
     }
     // Tick 3 is the player's press; ticks 4-8 count to 5, so tick 8 is pressed; then 13, 18.

@@ -658,6 +658,7 @@ fn random_input(t: u64) -> InputFrame {
         held,
         pressed,
         released,
+            ..InputFrame::EMPTY
     }
 }
 

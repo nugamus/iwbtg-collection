@@ -151,5 +151,6 @@ pub(crate) fn up_pressed(g: &mut G) {
         held: bit,
         pressed: bit,
         released: 0,
+            ..InputFrame::EMPTY
     });
 }

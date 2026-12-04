@@ -21,8 +21,12 @@ pub const MAGIC: [u8; 4] = *b"IWBR";
 /// `ranked_ticks` (#34). 5: the header's `map` (#505). 6: the trailer's `pauses` (#623).
 /// 7: `StartMode::FromSave` carries a `save::Checkpoint` (checkpoint v1, or v2 with progress
 /// flags, #1150/#1384); earlier
-/// formats carry a raw `SaveSlot`.
-pub const REPLAY_FORMAT: u16 = 7;
+/// formats carry a raw `SaveSlot`. 8: the raw keys, `last_key` and mouse in `InputFrame` (#1954).
+pub const REPLAY_FORMAT: u16 = 8;
+
+/// The last layout whose input frame is the three action bitfields (formats 6 and 7). `decode`
+/// reads it into an [`InputFrame`] with no raw keys or mouse, so an older replay still verifies.
+pub const ACTION_FRAME_FORMAT: u16 = 7;
 
 /// The older layout `decode` still reads: format 5, the trailer without `pauses`. Such a replay
 /// decodes with no pauses and keeps `replay_format` 5 in its header; `encode` writes only
@@ -186,6 +190,73 @@ pub enum ReplayError {
     NotCanonical,
 }
 
+/// An input frame as formats 5 to 7 wrote it: the three action bitfields, before raw keys and the
+/// mouse were added (#1954). Field order and types must match those layouts.
+#[derive(Clone, Copy, Serialize, Deserialize)]
+struct InputFrameV7 {
+    held: u32,
+    pressed: u32,
+    released: u32,
+}
+
+impl From<InputFrameV7> for InputFrame {
+    fn from(f: InputFrameV7) -> InputFrame {
+        InputFrame {
+            held: f.held,
+            pressed: f.pressed,
+            released: f.released,
+            ..InputFrame::EMPTY
+        }
+    }
+}
+
+impl From<InputFrame> for InputFrameV7 {
+    fn from(f: InputFrame) -> InputFrameV7 {
+        InputFrameV7 {
+            held: f.held,
+            pressed: f.pressed,
+            released: f.released,
+        }
+    }
+}
+
+/// The file layout of formats 6 and 7: the action-bit frame and the current trailer.
+#[derive(Serialize, Deserialize)]
+struct FileV7 {
+    header: Header,
+    runs: Vec<(u32, InputFrameV7)>,
+    trailer: Trailer,
+}
+
+impl FileV7 {
+    /// The format 6/7 form of a decoded file, to check that the bytes are canonical for it.
+    fn of(file: &FileOwned) -> FileV7 {
+        FileV7 {
+            header: file.header.clone(),
+            runs: file
+                .runs
+                .iter()
+                .map(|&(len, frame)| (len, InputFrameV7::from(frame)))
+                .collect(),
+            trailer: file.trailer.clone(),
+        }
+    }
+}
+
+impl From<FileV7> for FileOwned {
+    fn from(f: FileV7) -> FileOwned {
+        FileOwned {
+            header: f.header,
+            runs: f
+                .runs
+                .into_iter()
+                .map(|(len, frame)| (len, frame.into()))
+                .collect(),
+            trailer: f.trailer,
+        }
+    }
+}
+
 /// The trailer of format 5 ([`LEGACY_FORMAT`]): no `pauses`.
 #[derive(Serialize, Deserialize)]
 struct TrailerV5 {
@@ -200,7 +271,7 @@ struct TrailerV5 {
 #[derive(Serialize, Deserialize)]
 struct FileV5 {
     header: Header,
-    runs: Vec<(u32, InputFrame)>,
+    runs: Vec<(u32, InputFrameV7)>,
     trailer: TrailerV5,
 }
 
@@ -210,7 +281,11 @@ impl FileV5 {
         let t = &file.trailer;
         FileV5 {
             header: file.header.clone(),
-            runs: file.runs.clone(),
+            runs: file
+                .runs
+                .iter()
+                .map(|&(len, frame)| (len, InputFrameV7::from(frame)))
+                .collect(),
             trailer: TrailerV5 {
                 total_ticks: t.total_ticks,
                 splits: t.splits.clone(),
@@ -227,7 +302,11 @@ impl From<FileV5> for FileOwned {
         let t = f.trailer;
         FileOwned {
             header: f.header,
-            runs: f.runs,
+            runs: f
+                .runs
+                .into_iter()
+                .map(|(len, frame)| (len, frame.into()))
+                .collect(),
             trailer: Trailer {
                 total_ticks: t.total_ticks,
                 splits: t.splits,
@@ -293,7 +372,11 @@ impl Replay {
         // Check the version before decoding the rest: other versions use another layout.
         let ((_, replay_format), _) = postcard::take_from_bytes::<([u8; 4], u16)>(bytes)?;
         let (file, rest) = match replay_format {
-            REPLAY_FORMAT | SAVE_SLOT_FORMAT => postcard::take_from_bytes::<FileOwned>(bytes)?,
+            REPLAY_FORMAT => postcard::take_from_bytes::<FileOwned>(bytes)?,
+            ACTION_FRAME_FORMAT | SAVE_SLOT_FORMAT => {
+                let (old, rest) = postcard::take_from_bytes::<FileV7>(bytes)?;
+                (FileOwned::from(old), rest)
+            }
             LEGACY_FORMAT => {
                 let (old, rest) = postcard::take_from_bytes::<FileV5>(bytes)?;
                 (FileOwned::from(old), rest)
@@ -323,6 +406,8 @@ impl Replay {
 
         let again = if replay_format == LEGACY_FORMAT {
             postcard::to_allocvec(&FileV5::of(&file))?
+        } else if replay_format == ACTION_FRAME_FORMAT || replay_format == SAVE_SLOT_FORMAT {
+            postcard::to_allocvec(&FileV7::of(&file))?
         } else {
             postcard::to_allocvec(&file)?
         };
@@ -407,7 +492,7 @@ fn check(header: &Header, ticks: u64, trailer: &Trailer) -> Result<(), ReplayErr
     }
     if !matches!(
         header.replay_format,
-        REPLAY_FORMAT | SAVE_SLOT_FORMAT | LEGACY_FORMAT
+        REPLAY_FORMAT | ACTION_FRAME_FORMAT | SAVE_SLOT_FORMAT | LEGACY_FORMAT
     ) {
         return Err(ReplayError::UnknownFormat(header.replay_format));
     }
@@ -519,6 +604,7 @@ mod tests {
             held,
             pressed,
             released,
+            ..InputFrame::EMPTY
         }
     }
 
@@ -887,24 +973,40 @@ mod tests {
         // replay_format 7 is the single byte 0x07 right after the magic; 0x87 0x00 also reads
         // as 7 but is not what encode writes.
         let bytes = small().encode().unwrap();
-        assert_eq!(bytes[4], 0x07);
+        assert_eq!(bytes[4], 0x08);
         let mut long = bytes[..4].to_vec();
         long.extend([0x87, 0x00]);
         long.extend(&bytes[5..]);
         assert_eq!(Replay::decode(&long), Err(ReplayError::NotCanonical));
     }
 
-    /// Format 6 has the same layout as 7; only the opaque `FromSave` payload differs. It still
-    /// decodes with its format kept, and `encode` moves it to 7.
+    /// Encodes `r` as formats 6 and 7 wrote it: the three action bitfields per frame (#1954).
+    fn encode_action_frame(r: &Replay) -> Vec<u8> {
+        let file = FileV7 {
+            header: r.header.clone(),
+            runs: runs(&r.inputs)
+                .into_iter()
+                .map(|(len, frame)| (len, InputFrameV7::from(frame)))
+                .collect(),
+            trailer: r.trailer.clone(),
+        };
+        postcard::to_allocvec(&file).unwrap()
+    }
+
+    /// Formats 6 and 7 have the same raw layout as each other; only the opaque `FromSave` payload
+    /// differs. They still decode with the format kept, and the frames gain no raw keys.
     #[test]
-    fn a_format_6_replay_still_reads() {
+    fn a_format_6_or_7_replay_still_reads() {
         let mut r = small();
-        r.header.replay_format = SAVE_SLOT_FORMAT;
-        let bytes = encode_unchecked(&r);
-        let old = Replay::decode(&bytes).unwrap();
-        assert_eq!(old.header.replay_format, SAVE_SLOT_FORMAT);
-        assert_eq!(old, r);
-        assert_eq!(old.encode(), Err(ReplayError::UnknownFormat(SAVE_SLOT_FORMAT)));
+        for format in [SAVE_SLOT_FORMAT, ACTION_FRAME_FORMAT] {
+            r.header.replay_format = format;
+            let bytes = encode_action_frame(&r);
+            let old = Replay::decode(&bytes).unwrap();
+            assert_eq!(old.header.replay_format, format);
+            assert_eq!(old, r);
+            assert!(old.inputs.iter().all(|f| f.keys_down == [0; 4]));
+            assert_eq!(old.encode(), Err(ReplayError::UnknownFormat(format)));
+        }
     }
 
     #[test]

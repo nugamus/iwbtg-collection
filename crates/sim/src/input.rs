@@ -1,8 +1,10 @@
 //! Client actions and per-tick input frames, plus the `.inputs` text format for tests and traces.
 //!
-//! See `docs/ARCHITECTURE.md`, "Actions and input frames" and "Text inputs for tests". Games read
-//! actions, never raw keys. Keys only appear here so the research recorder's `.inputs` files
-//! (which name original keys like `Shift`) compile to the same frames as our action-named files.
+//! See `docs/ARCHITECTURE.md`, "Actions and input frames" and "Text inputs for tests". The sim's
+//! gameplay reads actions; a package's scripts may also read the raw keys and the mouse, because a
+//! game's own controls screen does (#1954). Keys also appear here so the research recorder's
+//! `.inputs` files (which name original keys like `Shift`) compile to the same frames as our
+//! action-named files.
 //!
 //! Edges are per input, not per action. Each key (or, in an action-named file, each action name)
 //! keeps its own down/up state, and its press and release set the action's `pressed` and
@@ -22,9 +24,10 @@
 //!   tap inside one tick keeps both edge bits and a replayed frame sees the same tick.
 //! - A replay and `replay verify` store and check frames, not keys. Edges are per input, above, so
 //!   a second key bound to an already-held action sets the action's press bit again.
-//! - The fields are **action bits only**. [`InputFrame::masked`] clears anything outside
-//!   [`Action::MASK`] at the sim's latch boundary: a device, a replay or a caller can never smuggle
-//!   a raw key code or a reserved bit into the sim. Games read actions, never raw keys.
+//! - The **action fields** are action bits only. [`InputFrame::masked`] clears anything outside
+//!   [`Action::MASK`] at the sim's latch boundary, so a device, a replay or a caller can never
+//!   smuggle a reserved action bit into the sim. The frame's raw keys and mouse are input a script
+//!   reads (#1954), not action bits, and the sim's gameplay still reads only actions.
 //! - The plain edge contract above is what `standard` and every existing package use. Per-engine
 //!   edge behavior is a named rule/profile value only where a trace proves a player feels it:
 //!   `TickRules::direct_latch` is the one such value today, and the recorder's traces cannot settle
@@ -115,6 +118,11 @@ impl Action {
         self as u32
     }
 
+    /// The action's place in [`Action::ALL`] (its bit's position).
+    pub const fn index(self) -> usize {
+        self.bit().trailing_zeros() as usize
+    }
+
     /// Lowercase name as written in `.inputs` files and scripts (`jump`).
     pub const fn name(self) -> &'static str {
         match self {
@@ -157,9 +165,52 @@ impl Action {
 /// ranked-integrity risk; a smaller value is not possible without sub-tick input.
 pub const CONTROL_LATENCY_MAX_TICKS: u32 = 1;
 
+/// The mouse buttons the input frame carries (#1954). The originals' controls screens read the
+/// left button; the right button is there because GM does.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[repr(u8)]
+pub enum MouseButton {
+    Left = 1 << 0,
+    Right = 1 << 1,
+}
+
+impl MouseButton {
+    /// Every button, in bit order.
+    pub const ALL: [MouseButton; 2] = [MouseButton::Left, MouseButton::Right];
+
+    /// The button's bit in the frame's mouse fields.
+    pub const fn bit(self) -> u8 {
+        self as u8
+    }
+
+    /// The name scripts use (`"left"`, `"right"`).
+    pub const fn name(self) -> &'static str {
+        match self {
+            MouseButton::Left => "left",
+            MouseButton::Right => "right",
+        }
+    }
+
+    /// Looks up a button by name, ignoring ASCII case.
+    pub fn from_name(name: &str) -> Option<MouseButton> {
+        MouseButton::ALL
+            .into_iter()
+            .find(|b| b.name().eq_ignore_ascii_case(name))
+    }
+}
+
+/// How many `u64`s hold the 256 virtual-key states.
+pub const KEY_WORDS: usize = 4;
+
 /// The input for one tick. Edge bits keep sub-tick taps: a press and a release inside one tick
 /// both show up, which GM8 treats differently from holding for one tick.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+///
+/// Besides the action bits, the frame carries the raw keys and the mouse (#1954), which a script
+/// reads through the `input` handle (`keyboard_lastkey`, `vk_anykey`, `mouse_x`/`mouse_y` and the
+/// mouse buttons). The client fills them; a `.inputs` file leaves them zero. A script-bound action
+/// (`input.bind`) is derived from the raw keys at row 0, so a rebinding takes effect from the next
+/// tick.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct InputFrame {
     /// Actions down at the end of the tick's input (any of their inputs down).
     pub held: u32,
@@ -169,6 +220,24 @@ pub struct InputFrame {
     /// Actions one of whose inputs went up during the tick. Can be set while the action stays
     /// held through another input (see the module docs).
     pub released: u32,
+    /// Virtual-key codes down at the sample (bit `code` in word `code / 64`).
+    pub keys_down: [u64; KEY_WORDS],
+    /// Keys that went down during the tick.
+    pub keys_pressed: [u64; KEY_WORDS],
+    /// Keys that went up during the tick.
+    pub keys_released: [u64; KEY_WORDS],
+    /// The last key that went down during the tick (GML `keyboard_lastkey`), 0 when none did.
+    pub last_key: u8,
+    /// The mouse in room pixels (GM `mouse_x`, `mouse_y`).
+    pub mouse_x: i32,
+    /// See [`InputFrame::mouse_x`].
+    pub mouse_y: i32,
+    /// Mouse buttons down at the end of the tick.
+    pub mouse_down: u8,
+    /// Mouse buttons that went down during the tick.
+    pub mouse_pressed: u8,
+    /// Mouse buttons that went up during the tick.
+    pub mouse_released: u8,
 }
 
 /// The schema of an action as written in a data file: its lowercase name. The list is
@@ -189,12 +258,27 @@ impl schemars::JsonSchema for Action {
     }
 }
 
+impl Default for InputFrame {
+    fn default() -> InputFrame {
+        InputFrame::EMPTY
+    }
+}
+
 impl InputFrame {
-    /// No action held, no edges.
+    /// No action held, no edges, no raw input.
     pub const EMPTY: InputFrame = InputFrame {
         held: 0,
         pressed: 0,
         released: 0,
+        keys_down: [0; KEY_WORDS],
+        keys_pressed: [0; KEY_WORDS],
+        keys_released: [0; KEY_WORDS],
+        last_key: 0,
+        mouse_x: 0,
+        mouse_y: 0,
+        mouse_down: 0,
+        mouse_pressed: 0,
+        mouse_released: 0,
     };
 
     /// Frame from the held bits of the previous and the current tick, with at most one edge per
@@ -204,6 +288,7 @@ impl InputFrame {
             held,
             pressed: held & !previous,
             released: previous & !held,
+            ..InputFrame::EMPTY
         }
     }
 
@@ -222,28 +307,78 @@ impl InputFrame {
         self.released & action.bit() != 0
     }
 
-    /// The frame with every bit outside [`Action::MASK`] cleared.
+    /// The bit and word of a virtual-key code.
+    const fn key_bit(code: u8) -> (usize, u64) {
+        ((code / 64) as usize, 1u64 << (code % 64))
+    }
+
+    /// Whether the key is down at the sample.
+    pub const fn key_down(self, code: u8) -> bool {
+        let (word, bit) = Self::key_bit(code);
+        self.keys_down[word] & bit != 0
+    }
+
+    /// Whether the key went down during the tick.
+    pub const fn key_pressed(self, code: u8) -> bool {
+        let (word, bit) = Self::key_bit(code);
+        self.keys_pressed[word] & bit != 0
+    }
+
+    /// Whether the key went up during the tick.
+    pub const fn key_released(self, code: u8) -> bool {
+        let (word, bit) = Self::key_bit(code);
+        self.keys_released[word] & bit != 0
+    }
+
+    /// Whether any key went down during the tick (GML `keyboard_check_pressed(vk_anykey)`).
+    pub const fn any_key_pressed(self) -> bool {
+        self.keys_pressed[0] | self.keys_pressed[1] | self.keys_pressed[2] | self.keys_pressed[3] != 0
+    }
+
+    /// Whether the mouse button is down.
+    pub const fn mouse_held(self, button: MouseButton) -> bool {
+        self.mouse_down & button.bit() != 0
+    }
+
+    /// Whether the mouse button went down during the tick.
+    pub const fn mouse_was_pressed(self, button: MouseButton) -> bool {
+        self.mouse_pressed & button.bit() != 0
+    }
+
+    /// Whether the mouse button went up during the tick.
+    pub const fn mouse_was_released(self, button: MouseButton) -> bool {
+        self.mouse_released & button.bit() != 0
+    }
+
+    /// The frame with every action bit outside [`Action::MASK`] cleared. The raw keys and mouse
+    /// are input, not action bits, and stay.
     ///
     /// This is the wire boundary: [`crate::input_state::InputState::latch`] stores the masked
-    /// frame, so a reserved bit or a raw key code packed by a caller (or decoded from a replay)
-    /// can never reach a hashed input state, an event handler or a probe. Valid frames are
-    /// unchanged.
+    /// frame, so a reserved action bit packed by a caller (or decoded from a replay) can never
+    /// reach a hashed input state, an event handler or a probe. Valid frames are unchanged.
     pub const fn masked(self) -> InputFrame {
         InputFrame {
             held: self.held & Action::MASK,
             pressed: self.pressed & Action::MASK,
             released: self.released & Action::MASK,
+            ..self
         }
     }
 
-    /// True when the frame carries only action bits (see [`InputFrame::masked`]).
+    /// True when the action fields carry only action bits (see [`InputFrame::masked`]).
     pub const fn is_contract(self) -> bool {
         (self.held | self.pressed | self.released) & !Action::MASK == 0
     }
 
-    /// No action is held and no edge is set (the player did nothing this tick).
+    /// No input at all this tick.
     pub const fn is_empty(self) -> bool {
         (self.held | self.pressed | self.released) == 0
+            && self.keys_down[0] | self.keys_down[1] | self.keys_down[2] | self.keys_down[3] == 0
+            && self.keys_pressed[0] | self.keys_pressed[1] | self.keys_pressed[2] | self.keys_pressed[3] == 0
+            && self.keys_released[0] | self.keys_released[1] | self.keys_released[2] | self.keys_released[3]
+                == 0
+            && self.last_key == 0
+            && (self.mouse_down | self.mouse_pressed | self.mouse_released) == 0
     }
 }
 
@@ -374,6 +509,82 @@ pub const IWBTG_DEFAULT_KEYS: [(u8, Action); 14] = [
     (vk::M, Action::Mute),
     (vk::F2, Action::Reset),
 ];
+
+/// The key an action has in the IWBTG default map, or `None` (`back` has no default key).
+pub fn default_key(action: Action) -> Option<u8> {
+    IWBTG_DEFAULT_KEYS
+        .iter()
+        .find(|(_, a)| *a == action)
+        .map(|(key, _)| *key)
+}
+
+/// The bindings a package's script set with `input.bind` (#1954). Only actions the script bound
+/// are here: every other action keeps the client's own key map, so player settings still work
+/// until a game takes over its controls.
+///
+/// Hashed with the world: a script that binds a key changes which raw keys drive which actions
+/// from the next tick, so two runs with different bindings must not share a state hash. Cleared
+/// by `input.bind(action, 0)`.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InputBindings {
+    scripted: [Option<u8>; Action::ALL.len()],
+}
+
+impl InputBindings {
+    /// The key a script bound to `action`, else the IWBTG default key.
+    pub fn key(&self, action: Action) -> Option<u8> {
+        self.scripted[action.index()].or_else(|| default_key(action))
+    }
+
+    /// Binds `key` to `action`; 0 clears the script binding, giving the action back to the
+    /// client's map.
+    pub fn bind(&mut self, action: Action, key: u8) {
+        self.scripted[action.index()] = (key != 0).then_some(key);
+    }
+
+    /// Whether a script bound this action (whether or not it has a key).
+    pub fn is_bound(&self, action: Action) -> bool {
+        self.scripted[action.index()].is_some()
+    }
+
+    /// The frame with every script-bound action's bits taken from its key. A bound action ignores
+    /// the client's bits for it, so the binding takes effect from the next tick and the key the
+    /// client still maps to that action no longer drives it.
+    pub fn apply(&self, mut frame: InputFrame) -> InputFrame {
+        for action in Action::ALL {
+            let Some(key) = self.scripted[action.index()] else {
+                continue;
+            };
+            // A generic Shift/Ctrl/Alt reads either hand, as GM's keyboard_check does.
+            let any = |check: fn(InputFrame, u8) -> bool| {
+                check(frame, key)
+                    || modifier_hands(key)
+                        .is_some_and(|(left, right)| check(frame, left) || check(frame, right))
+            };
+            let (held, pressed, released) = (
+                any(InputFrame::key_down),
+                any(InputFrame::key_pressed),
+                any(InputFrame::key_released),
+            );
+            let bit = action.bit();
+            let set = |on: bool| if on { bit } else { 0 };
+            frame.held = (frame.held & !bit) | set(held);
+            frame.pressed = (frame.pressed & !bit) | set(pressed);
+            frame.released = (frame.released & !bit) | set(released);
+        }
+        frame
+    }
+}
+
+/// The left- and right-hand codes a generic modifier stands for.
+const fn modifier_hands(code: u8) -> Option<(u8, u8)> {
+    match code {
+        vk::SHIFT => Some((vk::LEFT_SHIFT, vk::RIGHT_SHIFT)),
+        vk::CTRL => Some((vk::LEFT_CTRL, vk::RIGHT_CTRL)),
+        vk::ALT => Some((vk::LEFT_ALT, vk::RIGHT_ALT)),
+        _ => None,
+    }
+}
 
 /// Keys the IWBTG default map reads as no action: a command naming one is accepted and the key
 /// is dropped. Ctrl is only the modifier of the mute key (`press Ctrl M` in the research files
@@ -909,7 +1120,8 @@ frame 3: end",
             InputFrame {
                 held: e1 | e4,
                 pressed: e1 | e4,
-                released: 0
+                released: 0,
+                ..InputFrame::EMPTY
             }
         );
         assert_eq!(
@@ -917,7 +1129,8 @@ frame 3: end",
             InputFrame {
                 held: e4,
                 pressed: 0,
-                released: e1
+                released: e1,
+                ..InputFrame::EMPTY
             }
         );
         assert!(p.frames.iter().all(|f| f.is_contract()));
@@ -935,7 +1148,8 @@ frame 3: end",
             InputFrame {
                 held: pause,
                 pressed: pause,
-                released: 0
+                released: 0,
+                ..InputFrame::EMPTY
             }
         );
         assert_eq!(
@@ -943,7 +1157,8 @@ frame 3: end",
             InputFrame {
                 held: pause | mute | reset,
                 pressed: mute | reset,
-                released: 0
+                released: 0,
+                ..InputFrame::EMPTY
             }
         );
         assert_eq!(
@@ -951,7 +1166,8 @@ frame 3: end",
             InputFrame {
                 held: 0,
                 pressed: 0,
-                released: pause | mute | reset
+                released: pause | mute | reset,
+                ..InputFrame::EMPTY
             }
         );
         assert_eq!(p.frames[5], InputFrame::EMPTY);
@@ -975,6 +1191,7 @@ frame 3: end",
             held: J | Action::Left.bit(),
             pressed: J,
             released: Action::Left.bit(),
+            ..InputFrame::EMPTY
         };
         assert_eq!(valid.masked(), valid);
         assert!(valid.is_contract());
@@ -984,6 +1201,7 @@ frame 3: end",
             held: Action::MASK,
             pressed: Action::MASK,
             released: Action::MASK,
+            ..InputFrame::EMPTY
         };
         assert_eq!(all.masked(), all);
         assert!(all.is_contract());
@@ -992,6 +1210,7 @@ frame 3: end",
             held: J | 1 << 31,
             pressed: 0xff00_0000,
             released: 1 << Action::MASK.count_ones(),
+            ..InputFrame::EMPTY
         };
         assert!(!dirty.is_contract());
         assert_eq!(
@@ -1000,6 +1219,7 @@ frame 3: end",
                 held: J,
                 pressed: 0,
                 released: 0,
+                ..InputFrame::EMPTY
             }
         );
         assert!(dirty.masked().is_contract());
@@ -1033,7 +1253,8 @@ frame 3: end",
             InputFrame {
                 held: 0,
                 pressed: J,
-                released: J
+                released: J,
+                ..InputFrame::EMPTY
             }
         );
         assert_eq!(p.frames[4], InputFrame::EMPTY);
@@ -1045,7 +1266,8 @@ frame 3: end",
             InputFrame {
                 held: J,
                 pressed: J,
-                released: J
+                released: J,
+                ..InputFrame::EMPTY
             }
         );
         assert!(p.frames[4].is_held(Action::Jump));
@@ -1082,7 +1304,8 @@ frame 3: end",
             InputFrame {
                 held: J,
                 pressed: J,
-                released: 0
+                released: 0,
+                ..InputFrame::EMPTY
             }
         );
         // Shift goes up while Space holds jump: a release edge, jump still held.
@@ -1091,7 +1314,8 @@ frame 3: end",
             InputFrame {
                 held: J,
                 pressed: 0,
-                released: J
+                released: J,
+                ..InputFrame::EMPTY
             }
         );
         assert_eq!(p.frames[8].released, J);

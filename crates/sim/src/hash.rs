@@ -50,6 +50,7 @@ pub struct HashView<'a> {
     pub(crate) rng: &'a Rng,
     pub(crate) streams: &'a RngStreams,
     pub(crate) input: &'a InputState,
+    pub(crate) input_bindings: &'a crate::input::InputBindings,
     pub(crate) views: &'a [View; 8],
     pub(crate) pending: &'a RoomRequests,
     pub(crate) persistent_rooms: &'a BTreeMap<RoomId, Vec<Instance>>,

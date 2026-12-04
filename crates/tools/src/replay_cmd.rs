@@ -505,6 +505,7 @@ mod tests {
             held: bit,
             pressed: bit,
             released: 0,
+                    ..InputFrame::EMPTY
         };
         (b.build().unwrap(), frames)
     }
@@ -755,16 +756,19 @@ mod tests {
             held: jump,
             pressed: jump,
             released: 0,
+                    ..InputFrame::EMPTY
         };
         replay.inputs[11] = InputFrame {
             held: jump,
             pressed: 0,
             released: 0,
+                    ..InputFrame::EMPTY
         };
         replay.inputs[12] = InputFrame {
             held: jump,
             pressed: 0,
             released: 0,
+                    ..InputFrame::EMPTY
         };
         replay.trailer.splits = vec![(1, 5), (2, 40)];
         replay.trailer.ranked_ticks = 30;

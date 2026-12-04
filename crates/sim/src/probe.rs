@@ -1155,6 +1155,7 @@ mod tests {
             held: 0,
             pressed: right,
             released: right,
+                    ..InputFrame::EMPTY
         });
         let probe = Probe {
             object: Target::Class(ClassMask::BLOCK),
@@ -1195,6 +1196,7 @@ mod tests {
             held: 0,
             pressed: Action::Right.bit(),
             released: 0,
+                    ..InputFrame::EMPTY
         });
         let pressed = Column::Key(KeyRead::Pressed(Action::Right));
         assert_eq!(

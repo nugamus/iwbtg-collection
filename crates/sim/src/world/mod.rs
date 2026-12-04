@@ -76,6 +76,11 @@ pub struct World {
     pub streams: RngStreams,
     /// This tick's input and the direct-read latch.
     pub input: InputState,
+    /// The keys a package script bound to actions with `input.bind` (#1954). Empty until a script
+    /// binds one, so the client's own key map drives every action. Hashed: a binding changes which
+    /// raw keys drive which actions.
+    #[serde(default)]
+    pub input_bindings: crate::input::InputBindings,
     /// The eight views.
     pub views: [View; 8],
     /// The room requests waiting for the room-change row, in raise order (Inferred, R13).
@@ -158,6 +163,7 @@ impl World {
             rng,
             streams,
             input,
+            input_bindings,
             views,
             pending,
             persistent_rooms,
@@ -192,6 +198,7 @@ impl World {
             rng,
             streams,
             input,
+            input_bindings,
             views,
             pending,
             persistent_rooms,
@@ -225,6 +232,7 @@ impl World {
             rng: Rng::new(seed),
             streams: RngStreams::seeded(seed, crate::rules::rng::StreamLayout::Shared),
             input: InputState::default(),
+            input_bindings: crate::input::InputBindings::default(),
             views: Default::default(),
             pending: RoomRequests::default(),
             persistent_rooms: BTreeMap::new(),

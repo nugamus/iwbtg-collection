@@ -25,6 +25,7 @@ fn frame(held: &[Action], pressed: &[Action], released: &[Action]) -> InputFrame
         held: bits(held),
         pressed: bits(pressed),
         released: bits(released),
+            ..InputFrame::EMPTY
     }
 }
 
