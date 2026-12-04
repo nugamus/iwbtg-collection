@@ -89,6 +89,13 @@ Each visible
 instance is a Bevy sprite placed from the sim; sprites are decoded from the package in memory (no
 `AssetServer`). Runs are recorded as `.iwbr` replays.
 
+**Results heatmap.** `results/room.rs` draws one picture per room the heatmap shows: the room
+colour, background layers, tiles and its visible instances, through a camera of its own. The
+instances come from `view::RoomStills`, each room as it was after its first tick in the run
+(#757), so the ones its creation code or an object's Create/Room Start spawned are in it; a room
+with no snapshot (the `results.*` preview sample) falls back to the instances its file places. A
+snapshot is a render-only read of the sim's world; it does not touch the run or its replay.
+
 **UI kit.** `ui/`: tokens, bundled fonts (no system fonts), the sheared-shape and backdrop
 shaders, and widgets on Bevy's headless widgets and `bevy_input_focus` (ADR 0003). The approved
 mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
