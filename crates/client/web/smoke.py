@@ -433,6 +433,8 @@ def sustained(chrome, web_dir, package_dir, seconds, timeout):
         # seek, which used to deadlock the page (#1127); its "web music resync" line proves the
         # correction path ran (#1650).
         time.sleep(0.5)  # let the first correction, if any, settle
+        while cdp.poll(0.1) is not None:  # drain so `before` counts only what came earlier
+            pass
         before = cdp.log().count(RESYNC_LINE)
         audio_context('suspend')
         time.sleep(0.6)
