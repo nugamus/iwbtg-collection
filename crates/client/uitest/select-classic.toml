@@ -1,0 +1,9 @@
+# Game select in Classic lays out as Time Attack's does: one entry per game, its Classic numbers,
+# no ranking, Play in the footer bar (Mods and Practice are not there).
+scene = "select.classic"
+sizes = ["1920x1080", "1280x1024", "1024x768"]
+steps = [
+  { expect = { text = "Classic plays the game as made" } },
+  { expect = { text = "Play" } },
+  { audit = true },
+]

@@ -3,7 +3,7 @@
 use super::*;
 
 /// `game.toml` keys that cannot change the sim (docs/format/versioning.md).
-const COSMETIC_MANIFEST_KEYS: [&str; 9] = [
+const COSMETIC_MANIFEST_KEYS: [&str; 13] = [
     "title",
     "version",
     "source_version",
@@ -13,6 +13,10 @@ const COSMETIC_MANIFEST_KEYS: [&str; 9] = [
     "music",
     "key_art",
     "controls",
+    "tags",
+    "changelog",
+    "previews",
+    "preview",
 ];
 
 /// `[[maps]]` keys that are only shown: renaming a map keeps its board.

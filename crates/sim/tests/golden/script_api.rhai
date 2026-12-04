@@ -19,6 +19,7 @@ fn room_start() {
 
 fn room_end() {
     stop_music();
+    stop_sounds();
 }
 
 fn begin_step() {
@@ -36,12 +37,18 @@ fn begin_step() {
 fn step() {
     let t = room_tick();
     let course = gm_eq(this.xstart, 400.0);
+    // The current room id (#1789): a pure read, never equal to a room the package lacks.
+    if room() == "<no such room>" { this.phase = 0.0; }
     // Input (#1185): the three readers of this tick's action frame, over the action table. The
     // course runs with no input, so the reads are false; times 0 keeps the hash unchanged.
     this.phase = this.phase
         + (if input.held("jump") { 1.0 } else { 0.0 }) * 0.0
         + (if input.pressed("jump") { 1.0 } else { 0.0 }) * 0.0
         + (if input.released("jump") { 1.0 } else { 0.0 }) * 0.0;
+    // The game's own save (#100): the read runs every tick. The menu's guarded Continue/New game
+    // calls live in `api_save_menu` below, which this corpus never calls (a real load would
+    // restart the course); `script_save_flow.rs` runs all three.
+    this.phase = this.phase + (if save_exists() { 1.0 } else { 0.0 }) * 0.0;
     // Parameters (#1389): the object sets `speed`; the bare form reads `this` and the method
     // form reads the same value, times 0 so the run and its hash do not change.
     this.phase = this.phase + param("speed") * 0.0;
@@ -213,6 +220,8 @@ fn alarm(n) {
             let flags = k.ladderud || k.ladderjump || k.flipped || k.on_slope_last || k.onVineL || k.onVineR;
             let nums = k.yflag + k.facing + k.walk_h + k.jump + k.jump2 + k.jump3;
             if flags && gm_lt(nums, -1e9) { emit("kid_fields"); }
+            // The gravity knob (#1390): unreachable (the fields are finite), so the run is unchanged.
+            if gm_lt(nums, -1e9) { set_kid_gravity("up"); }
             // The kid action scripts (#1536): each is called on a tick without the edge its
             // action runs on, so the call executes the host function and changes nothing.
             if !input.pressed("jump") { player_jump(); }
@@ -225,6 +234,16 @@ fn alarm(n) {
 
 /// A target for `script_execute` (#1533).
 fn api_helper(x) { x + 1.0 }
+
+/// The menu's save calls (#100), the guarded shape a Classic game uses. This corpus never calls
+/// it: the course kid's first play left a save, and a load would restart the course.
+/// `script_save_flow.rs` is the executable test for all three calls.
+fn api_save_menu() {
+    if save_exists() {
+        load_game();
+    }
+    delete_save();
+}
 
 fn draw(d) {
     // The client-only draw queue (#1385): text and a package sprite, in room pixels.

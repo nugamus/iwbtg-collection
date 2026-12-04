@@ -2,7 +2,7 @@
 
 One model for the game-page data that [content](../content.md#game-list-data) (Game list data) and [product](../decisions/0006-product.md) (Game select) describe: where each field lives and who owns it. Game select (#148, #498), the catalog (#806) and the website (#85) read the same fields, so a field may never have two sources. Defined by #805.
 
-This page is not part of the package format yet: fields marked **proposed** are additive candidates for a later format, outside `gameplay_hash`, and today's loader rejects unknown keys. Do not write one into a package until its issue lands. Existing fields link to their spec page.
+Fields marked **proposed** are additive candidates for a later format, outside `gameplay_hash`, and today's loader rejects unknown keys; do not write one into a package until its issue lands. Existing fields link to their spec page. The package now carries `tags`, `[[changelog]]`, `[previews]` and `[preview]` ([manifest](game.md), #1631).
 
 ## One field, one owner
 
@@ -32,11 +32,11 @@ Rules:
 | Release date | `[source].release_date` ([manifest](game.md)) (#1050) | exists |
 | Maps and stages (names, difficulty, category, version) | `[[maps]]`, `[timing].stages` ([manifest](game.md#maps)) | exists |
 | Key art | `[key_art]` ([manifest](game.md#key-art)) | exists |
-| Core tags | proposed `tags` | proposed |
+| Core tags | `tags` ([manifest](game.md#core-tags)) | exists |
 | Trick list | `[tricks]` ([manifest](game.md)); the label is the trick id, the value its switch state | exists (#1160 may move the source) |
-| Stage previews | proposed `[previews]` | proposed |
-| Changelog per version | proposed `[[changelog]]` | proposed |
-| Music preview | proposed `[preview]` | proposed |
+| Stage previews | `[previews]` ([manifest](game.md#stage-previews)) | exists |
+| Changelog per version | `[[changelog]]` ([manifest](game.md#changelog)) | exists |
+| Music preview | `[preview]` ([manifest](game.md#music-preview)) | exists |
 | Custom physics | derived from the package: `LoadReport::physics.is_custom()` ([engine](engine.md#custom-physics), #802, #970) | exists; `pkg publish` writes it as the catalog's `custom_physics` (#969) |
 | Fidelity evidence | `tests/inputs/`, `tests/trace-map.toml`, `tests/replays/*.iwbr` ([v0](v0.md#package-layout)) | exists |
 
@@ -106,7 +106,7 @@ The entry the client sees at `/catalog.json` ([server](../server.md#game-downloa
 | `creators` (name, role), `source` (url, permission) | package | `pkg publish` | exists |
 | `performance` (class, peaks) | package, measured | `pkg publish` from `iwbtg profile --summary` | exists |
 | `release_date` | package | `pkg publish` (#1050) | proposed |
-| `tags` | package | `pkg publish` | proposed |
+| `tags` | package | `pkg publish` | exists |
 | `custom_physics` | package, derived | `pkg publish` from `LoadReport::physics` | exists (#969) |
 | `port_status` (Beta, Ranked, Loved) | server | the server, from the database | proposed (#62) |
 | `fidelity` (state, counts, check date) | server | the server, from the ranking job | proposed (#62) |
@@ -179,8 +179,7 @@ Known differences are **generated** from the per-game deviation log (#784); ther
 
 | What | Issue |
 |---|---|
-| The proposed manifest fields (`tags`, `changelog`, `previews`, `preview`) and their validation | #1631 |
-| `tags` and `release_date` in the catalog entry | #1631 |
+| `release_date` in the catalog entry | #1050 |
 | Status and fidelity in the catalog | #62 |
 | The server half of the catalog (overlay, free tags, page text, known-differences generation) | #1632 |
 | Star difficulty | #111 |

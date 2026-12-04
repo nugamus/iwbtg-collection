@@ -44,7 +44,8 @@
 //! Registration collides on a canonical username or a lowercased email. The two cases answer with
 //! one message on purpose: a distinct "that email exists" would enumerate accounts. Login answers
 //! the same 401 for an unknown account and a wrong password, and hashes against a fixed salt in
-//! the unknown case so the response time does not reveal which happened.
+//! the unknown case so the response time does not reveal which happened. A banned account is
+//! indistinguishable from an unknown one at sign-in (#1586).
 
 use std::time::Duration;
 
@@ -1084,7 +1085,8 @@ async fn lookup(pool: &SqlitePool, login: &str) -> Result<Option<(i64, String, S
             "SELECT accounts.id, accounts.username, password_credentials.password_hash
              FROM accounts
              JOIN password_credentials ON password_credentials.account_id = accounts.id
-             WHERE accounts.deleted_at IS NULL AND accounts.email = ?1",
+             WHERE accounts.deleted_at IS NULL AND accounts.banned_at IS NULL
+               AND accounts.email = ?1",
         )
         .bind(email)
         .fetch_optional(pool)
@@ -1095,7 +1097,8 @@ async fn lookup(pool: &SqlitePool, login: &str) -> Result<Option<(i64, String, S
             "SELECT accounts.id, accounts.username, password_credentials.password_hash
              FROM accounts
              JOIN password_credentials ON password_credentials.account_id = accounts.id
-             WHERE accounts.deleted_at IS NULL AND accounts.username_canonical = ?1",
+             WHERE accounts.deleted_at IS NULL AND accounts.banned_at IS NULL
+               AND accounts.username_canonical = ?1",
         )
         .bind(canonical)
         .fetch_optional(pool)
@@ -1315,9 +1318,11 @@ impl FromRequestParts<AppState> for Session {
             .ok_or(AuthError::SessionRequired)?;
         let token_hash = Sha256::digest(token.as_bytes()).to_vec();
         let account_id: Option<i64> = sqlx::query_scalar(
-            "SELECT account_id FROM sessions
-             WHERE token_hash = ?1
-               AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+            "SELECT sessions.account_id FROM sessions
+             JOIN accounts ON accounts.id = sessions.account_id
+             WHERE sessions.token_hash = ?1
+               AND sessions.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+               AND accounts.banned_at IS NULL",
         )
         .bind(token_hash)
         .fetch_optional(&state.pool)

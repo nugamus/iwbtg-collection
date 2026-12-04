@@ -21,8 +21,9 @@ use super::host::Shared;
 use crate::alarm;
 use crate::collide::bounce::{Against, move_bounce, move_bounce_target};
 use crate::def::class::{kind_classes, kind_params, picks_other_kind};
+use crate::def::physics::FlipKind;
 use crate::def::script::ValueModel;
-use crate::def::{ClassMask, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
+use crate::def::{ClassMask, GroupId, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
 use crate::error::SimError;
 use crate::kid::{self, KidState, api::KillCause};
 use crate::num::Real;
@@ -181,25 +182,55 @@ fn kind_id(host: &super::host::Host, name: &str) -> Res<KindId> {
         .ok_or_else(|| runtime_error(format!("unknown kind `{name}`")))
 }
 
-/// The live instances of `kind`'s group, in the GM instance-list order (#1079, R21): depth
-/// largest first, then the order the instances entered the room, then id.
+/// What an instance query selects: a kind's **kind group** (the kind and every kind the loader
+/// derived from it) or a room-file **group** tag (`GameDef::groups`).
+#[derive(Clone, Copy)]
+enum Selector {
+    Kind(KindId),
+    Group(GroupId),
+}
+
+/// Resolves an `instances`/`count`/`nearest` name: a kind first, then a room-file group tag, so
+/// a name that is both selects the kind (group tags are per-room data).
+fn selector(host: &super::host::Host, name: &str) -> Res<Selector> {
+    if let Some(k) = host.kinds.get(name) {
+        return Ok(Selector::Kind(*k));
+    }
+    host.def
+        .groups
+        .iter()
+        .position(|g| g == name)
+        .and_then(|i| u32::try_from(i).ok())
+        .map(|i| Selector::Group(GroupId(i)))
+        .ok_or_else(|| runtime_error(format!("unknown kind or group `{name}`")))
+}
+
+/// The live instances `select` picks, in the GM instance-list order (#1079, R21): depth largest
+/// first, then the order the instances entered the room, then id.
 ///
-/// The **group** is the kind itself and every kind the loader derived from it
+/// The **kind group** is the kind itself and every kind the loader derived from it
 /// (`GameDef::kind_covers`: a `[defaults.<kind>]` variant or a placed instance whose params
-/// picked another class or event set), as a GM object index covers its children (#694). It is
-/// defined here once, so `instances`, `count` and `nearest` select the same set (#1388).
+/// picked another class or event set), as a GM object index covers its children (#694). The
+/// **room-file group** is every instance whose room file gives it that `group = "..."` tag. It
+/// is defined here once, so `instances`, `count` and `nearest` select the same set (#1388).
 /// Destroyed and deactivated instances are not members (R22; `dead_in_queries` is the gm8
 /// opt-in, which no package uses).
 fn group_members<'a>(
     w: &'a World,
     def: &crate::def::GameDef,
-    kind: KindId,
+    select: Selector,
     dead_in_queries: bool,
 ) -> Vec<&'a Instance> {
     let mut found: Vec<&Instance> = w
         .instances()
         .iter()
-        .filter(|x| World::visible_instance(x, dead_in_queries) && def.kind_covers(kind, x.kind))
+        .filter(|x| {
+            World::visible_instance(x, dead_in_queries)
+                && match select {
+                    Selector::Kind(kind) => def.kind_covers(kind, x.kind),
+                    Selector::Group(group) => x.group == Some(group),
+                }
+        })
         .collect();
     found.sort_by_key(|x| w.list_key(x));
     found
@@ -794,12 +825,12 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "instances",
-            "The live instances of a kind and of the kinds the loader derived from it (`water[variant=2]` is a `water`, as a GM object covers its children): the kind's group, as an array in the GM instance-list order (depth largest first, then room entry, then id; #1079), a snapshot at call time. `count` and `nearest` select the same group.",
+            "The live instances of a kind and of the kinds the loader derived from it (`water[variant=2]` is a `water`, as a GM object covers its children) — the kind's group — or, for a name that is no kind but a room-file group tag (`group = \"trap1\"`), every live instance the room file tags with it. A kind name wins over a group tag of the same name. An array in the GM instance-list order (depth largest first, then room entry, then id; #1079), a snapshot at call time. `count` and `nearest` select the same set.",
         );
-        engine.register_fn("instances", move |kind: ImmutableString| -> Res<Array> {
+        engine.register_fn("instances", move |what: ImmutableString| -> Res<Array> {
             s.with_world(|w, host| {
-                let k = kind_id(host, &kind)?;
-                let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
+                let sel = selector(host, &what)?;
+                let found = group_members(w, &host.def, sel, host.rules.tick.dead_in_queries);
                 s.charge(cost("instances").1.saturating_mul(found.len() as u64))?;
                 Ok(found.into_iter().map(|x| Dynamic::from(Inst(x.id))).collect())
             })?
@@ -807,12 +838,12 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "count",
-            "`count(kind)` is the number of live instances in the kind's group: the kind and the kinds the loader derived from it (`count(\"water\")` counts every `water` and `water[variant=2]`), as `instances(kind).len()`. Destroyed and deactivated instances do not count (R22). Costs one budget unit per stored instance scanned.",
+            "`count(kind_or_group)` is the number of live instances in the kind's group (the kind and the kinds the loader derived from it: `count(\"water\")` counts every `water` and `water[variant=2]`), or of a room-file group tag (`group = \"trap1\"`), as `instances(...).len()`. A kind name wins over a group tag of the same name. Destroyed and deactivated instances do not count (R22). Costs one budget unit per stored instance scanned.",
         );
-        engine.register_fn("count", move |kind: ImmutableString| -> Res<f64> {
+        engine.register_fn("count", move |what: ImmutableString| -> Res<f64> {
             s.with_world(|w, host| {
-                let k = kind_id(host, &kind)?;
-                let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
+                let sel = selector(host, &what)?;
+                let found = group_members(w, &host.def, sel, host.rules.tick.dead_in_queries);
                 scan_cost(&s, w, "count")?;
                 #[allow(clippy::cast_precision_loss, reason = "instance counts stay far below 2^53")]
                 Ok(found.len() as f64)
@@ -821,18 +852,18 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "nearest",
-            "`nearest(kind, x, y)` is the live instance of the kind's group (as `instances(kind)`) closest to the point (`x`, `y`) by straight-line distance between the point and the instance's position, or `()` when the group is empty. A tie goes to the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.",
+            "`nearest(kind_or_group, x, y)` is the live instance selected by the kind's group or a room-file group tag (`group = \"trap1\"`) — as `instances(...)` selects it — closest to the point (`x`, `y`) by straight-line distance between the point and the instance's position, or `()` when the set is empty. A kind name wins over a group tag of the same name; a tie goes to the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.",
         );
         engine.register_fn(
             "nearest",
-            move |kind: ImmutableString, x: Dynamic, y: Dynamic| -> Res<Dynamic> {
+            move |what: ImmutableString, x: Dynamic, y: Dynamic| -> Res<Dynamic> {
                 let (x, y) = (num(&x, "nearest")?, num(&y, "nearest")?);
                 if !x.is_finite() || !y.is_finite() {
                     return Err(runtime_error("nearest: `x` and `y` must be finite"));
                 }
                 s.with_world(|w, host| {
-                    let k = kind_id(host, &kind)?;
-                    let found = group_members(w, &host.def, k, host.rules.tick.dead_in_queries);
+                    let sel = selector(host, &what)?;
+                    let found = group_members(w, &host.def, sel, host.rules.tick.dead_in_queries);
                     scan_cost(&s, w, "nearest")?;
                     let mut best: Option<(f64, InstId)> = None;
                     for inst in found {
@@ -902,6 +933,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         register_audio(engine, shared, docs);
         register_draw(engine, shared, docs);
         register_rooms(engine, shared, docs);
+        register_save(engine, shared, docs);
         register_timelines(engine, shared, docs);
         let s = Rc::clone(shared);
         docs.add("kill_kid", "Kills the kid as a script death.");
@@ -1309,6 +1341,55 @@ pub fn register_kid_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Doc
         });
     }
 
+    // The gravity knob (#1390): put the kid on a chosen side through the game's flip model.
+    let s = Rc::clone(shared);
+    docs.add(
+        "set_kid_gravity",
+        "`set_kid_gravity(dir)` puts the kid on the `\"up\"` or `\"down\"` side through the game's flip model: `swap_object` sets the gravity global and the kid swaps object on its next Step, `yflag` reverses the kid, `grav_sign` flips its gravity. With no kid it does nothing; an unknown direction or a game with no gravity flip is an error.",
+    );
+    engine.register_fn("set_kid_gravity", move |dir: ImmutableString| -> Res<()> {
+        let up = if dir.eq_ignore_ascii_case("up") {
+            true
+        } else if dir.eq_ignore_ascii_case("down") {
+            false
+        } else {
+            return Err(runtime_error(format!(
+                "set_kid_gravity: expected \"up\" or \"down\", got \"{dir}\""
+            )));
+        };
+        let r = s.with_ctx(|ctx| {
+            let Some(k) = ctx.w.kid(&ctx.rules.tick) else {
+                return Ok(());
+            };
+            match ctx.physics().flip.model {
+                // The kid's own Step swaps it once the global names the other side.
+                FlipKind::SwapObject => {
+                    if kid::api::flipped(ctx.w, k) != up {
+                        ctx.w.engine.kid.grav = up;
+                    }
+                }
+                FlipKind::Yflag => {
+                    if ctx.w.engine.kid.b.reverse != up {
+                        kid::api::player_reverse(ctx, k)?;
+                    }
+                }
+                FlipKind::GravSign => {
+                    if ctx.w.engine.kid.grav != up {
+                        kid::api::flip_grav(ctx, k)?;
+                    }
+                }
+                FlipKind::None => {
+                    return Err(SimError::Script {
+                        message: "set_kid_gravity: this game has no gravity flip (`flip.model = \"none\"`)"
+                            .into(),
+                    });
+                }
+            }
+            Ok(())
+        })?;
+        r.map_err(sim_err)
+    });
+
     // Paths (#1530): `path_start`, `path_end` and the instance's `path_*` properties.
     super::paths::register_path_api(engine, shared, docs);
     // Views (#1531): the `view_*` reads and `set_view_*` writes over `World::views`.
@@ -1325,6 +1406,19 @@ pub fn register_kid_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Doc
 /// a built-in's request (CLONE_SPEC "Room change requests"). The change itself runs at tick
 /// row 15 (`room::perform_change`), where next and previous resolve by room order.
 fn register_rooms(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
+    let s = Rc::clone(shared);
+    docs.add(
+        "room",
+        "The id of the current room, as the package names it (`\"stage2\"`), so a script can tell where it is running (#1789). It follows a room change at the next tick.",
+    );
+    engine.register_fn("room", move || -> Res<ImmutableString> {
+        s.with_world(|w, host| {
+            host.def
+                .room(w.room)
+                .map(|r| ImmutableString::from(r.name.as_str()))
+                .ok_or_else(|| runtime_error(format!("room {} is not in the package", w.room.0)))
+        })?
+    });
     let s = Rc::clone(shared);
     docs.add(
         "room_goto",
@@ -1361,6 +1455,54 @@ fn register_rooms(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
             s.with_ctx(|ctx| ctx.request_room(req))
         });
     }
+}
+
+/// The game's own save from a script (#100): whether it exists, continuing from it, and deleting
+/// it. A Classic game whose start room is its own menu scripts these; Time Attack has no save.
+fn register_save(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
+    let s = Rc::clone(shared);
+    docs.add(
+        "save_exists",
+        "`save_exists()`: whether the run has the game's save. True in Classic when the client \
+         installed its save file or a save point has written one; false in Time Attack, which \
+         never has a save.",
+    );
+    engine.register_fn("save_exists", move || -> Res<bool> {
+        s.with_world(|w, _| w.save.is_some())
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "delete_save",
+        "`delete_save()`: drops the game's save, so a later `load_game` starts a new game; a \
+         Classic client deletes its save file. The game's own New game uses it; Time Attack never \
+         has a save.",
+    );
+    engine.register_fn("delete_save", move || -> Res<()> {
+        s.with_world(|w, _| {
+            w.save = None;
+        })
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "load_game",
+        "`load_game()`: continues from the game's save, restoring the saved room, position, \
+         difficulty, counters, flags and the package globals the save carries. The room change \
+         happens once the script returns, as `room_goto` does; the save is loaded as that room is \
+         entered, so the kid's Create runs under the saved room's physics profile. An error when \
+         `save_exists()` is false.",
+    );
+    engine.register_fn("load_game", move || -> Res<()> {
+        let r = s.with_ctx(|ctx| {
+            let slot = ctx.w.save.clone().ok_or_else(|| {
+                SimError::unsupported("load_game: the run has no save (check save_exists first)")
+            })?;
+            // Loaded at the room transaction's Commit, so the kid is spawned in the saved room
+            // and its Create runs under that room's profile.
+            ctx.request_room(RoomRequest::LoadSave { room: slot.room });
+            Ok(())
+        })?;
+        r.map_err(sim_err)
+    });
 }
 
 /// `start_timeline(i, timeline)` and `stop_timeline(i)` (#1386, census rank 25). A start is the
@@ -1431,8 +1573,9 @@ fn sound_id(def: &crate::def::GameDef, name: &str) -> Res<crate::def::SoundId> {
         .ok_or_else(|| runtime_error(format!("unknown sound `{name}`")))
 }
 
-/// `play_sound`, `play_music`, `stop_music` and `shake` (#402). Sounds go through the same
-/// `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying` agree.
+/// `play_sound`, `play_music`, `stop_music`, `stop_sounds` and `shake` (#402, #1950). Sounds go
+/// through the same `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying`
+/// agree.
 fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     let s = Rc::clone(shared);
     docs.add(
@@ -1472,6 +1615,14 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
                 crate::sound::stop(ctx, id);
             }
         })
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "stop_sounds",
+        "Stops every sound the built-in runner is playing, music included (GML `sound_stop_all`); a DLL-adapter sound is not touched.",
+    );
+    engine.register_fn("stop_sounds", move || -> Res<()> {
+        s.with_ctx(crate::sound::stop_all)
     });
     let s = Rc::clone(shared);
     docs.add(
