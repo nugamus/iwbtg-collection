@@ -60,6 +60,10 @@ pub struct Expect {
     pub no_text: Option<String>,
     /// The app screen state (`AppScreen` variant name).
     pub screen: Option<String>,
+    /// A settings value, by its TOML path (`accessibility.shake`), with `value` its expected
+    /// text: the row changed the setting the client reads.
+    pub setting: Option<String>,
+    pub value: Option<String>,
 }
 
 pub fn parse_size(s: &str) -> Option<UVec2> {
@@ -154,6 +158,24 @@ fn step(scene: &mut Scene, step: &Step) -> Result<(), String> {
                     return Err(format!("screen is {got}, want {want}"));
                 }
             }
+            if let Some(path) = &e.setting {
+                let want = e.value.as_deref().ok_or("a setting needs a value")?;
+                let doc: toml::Table = crate::settings::get().to_toml().parse().unwrap_or_default();
+                let got = path
+                    .split('.')
+                    .try_fold(toml::Value::Table(doc), |v, key| match v {
+                        toml::Value::Table(t) => t.get(key).cloned(),
+                        _ => None,
+                    });
+                let got = match got {
+                    Some(toml::Value::String(s)) => s,
+                    Some(v) => v.to_string(),
+                    None => "(missing)".to_owned(),
+                };
+                if got != want {
+                    return Err(format!("setting `{path}` is `{got}`, want `{want}`"));
+                }
+            }
         }
     }
     Ok(())
@@ -243,11 +265,16 @@ mod tests {
     fn steps_parse_from_inline_tables() {
         let s: Scenario = toml::from_str(
             r#"scene = "x"
-steps = [{ press = "Enter" }, { expect = { text = "a", screen = "Menu" } }, { resize = "800x608" }, { audit = true }]"#,
+steps = [{ press = "Enter" }, { expect = { text = "a", screen = "Menu" } }, { resize = "800x608" }, { audit = true }, { expect = { setting = "accessibility.shake", value = "false" } }]"#,
         )
         .unwrap();
-        assert_eq!(s.steps.len(), 4);
+        assert_eq!(s.steps.len(), 5);
         assert!(matches!(&s.steps[0], Step::Press(k) if k == "Enter"));
+        assert!(matches!(
+            &s.steps[4],
+            Step::Expect(e) if e.setting.as_deref() == Some("accessibility.shake")
+                && e.value.as_deref() == Some("false")
+        ));
         assert_eq!(parse_size("800x608"), Some(UVec2::new(800, 608)));
         assert!(toml::from_str::<Scenario>("scene = \"x\"\nsteps = [{ prss = \"a\" }]").is_err());
     }

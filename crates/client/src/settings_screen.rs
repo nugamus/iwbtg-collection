@@ -14,12 +14,10 @@
 //! updater): the channel, and Updates with the running build, the last check and a button that
 //! checks now, or shows the update dialog when a build is ready.
 //!
-//! What a row changes takes effect at once where the client can (display mode, ratio, window
-//! size, integer scale, backdrop blur, UI scale, the HUD elements); the language, the volumes and
-//! the run's own settings (auto-retry, slow motion, death map, shake and flashes) apply to the next
-//! start or the next run, and the row says so. Sections whose screens are not built yet (Online,
-//! Streaming, the key bindings and the audio calibration) are left out or say where they are
-//! tracked.
+//! What a row changes takes effect at once where the client can (display mode, window size,
+//! frame limit, the HUD elements, screen shake and full-screen flashes); the language and the
+//! volumes apply to the next start, and the row says so. Sections whose screens are not built yet
+//! (Online, Streaming and the audio calibration) are left out or say where they are tracked.
 
 mod calibrate;
 pub(crate) mod hud_editor;
@@ -46,16 +44,14 @@ pub enum Section {
     General,
     Graphics,
     Audio,
-    Input,
     Gameplay,
 }
 
 impl Section {
-    pub const ALL: [Section; 5] = [
+    pub const ALL: [Section; 4] = [
         Section::General,
         Section::Graphics,
         Section::Audio,
-        Section::Input,
         Section::Gameplay,
     ];
 
@@ -64,7 +60,6 @@ impl Section {
             Section::General => "set_general",
             Section::Graphics => "set_graphics",
             Section::Audio => "set_audio",
-            Section::Input => "set_input",
             Section::Gameplay => "set_gameplay",
         })
     }
@@ -74,7 +69,6 @@ impl Section {
             Section::General => Icon::SetGeneral,
             Section::Graphics => Icon::SetGraphics,
             Section::Audio => Icon::SetAudio,
-            Section::Input => Icon::SetInput,
             Section::Gameplay => Icon::SetGameplay,
         }
     }
@@ -96,7 +90,6 @@ pub enum Id {
     Music,
     Sounds,
     AudioOffset,
-    KeyBindings,
     HudElements,
     Shake,
     Flashes,
@@ -147,7 +140,7 @@ pub struct Row {
 impl Id {
     /// The rows, in order. The UI scale and the backdrop blur are in the HUD editor, where
     /// their effect shows around a run (`hud_editor.rs`).
-    pub const ALL: [Id; 15] = [
+    pub const ALL: [Id; 14] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
@@ -159,7 +152,6 @@ impl Id {
         Id::Music,
         Id::Sounds,
         Id::AudioOffset,
-        Id::KeyBindings,
         Id::HudElements,
         Id::Shake,
         Id::Flashes,
@@ -170,7 +162,6 @@ impl Id {
             Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates => Section::General,
             Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => Section::Graphics,
             Id::Master | Id::Music | Id::Sounds | Id::AudioOffset => Section::Audio,
-            Id::KeyBindings => Section::Input,
             Id::HudElements | Id::Shake | Id::Flashes => Section::Gameplay,
         }
     }
@@ -191,7 +182,6 @@ impl Id {
             Id::Music => ("set_music", "set_volume_desc"),
             Id::Sounds => ("set_sounds", "set_volume_desc"),
             Id::AudioOffset => ("set_audio_offset", "set_audio_offset_desc"),
-            Id::KeyBindings => ("set_key_bindings", "set_key_bindings_desc"),
             Id::HudElements => ("set_hud_elements", "set_hud_elements_desc"),
             Id::Shake => ("set_shake", "set_shake_desc"),
             Id::Flashes => ("set_flashes", "set_flashes_desc"),
@@ -272,7 +262,6 @@ impl Id {
                 value: format!("+{} ms", s.audio_offset_ms),
                 button: locale::text("calibrate_open").to_owned(),
             },
-            Id::KeyBindings => Kind::Info(String::new()),
             Id::HudElements => {
                 let mut show = s.hud_show;
                 let on = HUD_NAMES
@@ -425,7 +414,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::HudElements => {}
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::KeyBindings | Id::Updates => {}
+        Id::ProfileName | Id::AudioOffset | Id::Updates => {}
     }
     s
 }
@@ -2319,6 +2308,10 @@ mod tests {
         assert_eq!(s.update_channel, UpdateChannel::Releases);
         let s = change(s, Id::UpdateChannel, 1, None);
         assert_eq!(s.update_channel, UpdateChannel::MainBuilds, "Enter steps round");
+        let s = change(s, Id::Shake, 0, None);
+        assert!(!s.shake(), "the Shake row turns shake off");
+        let s = change(s, Id::Flashes, 0, None);
+        assert!(!s.flashes(), "the Flashes row turns flashes off");
         assert_eq!(
             change(s.clone(), Id::Updates, 0, None),
             s,

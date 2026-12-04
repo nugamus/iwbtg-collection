@@ -51,7 +51,7 @@ fn drain_effects(
             audio.push(Instant::now(), &lasting);
         }
     }
-    shake.tick(output);
+    shake.tick(output, crate::settings::get().shake());
     if let Some(transition) = transition {
         transition.observe(output, Instant::now());
     }
