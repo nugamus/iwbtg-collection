@@ -327,6 +327,10 @@ struct Bob;
 #[derive(Component)]
 struct Pulse;
 
+/// The player card's holder: its card is the mode's (`follow_mode`).
+#[derive(Component)]
+struct PlayerCard;
+
 /// The glow behind the fruit, whose colour follows the mode.
 #[derive(Component)]
 struct ModeGlow;
@@ -488,7 +492,15 @@ fn rebuild(world: &mut World, mut fruit: Local<Option<Handle<Image>>>) {
         .collect();
     for (e, slot) in slots {
         let fruit = fruit.clone();
-        crate::ui::live::refresh(world, e, &level, |c, level| {
+        // The fruit, the wordmark and the glow look the same at every level past the first: keyed
+        // on that, opening Play rebuilds only the band of buttons (rebuilding the rest made the
+        // page flicker).
+        let key = match slot {
+            Slot::Row => level,
+            _ if level == Level::Initial => Level::Initial,
+            _ => Level::Top,
+        };
+        crate::ui::live::refresh(world, e, &key, |c, level| {
             let level = *level;
             match slot {
                 Slot::Glow => {
@@ -529,7 +541,7 @@ fn spawn_page(world: &mut World, camera: Entity, level: Level) {
         let book = world
             .get_resource::<crate::stats::Stats>()
             .map_or(&empty, |s| &s.book);
-        Card::from_book(book, &profile_name(), COLLECTION_GAMES)
+        Card::from_book_mode(book, &profile_name(), COLLECTION_GAMES, mode == Mode::TimeAttack)
     };
     let shown = |at: ShownAt| {
         (
@@ -596,6 +608,8 @@ fn spawn_page(world: &mut World, camera: Entity, level: Level) {
                     ..default()
                 },
                 shown(ShownAt::Open),
+                PlayerCard,
+                crate::ui::live::Live(mode),
                 children![card(&player, Variant::Footer)],
             ));
             page.spawn(footer());
@@ -1253,12 +1267,25 @@ fn follow_mode(
     mode: Option<Res<Mode>>,
     mut menu: ResMut<MainMenu>,
     mut glows: Query<&mut BackgroundGradient, With<ModeGlow>>,
+    cards: Query<Entity, With<PlayerCard>>,
+    stats: Option<Res<crate::stats::Stats>>,
+    mut commands: Commands,
 ) {
     let Some(mode) = mode else {
         return;
     };
     if !mode.is_changed() {
         return;
+    }
+    // The player card shows the mode's own numbers.
+    let empty = crate::stats::Book::default();
+    let book = stats.as_ref().map_or(&empty, |s| &s.book);
+    let player = Card::from_book_mode(book, &profile_name(), COLLECTION_GAMES, *mode == Mode::TimeAttack);
+    for e in &cards {
+        let player = player.clone();
+        crate::ui::live::queue_refresh(&mut commands, e, *mode, move |c, _| {
+            c.spawn(card(&player, Variant::Footer));
+        });
     }
     if menu.level == Level::Play {
         let want = index_of(Level::Play, Action::Mode(*mode));
@@ -1446,8 +1473,8 @@ mod tests {
         press(&mut app, KeyCode::Enter);
         assert_eq!(
             *app.world().resource::<State<AppScreen>>().get(),
-            AppScreen::Shelf,
-            "Classic's screen is the shelf"
+            AppScreen::Select,
+            "Classic's screen is game select in Classic"
         );
         assert_eq!(*app.world().resource::<Mode>(), Mode::Classic);
     }

@@ -3,9 +3,11 @@
 //!
 //! The game is centred and never stretched. It fills the height unless that leaves the columns
 //! less than their room (4:3), then it shrinks. The columns take what is left beside it, up to
-//! 360 px each; past that the backdrop shows. Small windows (960x540 and below) give the columns
-//! less room, so the game keeps priority. The UI scale scales the columns' contents only: the
-//! game's size never depends on it. With the HUD hidden the game takes the whole area.
+//! 360 px each; past that the backdrop shows. Small windows (960 px wide and below) give the
+//! columns less room, so the game keeps priority; from there the room grows with the window's
+//! width over [`RAMP`] px, slower than the window, so the game never shrinks or jumps while an edge
+//! is dragged. The UI scale scales the columns' contents only: the game's size never depends on
+//! it. With the HUD hidden the game takes the whole area.
 //!
 //! Sizes here are logical px (the artboards' CSS px); `compute` works in physical px.
 
@@ -23,6 +25,10 @@ pub const MAX_COLUMN: f32 = 360.0;
 pub const FULL_FROM: f32 = 240.0;
 /// A window this size or smaller in either direction is small.
 pub const SMALL_WINDOW: Vec2 = Vec2::new(960.0, 540.0);
+/// Past the small window, the columns reach their full room over this many px of width: more
+/// than the room they gain (2 x 124 to 204 + 180, 136 px), so the game keeps growing with the
+/// window. From 1100 px wide they have it all.
+const RAMP: f32 = 140.0;
 /// The UI scale range, in percent.
 pub const UI_SCALE_RANGE: std::ops::RangeInclusive<u32> = 75..=150;
 
@@ -83,10 +89,15 @@ pub fn compute(area: Rect, dpi: f32, view: Vec2, o: Options) -> Layout {
     let view = view.max(Vec2::ONE);
     let size = area.size() / dpi;
     let small = size.x <= SMALL_WINDOW.x + 0.5 || size.y <= SMALL_WINDOW.y + 0.5;
-    let (min_l, min_r) = match (o.shown, small) {
-        (false, _) => (0.0, 0.0),
-        (true, true) => (SMALL_COLUMN, SMALL_COLUMN),
-        (true, false) => (MIN_LEFT, MIN_RIGHT),
+    // The columns' room grows from the small window's to the full one over [`RAMP`] px of width,
+    // so the game never jumps in size while the window is dragged across the small-window line.
+    // Height plays no part: a short window is limited by its height, not by the columns.
+    let t = ((size.x - SMALL_WINDOW.x) / RAMP).clamp(0.0, 1.0);
+    let lerp = |a: f32, b: f32| a + (b - a) * t;
+    let (min_l, min_r) = if o.shown {
+        (lerp(SMALL_COLUMN, MIN_LEFT), lerp(SMALL_COLUMN, MIN_RIGHT))
+    } else {
+        (0.0, 0.0)
     };
     // Physical px per game pixel.
     let fit = (area.height() / view.y).min((area.width() - (min_l + min_r) * dpi).max(1.0) / view.x);
@@ -174,11 +185,16 @@ mod tests {
 
     #[test]
     fn at_4_3_the_game_shrinks_so_both_panels_keep_their_room() {
-        let l = at(1024.0, 768.0, shown());
-        assert!((l.scale - 0.8).abs() < 1e-4, "0.8x");
-        assert_eq!(l.game, Rect::new(204.0, 141.0, 844.0, 627.0));
+        let l = at(1152.0, 864.0, shown());
+        assert!((l.scale - 0.96).abs() < 1e-4, "0.96x");
+        assert_eq!(l.game, Rect::new(204.0, 140.0, 972.0, 724.0));
         assert_eq!((l.left.width(), l.right.width()), (204.0, 180.0));
         assert_eq!(l.density, Density::Compact);
+        // 1024 x 768 (`Hud43`) is on the way there: the game is bigger than the artboard's 0.8x,
+        // the panels a little narrower.
+        let l = at(1024.0, 768.0, shown());
+        assert!(l.scale > 0.8 && l.scale < 0.9, "{}", l.scale);
+        assert!(l.left.width() > SMALL_COLUMN && l.left.width() < MIN_LEFT);
     }
 
     #[test]
@@ -267,6 +283,28 @@ mod tests {
         assert_eq!(at(1920.0, 1080.0, small).content, 0.75);
     }
 
+    /// Dragging a window's edge resizes the game smoothly: it never shrinks while the window
+    /// grows, and one px more window never makes it more than a few px bigger (the small-window
+    /// line used to make it jump).
+    #[test]
+    fn the_game_grows_smoothly_with_the_window() {
+        let o = shown();
+        for (from, to, other, wide) in [(700.0, 1400.0, 600.0, true), (420.0, 900.0, 1100.0, false)] {
+            let mut last: Option<f32> = None;
+            let mut w = from;
+            while w <= to {
+                let l = if wide { at(w, other, o) } else { at(other, w, o) };
+                let size = l.game.width();
+                if let Some(before) = last {
+                    assert!(size >= before - 1.0, "{w}: {before} -> {size}");
+                    assert!(size - before <= 4.0, "{w}: jumps {before} -> {size}");
+                }
+                last = Some(size);
+                w += 1.0;
+            }
+        }
+    }
+
     #[test]
     fn a_hidpi_window_lays_out_in_logical_px() {
         let l = compute(Rect::new(0.0, 0.0, 3840.0, 2160.0), 2.0, GAME, shown());
@@ -277,8 +315,8 @@ mod tests {
 
     #[test]
     fn a_ratio_area_offsets_everything() {
-        let l = compute(Rect::new(448.0, 0.0, 1472.0, 768.0), 1.0, GAME, shown());
-        assert_eq!(l.game.min, Vec2::new(652.0, 141.0));
+        let l = compute(Rect::new(448.0, 0.0, 1600.0, 864.0), 1.0, GAME, shown());
+        assert_eq!(l.game.min, Vec2::new(652.0, 140.0));
         assert_eq!(l.left.min.x, 448.0);
     }
 }

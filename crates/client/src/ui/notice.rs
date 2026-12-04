@@ -1,7 +1,9 @@
 //! Notices: a short message in a corner of the window, out of the game, that fades after a few
-//! seconds (docs/ARCHITECTURE.md; m5 `D2_Notifications`, `D3_NoticesInRun`). Outside a
-//! run a notice drops in under the toolbar's bell, top right; in a run it slides in at the bottom
-//! of the leaderboard's column (`Area`), never over the game. Each kind has its tone and icon, and
+//! seconds (docs/ARCHITECTURE.md; m5 `D2_Notifications`). A notice slides in at the top right,
+//! under the toolbar's bell when there is one; a page that covers the window can give it an
+//! `Area` of its own. While a run is being played no notice shows: it waits for the pause menu,
+//! the results or the menus (as osu! holds its toasts during gameplay), so a notice never covers
+//! the leaderboard or the timer. Each kind has its tone and icon, and
 //! every notice also goes into the bell's list (`notifications.rs`). Anything can post one with [`post`], from any
 //! thread and before the app exists (settings load before it), so a module that has no `World`
 //! at hand (storage) still reaches the player.
@@ -232,14 +234,18 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(Update, (place, show, age).chain());
 }
 
-/// Drains the queue into notices.
+/// Drains the queue into notices (not while a run is being played: they wait).
 fn show(
+    run: Option<Res<State<crate::shell::RunScreen>>>,
     mut commands: Commands,
     mut shown: ResMut<Shown>,
     stack: Query<Entity, With<Stack>>,
     list: Option<ResMut<super::notifications::Notifications>>,
     area: Res<Area>,
 ) {
+    if run.is_some_and(|r| *r.get() == crate::shell::RunScreen::Playing) {
+        return;
+    }
     let posted = match QUEUE.lock() {
         Ok(mut q) if !q.is_empty() => std::mem::take(&mut *q),
         _ => return,
@@ -249,8 +255,8 @@ fn show(
         None => spawn_stack(&mut commands),
     };
     let mut list = list;
-    // Under the bell the newest drops in from above; in a run's column it slides in from the left.
-    let from_above = area.0.is_none();
+    // At the top right the newest slides in from the right edge; in a page's area, from the left.
+    let from_right = area.0.is_none();
     for (kind, message) in posted {
         if shown.admit(kind) {
             if let Some(list) = list.as_deref_mut() {
@@ -260,7 +266,7 @@ fn show(
                     at: crate::stats::now_seconds(),
                 });
             }
-            let id = commands.spawn(notice(kind, &message, from_above)).id();
+            let id = commands.spawn(notice(kind, &message, from_right)).id();
             commands.entity(stack).add_child(id);
         }
     }
@@ -317,10 +323,10 @@ pub fn clip(message: &str) -> String {
 /// The notice: a sheared dark card with an accent band on the left, a capital heading in the
 /// accent colour and the message under it in soft ink, wrapped to the stack's width (the leaderboard column's in a game). It slides
 /// in from the left and fades in (OutQuint, `tokens::motion::AMBIENT`).
-fn notice(kind: Kind, message: &str, from_above: bool) -> impl Bundle + use<> {
+fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
     let tone = kind.tone();
-    let (dx, dy, seconds) = if from_above {
-        (0.0, -24.0, tokens::motion::AMBIENT)
+    let (dx, dy, seconds) = if from_right {
+        (MAX_WIDTH * 0.6, 0.0, 0.5)
     } else {
         (-24.0, 0.0, tokens::motion::AMBIENT)
     };
@@ -450,9 +456,10 @@ fn age(
     }
 }
 
-/// Keeps the stack in the bottom left of its [`Area`].
+/// Keeps the stack in the bottom left of its [`Area`], else at the top right of the window.
 fn place(
     area: Res<Area>,
+    toolbar: Query<(), With<super::toolbar::Toolbar>>,
     ui_scale: Res<UiScale>,
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut stack: Query<&mut Node, With<Stack>>,
@@ -471,11 +478,11 @@ fn place(
             Val::Px(size.y - r.max.y + MARGIN),
             Val::Px((r.width() - 2.0 * MARGIN).clamp(MIN_WIDTH, MAX_WIDTH)),
         ),
-        // Outside a run: under the toolbar's bell, top right.
+        // Top right: under the toolbar's bell when the toolbar shows.
         None => (
             Val::Auto,
             Val::Px(MARGIN),
-            Val::Px(super::toolbar::HEIGHT + MARGIN),
+            Val::Px(if toolbar.is_empty() { MARGIN } else { super::toolbar::HEIGHT + MARGIN }),
             Val::Auto,
             Val::Px(MAX_WIDTH.min(size.x - 2.0 * MARGIN).max(MIN_WIDTH)),
         ),

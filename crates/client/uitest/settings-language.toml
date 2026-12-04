@@ -1,10 +1,11 @@
-# Clicking the language control picks the other language, as Enter on the row does (#1930).
+# Clicking a language choice switches to it and switches back (#1930).
 scene = "settings.overlay"
 steps = [
-  { expect = { text = "English" } },
-  { click = "English" },
-  { expect = { text = "日本語" } },
-  # Click back so the process-wide settings read English for the other scenarios.
+  { expect = { text = "Language" } },
+  { expect = { no_text = "言語" } },
   { click = "日本語" },
-  { expect = { text = "English" } },
+  { expect = { text = "言語" } },
+  { click = "English" },
+  { expect = { text = "Language" } },
+  { expect = { no_text = "言語" } },
 ]
