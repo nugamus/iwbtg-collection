@@ -1,0 +1,25 @@
+# Written by hand for #1776. The saved number is pinned by unit tests, not by a diff: the trace
+# reproduces the save (frames 2-40) but frame 40 restarts through rInit, which the package drops
+# (ENT-002/ENT-082), and the save0 text itself has no probe (the sim stores a decoded SaveSlot).
+# Recorder: --object player --room room100 --x 1370 --y 567 --at 2 --from 2
+source = "eat-the-new-year/num-string-save-a"
+kind = "diff"
+open = "frames 41-70 need rInit, which the package drops (ENT-002/ENT-082): RestartKind::GameRestartViaBoot enters the Boot-role room; the save0 text also has no probe (the sim stores a decoded SaveSlot, not a text file). The 551.69... -> 551.70 save is pinned by crates/sim/src/save.rs::quantize and the string() table by crates/sim/src/num/tests.rs::gm_string_real_table"
+start = { room = "room_1", difficulty = 0 }
+at = 2
+first_frame = 2
+object = "kid"
+original_object = "player"
+dll_mode = "model"
+seed = 0
+notes = [
+  "frames 2-40 reproduce the jump, the save write and the pre-restart load; the restart and the rows after it cannot be compared",
+  "num-string-save-b is a string(<literal>) table with no sim probe expression (registry::column has no string()), so it cannot be a diff case either; it is pinned by crates/sim/src/num/tests.rs::gm_string_real_table, and the N6 OPEN values (2.675 -> 2.68, 1.005 -> 1.01) are documented on gm_string_real in crates/sim/src/num/conv.rs",
+]
+
+[vars]
+
+[unprobed]
+
+[rooms]
+"room_1" = "room100"

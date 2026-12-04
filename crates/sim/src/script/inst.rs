@@ -933,6 +933,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         register_audio(engine, shared, docs);
         register_draw(engine, shared, docs);
         register_rooms(engine, shared, docs);
+        register_save(engine, shared, docs);
         register_timelines(engine, shared, docs);
         let s = Rc::clone(shared);
         docs.add("kill_kid", "Kills the kid as a script death.");
@@ -1443,6 +1444,54 @@ fn register_rooms(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     }
 }
 
+/// The game's own save from a script (#100): whether it exists, continuing from it, and deleting
+/// it. A Classic game whose start room is its own menu scripts these; Time Attack has no save.
+fn register_save(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
+    let s = Rc::clone(shared);
+    docs.add(
+        "save_exists",
+        "`save_exists()`: whether the run has the game's save. True in Classic when the client \
+         installed its save file or a save point has written one; false in Time Attack, which \
+         never has a save.",
+    );
+    engine.register_fn("save_exists", move || -> Res<bool> {
+        s.with_world(|w, _| w.save.is_some())
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "delete_save",
+        "`delete_save()`: drops the game's save, so a later `load_game` starts a new game; a \
+         Classic client deletes its save file. The game's own New game uses it; Time Attack never \
+         has a save.",
+    );
+    engine.register_fn("delete_save", move || -> Res<()> {
+        s.with_world(|w, _| {
+            w.save = None;
+        })
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "load_game",
+        "`load_game()`: continues from the game's save, restoring the saved room, position, \
+         difficulty, counters, flags and the package globals the save carries. The room change \
+         happens once the script returns, as `room_goto` does; the save is loaded as that room is \
+         entered, so the kid's Create runs under the saved room's physics profile. An error when \
+         `save_exists()` is false.",
+    );
+    engine.register_fn("load_game", move || -> Res<()> {
+        let r = s.with_ctx(|ctx| {
+            let slot = ctx.w.save.clone().ok_or_else(|| {
+                SimError::unsupported("load_game: the run has no save (check save_exists first)")
+            })?;
+            // Loaded at the room transaction's Commit, so the kid is spawned in the saved room
+            // and its Create runs under that room's profile.
+            ctx.request_room(RoomRequest::LoadSave { room: slot.room });
+            Ok(())
+        })?;
+        r.map_err(sim_err)
+    });
+}
+
 /// `start_timeline(i, timeline)` and `stop_timeline(i)` (#1386, census rank 25). A start is the
 /// same `timeline::start_with_def` the kind's `timeline` key and the trigger action use, at
 /// position 0, so a script-started timeline runs its moments on the same tick as a built-in's
@@ -1511,8 +1560,9 @@ fn sound_id(def: &crate::def::GameDef, name: &str) -> Res<crate::def::SoundId> {
         .ok_or_else(|| runtime_error(format!("unknown sound `{name}`")))
 }
 
-/// `play_sound`, `play_music`, `stop_music` and `shake` (#402). Sounds go through the same
-/// `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying` agree.
+/// `play_sound`, `play_music`, `stop_music`, `stop_sounds` and `shake` (#402, #1950). Sounds go
+/// through the same `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying`
+/// agree.
 fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     let s = Rc::clone(shared);
     docs.add(
@@ -1552,6 +1602,14 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
                 crate::sound::stop(ctx, id);
             }
         })
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "stop_sounds",
+        "Stops every sound the built-in runner is playing, music included (GML `sound_stop_all`); a DLL-adapter sound is not touched.",
+    );
+    engine.register_fn("stop_sounds", move || -> Res<()> {
+        s.with_ctx(crate::sound::stop_all)
     });
     let s = Rc::clone(shared);
     docs.add(

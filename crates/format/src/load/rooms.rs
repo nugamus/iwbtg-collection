@@ -140,6 +140,16 @@ impl<'a> Loader<'a> {
         if let Some(save) = &self.m.save {
             names.extend(save.globals.iter().map(|n| n.get_ref().clone()));
         }
+        // The globals a room change clears (#333), so their ids are known before any write.
+        if let Some(engine) = &self.m.engine {
+            names.extend(
+                engine
+                    .get_ref()
+                    .reset_globals_on_room_change
+                    .iter()
+                    .map(|n| n.get_ref().clone()),
+            );
+        }
         intern_vars(names.into_iter()).ids
     }
 

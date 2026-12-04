@@ -456,7 +456,9 @@ impl Scene {
                     effective_z = Some(z.0);
                 }
                 if let Some(n) = world.get::<Node>(e) {
-                    let clips = n.overflow.x == OverflowAxis::Clip || n.overflow.y == OverflowAxis::Clip;
+                    // A scrolling box clips its content as a clipping one does.
+                    let cut = |a: OverflowAxis| matches!(a, OverflowAxis::Clip | OverflowAxis::Scroll);
+                    let clips = cut(n.overflow.x) || cut(n.overflow.y);
                     clip_x |= n.overflow.x == OverflowAxis::Clip;
                     clip_y |= n.overflow.y == OverflowAxis::Clip;
                     display_none |= n.display == Display::None;
@@ -783,10 +785,16 @@ impl Scene {
             {
                 continue;
             }
-            if node.rect.min.x < -1.0
-                || node.rect.min.y < -1.0
-                || node.rect.max.x > window.max.x + 1.0
-                || node.rect.max.y > window.max.y + 1.0
+            // Only the part a scrolling ancestor draws counts: a row scrolled half out of its
+            // list is cut at the list's edge, not drawn past the window.
+            let rect = node.clip_rect.map_or(node.rect, |clip| node.rect.intersect(clip));
+            if rect.width() <= 0.0 || rect.height() <= 0.0 {
+                continue;
+            }
+            if rect.min.x < -1.0
+                || rect.min.y < -1.0
+                || rect.max.x > window.max.x + 1.0
+                || rect.max.y > window.max.y + 1.0
             {
                 failures.push(Failure {
                     rule: "window bounds",

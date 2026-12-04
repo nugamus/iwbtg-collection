@@ -8,6 +8,8 @@ eat_the_lemon/famb-multikid-restart-c OK
 eat_the_lemon/famb-timer-fps-gate OK
 eat_the_new_year/kid-a4-slope-a OK
 eat_the_new_year/kid-a4-slope-b OK
+eat_the_new_year/kid-a4-water OK
+eat_the_new_year/num-string-save-a OPEN
 eat_the_rori_girl/slope-jump-a OPEN
 eat_the_rori_girl/water2-jump-a OK
 eat_the_rori_girl/water2-jump-b OPEN

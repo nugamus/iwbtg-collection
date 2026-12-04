@@ -164,6 +164,13 @@ pub enum RoomRequest {
         /// The instance ids destroyed earlier this tick.
         removed: RemovedInstances,
     },
+    /// A script `load_game`: enter `room` and load the game's save before the room's Create.
+    /// The loaded kid is spawned after the new room's state is installed, so its Create runs
+    /// under that room's physics profile (a menu room may have its own).
+    LoadSave {
+        /// The room to enter.
+        room: RoomId,
+    },
 }
 
 /// Where a run starts.
@@ -388,7 +395,7 @@ fn start_inner<H: RoomHost + ?Sized>(
         }
     };
     room_def(ctx, target)?;
-    enter(ctx, host, None, target, RemovedInstances::default())?;
+    enter(ctx, host, None, target, RemovedInstances::default(), false)?;
     after_sequence(ctx, host)
 }
 
@@ -528,14 +535,17 @@ fn run_request<H: RoomHost + ?Sized>(ctx: &mut Ctx, host: &mut H, req: RoomReque
         | RoomRequest::Next
         | RoomRequest::Previous
         | RoomRequest::Restart
-        | RoomRequest::GotoAfterRemovals { .. } => {
+        | RoomRequest::GotoAfterRemovals { .. }
+        | RoomRequest::LoadSave { .. } => {
             let removed = match &req {
                 RoomRequest::GotoAfterRemovals { removed, .. } => *removed,
                 _ => RemovedInstances::default(),
             };
+            let load = matches!(req, RoomRequest::LoadSave { .. });
+            // The load runs at the transaction's Commit, when the new room's profile is current.
             let target = resolve(ctx, req)?;
             let from = ctx.w.room;
-            enter(ctx, host, Some(from), target, removed)
+            enter(ctx, host, Some(from), target, removed, load)
         }
     }
 }
@@ -557,11 +567,24 @@ fn load_slot<H: RoomHost + ?Sized>(ctx: &mut Ctx, host: &mut H, slot: &SaveSlot)
     stop_if_halted(ctx)
 }
 
+/// A script `load_game` at the room transaction's Commit: the target room's state (and profile)
+/// is already installed, so the loaded kid's Create runs under that room, as the original's
+/// `game_restart` recreates it in the saved room.
+fn load_the_save<H: RoomHost + ?Sized>(ctx: &mut Ctx, host: &mut H) -> Result<(), SimError> {
+    let slot =
+        ctx.w.save.clone().ok_or_else(|| {
+            SimError::unsupported("load_game: the run has no save (check save_exists first)")
+        })?;
+    load_slot(ctx, host, &slot)
+}
+
 /// The room a request goes to.
 fn resolve(ctx: &Ctx, req: RoomRequest) -> Result<RoomId, SimError> {
     let current = ctx.w.room;
     let target = match req {
-        RoomRequest::Goto(room) | RoomRequest::GotoAfterRemovals { room, .. } => room,
+        RoomRequest::Goto(room)
+        | RoomRequest::GotoAfterRemovals { room, .. }
+        | RoomRequest::LoadSave { room } => room,
         RoomRequest::Next => neighbour(ctx, current, true)?,
         RoomRequest::Previous => neighbour(ctx, current, false)?,
         RoomRequest::Restart => current,
@@ -700,7 +723,7 @@ fn game_restart<H: RoomHost + ?Sized>(ctx: &mut Ctx, host: &mut H) -> Result<(),
     create_boot(ctx, host)?;
     let first = redirect(ctx, restart_room(ctx.def));
     room_def(ctx, first)?;
-    enter(ctx, host, None, first, RemovedInstances::default())
+    enter(ctx, host, None, first, RemovedInstances::default(), false)
 }
 
 /// Step 1: Room End for every alive, active instance that handles it.
@@ -758,8 +781,24 @@ fn enter<H: RoomHost + ?Sized>(
     from: Option<RoomId>,
     to: RoomId,
     removed: RemovedInstances,
+    load: bool,
 ) -> Result<(), SimError> {
-    RoomTransaction::new(ctx, from, to, removed)?.run(ctx, host)
+    if from.is_some() {
+        clear_reset_globals(ctx);
+    }
+    RoomTransaction::new(ctx, from, to, removed, load)?.run(ctx, host)
+}
+
+/// Clears the package globals a room change resets (#333), before the new room's Create builds
+/// its own state (a trigger array's `ensure_*` then runs again). The run's first room and
+/// `game_restart`'s boot room pass `from = None`; a restart clears every global already.
+fn clear_reset_globals(ctx: &mut Ctx) {
+    let def = ctx.def;
+    for name in &def.reset_globals_on_room_change {
+        if let Some(var) = known_var(def, ctx.w, name) {
+            ctx.w.globals.remove(&var);
+        }
+    }
 }
 
 /// One engine-owned room transaction (decision 0005; #1174 A2).
@@ -790,6 +829,9 @@ struct RoomTransaction {
     /// The placed instances this transaction created, in file order. The creation code's
     /// `DestroySelf` names it explicitly (there is no calling instance; R24, #1256).
     built: Vec<InstId>,
+    /// Load the game's save after `Commit` (a script `load_game`), so the kid is spawned in the
+    /// new room and its Create reads that room's profile.
+    load: bool,
     /// Instances destroyed earlier this tick, from a [`RoomRequest::GotoAfterRemovals`]: their
     /// room-file ids are still pending removal, so a placed instance with one is not created
     /// again (#670).
@@ -808,6 +850,7 @@ impl RoomTransaction {
         from: Option<RoomId>,
         to: RoomId,
         removed: RemovedInstances,
+        load: bool,
     ) -> Result<RoomTransaction, SimError> {
         room_def(ctx, to)?;
         Ok(RoomTransaction {
@@ -819,6 +862,7 @@ impl RoomTransaction {
             carried_ids: BTreeSet::new(),
             restoring: false,
             built: Vec::new(),
+            load,
             removed,
             previous: BTreeMap::new(),
             prepared: false,
@@ -834,7 +878,12 @@ impl RoomTransaction {
                     }
                 }
                 RoomStage::Prepare => self.prepare(ctx)?,
-                RoomStage::Commit => self.commit(ctx)?,
+                RoomStage::Commit => {
+                    self.commit(ctx)?;
+                    if self.load {
+                        load_the_save(ctx, host)?;
+                    }
+                }
                 RoomStage::Placed => {
                     self.build_placed(ctx, host)?;
                     // The GM instance list order (research#142): this room's placed instances

@@ -581,6 +581,28 @@ image = \"art/key.png\"
         f.push(("art/key.png".into(), png(&["#"])));
     });
     assert_eq!(hash(&key_art), base);
+    // Game-page metadata is cosmetic too (#1631): its four fields keep the hash. `tags` is a
+    // root key, so it is inserted before the first table.
+    let game_page = package(|f| {
+        let text = manifest(ORDER, "").replacen("[engine]", "tags = [\"needle\"]\n\n[engine]", 1)
+            + "
+[[changelog]]
+version = \"0.1.0\"
+date = 2026-11-20
+notes = \"First release.\"
+
+[previews]
+\"main/s1\" = \"art/preview.png\"
+
+[preview]
+track = \"theme\"
+start_seconds = 0
+";
+        set(f, "game.toml", text);
+        f.push(("art/preview.png".into(), png(&["####", "####"])));
+        f.push(("music/theme.ogg".into(), b"OggS".to_vec()));
+    });
+    assert_eq!(hash(&game_page), base);
     let new_pixel = package(|f| set(f, "sprites/spike_up.png", png(&["###.", "####"])));
     assert_ne!(hash(&new_pixel), base);
     let moved = package(|f| set(f, "rooms/stage1.toml", STAGE1.replace("x = 48", "x = 49")));

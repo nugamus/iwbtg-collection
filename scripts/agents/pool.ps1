@@ -65,7 +65,9 @@ while (-not (Test-Path $Stop)) {
     # Refresh worktrees\logs\status.md every 2 minutes.
     if (((Get-Date) - $lastStatus).TotalMinutes -ge 2) { python -I $status *> $null; $lastStatus = Get-Date }
     foreach ($done in @(Get-Job -Name 'pool-*' | Where-Object { $_.State -in 'Completed', 'Failed', 'Stopped' })) {
-        $out = (Receive-Job $done 2>&1 | Out-String).Trim()
+        # A job with no output gives no string: quote it, so `.Trim()` never runs on null (the
+        # pool died on that once).
+        $out = "$(Receive-Job $done 2>&1 | Out-String)".Trim()
         Write-PoolLog "finished $($done.Name): $($out -split "`n" | Select-String -Pattern '^\d' | Select-Object -Last 1)"
         Remove-Job $done
         $repo = $done.Name.Split('-')[1]

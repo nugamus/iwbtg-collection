@@ -44,6 +44,20 @@ pub enum AppScreen {
     Run,
 }
 
+/// The language changed (the settings screen): the screen on show is built again in it. A menu
+/// screen is entered again (its state is kept: the selection, the menu's level); in a run the
+/// HUD and the pause page rebuild themselves when they see the new language.
+pub fn relocalize(world: &mut World) {
+    let Some(here) = world.get_resource::<State<AppScreen>>().map(|s| *s.get()) else {
+        return;
+    };
+    if here != AppScreen::Run
+        && let Some(mut next) = world.get_resource_mut::<NextState<AppScreen>>()
+    {
+        next.set(here);
+    }
+}
+
 /// What a run shows (#839): a sub-state of [`AppScreen::Run`], gone outside it. Each run opens on
 /// [`FirstScreen`]'s screen (the loading card, unless an isolated test run skips it). The screens
 /// do their covering in `OnEnter`/`OnExit`: the loading card and the results hide the game camera
@@ -187,9 +201,7 @@ impl crate::registration::ClientModule for Registration {
         if classic {
             app.insert_resource(crate::ui::mode::Mode::Classic);
         }
-        let start = if classic {
-            AppScreen::Shelf
-        } else if on_select {
+        let start = if on_select {
             AppScreen::Select
         } else {
             AppScreen::Menu
@@ -647,12 +659,10 @@ fn open_next(world: &mut World) {
     }
 }
 
-/// The screen of `mode`: game select for Time Attack, the shelf for Classic (m5 A1).
-pub fn mode_home(mode: Option<crate::ui::mode::Mode>) -> AppScreen {
-    match mode.unwrap_or_default() {
-        crate::ui::mode::Mode::TimeAttack => AppScreen::Select,
-        crate::ui::mode::Mode::Classic => AppScreen::Shelf,
-    }
+/// The screen of `mode`: game select, for both. Classic's is the same screen in its own mode
+/// (one entry per game, its own numbers), so the two read as one design.
+pub fn mode_home(_mode: Option<crate::ui::mode::Mode>) -> AppScreen {
+    AppScreen::Select
 }
 
 /// The toolbar's mode switch on a mode's screen opens the other mode's screen.
@@ -668,11 +678,9 @@ fn mode_screen(
         return;
     }
     let here = *screen.get();
+    // Game select is built for its mode: entered again in the new one.
     if matches!(here, AppScreen::Select | AppScreen::Shelf) {
-        let want = mode_home(Some(*mode));
-        if want != here {
-            next.set(want);
-        }
+        next.set(mode_home(Some(*mode)));
     }
 }
 

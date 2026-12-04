@@ -20,15 +20,14 @@ dll_mode = "model"
 seed = 1598751577
 setup = []
 # The world controller's own fields (x, y, image_index ...) are the original's object only.
-# instance_number(blood) differs from frame 27 (518 against our 520): #960.
 ignore = [
   "id", "sprite_index", "sprite_name",
   "x", "y", "xprevious", "yprevious", "hspeed", "vspeed", "speed", "direction",
   "gravity", "gravity_direction", "friction", "image_index",
-  "instance_number(blood)",
 ]
 
 [vars]
+"instance_number(blood)" = "instance_number(@blood_2)"
 "instance_number(bloodEmitter)" = "instance_number(blood_emitter)"
 "instance_number(player)" = "instance_number(kid)"
 "player.x" = "kid.x"

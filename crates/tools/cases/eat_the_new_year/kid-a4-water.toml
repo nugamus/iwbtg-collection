@@ -1,0 +1,35 @@
+# Written by hand for #1776: the recorder's --gml removes the three nearby fish (object306,
+# object307, object309) and appends logging actions (object_event_add), which change no variable
+# the game reads (traces/eat-the-new-year/kid-a4-water.md).
+# Recorder: --object player --room room101 --x 1200 --y 680 --at 2 --from 2
+source = "eat-the-new-year/kid-a4-water"
+kind = "diff"
+start = { room = "room_2", difficulty = 0 }
+at = 2
+first_frame = 2
+object = "kid"
+original_object = "player"
+dll_mode = "model"
+seed = 0
+setup = [
+  { frame = 2, target = "kid", set = { x = 1200.0, xprevious = 1200.0, y = 680.0, yprevious = 680.0 } },
+  { frame = 3, destroy = "@killer_12", rect = [-inf, -inf, inf, inf] },
+  { frame = 3, destroy = "@killer_13", rect = [-inf, -inf, inf, inf] },
+  { frame = 3, destroy = "@killer_14", rect = [-inf, -inf, inf, inf] },
+  { frame = 3, target = "kid", set = { vspeed = 0.0, djump = 0.0 } },
+]
+required = ["kid.y", "kid.vspeed", "kid.djump"]
+ignore = ["id", "sprite_index", "sprite_name", "global.evlog"]
+notes = [
+  "--x/--y: the recorder creates the object when none exists; setup only moves one",
+  "@killer_12/13/14 are object306/307/309, the swimming fish the recorder removes so they cannot hit the Kid",
+  "global.evlog is the recorder's appended event log (object_event_add); it has no sim probe",
+]
+
+[vars]
+"djump" = "kid.djump"
+
+[unprobed]
+
+[rooms]
+"room_2" = "room101"
