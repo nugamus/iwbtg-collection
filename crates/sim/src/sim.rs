@@ -309,6 +309,26 @@ impl Sim {
         self.def.map_id(self.world.map)
     }
 
+    /// The ids of the map's required content the run has not reached
+    /// ([`TimingDef::missing`](crate::timing::TimingDef::missing)): stage ids when the map sets
+    /// `require_stages`, and each `required` entry's id. Empty in Play original, which ignores
+    /// both.
+    pub fn missing_required(&self) -> Vec<String> {
+        if self.world.mode != PlayMode::Stripped {
+            return Vec::new();
+        }
+        self.def
+            .map_timing(self.world.map)
+            .missing(&self.def, &self.world.timing)
+    }
+
+    /// Whether the run is a clear: `end` fired with no required content missing. A ranked run
+    /// that reached `end` through a shortcut is not one ([`Sim::missing_required`] says what it
+    /// skipped); Play original is a clear whenever `end` fires.
+    pub fn cleared(&self) -> bool {
+        self.world.timing.ended && self.missing_required().is_empty()
+    }
+
     /// The options the run started with.
     pub fn options(&self) -> &SimOptions {
         &self.options

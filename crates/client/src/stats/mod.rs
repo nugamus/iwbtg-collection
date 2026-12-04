@@ -753,7 +753,7 @@ mod tests {
     use iwbtg_sim::sim::{Sim, SimOptions};
     use iwbtg_sim::sound::DllMode;
     use iwbtg_sim::stripped::RankedStart;
-    use iwbtg_sim::timing::{TimingDef, TimingTrigger};
+    use iwbtg_sim::timing::{StageDef, TimingDef, TimingTrigger};
 
     use super::*;
 
@@ -786,7 +786,15 @@ mod tests {
                 timing: TimingDef {
                     start: chain.start,
                     end: chain.end,
-                    stages,
+                    stages: stages
+                        .into_iter()
+                        .enumerate()
+                        .map(|(i, trigger)| StageDef {
+                            id: format!("stage{}", i + 1),
+                            trigger,
+                        })
+                        .collect(),
+                    ..TimingDef::default()
                 },
                 start: RankedStart::default(),
             },
@@ -817,7 +825,7 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
         let base = (*pkg.def).clone();
-        let goal = base.map_timing(0).stages[0];
+        let goal = base.map_timing(0).stages[0].trigger;
         let def = two_map_def(&base, vec![TimingTrigger::RunStart, goal]);
         let mut world = world_on(Arc::clone(&def), "two");
         world.insert_resource(Time::<Fixed>::from_hz(50.0));

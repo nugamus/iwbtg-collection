@@ -8,6 +8,7 @@
 //! collections for #105: their options are shown but cannot be picked ([`Field::ready`]).
 
 use std::cmp::Ordering;
+use std::collections::BTreeSet;
 
 use bevy::prelude::*;
 
@@ -107,6 +108,8 @@ pub struct Filters {
     pub clears: Clears,
     /// The Creator dropdown: `None` is Any.
     pub creator: Option<String>,
+    /// The Trick dropdown: `None` is Any. Keeps the games that allow or require the key.
+    pub trick: Option<String>,
     /// The Collections dropdown: `None` is Any (favorites and named collections, #105).
     pub collection: Option<Pick>,
 }
@@ -121,6 +124,7 @@ impl Default for Filters {
             sort: Field::Title,
             clears: Clears::Any,
             creator: None,
+            trick: None,
             collection: None,
         }
     }
@@ -157,6 +161,20 @@ pub fn creators(games: &[GameInfo]) -> Vec<String> {
     out
 }
 
+/// The tricks some game allows or requires, each once, by key (the Trick dropdown). A trick
+/// every game declares `off` is not offered: no game would match it.
+pub fn tricks(games: &[GameInfo]) -> Vec<String> {
+    let keys: BTreeSet<&str> = games
+        .iter()
+        .flat_map(|g| {
+            g.tricks
+                .iter()
+                .filter_map(|t| t.allowed().then_some(t.key.as_str()))
+        })
+        .collect();
+    keys.into_iter().map(str::to_owned).collect()
+}
+
 /// Whether `game` passes the search and the filters. `cleared` and `ranked` are the game's
 /// any-mode and Time Attack clears (#1901).
 pub fn matches(game: &GameInfo, cleared: bool, ranked: bool, f: &Filters, lists: &Collections) -> bool {
@@ -173,11 +191,12 @@ pub fn matches(game: &GameInfo, cleared: bool, ranked: bool, f: &Filters, lists:
         Clears::Ranked => ranked,
     };
     let made = f.creator.as_deref().is_none_or(|c| creator(game) == c);
+    let trick = f.trick.as_deref().is_none_or(|key| game.allows_trick(key));
     let listed = f
         .collection
         .as_ref()
         .is_none_or(|pick| lists.contains(pick, &game.id));
-    found && clears && made && listed
+    found && clears && made && trick && listed
 }
 
 /// The group a game falls in, by `field`; `None` for [`Field::Game`] (no headers).
@@ -272,7 +291,8 @@ mod tests {
     use std::path::PathBuf;
 
     use super::*;
-    use crate::shell::select::library::MapInfo;
+    use crate::shell::select::library::{MapInfo, Trick};
+    use iwbtg_format::manifest::TrickSetting;
 
     fn game(title: &str, creator: &str, stars: &[Option<f32>]) -> GameInfo {
         GameInfo {
@@ -291,6 +311,7 @@ mod tests {
                     stage_rooms: Vec::new(),
                 })
                 .collect(),
+            tricks: Vec::new(),
         }
     }
 
@@ -387,6 +408,57 @@ mod tests {
         assert_eq!(only(Clears::Uncleared), [2, 1]);
         assert_eq!(Clears::Ranked.toggle(Clears::Ranked), Clears::Any);
         assert_eq!(Clears::Ranked.toggle(Clears::Cleared), Clears::Cleared);
+    }
+
+    #[test]
+    fn the_trick_dropdown_keeps_the_games_that_allow_or_require_it() {
+        let mut games = library();
+        games[0].tricks = vec![Trick {
+            key: "ad_align".into(),
+            setting: TrickSetting::On,
+        }];
+        games[1].tricks = vec![
+            Trick {
+                key: "ad_align".into(),
+                setting: TrickSetting::Off,
+            },
+            Trick {
+                key: "dual_shift".into(),
+                setting: TrickSetting::Required,
+            },
+        ];
+        games[3].tricks = vec![Trick {
+            key: "ad_align".into(),
+            setting: TrickSetting::Required,
+        }];
+        let recs = records(&[false, true, false, true]);
+        let only = |trick: Option<&str>, search: &str, clears| {
+            let f = Filters {
+                trick: trick.map(str::to_owned),
+                search: search.to_owned(),
+                clears,
+                ..default()
+            };
+            order(&rows(&games, &recs, &f))
+        };
+        assert_eq!(only(Some("ad_align"), "", Clears::Any), [3, 0], "on and required");
+        assert_eq!(only(Some("dual_shift"), "", Clears::Any), [1], "required counts");
+        assert!(only(Some("jump_buffer"), "", Clears::Any).is_empty());
+        assert_eq!(
+            only(Some("ad_align"), "rely", Clears::Any),
+            [0],
+            "combines with the search"
+        );
+        assert_eq!(
+            only(Some("ad_align"), "", Clears::Cleared),
+            [3],
+            "combines with the clear chips"
+        );
+        assert_eq!(
+            tricks(&games),
+            ["ad_align", "dual_shift"],
+            "off-only tricks are not offered"
+        );
     }
 
     #[test]

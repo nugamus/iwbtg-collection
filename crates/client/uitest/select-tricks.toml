@@ -1,0 +1,14 @@
+# Game select's trick list and filter (#1902): the picked game shows its declared `[tricks]`
+# with their state, and the Trick menu keeps the games that allow the chosen one. Only the maps
+# fixture declares tricks, so the filter leaves it alone in the list.
+scene = "select.time-attack"
+sizes = ["1920x1080", "1280x1024"]
+steps = [
+  { click = "Tricks" },
+  { click = "ad_align" },
+  { expect = { text = "Maps fixture" } },
+  { expect = { text = "ad_align" } },
+  { expect = { text = "Required" } },
+  { expect = { no_text = "Clear fixture" } },
+  { audit = true },
+]

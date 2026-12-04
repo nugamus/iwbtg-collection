@@ -372,6 +372,7 @@ mod tests {
         let s = ReplaySummary {
             ticks: 12,
             splits: vec![Split { index: 0, tick: 1 }, Split { index: 1, tick: 12 }],
+            missing_required: Vec::new(),
             ranked_ticks: 8,
             frozen_ticks: 3,
             hash: [0xab; 32],

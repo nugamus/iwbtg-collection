@@ -78,6 +78,11 @@ ops_per_tick = 1_000_000         # script budget units per tick; hard cap 2_000_
 [timing]
 start = { trigger = "run_start" }
 end = { trigger = "run_end" }
+require_stages = true           # ranked: every stage must fire before `end`
+required = [                    # ranked: unordered content, each reached once before `end`
+  { trigger = "enter_room", room = "boss1" },
+  { trigger = "global", name = "bossitem", index = 1 },
+]
 stages = [
   { id = "stage1", name = "Stage 1", trigger = "stage1_clear" },
   { id = "boss", name = "Boss", trigger = "boss1_dead" },
@@ -178,8 +183,8 @@ Field rules:
 | `[source].permission_date`, `permission_note` | no | Audit trail. |
 | `[source].release_date` | no | The original's release, a local date. Asset origin credit and the year ([game metadata](game-metadata.md#release-date)). |
 | `[budget].ops_per_tick` | no | Default 1,000,000, hard cap 2,000,000 ([0001](../decisions/0001-script-language.md#step-budget)). |
-| `[timing]` | yes | `start` and `end` triggers, and `stages` in order. Each stage ends at its trigger. |
-| `[[maps]]` | no | `id`, `name`, optional `difficulty`, `category`, `version`, optional `start`, `end`, `stages` that override `[timing]`, and optional `stripped_start` that overrides `[stripped].start`. See [Maps](#maps). |
+| `[timing]` | yes | `start` and `end` triggers, `stages` in order (each ends at its trigger), and the ranked rules `require_stages` and unordered `required`. See [Timing triggers](#timing-triggers). |
+| `[[maps]]` | no | `id`, `name`, optional `difficulty`, `category`, `version`, optional `start`, `end`, `stages`, `require_stages`, `required` that override `[timing]`, and optional `stripped_start` that overrides `[stripped].start`. See [Maps](#maps). |
 | `[stripped]` | no | Ranked (stripped) mode: `start` (room and globals), `cut` (rooms, kinds, instances), `cutscenes` and `dialogues`. See [Stripped mode](#stripped-mode). |
 | `[save]` | no | `globals`: the package globals the save file persists across a reload, by name. See [Save globals](#save-globals). Counts for the `gameplay_hash`. |
 | `[tricks]` | no | Trick switches and labels. The keys are the table in `research/specs/tricks.md`, section Format keys (`[tricks]`): a trick id without its `trick.`, `input.` or `bug.` prefix (`restart_glitch`, `ad_align`, `drift_28_second`). Each key has a type. A `switch` key is an engine behavior the package declares `on` or `off`. An `emergent` key follows from the physics profile, kid family and objects, so `on` and `required` only label it, and `off` is an error. A key that is not in the table, and a key of type `unknown` (`shift_buffering`), is an error. A switch marked `required` needs its switch on in the physics profile: the loader checks `dual_shift` and `restart_glitch`; the switches of `ad_align`, `disable_cancels`, `sub_frame_tap` are not in the profile yet, and `vdiet`, `coyote_time`, `jump_buffer`, `numpad_cancel`, `cactus_phantom_release`, `water_full_jump_1f`, `water1_low_check`, `restart_f2_same_frame` are never on. |
@@ -210,11 +215,13 @@ Decision [0005](../decisions/0005-standard-mechanics.md) splits a package's beha
 
 ## Timing triggers
 
-The triggers form one chain, evaluated at the end of every tick: `start`, then each stage in order, then `end`.
+The triggers form one chain, evaluated at the end of every tick: `start`, then each stage in order, then the map's unordered `required` entries, then `end`.
 
 - Vocabulary: `run_start` (true at once: the run starts on its first tick), `run_end` (true in the tick `game_clear` ends the run) and `enter_room` with `room = "<id>"` (true while the kid's world is in that room).
-- Each trigger fires at most once. Nothing fires before `start`. A stage is looked at only after the stage before it fired, so stages never fire out of order. Several triggers can fire in one tick. `end` can fire with stages still unreached. After `end` nothing fires.
-- A split is its chain index (0 start, then the stages, then the end) and the tick it fired at. The tick is the number of ticks run so far, so `run_start` is tick 1 and a run's time is `end - start` in ticks.
+- Each trigger fires at most once. Nothing fires before `start`. A stage is looked at only after the stage before it fired, so stages never fire out of order. Several triggers can fire in one tick. `end` can fire with stages or requirements still unreached. After `end` nothing fires.
+- A split is its chain index and the tick it fired at. The tick is the number of ticks run so far, so `run_start` is tick 1 and a run's time is `end - start` in ticks. Indices are 0 for the start, `1..=stages.len()` for the stages in order, `stages.len() + 1 ..= stages.len() + required.len()` for the requirements by their declaration order, and `stages.len() + required.len() + 1` for the end.
+- **Required content** (#1937) is what makes `end` a clear. `require_stages = true` demands that every stage fired before `end`; a ranked run that reaches `end` with a stage unreached is not a clear. `required` lists content the run must reach in **any order**, each entry once: `{ trigger = "enter_room", room = "boss1" }` (the kid's world entered that room) or `{ trigger = "global", name = "bossitem", index = 1 }` (the package global named by `name` is set; with `index`, that element of the array must be set instead). Both only apply to a ranked (stripped) run; Play original ignores them, so Classic is unaffected. A requirement fires on the first tick its condition holds, and its split is recorded in the order reached, so a hub map's splits need not ascend by index.
+- A ranked `end` that fires with required content missing is **not a clear**: the sim reports the missing ids (`Sim::missing_required`, `Sim::cleared`), and `iwbtg replay verify` reports `mismatch: required <id> not reached`, where `<id>` is a stage id or the requirement's room id or `name[index]`. The sim still records the `end` split, so a bad run's splits and time can be compared.
 - `iwbtg replay run` prints the splits as `<index>@<tick>`.
 - A `.iwbr` replay (stored in `replays/` or submitted) uses replay format 2: its header carries the run's mods as a bit set (Sudden Death, visual mods, practice assists; [replay format, Mods](../ARCHITECTURE.md)). Format 1 files, which had no mods field, are no longer read. None were ever stored. Under Sudden Death a run ends on the tick of its first death, so its `end` trigger can only fire in a deathless run.
 
@@ -224,7 +231,7 @@ A package holds every map of its game: each built-in difficulty, each category (
 
 - `id` is the map's snake_case id, unique within the package. Stable forever: leaderboards key on (package id, map id, `gameplay_hash`).
 - `name` is shown in game select. `difficulty` names the original's built-in difficulty, `category` the run category; both are display text and optional. `version` is the original's version the map plays, default `source_version`.
-- `start`, `end` and `stages` work as in `[timing]` ([Timing triggers](#timing-triggers)); each key a map leaves out comes from `[timing]`. `stages = []` is a map with no splits. The stage rules hold per map: stage ids unique, no two stages on one trigger, no stage on the start trigger.
+- `start`, `end`, `stages`, `require_stages` and `required` work as in `[timing]` ([Timing triggers](#timing-triggers)); each key a map leaves out comes from `[timing]`. `stages = []` is a map with no splits. The stage rules hold per map: stage ids unique, no two stages on one trigger, no stage on the start trigger. A hub map lists its areas in `required` (unchecked order) instead of `stages` (checked order).
 - Without `[[maps]]` the package has one map, id `main`, named after the game and timed by `[timing]`.
 - The loader resolves each map's triggers like `[timing]`'s (the vocabulary, and `enter_room` rooms must exist) and returns every map's chain (`LoadReport::maps`). It warns when an `enter_room` room cannot be reached ([Validation](validation.md) step 7).
 - `name`, `difficulty` and `category` are left out of the `gameplay_hash`, so renaming a map keeps its board; the timing keys count.

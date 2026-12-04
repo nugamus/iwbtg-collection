@@ -170,9 +170,8 @@ fn a_kind_region_freezes_the_timer_while_an_instance_exists() {
 #[test]
 fn a_room_region_freezes_the_timer_and_ranked_plus_frozen_is_the_run() {
     let timing = TimingDef {
-        start: TimingTrigger::RunStart,
         end: TimingTrigger::EnterRoom(RoomId(2)),
-        stages: vec![],
+        ..TimingDef::default()
     };
     let mut f = fx(PlayMode::Stripped, timing, &[(10, 1), (20, 0), (30, 2)], None);
     f.cutscene(RegionCondition::Room(RoomId(1)));
@@ -234,8 +233,7 @@ fn the_ranked_timer_waits_for_the_first_input() {
 fn nothing_counts_before_the_timer_starts() {
     let timing = TimingDef {
         start: TimingTrigger::EnterRoom(RoomId(1)),
-        end: TimingTrigger::RunEnd,
-        stages: vec![],
+        ..TimingDef::default()
     };
     let mut f = fx(PlayMode::Stripped, timing, &[(10, 1)], Some(u64::MAX));
     let scene = f.scene;

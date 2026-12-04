@@ -332,7 +332,11 @@ pub(crate) fn basic_package_loads_strict() {
 
     // [timing].
     assert_eq!(def.map_timing(0).start, TimingTrigger::RunStart);
-    assert_eq!(def.map_timing(0).stages, [TimingTrigger::EnterRoom(RoomId(1))]);
+    assert_eq!(def.map_timing(0).stages.len(), 1);
+    assert_eq!(
+        def.map_timing(0).stages[0].trigger,
+        TimingTrigger::EnterRoom(RoomId(1))
+    );
 
     // The warp keeps its target (a room once the warp's ParamSpec names the type).
     let warp = &stage.instances[11];
