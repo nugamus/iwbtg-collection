@@ -158,6 +158,9 @@ pub enum BuiltinOutput {
     TextBox {
         /// The text.
         text: String,
+        /// Sim ticks the client keeps the box up after the last tick that raised it (the sign's
+        /// `textbox_ticks`).
+        ticks: u32,
     },
 }
 

@@ -144,14 +144,19 @@ pub(crate) fn second(g: &mut G, t: InstId) {
     }
 }
 
-pub(crate) fn texts(g: &mut G) -> Vec<String> {
+/// Every text box raised this tick, with the duration the sign asked for.
+pub(crate) fn text_boxes(g: &mut G) -> Vec<(String, u32)> {
     g.w.output
         .drain(..)
         .filter_map(|e| match e {
-            OutputEvent::Builtin(builtins::BuiltinOutput::TextBox { text }) => Some(text),
+            OutputEvent::Builtin(builtins::BuiltinOutput::TextBox { text, ticks }) => Some((text, ticks)),
             _ => None,
         })
         .collect()
+}
+
+pub(crate) fn texts(g: &mut G) -> Vec<String> {
+    text_boxes(g).into_iter().map(|(text, _)| text).collect()
 }
 
 pub(crate) fn up_pressed(g: &mut G) {
