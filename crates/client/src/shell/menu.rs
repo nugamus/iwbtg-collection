@@ -1134,6 +1134,7 @@ fn keys(
         choose(action, &mut menu, mode.as_deref_mut(), &mut next, &mut commands);
     }
     if keys.just_pressed(KeyCode::Escape) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         match menu.level {
             Level::Play => {
                 *menu = MainMenu {
@@ -1156,6 +1157,12 @@ fn choose(
     next: &mut NextState<AppScreen>,
     commands: &mut Commands,
 ) {
+    use crate::audio::ui::{UiSound, post};
+    post(match action {
+        Action::Back => UiSound::Back,
+        Action::Mode(m) => UiSound::mode(m),
+        Action::Play | Action::Exit | Action::Settings => UiSound::Select,
+    });
     match action {
         Action::Play => {
             let m = mode.map_or(Mode::TimeAttack, |m| *m);

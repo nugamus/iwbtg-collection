@@ -829,6 +829,9 @@ fn pb_splits(board: &Board) -> Option<Vec<(u16, u64)>> {
 }
 
 fn show_summary(results: &mut Results, summary: Summary) {
+    if summary.is_pb {
+        crate::audio::ui::post(crate::audio::ui::UiSound::NewPb);
+    }
     results.summary = Some(summary);
     results.generation = results.generation.wrapping_add(1);
     results.saved = false;
@@ -907,6 +910,7 @@ fn on_activate(activate: On<Activate>, actions: Query<&Action>, results: Option<
 }
 
 /// Escape goes back; holding R retries (the Retry button shows pressed while it is held).
+#[allow(clippy::too_many_arguments, reason = "one key pass over the results page")]
 fn keys(
     mut commands: Commands,
     keys: Res<ButtonInput<KeyCode>>,
@@ -915,15 +919,23 @@ fn keys(
     mut results: ResMut<Results>,
     buttons: Query<(Entity, &Action, Has<Pressed>)>,
     viewer: Option<Res<crate::viewer::Viewer>>,
+    mut down: Local<bool>,
+    mut tone_on: Local<bool>,
 ) {
     if viewer.as_deref().is_some_and(crate::viewer::Viewer::is_open) {
         return;
     }
     if results.summary.is_none() {
         results.held = 0.0;
+        *down = false;
+        if *tone_on {
+            *tone_on = false;
+            crate::audio::ui::post(crate::audio::ui::UiSound::HoldStop);
+        }
         return;
     }
     if keys.just_pressed(KeyCode::Escape) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         results.picked = Some(Action::Back);
     }
     // Down, Page Down or the wheel go to Where the time went; Up, Page Up or the wheel come back.
@@ -940,8 +952,18 @@ fn keys(
     {
         results.picked = Some(Action::Practise(stage));
     }
-    let holding = keys.pressed(RETRY_KEY);
-    results.held = if holding {
+    let holding_key = keys.pressed(RETRY_KEY);
+    if holding_key != *down {
+        *down = holding_key;
+        if holding_key {
+            *tone_on = true;
+            crate::audio::ui::post(crate::audio::ui::UiSound::HoldStart);
+        } else if *tone_on {
+            *tone_on = false;
+            crate::audio::ui::post(crate::audio::ui::UiSound::HoldStop);
+        }
+    }
+    results.held = if holding_key {
         results.held + time.delta_secs()
     } else {
         0.0
@@ -949,7 +971,12 @@ fn keys(
     if results.held >= HOLD_TO_RETRY {
         results.held = 0.0;
         results.picked = Some(Action::Retry);
+        if *tone_on {
+            *tone_on = false;
+            crate::audio::ui::post(crate::audio::ui::UiSound::HoldStop);
+        }
     }
+    let holding = holding_key;
     for (entity, action, pressed) in &buttons {
         if *action == Action::Retry && pressed != holding {
             if holding {
@@ -1689,6 +1716,7 @@ mod tests {
         let mut board = Board::default();
         let s = summary_after(&mut board, &run(&[100], &[0]), true);
         show_summary(&mut app.world_mut().resource_mut::<Results>(), s);
+        crate::audio::ui::clear_queue_for_tests();
         let step = |app: &mut App, held: bool, secs: f32| {
             {
                 let mut input = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
@@ -1714,6 +1742,17 @@ mod tests {
             .press(KeyCode::Escape);
         app.update();
         assert_eq!(app.world().resource::<Results>().picked, Some(Action::Back));
+        assert_eq!(
+            crate::audio::ui::take_for_tests(),
+            vec![
+                crate::audio::ui::UiSound::HoldStart,
+                crate::audio::ui::UiSound::HoldStop,
+                crate::audio::ui::UiSound::HoldStart,
+                crate::audio::ui::UiSound::HoldStop,
+                crate::audio::ui::UiSound::Back,
+            ],
+            "the hold starts and stops, and Escape goes back"
+        );
     }
 
     /// Foundation rules 1 and 3 (#1691): the page is built once; hovering or clicking a row,

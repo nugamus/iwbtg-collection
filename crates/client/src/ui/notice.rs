@@ -258,6 +258,10 @@ fn show(
     let from_right = area.0.is_none();
     for (kind, message) in posted {
         if shown.admit(kind) {
+            crate::audio::ui::post(match kind {
+                Kind::Drop | Kind::Storage | Kind::Update => crate::audio::ui::UiSound::NoticeError,
+                _ => crate::audio::ui::UiSound::Notice,
+            });
             if let Some(list) = list.as_deref_mut() {
                 list.push(super::notifications::Item {
                     kind,
