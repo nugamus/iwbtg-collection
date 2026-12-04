@@ -1,8 +1,11 @@
 //! The HUD editor, opened by the settings' "HUD & interface" Customize button. The whole window
 //! turns into a run: the backdrop at the game's dim and blur, the leaderboard in the left column
-//! and run info in the right one, laid out by the real HUD layout at the window's size with
-//! sample numbers. Where the game would be, the options: each HUD element on or off, the UI scale
-//! and the backdrop blur. Every change shows at once around it and is saved like every setting.
+//! and run info in the right one, laid out by the real HUD layout at the window's size and at the
+//! HUD's own scale (so its text is as sharp as in a run), with sample numbers. Where the game
+//! would be, the options: each HUD element on or off, the UI scale and the backdrop blur. Every
+//! change shows at once around it and is saved like every setting. A hidden element stays in
+//! place as a faint ghost, and the element under the pointer or the keys is outlined in the HUD
+//! (osu!'s skin editor marks the part being edited the same way).
 //!
 //! Up and Down move, Left and Right step a slider, Enter or Space switches an element (or Done),
 //! Escape closes the editor and leaves the settings open. The mouse clicks, and drags a slider.
@@ -16,7 +19,10 @@ use bevy::window::PrimaryWindow;
 
 use super::Id;
 use crate::hud::layout::{self, Options};
+use crate::hud::run_info::HudPart;
 use crate::hud::{leaderboard, run_info};
+use crate::ui::motion::{Ease, Opacity, Tween};
+use crate::ui::shape::UiOpacity;
 use crate::locale;
 use crate::settings;
 use crate::ui::fonts::Type;
@@ -42,6 +48,11 @@ const STOPS: usize = ELEMENTS.len() + SLIDERS.len() + 1;
 
 /// The game the preview lays out around (the classic 800 x 608).
 const VIEW: Vec2 = Vec2::new(800.0, 608.0);
+/// A hidden element's opacity in the preview.
+const GHOST: f32 = 0.16;
+/// The options panel's size, UI px; it is scaled down to fit the game's place.
+const PANEL_W: f32 = 620.0;
+const PANEL_H: f32 = 600.0;
 
 /// Whether the editor is open, and the stop under the keys.
 #[derive(Resource, Debug, Default)]
@@ -50,6 +61,8 @@ pub struct Editor {
     pub at: usize,
     /// The backdrop's dim before the editor took it.
     dim: Option<f32>,
+    /// The UI scale before the editor set the HUD's own.
+    ui_before: Option<f32>,
 }
 
 impl Editor {
@@ -64,14 +77,15 @@ pub fn closed(e: Option<Res<Editor>>) -> bool {
     !e.is_some_and(|e| e.open)
 }
 
-/// The preview (backdrop and HUD columns), built for the shown elements, the UI scale and the
-/// window.
+/// The preview (backdrop and HUD columns), built for the UI scale and the window. It shows every
+/// element; [`parts`] fades the hidden ones.
 #[derive(Component, PartialEq, Clone)]
-struct Preview((Vec<bool>, u32, UVec2));
+struct Preview((u32, UVec2));
 
-/// The options in the game's place, built for the shown elements and the cursor.
+/// The options in the game's place, built for the shown elements, the cursor and the game's
+/// place (the window and the UI scale).
 #[derive(Component, PartialEq, Clone)]
-struct Panel((Vec<bool>, usize));
+struct Panel((Vec<bool>, usize, u32, UVec2));
 
 /// A clickable stop.
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
@@ -96,7 +110,7 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_activate)
         .add_systems(
             Update,
-            (keys, drag, take_backdrop, draw, sliders, super::settings_looks, run_info::show)
+            (keys, drag, take_backdrop, draw, parts, sliders, super::settings_looks, run_info::show)
                 .chain()
                 .after(super::calibrate::Systems)
                 .run_if(|e: Res<Editor>, roots: Query<(), With<Preview>>| e.open || !roots.is_empty()),
@@ -270,7 +284,8 @@ fn sample_info() -> run_info::RunInfo {
 }
 
 /// Builds the preview and the panel while open (each again when what it shows changes) and
-/// takes them down when it closes.
+/// takes them down when it closes. While open the editor lays out at the HUD's own scale (as a
+/// run does), so the sample HUD is drawn at its real size and not magnified.
 fn draw(world: &mut World) {
     let open = world.resource::<Editor>().open;
     let Some((window, dpi)) = world
@@ -282,8 +297,8 @@ fn draw(world: &mut World) {
         return;
     };
     let s = settings::get();
-    let preview_key = (shown(), s.ui_scale, window);
-    let panel_key = (shown(), world.resource::<Editor>().at);
+    let preview_key = (s.ui_scale, window);
+    let panel_key = (shown(), world.resource::<Editor>().at, s.ui_scale, window);
     let previews: Vec<(Entity, bool)> = world
         .query::<(Entity, &Preview)>()
         .iter(world)
@@ -308,9 +323,12 @@ fn draw(world: &mut World) {
         }
     }
     if !open {
+        // The screen's own scale back (its scale system waits while the editor is open).
+        if let Some(before) = world.resource_mut::<Editor>().ui_before.take() {
+            world.resource_mut::<UiScale>().0 = before;
+        }
         return;
     }
-    let ui = world.resource::<UiScale>().0.max(0.01);
     let area = Rect::new(0.0, 0.0, window.x as f32, window.y as f32);
     let l = layout::compute(
         area,
@@ -322,6 +340,14 @@ fn draw(world: &mut World) {
             integer: false,
         },
     );
+    let ui = l.content.max(0.01);
+    if world.resource::<Editor>().ui_before.is_none() {
+        let before = world.resource::<UiScale>().0;
+        world.resource_mut::<Editor>().ui_before = Some(before);
+    }
+    if (world.resource::<UiScale>().0 - ui).abs() > 1e-4 {
+        world.resource_mut::<UiScale>().0 = ui;
+    }
     // Physical px to the editor's UI px.
     let to_ui = |r: Rect| Rect {
         min: r.min / (dpi * ui),
@@ -334,6 +360,62 @@ fn draw(world: &mut World) {
     }
     if !panel_ok {
         build_panel(world, panel_key, to_ui(l.game));
+    }
+}
+
+/// Whether the editor is open: the screens' scale systems leave the UI scale to it meanwhile.
+pub fn is_open(world: &World) -> bool {
+    world.get_resource::<Editor>().is_some_and(|e| e.open)
+}
+
+/// Fades each element of the preview to its state (shown, or a ghost) and outlines the one under
+/// the pointer, or under the keys when the pointer is on none.
+#[allow(clippy::type_complexity, reason = "the preview's parts")]
+fn parts(
+    mut commands: Commands,
+    editor: Res<Editor>,
+    mode: Option<Res<crate::ui::mode::Mode>>,
+    roots: Query<(), With<Preview>>,
+    parents: Query<&ChildOf>,
+    stops: Query<(&Stop, &Hovered)>,
+    mut hud: Query<(Entity, &HudPart, Option<&mut Tween<Opacity>>, Option<&mut Outline>)>,
+) {
+    if !editor.open {
+        return;
+    }
+    let on = shown();
+    let hovered = stops.iter().find_map(|(stop, h)| match stop {
+        Stop::Element(i) if h.get() => Some(*i),
+        _ => None,
+    });
+    let lit = hovered.or((editor.at < ELEMENTS.len()).then_some(editor.at));
+    let accent = crate::ui::mode::accent(mode.as_deref());
+    for (entity, part, tween, outline) in &mut hud {
+        // Only the preview's parts: a run's own HUD may be under the pause menu.
+        if !parents.iter_ancestors(entity).any(|a| roots.contains(a)) {
+            continue;
+        }
+        let i = ELEMENTS.iter().position(|(name, ..)| *name == part.0);
+        let to = if i.is_none_or(|i| on.get(i).copied().unwrap_or(true)) { 1.0 } else { GHOST };
+        match tween {
+            Some(mut t) => t.retarget(to),
+            None => {
+                commands
+                    .entity(entity)
+                    .insert((UiOpacity(to), Tween::<Opacity>::at_rest(to, tokens::motion::PANEL, Ease::OutQuint)));
+            }
+        }
+        let want = if i.is_some() && i == lit { accent } else { Color::NONE };
+        match outline {
+            Some(mut o) => {
+                if o.color != want {
+                    o.color = want;
+                }
+            }
+            None => {
+                commands.entity(entity).insert(Outline::new(Val::Px(2.0), Val::Px(4.0), want));
+            }
+        }
     }
 }
 
@@ -364,7 +446,7 @@ fn at(r: Rect) -> Node {
 #[allow(clippy::too_many_arguments, reason = "the preview's inputs")]
 fn build_preview(
     world: &mut World,
-    key: (Vec<bool>, u32, UVec2),
+    key: (u32, UVec2),
     l: &layout::Layout,
     dpi: f32,
     ui: f32,
@@ -372,18 +454,22 @@ fn build_preview(
     backdrop: Option<Handle<crate::ui::backdrop::BackdropMaterial>>,
     fade: bool,
 ) {
-    let on = key.0.clone();
-    // The HUD's own scale against the editor's: its panels are built in HUD px and scaled.
-    let k = l.content / ui;
-    let hud_px = |r: Rect| r.width() / (dpi * l.content);
+    // The editor lays out at the HUD's own scale: HUD px are its UI px.
+    let hud_px = |r: Rect| r.width() / (dpi * ui);
     let (left, right, game) = (to_ui(l.left), to_ui(l.right), to_ui(l.game));
-    let lead_w = hud_px(l.left) * 0.92;
-    let info_w = hud_px(l.right) * 0.84;
+    // Sized and placed as `hud::place` does in a run: the leaderboard takes 92% of its column, 7%
+    // from the game (all of it in a small window); run info takes 84%, 9% from the game.
+    let small = density_small(l.density);
+    let (lcol, rcol) = (hud_px(l.left), hud_px(l.right));
+    let (lead_w, lead_gap) = if small { (lcol, 0.0) } else { (lcol * 0.92, lcol * 0.07) };
+    let (info_w, info_gap) = (rcol * 0.84, rcol * 0.09);
     let density = l.density;
     let mut live = leaderboard::Live::frozen(leaderboard::Sample::Local.entries(50), 50, leaderboard::Sample::Local.ticks(50));
     live.frozen = false;
+    // Every element, so a hidden one can stay as a ghost; a sample mod so the mod row shows.
     let look = run_info::Look {
-        show: settings::get().hud_show,
+        show: settings::HudShow::default(),
+        mods: iwbtg_sim::mods::ModSet::parse("SD").unwrap_or(iwbtg_sim::mods::ModSet::NONE),
         ..run_info::Look::default()
     };
     let mut root = world.spawn((
@@ -395,13 +481,8 @@ fn build_preview(
     ));
     if fade {
         root.insert((
-            crate::ui::shape::UiOpacity(0.0),
-            crate::ui::motion::Tween::<crate::ui::motion::Opacity>::new(
-                0.0,
-                1.0,
-                tokens::motion::SCREEN,
-                crate::ui::motion::Ease::OutQuint,
-            ),
+            UiOpacity(0.0),
+            Tween::<Opacity>::new(0.0, 1.0, tokens::motion::SCREEN, Ease::OutQuint),
         ));
     }
     root.with_children(|c| {
@@ -409,41 +490,43 @@ fn build_preview(
         if let Some(m) = backdrop {
             c.spawn((full(), bevy::ui_render::prelude::MaterialNode(m)));
         }
-        // The game's shadow and frame.
+        // The game's place: dark, framed, its corners marked like a viewfinder.
         c.spawn((
             at(game),
             BackgroundColor(tokens::black(0.55)),
             BoxShadow::new(tokens::black(0.6), Val::Px(0.0), Val::Px(0.0), Val::Px(0.0), Val::Px(60.0)),
-        ));
-        let column = |c: &mut ChildSpawner, r: Rect, hidden: bool, panel: Box<dyn FnOnce(&mut ChildSpawner) + Send + Sync>| {
+            Outline::new(Val::Px(1.0), Val::Px(0.0), tokens::white(0.08)),
+        ))
+        .with_children(|c| {
+            for (top, left) in [(true, true), (true, false), (false, true), (false, false)] {
+                c.spawn(corner(top, left));
+            }
+        });
+        let column = |c: &mut ChildSpawner, r: Rect, margin: f32, panel: Box<dyn FnOnce(&mut ChildSpawner) + Send + Sync>| {
             c.spawn(Node {
-                justify_content: JustifyContent::Center,
                 align_items: AlignItems::Center,
                 ..at(r)
             })
             .with_children(|c| {
-                if hidden {
-                    c.spawn(text(locale::text("hud_editor_hidden"), Type::barlow(13.0, 600), tokens::MUTED));
-                    return;
-                }
-                c.spawn((Node::default(), UiTransform::from_scale(Vec2::splat(k))))
-                    .with_children(|c| panel(c));
+                c.spawn(Node {
+                    margin: UiRect::left(Val::Px(margin)),
+                    ..default()
+                })
+                .with_children(|c| panel(c));
             });
         };
-        let lead_on = on.first().copied().unwrap_or(true);
         column(
             c,
             left,
-            !lead_on,
+            lcol - lead_w - lead_gap,
             Box::new(move |c: &mut ChildSpawner| {
-                c.spawn(leaderboard::build(lead_w, density, &live));
+                c.spawn((leaderboard::build(lead_w, density, &live), HudPart("leaderboard")));
             }),
         );
-        let info_hidden = !on.iter().skip(1).any(|b| *b);
         column(
             c,
             right,
-            info_hidden,
+            info_gap,
             Box::new(move |c: &mut ChildSpawner| {
                 c.spawn(run_info::build(info_w, density, look));
             }),
@@ -451,8 +534,59 @@ fn build_preview(
     });
 }
 
-fn build_panel(world: &mut World, key: (Vec<bool>, usize), game: Rect) {
-    let (on, cursor) = key.clone();
+fn density_small(d: crate::hud::layout::Density) -> bool {
+    d == crate::hud::layout::Density::Small
+}
+
+/// One corner mark of the game's place: two 2 px strokes 22 px long.
+fn corner(top: bool, left: bool) -> impl Bundle {
+    let (len, w, inset) = (22.0, 2.0, 10.0);
+    let place = |mut n: Node| {
+        if top {
+            n.top = Val::Px(inset);
+        } else {
+            n.bottom = Val::Px(inset);
+        }
+        if left {
+            n.left = Val::Px(inset);
+        } else {
+            n.right = Val::Px(inset);
+        }
+        n.position_type = PositionType::Absolute;
+        n
+    };
+    let stroke = |horizontal: bool| {
+        let mut n = Node {
+            position_type: PositionType::Absolute,
+            width: Val::Px(if horizontal { len } else { w }),
+            height: Val::Px(if horizontal { w } else { len }),
+            ..default()
+        };
+        if top {
+            n.top = Val::Px(0.0);
+        } else {
+            n.bottom = Val::Px(0.0);
+        }
+        if left {
+            n.left = Val::Px(0.0);
+        } else {
+            n.right = Val::Px(0.0);
+        }
+        (n, BackgroundColor(tokens::white(0.32)), Pickable::IGNORE)
+    };
+    (
+        place(Node {
+            width: Val::Px(len),
+            height: Val::Px(len),
+            ..default()
+        }),
+        Pickable::IGNORE,
+        children![stroke(true), stroke(false)],
+    )
+}
+
+fn build_panel(world: &mut World, key: (Vec<bool>, usize, u32, UVec2), game: Rect) {
+    let (on, cursor, ..) = key.clone();
     let s = settings::get();
     let sliders: Vec<(String, f32, String)> = SLIDERS
         .iter()
@@ -465,12 +599,13 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize), game: Rect) {
         })
         .collect();
     let accent = crate::ui::mode::accent(world.get_resource::<crate::ui::mode::Mode>());
+    // Scaled down to fit the game's place, never up (text stays sharp).
+    let fit = (game.height() / PANEL_H).min(game.width() / (PANEL_W + 40.0)).min(1.0);
     world.spawn((
         Panel(key),
         Node {
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
-            padding: UiRect::all(Val::Px(24.0)),
             ..at(game)
         },
         GlobalZIndex(71),
@@ -478,28 +613,21 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize), game: Rect) {
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             c.spawn((
                 Node {
-                    width: Val::Px(560.0),
-                    max_width: Val::Percent(100.0),
+                    width: Val::Px(PANEL_W),
+                    flex_shrink: 0.0,
                     flex_direction: FlexDirection::Column,
-                    row_gap: Val::Px(14.0),
-                    padding: UiRect::all(Val::Px(26.0)),
+                    row_gap: Val::Px(12.0),
                     ..default()
                 },
-                Shape {
-                    shear: 0.0,
-                    radius: 14.0,
-                    ..Shape::fill(tokens::CARD_SOLID.with_alpha(0.94))
-                        .with_ring(1.0, tokens::white(0.1))
-                        .with_shadow(10.0, 40.0, tokens::black(0.5))
-                },
+                UiTransform::from_scale(Vec2::splat(fit)),
             ))
             .with_children(|c| {
-                c.spawn(text(locale::text("hud_editor_title"), Type::condensed(36.0, 700).italic(), tokens::INK));
-                c.spawn(text(locale::text("hud_editor_hint"), Type::barlow(14.0, 500), tokens::MUTED));
+                c.spawn(text(locale::text("hud_editor_title"), Type::condensed(40.0, 700).italic(), tokens::INK));
                 c.spawn(section(locale::text("hud_editor_elements")));
-                // The elements, two to a line.
+                // The elements, two to a line, each a switch.
                 c.spawn(Node {
-                    flex_wrap: FlexWrap::Wrap,
+                    display: Display::Grid,
+                    grid_template_columns: RepeatedGridTrack::flex(2, 1.0),
                     column_gap: Val::Px(8.0),
                     row_gap: Val::Px(8.0),
                     ..default()
@@ -514,17 +642,27 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize), game: Rect) {
                     c.spawn(slider(k, label, *f, value, cursor == ELEMENTS.len() + k, accent));
                 }
                 c.spawn(Node {
-                    justify_content: JustifyContent::FlexEnd,
-                    margin: UiRect::top(Val::Px(6.0)),
+                    justify_content: JustifyContent::SpaceBetween,
+                    align_items: AlignItems::Center,
+                    column_gap: Val::Px(20.0),
+                    margin: UiRect::top(Val::Px(8.0)),
                     ..default()
                 })
                 .with_children(|c| {
+                    c.spawn((
+                        Node {
+                            flex_shrink: 1.0,
+                            min_width: Val::Px(0.0),
+                            ..default()
+                        },
+                        children![text(locale::text("hud_editor_hint"), Type::barlow(14.0, 500), tokens::MUTED)],
+                    ));
                     let mut done = c.spawn((
                         Stop::Done,
                         crate::ui::widgets::button_with(
                             crate::ui::widgets::ButtonKind::Primary,
                             44.0,
-                            26.0,
+                            30.0,
                             text(locale::text("hud_editor_done"), Type::PRIMARY, tokens::INK),
                         ),
                     ));
@@ -542,27 +680,42 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize), game: Rect) {
 fn section(label: &str) -> impl Bundle + use<> {
     (
         Node {
-            margin: UiRect::top(Val::Px(4.0)),
+            margin: UiRect::top(Val::Px(6.0)),
             ..default()
         },
         children![text(label, crate::ui::notice::HEADING, tokens::MUTED)],
     )
 }
 
-/// An element's switch: its name and a pill that says whether it shows.
+/// The focus mark of a stop: an accent bar on its left edge, as the settings rows have.
+fn focus_bar(on: bool, accent: Color) -> impl Bundle {
+    (
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(10.0),
+            bottom: Val::Px(10.0),
+            width: Val::Px(3.0),
+            border_radius: BorderRadius::all(Val::Px(2.0)),
+            ..default()
+        },
+        BackgroundColor(if on { accent } else { Color::NONE }),
+        Pickable::IGNORE,
+    )
+}
+
+/// An element's switch: its name and a toggle like the settings' (accent when shown).
 fn element(i: usize, label: &str, on: bool, focused: bool, accent: Color) -> impl Bundle + use<> {
-    let fill = if on { tokens::over(accent, 0.22, tokens::CARD_SOLID) } else { tokens::white(0.05) };
+    let fill = if focused { tokens::white(0.1) } else { tokens::white(0.045) };
     let label = label.to_owned();
-    let state = locale::text(if on { "hud_editor_shown" } else { "hud_editor_hidden" }).to_owned();
     (
         Button,
         Hovered::default(),
         Stop::Element(i),
         super::look(fill),
         Node {
-            width: Val::Px(250.0),
-            height: Val::Px(42.0),
-            padding: UiRect::horizontal(Val::Px(14.0)),
+            height: Val::Px(46.0),
+            padding: UiRect::horizontal(Val::Px(16.0)),
             align_items: AlignItems::Center,
             justify_content: JustifyContent::SpaceBetween,
             ..default()
@@ -570,15 +723,38 @@ fn element(i: usize, label: &str, on: bool, focused: bool, accent: Color) -> imp
         Shape {
             shear: 0.0,
             radius: 8.0,
-            ..if focused {
-                Shape::fill(fill).with_ring(2.0, Color::WHITE)
-            } else {
-                Shape::fill(fill)
-            }
+            ..Shape::fill(fill)
         },
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn(text(&label, Type::barlow(15.0, 600), if on { tokens::INK } else { tokens::MUTED }));
-            c.spawn(text(&state, Type::barlow(12.0, 700), if on { accent } else { tokens::MUTED }));
+            c.spawn(focus_bar(focused, accent));
+            c.spawn(text(&label, Type::barlow(16.0, 600), if on { tokens::INK } else { tokens::MUTED }));
+            c.spawn((
+                Node {
+                    width: Val::Px(40.0),
+                    height: Val::Px(22.0),
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Shape {
+                    shear: 0.0,
+                    radius: 11.0,
+                    ..Shape::fill(if on { accent } else { tokens::white(0.18) })
+                },
+                Pickable::IGNORE,
+                children![(
+                    Node {
+                        position_type: PositionType::Absolute,
+                        top: Val::Px(3.0),
+                        left: Val::Px(if on { 21.0 } else { 3.0 }),
+                        width: Val::Px(16.0),
+                        height: Val::Px(16.0),
+                        border_radius: BorderRadius::all(Val::Px(8.0)),
+                        ..default()
+                    },
+                    BackgroundColor(if on { Color::WHITE } else { tokens::SOFT }),
+                    Pickable::IGNORE,
+                )],
+            ));
         })),
     )
 }
@@ -589,8 +765,8 @@ fn slider(k: usize, label: &str, f: f32, value: &str, focused: bool, accent: Col
     let f = f.clamp(0.0, 1.0);
     (
         Node {
-            height: Val::Px(40.0),
-            padding: UiRect::horizontal(Val::Px(14.0)),
+            height: Val::Px(46.0),
+            padding: UiRect::horizontal(Val::Px(16.0)),
             align_items: AlignItems::Center,
             column_gap: Val::Px(16.0),
             ..default()
@@ -598,13 +774,10 @@ fn slider(k: usize, label: &str, f: f32, value: &str, focused: bool, accent: Col
         Shape {
             shear: 0.0,
             radius: 8.0,
-            ..if focused {
-                Shape::fill(tokens::white(0.06)).with_ring(2.0, Color::WHITE)
-            } else {
-                Shape::fill(tokens::white(0.03))
-            }
+            ..Shape::fill(if focused { tokens::white(0.1) } else { tokens::white(0.045) })
         },
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
+            c.spawn(focus_bar(focused, accent));
             c.spawn((
                 Node {
                     width: Val::Px(150.0),

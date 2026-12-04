@@ -143,6 +143,9 @@ id = "settings.hud-editor"
 state = { start = "menu", library = true, settings = "", hud_editor = true }
 covers = ["crates/client/src/settings_screen/hud_editor.rs", "crates/client/src/hud/*.rs"]
 test = "testkit::scenes::settings_hud_editor"
+allow.overlap = [
+    ["Text", "Press any key", "the main menu under the editor lays out at the HUD's scale; the editor covers it"],
+]
 
 [[scenes]]
 id = "select.mod-select"

@@ -233,7 +233,7 @@ impl Plugin for SelectPlugin {
                         mod_sheet::follow,
                         mod_sheet::auto_retry,
                         records,
-                        (list::looks, list::hover).chain(),
+                        (list::looks, list::hover, list::arc.after(crate::ui::motion::Motion)).chain(),
                         list::arrange,
                         list::settle,
                         list::dim,
@@ -587,7 +587,15 @@ pub(super) const MIN_WIDTH: f32 = 1720.0;
 
 /// Scales the page with the window: by its height, or by its width when the window is narrower
 /// than [`MIN_WIDTH`] at that height (`ui::fit_scale`).
-pub(super) fn scale(window: Single<&Window, With<PrimaryWindow>>, mut ui_scale: ResMut<UiScale>) {
+pub(super) fn scale(
+    window: Single<&Window, With<PrimaryWindow>>,
+    editor: Option<Res<crate::settings_screen::hud_editor::Editor>>,
+    mut ui_scale: ResMut<UiScale>,
+) {
+    // The HUD editor lays out at the HUD's own scale while it is open.
+    if editor.is_some_and(|e| e.open) {
+        return;
+    }
     let size = window.size();
     if size.x < 1.0 || size.y < 1.0 {
         return;

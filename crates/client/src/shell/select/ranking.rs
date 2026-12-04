@@ -245,21 +245,25 @@ pub(super) fn follow(
     mut labels: Query<(&TabLabel, &mut TextColor, &mut crate::ui::shape::Ink)>,
     mut lines: Query<(&TabLine, &mut BackgroundColor)>,
     mut scope_label: Query<&mut Text, With<ScopeLabel>>,
-    mut panels: Query<(Entity, &Part, &mut Visibility)>,
+    mut panels: Query<(Entity, &Part, &mut Visibility, &mut Node)>,
     mut commands: Commands,
 ) {
     let stats_changed = stats.as_ref().is_some_and(|s| s.is_changed());
-    if !tab.is_changed() && !scope.is_changed() && !sel.is_changed() && !lib.is_changed() && !mods.is_changed() && !stats_changed {
+    let mode_changed = mode.as_ref().is_some_and(|m| m.is_changed());
+    if !tab.is_changed() && !scope.is_changed() && !sel.is_changed() && !lib.is_changed() && !mods.is_changed() && !stats_changed && !mode_changed {
         return;
     }
-    let accent = tokens::ACCENT;
+    // Classic has no ranking: only Details shows, with no Ranking tab and no scope switch.
+    let classic = super::is_classic(mode.as_deref());
+    let tab = if classic { Tab::Details } else { *tab };
+    let accent = crate::ui::mode::accent(mode.as_deref());
     for (TabLabel(t), mut color, mut ink) in &mut labels {
-        let want = if *t == *tab { tokens::INK } else { tokens::MUTED };
+        let want = if *t == tab { tokens::INK } else { tokens::MUTED };
         color.0 = want;
         ink.0 = want;
     }
     for (TabLine(t), mut bg) in &mut lines {
-        bg.0 = if *t == *tab { accent } else { Color::NONE };
+        bg.0 = if *t == tab { accent } else { Color::NONE };
     }
     for mut t in &mut scope_label {
         let want = Type::barlow(14.0, 600).set(match *scope {
@@ -288,10 +292,17 @@ pub(super) fn follow(
                 .unwrap_or(Board::Empty)
         }
     };
-    for (e, part, mut vis) in &mut panels {
+    for (e, part, mut vis, mut node) in &mut panels {
         let shown = match part {
-            Part::RankingPanel => *tab == Tab::Ranking,
-            Part::DetailsPanel => *tab == Tab::Details,
+            Part::RankingPanel => tab == Tab::Ranking,
+            Part::DetailsPanel => tab == Tab::Details,
+            Part::TabButton(Tab::Ranking) | Part::ScopeButton => {
+                let want = if classic { Display::None } else { Display::Flex };
+                if node.display != want {
+                    node.display = want;
+                }
+                continue;
+            }
             _ => continue,
         };
         vis.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });

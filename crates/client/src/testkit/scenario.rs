@@ -7,7 +7,7 @@
 //! xfail = "why"                       # optional: a known bug; the run must fail until it is fixed
 //! steps = [
 //!   { press = "ArrowDown" },          # a key (KeyCode name), then the UI settles
-//!   { expect = { text = "Language" } },
+//!   { expect = { text = "Language" } },  # a shown text (not hidden, not Display::None)
 //!   { expect = { no_text = "Open scenes", screen = "Menu" } },
 //!   { resize = "800x608" },
 //!   { audit = true },                 # every layout audit (reach, fit, overlap, ...)
@@ -87,11 +87,13 @@ pub fn key(name: &str) -> Option<KeyCode> {
     })
 }
 
+/// The texts shown now: a text under `Display::None` or a hidden node is not.
 fn texts(scene: &mut Scene) -> Vec<String> {
     scene
         .snapshot()
         .nodes
         .into_iter()
+        .filter(|n| n.visible)
         .filter_map(|n| n.text)
         .collect()
 }

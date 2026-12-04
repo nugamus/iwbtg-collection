@@ -23,7 +23,7 @@ use bevy::ui::UiTargetCamera;
 use super::fonts::Type;
 use super::icons::{Icon, icon};
 use super::motion::{Ease, OffsetX, OffsetY, Opacity, Tween};
-use super::shape::{Band, Shape, Side, UiOpacity};
+use super::shape::{Shape, UiOpacity};
 use super::tokens;
 use super::widgets::text;
 use crate::locale;
@@ -182,8 +182,7 @@ const MAX_WIDTH: f32 = 340.0;
 /// the margins (`hud::layout::MIN_LEFT - 2 * MARGIN`), or it reaches over the game at 16:9
 /// and 4:3 too (#668).
 pub const MIN_WIDTH: f32 = 180.0;
-/// Room left and right of a card for its shear, UI px (a card up to 120 px tall). Its drop
-/// shadow fades out in the stack's margin.
+/// Room left and right of a card, UI px: its drop shadow fades out in it.
 const SHEAR_ROOM: f32 = 12.0;
 /// Its distance from the corner of its area, UI px.
 pub const MARGIN: f32 = 12.0;
@@ -320,9 +319,10 @@ pub fn clip(message: &str) -> String {
     }
 }
 
-/// The notice: a sheared dark card with an accent band on the left, a capital heading in the
-/// accent colour and the message under it in soft ink, wrapped to the stack's width (the leaderboard column's in a game). It slides
-/// in from the left and fades in (OutQuint, `tokens::motion::AMBIENT`).
+/// The notice (osu!'s toasts): an upright dark card, the kind's icon on a tinted tile, a capital
+/// heading in the kind's colour and the message under it in soft ink, wrapped to the stack's
+/// width (the leaderboard column's in a game); a thin bar along its bottom runs down while it
+/// holds. It slides in from its edge and fades in (OutQuint).
 fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
     let tone = kind.tone();
     let (dx, dy, seconds) = if from_right {
@@ -330,30 +330,28 @@ fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
     } else {
         (-24.0, 0.0, tokens::motion::AMBIENT)
     };
+    let upright = |fill: Color, radius: f32| Shape {
+        shear: 0.0,
+        radius,
+        ..Shape::fill(fill)
+    };
     (
         Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(4.0),
+            column_gap: Val::Px(12.0),
+            align_items: AlignItems::FlexStart,
             padding: UiRect {
-                left: Val::Px(22.0),
-                right: Val::Px(14.0),
-                top: Val::Px(10.0),
-                bottom: Val::Px(11.0),
+                left: Val::Px(12.0),
+                right: Val::Px(16.0),
+                top: Val::Px(12.0),
+                bottom: Val::Px(16.0),
             },
-            // The shear moves the bottom corners left and the top ones right by 0.1 of the
-            // height: room for them inside the stack, so the card stays out of the game.
             margin: UiRect::horizontal(Val::Px(SHEAR_ROOM)),
             ..default()
         },
         // Solid, not the card's glass: a notice can float over other UI text (#664).
-        Shape::fill(tokens::CARD_SOLID)
-            .with_band(Band {
-                side: Side::Left,
-                width: 4.0,
-                color: tone,
-                fade_to: 0.0,
-            })
-            .with_shadow(12.0, 30.0, tokens::black(0.5)),
+        upright(tokens::CARD_SOLID, 10.0)
+            .with_ring(1.0, tokens::white(0.07))
+            .with_shadow(10.0, 28.0, tokens::black(0.5)),
         UiTransform::default(),
         UiOpacity(0.0),
         Tween::<Opacity>::new(0.0, 1.0, seconds, Ease::OutQuint),
@@ -367,34 +365,51 @@ fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
         children![
             (
                 Node {
+                    width: Val::Px(34.0),
+                    height: Val::Px(34.0),
+                    flex_shrink: 0.0,
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
+                    justify_content: JustifyContent::Center,
                     ..default()
                 },
-                children![icon(kind.icon(), 16.0, tone), text(kind.heading(), HEADING, tone)],
-            ),
-            (
-                text(
-                    &clip(&kind.body(message)),
-                    Type::barlow(14.0, 500),
-                    tokens::ROW_NAME
-                ),
-                TextLayout::linebreak(LineBreak::WordOrCharacter),
+                upright(tone.with_alpha(0.16), 8.0),
+                children![icon(kind.icon(), 18.0, tone)],
             ),
             (
                 Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(3.0),
+                    flex_grow: 1.0,
+                    min_width: Val::Px(0.0),
+                    ..default()
+                },
+                children![
+                    text(kind.heading(), HEADING, tone),
+                    (
+                        text(&clip(&kind.body(message)), Type::barlow(14.0, 500), tokens::ROW_NAME),
+                        TextLayout::linebreak(LineBreak::WordOrCharacter),
+                    ),
+                ],
+            ),
+            (
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(12.0),
+                    right: Val::Px(12.0),
+                    bottom: Val::Px(6.0),
                     height: Val::Px(2.0),
                     border_radius: BorderRadius::all(Val::Px(1.0)),
                     ..default()
                 },
-                BackgroundColor(tokens::white(0.1)),
+                BackgroundColor(tokens::white(0.08)),
                 children![(
                     Node {
                         width: Val::Percent(100.0),
                         height: Val::Percent(100.0),
+                        border_radius: BorderRadius::all(Val::Px(1.0)),
                         ..default()
                     },
-                    BackgroundColor(tokens::white(0.4)),
+                    BackgroundColor(tone.with_alpha(0.7)),
                     TimeLeft,
                 )],
             ),

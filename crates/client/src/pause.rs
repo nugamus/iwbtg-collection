@@ -1190,7 +1190,8 @@ fn draw(world: &mut World) {
     }
     let board = page::Board::for_window(win);
     let scale = board.scale(win);
-    if (world.resource::<UiScale>().0 - scale).abs() > 1e-4 {
+    // The HUD editor lays out at the HUD's own scale while it is open.
+    if !crate::settings_screen::hud_editor::is_open(world) && (world.resource::<UiScale>().0 - scale).abs() > 1e-4 {
         world.resource_mut::<UiScale>().0 = scale;
     }
     let (pad, classic) = {
