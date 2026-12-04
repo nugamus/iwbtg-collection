@@ -14,6 +14,7 @@ pub mod health;
 pub mod lifecycle;
 pub mod mail;
 pub mod oidc;
+pub mod profile;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
@@ -107,6 +108,11 @@ pub fn app_with_oidc(
         .route("/reset", get(auth::reset_page).post(auth::reset_form))
         .route("/reset/code", get(auth::reset_code_page))
         .route("/reset/confirm", post(auth::reset_confirm_form))
+        // Privacy and account self-service (#69).
+        .route("/privacy", get(auth::privacy_page))
+        .route("/account", get(auth::account_page))
+        .route("/account/export", get(auth::account_export))
+        .route("/account/delete", post(auth::account_delete))
         // Browser-only Google/Discord sign-in (#158): start, callback, name, password.
         .route("/auth/oidc/{provider}", get(auth::oidc_start))
         .route("/auth/oidc/{provider}/callback", get(auth::oidc_callback))
@@ -118,6 +124,8 @@ pub fn app_with_oidc(
             "/auth/oidc/{provider}/password",
             get(auth::oidc_password_page).post(auth::oidc_password_form),
         )
+        // A public, read-only profile page (#60): Time Attack boards only.
+        .route("/u/{username}", get(profile::page))
         .route("/removals.json", get(removal::removals))
         // Creator claims (#74): request one, then the approved claimant's page controls.
         .route(

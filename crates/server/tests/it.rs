@@ -29,6 +29,9 @@ mod healthchecks;
 #[path = "auth.rs"]
 mod auth;
 
+#[path = "account.rs"]
+mod account;
+
 #[path = "oidc.rs"]
 mod oidc;
 
@@ -55,3 +58,6 @@ mod boards;
 
 #[path = "claims.rs"]
 mod claims;
+
+#[path = "profile.rs"]
+mod profile;

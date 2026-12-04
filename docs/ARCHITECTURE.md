@@ -141,10 +141,15 @@ password; absent client credentials answer 404), `GET /catalog.json` and
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
 `GET`/`PUT`/`DELETE /saves/{package_id}` (cloud saves for Classic: one opaque save per account
 and package, 64 KiB cap, 404 for a package the account has none for, an idempotent delete),
-`GET /removals.json`, creator claims (`GET`/`POST /games/{id}/claim`, `GET /creator`, and the
-approved claimant's `POST /creator/{id}` page edit, `.../approve-version` and `.../takedown`; a
-moderator decides on the admin listener and `/catalog.json` overlays `description` and
-`reuse_locked` without writing the catalog file), a Tailnet-only admin queue with TOTP, and the ranked reads
+`GET /u/{username}` (a public, read-only Time Attack profile: name, join date, games and maps
+cleared, each board's PB and deaths; deleted accounts are 404), `GET /removals.json`, creator
+claims (`GET`/`POST /games/{id}/claim`, `GET /creator`, and the approved claimant's
+`POST /creator/{id}` page edit, `.../approve-version` and `.../takedown`; a moderator decides on
+the admin listener and `/catalog.json` overlays `description` and `reuse_locked` without writing
+the catalog file), the public `GET /privacy` page, the signed-in `GET /account`,
+`GET /account/export` (a JSON attachment, `Cache-Control: no-store`, the caller's account,
+identities, sessions and run metadata but no replay bytes, password hash or session token) and
+`POST /account/delete` (CSRF-protected soft delete), a Tailnet-only admin queue with TOTP, and the ranked reads
 `GET /boards/{package_id}/{map_id}` (`sort=time|deaths`, one board per mod set and gameplay
 hash, the current one or a legacy one) and `GET /boards/{package_id}/{map_id}/versions`. A
 submitted replay is verified
@@ -154,8 +159,11 @@ committed breach list; 15 or more skips the check. A ranked online run's RNG see
 server, not the client: the server issues it signed, single-use and bound to the account, the map
 and the time. A run carrying the client's own seed (an offline run) is held pending for review
 instead of ranking at once, and seed reuse is flagged only within one player's runs (#164, #790).
-A soft-deleted account keeps its username reserved, so nobody can pose as it, but clears its email
-address, so the same person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
+Deletion sets `accounts.deleted_at`, clears the email address and removes the account's sessions,
+admin sessions, password, identities and reset rows; the account row and its runs stay, so the
+username remains reserved (nobody can pose as the former player), the boards keep the submitted
+runs and their replays, and the freed address can register again (migration `0005`).
+Deployment: `crates/server/deploy/` (Docker, compose,
 Cloudflare Tunnel). Not built yet: server-issued ranked seeds and the client's
 networking.
 

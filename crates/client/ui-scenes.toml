@@ -124,6 +124,12 @@ covers = [
 test = "testkit::scenes::card_preview"
 
 [[scenes]]
+id = "profile.overlay"
+state = { start = "menu", library = true, profile = true }
+covers = ["crates/client/src/profile/*.rs"]
+test = "testkit::scenes::profile_overlay"
+
+[[scenes]]
 id = "script-error.page"
 state = { start = "run", package = true, script_error = true }
 covers = ["crates/client/src/script_error/*.rs"]
@@ -137,6 +143,12 @@ covers = [
     "crates/client/src/settings_screen.rs",
 ]
 test = "testkit::scenes::settings_about"
+
+[[scenes]]
+id = "settings.room-check"
+state = { start = "menu", library = true }
+covers = ["crates/client/src/room_check.rs"]
+test = "testkit::scenes::settings_room_check"
 
 [[scenes]]
 id = "settings.calibrate"

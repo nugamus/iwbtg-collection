@@ -6,7 +6,7 @@ database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`.
 
 - Entry: `src/main.rs` (config, listeners), `src/lib.rs` (router), one module per area (`auth`,
   `admin`, `boards`, `catalog`, `claims`, `lifecycle`, `submissions`, `verify`, `replays`, `saves`,
-  `removal`, `rate_limit`, `mail`, `health`).
+  `profile`, `removal`, `rate_limit`, `mail`, `health`).
 - Migrations: `migrations/` (run at startup). Deployment: `deploy/` (`docker compose up -d --build`
   in that folder; secrets only in `/srv/iwbtg/*.env`).
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).
@@ -29,6 +29,16 @@ SAFE advances the revision. A NOT SAFE report appears under Engine upgrade repor
 queue and is mailed to the admin accounts when `SMTP_URL`/`MAIL_FROM` are set. Nothing exists
 above `engine_rev` 0 yet, so the trigger is inert until a second revision ships. Board
 carry-over is #930.
+
+## Profiles
+
+`GET /u/{username}` serves a public, read-only profile of one account (m5 C16): the name, join
+date, the games and maps it has cleared, each board's personal best and death count, and the deaths
+of all its verified runs. Classic is local-only and never uploaded, so the page is Time Attack
+only. It counts a run exactly as `GET /replays/{id}` serves one: `verified` with both `ticks` and
+`deaths` set, and not quarantined. A deleted or banned account is 404. The page never reads the
+email and issues no session.
+
 
 ## Replay verification
 
@@ -55,6 +65,20 @@ decided this policy; the issue route and the intake check are not built yet.
 never decoded. Each route needs a `Session` and is scoped to its account, so an unknown package
 and another account's package both answer `404`; a `DELETE` is idempotent (`204`). Requests are
 limited per `CF-Connecting-IP`; `X-Forwarded-For` is never read.
+
+## Privacy, export and deletion
+
+`GET /privacy` is public: it says what the server stores (player name, optional email, Argon2id
+password hash, 30-day sessions, linked Google/Discord subjects, submitted runs with their replay
+bytes) and that `/account` is where to export or delete. `GET /account` (a `Session`) shows the
+name, email, an export link and a CSRF-protected delete form. `GET /account/export` returns the
+caller's account, identities, sessions and run metadata as an `account-export.json` attachment
+with `Cache-Control: no-store`; replay blobs, `token_hash` and `password_hash` never leave the
+server. `POST /account/delete` (a `Session` plus the CSRF pair) sets `deleted_at`, clears the email
+and removes the account's `sessions`, `admin_sessions`, `password_credentials`, `identities` and
+`password_resets` rows. The `accounts` row and its `runs` stay: the username is reserved and the
+boards keep their entries, while the freed email can register a new account; a deleted account
+cannot sign in.
 
 ## Sign-in
 
