@@ -721,7 +721,7 @@ async fn create_session(pool: &SqlitePool, account_id: i64) -> Result<String, Au
 }
 
 /// 32 random bytes as 64 hex characters: opaque, URL- and header-safe, no base64 dependency.
-fn random_hex(bytes: usize) -> String {
+pub(crate) fn random_hex(bytes: usize) -> String {
     let mut buffer = vec![0u8; bytes];
     OsRng.fill_bytes(&mut buffer);
     buffer.iter().map(|byte| format!("{byte:02x}")).collect()
@@ -1217,7 +1217,7 @@ fn csrf_rejection(render: fn(Option<&str>, &str) -> String) -> Response {
 }
 
 /// The double-submit check: the hidden field must equal the cookie the form page set.
-fn csrf_matches(headers: &HeaderMap, submitted: &str) -> bool {
+pub(crate) fn csrf_matches(headers: &HeaderMap, submitted: &str) -> bool {
     !submitted.is_empty() && cookie_value(headers, CSRF_COOKIE).is_some_and(|cookie| cookie == submitted)
 }
 
@@ -1234,7 +1234,7 @@ fn cookie_value(headers: &HeaderMap, name: &str) -> Option<String> {
         })
 }
 
-fn csrf_cookie(token: &str) -> String {
+pub(crate) fn csrf_cookie(token: &str) -> String {
     format!("{CSRF_COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax")
 }
 
@@ -1251,7 +1251,7 @@ pub(crate) fn html_page(status: StatusCode, html: String, cookie: Option<String>
     response
 }
 
-fn page(title: &str, content: &str) -> String {
+pub(crate) fn page(title: &str, content: &str) -> String {
     format!(
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\

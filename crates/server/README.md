@@ -5,8 +5,8 @@ and the removal list. `cargo run -p iwbtg-server` listens on 127.0.0.1:8080 (`--
 database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`.
 
 - Entry: `src/main.rs` (config, listeners), `src/lib.rs` (router), one module per area (`auth`,
-  `admin`, `boards`, `catalog`, `submissions`, `verify`, `replays`, `saves`, `profile`, `removal`,
-  `rate_limit`, `mail`, `health`).
+  `admin`, `boards`, `catalog`, `claims`, `lifecycle`, `submissions`, `verify`, `replays`, `saves`,
+  `profile`, `removal`, `rate_limit`, `mail`, `health`).
 - Migrations: `migrations/` (run at startup). Deployment: `deploy/` (`docker compose up -d --build`
   in that folder; secrets only in `/srv/iwbtg/*.env`).
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).
@@ -120,6 +120,29 @@ Unbanning is a support action, run by hand on the database:
 ```sql
 UPDATE accounts SET banned_at = NULL WHERE id = ?;
 ```
+
+## Creator claims
+
+A signed-in account asks to be recognized as a game's creator with
+`GET`/`POST /games/{package_id}/claim` (an evidence note: the original game page or another
+contact). Only an id in `IWBTG_CATALOG_DIR/catalog.json` is accepted; an unknown id is 404, a
+second claim by the same account is 409 and empty evidence is 400. A moderator approves or rejects
+the claim from the admin queue (TOTP + CSRF), which is the "verified creator" check; there is no
+email verification. One claim per account and package, and at most one approved claim per package.
+
+`GET /creator` lists the signed-in account's claims. The approved claimant gets, for that game:
+
+- `POST /creator/{package_id}` — the description (plain text, at most 4,000 characters) and the
+  `reuse_locked` asset-reuse opt-out.
+- `POST /creator/{package_id}/approve-version` — records the catalog's current `version` as
+  acknowledged. It neither hides nor gates a download.
+- `POST /creator/{package_id}/takedown` — queues a request (optional reason) and mails it to
+  `IWBTG_ADMIN_EMAILS` (comma-separated) when `SMTP_URL`/`MAIL_FROM` are configured.
+
+Every write records the account and the time. The description and `reuse_locked` are the server
+half of `/catalog.json`: they are joined from `game_pages` when the catalog is served and never
+written to the file on disk. Anyone other than the approved claimant gets 403, including a
+pending claimant. The signed removal list stays `GET /removals.json`.
 
 ## Admin access
 

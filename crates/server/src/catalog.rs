@@ -28,6 +28,7 @@ use axum::body::Body;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use serde_json::Value;
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
@@ -47,8 +48,9 @@ pub const CATALOG_CACHE: &str = "public, max-age=60";
 
 /// `GET /catalog.json` (docs/ARCHITECTURE.md, Game downloads).
 ///
-/// The file is the package half. The server half (`port_status`, `fidelity`) is joined in by
-/// game `id` here, never written back: a republish replaces the whole file (#62).
+/// The file is the package half. The server half — `port_status` and `fidelity` (#62), and the
+/// claimed creator's `description` and `reuse_locked` (#74) — is joined in by game `id` here,
+/// never written back: a republish replaces the whole file.
 pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCode> {
     let dir = state.catalog_dir.as_ref().ok_or(StatusCode::NOT_FOUND)?;
     let bytes = fs::read(dir.join(CATALOG_FILE))
@@ -62,6 +64,18 @@ pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCo
     crate::lifecycle::overlay(&state.pool, &mut value).await;
     let bytes = serde_json::to_vec(&value).unwrap_or(bytes);
     Ok(cached("application/json", CATALOG_CACHE, bytes))
+}
+
+/// The catalog's entry for `package_id`, if the folder holds a catalog that names it (#74).
+pub(crate) async fn entry(dir: &Path, package_id: &str) -> Option<Value> {
+    let text = fs::read_to_string(dir.join(CATALOG_FILE)).await.ok()?;
+    let catalog: Value = serde_json::from_str(&text).ok()?;
+    catalog
+        .get("files")?
+        .as_array()?
+        .iter()
+        .find(|entry| entry.get("id").and_then(Value::as_str) == Some(package_id))
+        .cloned()
 }
 
 /// `GET /files/<sha256>[.<ext>]` (docs/ARCHITECTURE.md, Game downloads).
