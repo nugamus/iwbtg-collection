@@ -132,7 +132,10 @@ code + PKCE, `state` and `nonce`; a first sign-in picks a player name and may se
 password; absent client credentials answer 404), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
-`GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
+`GET /removals.json`, a Tailnet-only admin queue with TOTP, and the ranked reads
+`GET /boards/{package_id}/{map_id}` (`sort=time|deaths`, one board per mod set and gameplay
+hash, the current one or a legacy one) and `GET /boards/{package_id}/{map_id}/versions`. A
+submitted replay is verified
 by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
 never in the server process. A password needs 15 characters, or 8-14 when it is not in the
 committed breach list; 15 or more skips the check. A ranked online run's RNG seed comes from the
@@ -141,7 +144,7 @@ and the time. A run carrying the client's own seed (an offline run) is held pend
 instead of ranking at once, and seed reuse is flagged only within one player's runs (#164, #790).
 A soft-deleted account keeps its username reserved, so nobody can pose as it, but clears its email
 address, so the same person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
-Cloudflare Tunnel). Not built yet: board reads, server-issued ranked seeds and the client's
+Cloudflare Tunnel). Not built yet: server-issued ranked seeds and the client's
 networking.
 
 ## CLI (`iwbtg`)
