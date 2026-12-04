@@ -394,6 +394,34 @@ impl Scene {
         self.app.update();
     }
 
+    /// Clicks the nearest `Button` above the laid-out text containing `text`, as a pointer click
+    /// on that text does.
+    pub fn click(&mut self, text: &str) -> Result<(), String> {
+        self.ensure_ready();
+        let button = {
+            let world = self.app.world_mut();
+            let mut q = world.query::<(Entity, &Text)>();
+            let start = q
+                .iter(world)
+                .find(|(_, t)| t.0.contains(text))
+                .map(|(e, _)| e)
+                .ok_or_else(|| format!("no text contains `{text}`"))?;
+            let mut at = Some(start);
+            let mut found = None;
+            while let Some(e) = at {
+                if world.get::<Button>(e).is_some() {
+                    found = Some(e);
+                    break;
+                }
+                at = world.get::<ChildOf>(e).map(|c| c.0);
+            }
+            found.ok_or_else(|| format!("`{text}` is not inside a button"))?
+        };
+        self.app.world_mut().trigger(Activate { entity: button });
+        self.app.update();
+        Ok(())
+    }
+
     /// Resizes the fake window; the next frames lay the UI out at the new size.
     pub fn resize(&mut self, size: UVec2) {
         self.size = size;

@@ -7,6 +7,7 @@
 //! xfail = "why"                       # optional: a known bug; the run must fail until it is fixed
 //! steps = [
 //!   { press = "ArrowDown" },          # a key (KeyCode name), then the UI settles
+//!   { click = "English" },            # click the control whose text contains this
 //!   { expect = { text = "Language" } },
 //!   { expect = { no_text = "Open scenes", screen = "Menu" } },
 //!   { resize = "800x608" },
@@ -41,6 +42,8 @@ pub struct Scenario {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Step {
     Press(String),
+    /// Clicks the control whose laid-out text contains this, as a pointer click does.
+    Click(String),
     Settle(bool),
     Frames(usize),
     Resize(String),
@@ -114,6 +117,10 @@ fn step(scene: &mut Scene, step: &Step) -> Result<(), String> {
         Step::Press(name) => {
             let code = key(name).ok_or_else(|| format!("unknown key `{name}` (testkit::scenario::key)"))?;
             scene.press(code);
+            scene.settle();
+        }
+        Step::Click(text) => {
+            scene.click(text)?;
             scene.settle();
         }
         Step::Settle(_) => scene.settle(),
