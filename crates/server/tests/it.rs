@@ -47,5 +47,8 @@ mod saves;
 #[path = "verify.rs"]
 mod verify;
 
+#[path = "lifecycle.rs"]
+mod lifecycle;
+
 #[path = "boards.rs"]
 mod boards;
