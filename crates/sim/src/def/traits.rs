@@ -138,7 +138,7 @@ traits_table! {
     World: "world", Controller, ClassMask::NONE, [], &["mute", "clear_switches_on_room_end"], crate::builtins::world::event_set, crate::builtins::world::param_specs, crate::builtins::world::init_state, crate::builtins::world::on_event;
     Kid: "kid", Kid, ClassMask::KID, [], &[], no_events, no_params, stateless, crate::kid::on_event;
     KidBullet: "kid_bullet", Mover, ClassMask::KID_BULLET, [], &["block_check"], crate::builtins::kid_bullet::event_set, crate::builtins::kid_bullet::param_specs, crate::builtins::kid_bullet::init_state, crate::builtins::kid_bullet::on_event;
-    Blood: "blood", Emitter, ClassMask::BLOOD, [], &["sticks"], crate::builtins::blood::event_set, crate::builtins::blood::param_specs, crate::builtins::blood::init_state, crate::builtins::blood::on_event;
+    Blood: "blood", Emitter, ClassMask::BLOOD, [], &["stops_on", "sticks", "outside_room_destroys"], crate::builtins::blood::event_set, crate::builtins::blood::param_specs, crate::builtins::blood::init_state, crate::builtins::blood::on_event;
     BloodEmitter: "blood_emitter", Emitter, ClassMask::NONE, [], &["mode", "destroyed_by_restart"], crate::builtins::blood_emitter::event_set, crate::builtins::blood_emitter::param_specs, crate::builtins::blood_emitter::init_state, crate::builtins::blood_emitter::on_event;
     GameOver: "game_over", Overlay, ClassMask::NONE, [], &[], crate::builtins::game_over::event_set, crate::builtins::game_over::param_specs, crate::builtins::game_over::init_state, crate::builtins::game_over::on_event;
     Bow: "bow", Overlay, ClassMask::BOW, [], &[], crate::builtins::bow::event_set, crate::builtins::bow::param_specs, crate::builtins::bow::init_state, crate::builtins::bow::on_event;
@@ -331,7 +331,12 @@ mod tests {
             ),
             (Builtin::Kid, ClassMask::KID, &[], &[]),
             (Builtin::KidBullet, ClassMask::KID_BULLET, &[], &["block_check"]),
-            (Builtin::Blood, ClassMask::BLOOD, &[], &["sticks"]),
+            (
+                Builtin::Blood,
+                ClassMask::BLOOD,
+                &[],
+                &["stops_on", "sticks", "outside_room_destroys"],
+            ),
             (
                 Builtin::BloodEmitter,
                 ClassMask::NONE,

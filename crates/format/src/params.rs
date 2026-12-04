@@ -21,7 +21,7 @@
 use std::collections::BTreeSet;
 
 use iwbtg_sim::builtins::{self, ParamSpec, ParamType};
-use iwbtg_sim::def::{Builtin, GameDef, KindDef, KindId, ParamValue, Params};
+use iwbtg_sim::def::{Builtin, ClassMask, GameDef, KindDef, KindId, ParamValue, Params};
 
 use crate::diag::{Diagnostic, Severity};
 
@@ -53,9 +53,15 @@ fn type_problem(spec: &ParamSpec, value: &ParamValue) -> Option<String> {
 fn problem(name: &str, ty: ParamType, value: &ParamValue) -> Option<String> {
     let wrong = |want: &str| Some(format!("param `{name}` must be {want}"));
     match (ty, value) {
-        (ParamType::List(_), ParamValue::List(items)) if items.is_empty() => Some(format!(
-            "param `{name}` is an empty list; give at least one value or leave it out"
-        )),
+        // An empty class list is "stop on no class" (blood `stops_on`); another list must give
+        // at least one value.
+        (ParamType::List(inner), ParamValue::List(items))
+            if items.is_empty() && !matches!(*inner, ParamType::Class) =>
+        {
+            Some(format!(
+                "param `{name}` is an empty list; give at least one value or leave it out"
+            ))
+        }
         (ParamType::List(inner), ParamValue::List(items)) => {
             items.iter().find_map(|v| problem(name, *inner, v))
         }
@@ -67,6 +73,9 @@ fn problem(name: &str, ty: ParamType, value: &ParamValue) -> Option<String> {
         | (ParamType::Sound, ParamValue::Sound(_))
         | (ParamType::Particles, ParamValue::Particles(_))
         | (ParamType::Text, ParamValue::Str(_)) => None,
+        (ParamType::Class, ParamValue::Str(s)) => ClassMask::from_name(s)
+            .is_none()
+            .then(|| format!("param `{name}` is `{s}`; it must be a class name")),
         // A reference the loader could not resolve is already an error of its own.
         (ParamType::Room | ParamType::Kind | ParamType::Sound | ParamType::Particles, ParamValue::Str(_)) => {
             None
@@ -89,6 +98,7 @@ fn problem(name: &str, ty: ParamType, value: &ParamValue) -> Option<String> {
         (ParamType::Sound, _) => wrong("a sound"),
         (ParamType::Text, _) => wrong("text"),
         (ParamType::Particles, _) => wrong("a particles/<id> file"),
+        (ParamType::Class, _) => wrong("a class name"),
     }
 }
 
@@ -283,5 +293,35 @@ pub fn check(def: &GameDef, trace: bool, diags: &mut Vec<Diagnostic>) {
                 );
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// #1956: a class list takes class names, and an empty one means "none". Another list kind
+    /// still rejects an empty list.
+    #[test]
+    fn class_lists_validate_and_may_be_empty() {
+        let ty = ParamType::List(&ParamType::Class);
+        let name = |s: &str| ParamValue::Str(s.to_owned());
+        assert_eq!(problem("stops_on", ty, &ParamValue::List(Vec::new())), None);
+        assert_eq!(problem("stops_on", ty, &name("block")), None);
+        assert_eq!(
+            problem("stops_on", ty, &ParamValue::List(vec![name("fake_block")])),
+            None
+        );
+        assert!(problem("stops_on", ty, &ParamValue::List(vec![name("nope")])).is_some());
+        assert!(problem("stops_on", ty, &ParamValue::Bool(true)).is_some());
+        assert!(
+            problem(
+                "system",
+                ParamType::List(&ParamType::Particles),
+                &ParamValue::List(Vec::new())
+            )
+            .is_some(),
+            "only class lists may be empty"
+        );
     }
 }
