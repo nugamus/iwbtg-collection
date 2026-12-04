@@ -249,11 +249,14 @@ fn a5() -> PhysicsProfile {
 }
 
 /// Xia engine, reference game keep-celebrating-for-xia (kid/xia.md): the `grav` sign flip, the
-/// vine flags computed before the jump code, a suicide press in the Step, edge and killer tests in
-/// the End Step, water 3, the flipped platform rule. Slide blocks, slip and slopes are not in the
-/// reference game's rooms (tier 3).
+/// vine flags computed before the jump code, the slide block and slope Step rows (C-045, C-050),
+/// a suicide press in the Step, edge and killer tests in the End Step, water 3, the flipped
+/// platform rule. No reference room places a slide block or a slope.
 fn c() -> PhysicsProfile {
     let mut p = a1();
+    p.ice.model = IceModel::Slip; // C-040: a slip block 1 px below, read from it
+    p.ice.probe = Real::ONE;
+    p.ice.read = Real::ONE;
     p.ice.clamp = true; // slip is clamped to the run speed
     p.events.create = vec![
         common(C::CreateDefaults),
@@ -264,12 +267,14 @@ fn c() -> PhysicsProfile {
         KidAction::C(CAction::VineProbe),
         common(C::Walk),
         common(C::AirSprite),
+        KidAction::C(CAction::SlideBlock),
         common(C::FallCap),
         common(C::Shoot),
         common(C::Jump),
         common(C::Release),
         KidAction::C(CAction::SuicidePress),
         common(C::Vines),
+        KidAction::C(CAction::SlopeC),
     ];
     p.events.end_step = vec![KidAction::B(BAction::KillerCheck)];
     p.events.boundary = BoundaryModel::EndStepOrigin;
@@ -290,7 +295,8 @@ fn c() -> PhysicsProfile {
             run: KidCollisionRun::Platform(PlatformRun::PlatformStandard),
         },
     ];
-    p.jump.ground_classes = ClassMask::BLOCK | ClassMask::WATER1;
+    p.jump.ground_classes =
+        ClassMask::BLOCK | ClassMask::WATER1 | ClassMask::SLIP | ClassMask::SLOPE | ClassMask::SLOPE_MIRROR;
     p.jump.ground_also = vec![GroundAlso::PlatformFlag];
     p.jump.ground_sets_djump = true;
     p.jump.water_air = WaterAir::Water3Keeps;

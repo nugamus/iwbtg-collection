@@ -43,6 +43,7 @@ const SPECS: &[ParamSpec] = &[
     legacy(flag("kid_collides"), &["rely-the-needle-4-2"], None, 1269),
     flag("blood_sticks"),
     real("slip"),
+    real("slide"),
     legacy(
         flag("visual_spawns_collider"),
         &["rely-the-needle-4-2"],
@@ -74,6 +75,9 @@ pub struct BlockState {
     /// Slip value: 0 is not ice (LT, RBF 0.2, KOT 0.4). The kid's ice action reads it through
     /// [`slip_of`].
     pub slip: Real,
+    /// Slide value (`h`, the slide block's own speed): the kid's `slide_block` action adds it to
+    /// `hspeed`; 0 is not a slide block. Read through [`slide_of`].
+    pub slide: Real,
     /// Blood sticks to this block (default true); `blood` reads it through [`blood_sticks`].
     pub blood_sticks: bool,
     /// The kind Create spawns at the block's position, when `visual_spawns_collider`.
@@ -123,6 +127,7 @@ pub fn init_state(params: &Params) -> Result<BuiltinState, ParamError> {
         visible: param_bool(params, "visible")?,
         depth: param_real(params, "depth")?,
         slip: param_real(params, "slip")?.unwrap_or(Real::ZERO),
+        slide: param_real(params, "slide")?.unwrap_or(Real::ZERO),
         blood_sticks: param_bool(params, "blood_sticks")?.unwrap_or(true),
         collider: if spawns { collider } else { None },
     }))
@@ -200,6 +205,15 @@ fn step_proximity_frame(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
 pub fn slip_of(w: &World, id: InstId) -> Real {
     match w.get(id).map(|i| &i.state) {
         Some(crate::world::KindState::Builtin(BuiltinState::Block(s))) => s.slip,
+        _ => Real::ZERO,
+    }
+}
+
+/// The slide value of a block (0 for anything else): what the kid's `slide_block` action adds to
+/// `hspeed`.
+pub fn slide_of(w: &World, id: InstId) -> Real {
+    match w.get(id).map(|i| &i.state) {
+        Some(crate::world::KindState::Builtin(BuiltinState::Block(s))) => s.slide,
         _ => Real::ZERO,
     }
 }
