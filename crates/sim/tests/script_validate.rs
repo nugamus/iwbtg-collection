@@ -9,6 +9,8 @@ fn run(source: &str) -> Vec<Issue> {
     let room = b.room(RoomDef::new("room", 320, 240));
     b.kind(KindDef::new("orb", Builtin::Block));
     b.start_room(room);
+    let spr = b.sprite_rect((8, 8), (0, 0));
+    b.name_sprite(spr, "spr");
     let mut def = b.build().expect("def");
     def.scripts.push(ScriptDef {
         name: "scripts/t.rhai".into(),
@@ -177,6 +179,20 @@ fn string_literals_must_resolve() {
     assert!(has(&i, Severity::Error, "unknown kind \"nope\""), "{i:#?}");
     let i = run("fn step() { instance_change(this, \"ghost\", true); }");
     assert!(has(&i, Severity::Error, "unknown kind \"ghost\""), "{i:#?}");
+    // A literal `sprite_index`, written directly or in an `instance_create` map, is a load error;
+    // `()` and a computed value keep the run-time check.
+    let i = run("fn step() { this.sprite_index = \"nope\"; }");
+    assert!(has(&i, Severity::Error, "unknown sprite \"nope\""), "{i:#?}");
+    let e = i.iter().find(|e| e.message.contains("unknown sprite")).unwrap();
+    assert_eq!((e.line, e.column), (1, 33), "{e:#?}");
+    let i = run("fn step() { instance_create(\"orb\", 1.0, 2.0, #{ sprite_index: \"nope\" }); }");
+    assert!(has(&i, Severity::Error, "unknown sprite \"nope\""), "{i:#?}");
+    let e = i.iter().find(|e| e.message.contains("unknown sprite")).unwrap();
+    assert_eq!((e.line, e.column), (1, 63), "{e:#?}");
+    clean("fn step() { this.sprite_index = \"spr\"; }");
+    clean("fn step() { instance_create(\"orb\", 1.0, 2.0, #{ sprite_index: \"spr\" }); }");
+    clean("fn step() { this.sprite_index = (); }");
+    clean("fn step() { let s = \"nope\"; this.sprite_index = s; }");
 }
 
 #[test]

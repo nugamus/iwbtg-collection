@@ -343,6 +343,8 @@ pub enum Names {
     Path,
     /// A timeline id.
     Timeline,
+    /// A sprite id.
+    Sprite,
     /// A collision query target: a role (named class), `"all"` or a kind (`script::collide`).
     Target,
 }
@@ -387,6 +389,7 @@ pub fn resolves(def: &GameDef, what: Names, name: &str) -> bool {
         Names::Room => def.rooms.iter().any(|r| r.name == name),
         Names::Path => def.paths.iter().any(|p| p.name == name),
         Names::Timeline => def.timelines.iter().any(|t| t.name == name),
+        Names::Sprite => def.sprite_by_name(name).is_some(),
         Names::Target => super::collide::resolves(def, name),
     }
 }
@@ -399,6 +402,7 @@ impl Names {
             Names::Room => "room",
             Names::Path => "path",
             Names::Timeline => "timeline",
+            Names::Sprite => "sprite",
             Names::Target => "role or kind",
         }
     }
@@ -645,6 +649,12 @@ fn check_script(
         }
         true
     });
+    // A string literal `sprite_index` in an `instance_create` map names a package sprite.
+    for (pos, s) in &tokens.sprite_literals {
+        if !resolves(def, Names::Sprite, s) {
+            cx.unknown_name(*pos, Names::Sprite, s);
+        }
+    }
     for (pos, what) in tokens.float_cases {
         cx.error(
             pos,
@@ -664,6 +674,9 @@ struct Tokens {
     fn_pos: BTreeMap<String, Position>,
     /// Float literals in the case position of a `switch`.
     float_cases: Vec<(Position, String)>,
+    /// `sprite_index: "spr"` entries of an object map (`#{ ... }`), with the literal's position.
+    /// The AST folds a constant map into one value, losing it, so this reads the tokens.
+    sprite_literals: Vec<(Position, String)>,
 }
 
 /// One open `switch` block while scanning.
@@ -681,8 +694,13 @@ fn scan_tokens(iws: &Iws, source: &str) -> Tokens {
     let mut out = Tokens {
         fn_pos: BTreeMap::new(),
         float_cases: Vec::new(),
+        sprite_literals: Vec::new(),
     };
     let mut depth = 0usize;
+    // A `sprite_index` map key was seen; the next token should be its `:`.
+    let mut after_sprite_key = false;
+    // A `sprite_index:` key was seen; the next token is its value.
+    let mut expect_sprite_value = false;
     let mut frames: Vec<SwitchFrame> = Vec::new();
     // The bracket depth of a `switch` keyword whose block has not opened yet.
     let mut pending_switch: Option<usize> = None;
@@ -690,6 +708,20 @@ fn scan_tokens(iws: &Iws, source: &str) -> Tokens {
     for (tok, pos) in stream {
         if matches!(tok, Token::EOF) {
             break;
+        }
+        if expect_sprite_value {
+            expect_sprite_value = false;
+            if let Token::StringConstant(s) = &tok {
+                out.sprite_literals.push((pos, s.to_string()));
+            }
+        } else if after_sprite_key {
+            after_sprite_key = false;
+            expect_sprite_value = matches!(tok, Token::Colon);
+        }
+        if let Token::Identifier(name) = &tok
+            && name.as_str() == "sprite_index"
+        {
+            after_sprite_key = true;
         }
         if after_fn {
             if let Token::Identifier(name) = &tok {
@@ -898,6 +930,15 @@ fn check_node(cx: &mut Ctx, node: &ASTNode) {
             check_condition(cx, &f.expr);
         }
         _ => {}
+    }
+    // A literal `this.sprite_index = "spr"` names a package sprite; a computed value or `()`
+    // is still checked when it runs (`inst.rs`).
+    if let ASTNode::Stmt(Stmt::Assignment(a)) = node
+        && last_property(&a.1.lhs) == Some("sprite_index")
+        && let Expr::StringConstant(s, p) = &a.1.rhs
+        && !resolves(cx.def, Names::Sprite, s)
+    {
+        cx.unknown_name(*p, Names::Sprite, s);
     }
     if let ASTNode::Expr(e) = node {
         check_name_compare(cx, e);
