@@ -754,7 +754,7 @@ mod tests {
         renamed.previous_ids = vec![old.clone()];
 
         // The shelf finds the save under the old id; without it, the renamed game looks new.
-        assert!(has_save_in(&store, "renamed_game", &[old.clone()]));
+        assert!(has_save_in(&store, "renamed_game", std::slice::from_ref(&old)));
         assert!(!has_save_in(&store, "renamed_game", &[]));
 
         // Practice and Classic both read slot 1 through the same lookup: it resumes there.
