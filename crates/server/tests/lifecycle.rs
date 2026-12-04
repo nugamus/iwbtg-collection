@@ -606,6 +606,78 @@ async fn the_status_action_is_gated_and_records_who_and_when() {
     assert!(set_at.is_some(), "the action records when it happened");
 }
 
+/// Ranked needs proven fidelity with a verified clear; beta and loved take any fidelity (#2055).
+#[tokio::test]
+async fn ranked_needs_proven_fidelity_and_a_verified_clear() {
+    let fixture = admin_fixture("status-ranked-gate").await;
+    let (session, admin_cookie) = unlocked(&fixture).await;
+    let (_, headers, html) = get(
+        &fixture.admin,
+        "/",
+        &[(SESSION, &session), (ADMIN_COOKIE, &admin_cookie)],
+    )
+    .await;
+    let token = csrf(&html);
+    let csrf_cookie = cookie(&headers, ADMIN_CSRF).expect("the CSRF cookie");
+    assert!(
+        html.contains("Ranked requires fidelity proven and at least one verified clear"),
+        "the form does not name the Ranked requirement"
+    );
+
+    let cookies = [
+        (SESSION, session.as_str()),
+        (ADMIN_COOKIE, admin_cookie.as_str()),
+        (ADMIN_CSRF, csrf_cookie.as_str()),
+    ];
+    let refused = [
+        ("no fidelity", vec![("status", "ranked")]),
+        (
+            "unproven",
+            vec![
+                ("status", "ranked"),
+                ("fidelity_state", "unproven"),
+                ("trace_cases", "12"),
+                ("verified_clears", "1"),
+            ],
+        ),
+        (
+            "no verified clear",
+            vec![
+                ("status", "ranked"),
+                ("fidelity_state", "proven"),
+                ("trace_cases", "12"),
+                ("verified_clears", "0"),
+            ],
+        ),
+    ];
+    for (case, mut form) in refused {
+        form.push(("csrf", token.as_str()));
+        let (status, _, _) = post_form(&fixture.admin, "/status/demo", &cookies, &form).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "ranked accepted: {case}");
+    }
+    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM port_status")
+        .fetch_one(&fixture.pool)
+        .await
+        .expect("count statuses");
+    assert_eq!(count, 0, "a refused ranked status was stored");
+
+    for (status_value, fidelity) in [("beta", None), ("loved", Some("unproven"))] {
+        let mut form = vec![("status", status_value)];
+        if let Some(state) = fidelity {
+            form.push(("fidelity_state", state));
+        }
+        form.push(("csrf", token.as_str()));
+        let (code, _, _) = post_form(&fixture.admin, "/status/demo", &cookies, &form).await;
+        assert_eq!(code, StatusCode::SEE_OTHER, "{status_value} was refused");
+    }
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT status, fidelity_state FROM port_status WHERE package_id = 'demo'")
+            .fetch_one(&fixture.pool)
+            .await
+            .expect("the status row");
+    assert_eq!(row, ("loved".to_owned(), Some("unproven".to_owned())));
+}
+
 /// A value outside the three statuses is refused with 400 and stores nothing (#62).
 #[tokio::test]
 async fn an_unknown_status_is_refused() {
