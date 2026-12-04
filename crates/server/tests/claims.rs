@@ -110,8 +110,18 @@ async fn sign_in(public: &Router, ip: &str, username: &str) -> String {
         )
         .await
         .expect("router must answer");
-    assert_eq!(response.status(), StatusCode::OK);
-    support::set_cookie(response.headers(), SESSION).expect("the session cookie")
+    let status = response.status();
+    let headers = response.headers().clone();
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("read the body");
+    assert_eq!(
+        status,
+        StatusCode::OK,
+        "sign-in as {username} failed: {}",
+        String::from_utf8_lossy(&body)
+    );
+    support::set_cookie(&headers, SESSION).expect("the session cookie")
 }
 
 fn cookies(pairs: &[(&str, &str)]) -> String {
@@ -265,6 +275,7 @@ async fn count(pool: &SqlitePool, sql: &'static str) -> i64 {
 #[tokio::test]
 async fn a_claim_needs_a_published_game_and_evidence() {
     let fixture = fixture("claims-validate").await;
+    let _player = register(&fixture.public, "203.0.113.2", "Player").await;
     let session = sign_in(&fixture.public, "203.0.113.2", "Player").await;
 
     // An id absent from the catalog, or no catalog at all, is 404.
