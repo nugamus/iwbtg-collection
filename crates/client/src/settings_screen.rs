@@ -88,6 +88,8 @@ pub enum Id {
     Updates,
     /// The first-launch notice (m5 B2, #73).
     About,
+    /// The owner's room check (`room_check.rs`): developer mode only.
+    RoomCheck,
     Display,
     WindowSize,
     FrameLimit,
@@ -153,12 +155,13 @@ pub struct Row {
 impl Id {
     /// The rows, in order. The UI scale and the background dim are in the HUD editor, where
     /// their effect shows around a run (`hud_editor.rs`).
-    pub const ALL: [Id; 15] = [
+    pub const ALL: [Id; 16] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
         Id::Updates,
         Id::About,
+        Id::RoomCheck,
         Id::Display,
         Id::WindowSize,
         Id::FrameLimit,
@@ -173,7 +176,9 @@ impl Id {
 
     fn section(self) -> Section {
         match self {
-            Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates | Id::About => Section::General,
+            Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates | Id::About | Id::RoomCheck => {
+                Section::General
+            }
             Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackgroundDim | Id::UiScale => {
                 Section::Graphics
             }
@@ -191,6 +196,7 @@ impl Id {
             Id::UpdateChannel => ("set_update_channel", "set_update_channel_desc"),
             Id::Updates => ("set_updates", ""),
             Id::About => ("set_about", "set_about_desc"),
+            Id::RoomCheck => ("room_check_title", "room_check_desc"),
             Id::Display => ("set_display", "set_display_desc"),
             Id::WindowSize => ("set_window_size", "set_window_size_desc"),
             Id::FrameLimit => ("set_frame_limit", "set_frame_limit_desc"),
@@ -244,6 +250,11 @@ impl Id {
             Id::About => Kind::Action {
                 value: String::new(),
                 button: locale::text("set_about_show").to_owned(),
+            },
+            Id::RoomCheck => Kind::Action {
+                value: std::env::var(crate::room_check::GAMES_VAR)
+                    .unwrap_or_else(|_| locale::text("room_check_no_dir").to_owned()),
+                button: locale::text("room_check_open").to_owned(),
             },
             Id::Display => Kind::Chips {
                 options: names(&["set_windowed", "set_fullscreen", "set_exclusive"]),
@@ -333,6 +344,7 @@ impl Id {
     /// Whether this build shows the row: the browser has no updater.
     fn available(self) -> bool {
         !(cfg!(target_arch = "wasm32") && matches!(self, Id::UpdateChannel | Id::Updates))
+            && (self != Id::RoomCheck || crate::room_check::enabled())
     }
 }
 
@@ -482,7 +494,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::HudElements => {}
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::Binding(_) | Id::Updates | Id::About => {}
+        Id::ProfileName | Id::AudioOffset | Id::Binding(_) | Id::Updates | Id::About | Id::RoomCheck => {}
     }
     s
 }
@@ -547,9 +559,14 @@ impl Overlay {
     }
 }
 
-/// Whether the overlay is closed (other screens' keys wait while it or the About page is open).
-pub fn closed(o: Option<Res<Overlay>>, about: Option<Res<about::About>>) -> bool {
-    !o.is_some_and(|o| o.open) && about::closed(about)
+/// Whether the overlay is closed (other screens' keys wait while it, the About page or the
+/// room check is open).
+pub fn closed(
+    o: Option<Res<Overlay>>,
+    about: Option<Res<about::About>>,
+    room_check: Option<Res<crate::room_check::RoomCheck>>,
+) -> bool {
+    !o.is_some_and(|o| o.open) && about::closed(about) && crate::room_check::closed(room_check)
 }
 
 /// The toolbar's gear opens it.
@@ -1203,6 +1220,7 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
         Id::UpdateChannel => crate::updater::check_now(world),
         Id::Updates => crate::updater::press(world),
         Id::About => about::open(world),
+        Id::RoomCheck => crate::room_check::open(world),
         Id::AudioOffset => {
             if let Some(mut c) = world.get_resource_mut::<calibrate::Calibrate>() {
                 c.open();
@@ -2593,7 +2611,9 @@ mod tests {
     #[test]
     fn the_search_keeps_matching_rows() {
         let s = settings::Settings::default();
-        assert_eq!(rows(&s, "").len(), Id::ALL.len() + BINDING_ROWS as usize);
+        // The room check row shows only in developer mode, which tests never turn on.
+        assert_eq!(rows(&s, "").len(), Id::ALL.len() - 1 + BINDING_ROWS as usize);
+        assert!(rows(&s, "").iter().all(|r| r.id != Id::RoomCheck));
         let hud = rows(&s, "blurred");
         assert!(
             hud.iter().any(|r| r.id == Id::HudElements),

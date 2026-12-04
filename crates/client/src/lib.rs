@@ -79,6 +79,7 @@ client_modules! {
     script_error,
     updater,
     settings_screen,
+    room_check,
 }
 
 /// The native entry point: parses the command line and runs the client.
