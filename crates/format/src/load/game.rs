@@ -42,7 +42,7 @@ impl<'a> Loader<'a> {
                     .map(Requirement::EnterRoom),
                 ("global", _, Some(name)) => Some(Requirement::Global {
                     name: name.get_ref().clone(),
-                    index: r.index.as_ref().map(|i| *i.get_ref() as usize),
+                    index: r.index.as_ref().and_then(|i| usize::try_from(*i.get_ref()).ok()),
                 }),
                 // Validation reports the shape; a malformed entry leaves the chain out.
                 _ => None,
