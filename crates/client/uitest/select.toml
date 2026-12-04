@@ -1,0 +1,7 @@
+# Game select lays out at 16:9, 5:4, 16:10 and 4:3: the hero, the list and the
+# footer bar stay apart (the list ends above the bar, the wedge ends where the list begins).
+scene = "select.time-attack"
+sizes = ["1920x1080", "1280x1024", "1440x900", "1024x768"]
+steps = [
+  { audit = true },
+]

@@ -30,10 +30,10 @@ const SHADER: Handle<Shader> = uuid_handle!("2d7e4c1a-6b0f-4a39-8e52-9c1d3f7a5b6
 
 /// Dim per screen (`Backdrop.dc.html`, the mockups): how much of #05060a covers the art.
 pub mod dim {
-    pub const SELECT: f32 = 0.38;
-    pub const LOADING: f32 = 0.55;
+    pub const SELECT: f32 = 0.28;
+    pub const LOADING: f32 = 0.45;
     pub const GAMEPLAY: f32 = 0.45;
-    pub const RESULTS: f32 = 0.62;
+    pub const RESULTS: f32 = 0.5;
 }
 
 /// The blur the player starts with in the game (0 to 1; the setting itself lives in the settings
@@ -176,6 +176,12 @@ fn spawn(
         fallback: art,
     });
     commands.insert_resource(Fade::default());
+}
+
+/// The front layer's material: a screen that covers the window (the HUD editor) draws the same
+/// backdrop with it, blur and all.
+pub(crate) fn front_material(world: &World) -> Option<Handle<BackdropMaterial>> {
+    world.get_resource::<Layers>().map(|l| l.front.clone())
 }
 
 /// Moves the art, blur and dim from [`Backdrop`] into the layers and runs the cross-fade.

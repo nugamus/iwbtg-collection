@@ -465,6 +465,22 @@ impl Book {
         g
     }
 
+    /// Totals of one mode (`ranked`: Time Attack, else Classic; [`mode_key`]) over every map: the
+    /// games finished in it, its deaths, time and finishes.
+    pub fn mode_totals(&self, ranked: bool) -> Totals {
+        let key = mode_key(ranked);
+        let modes = || self.maps.values().filter_map(|m| m.modes.get(key).map(|s| (m, s)));
+        let mut cleared: Vec<&str> = modes().filter(|(_, s)| s.finishes > 0).map(|(m, _)| m.game.as_str()).collect();
+        cleared.sort_unstable();
+        cleared.dedup();
+        Totals {
+            games_cleared: cleared.len(),
+            deaths: modes().map(|(_, s)| s.deaths).sum(),
+            play_seconds: modes().map(|(_, s)| s.play_seconds).sum(),
+            clears: modes().map(|(_, s)| u64::from(s.finishes)).sum(),
+        }
+    }
+
     /// Totals over every map.
     pub fn totals(&self) -> Totals {
         let mut cleared: Vec<&str> = self
@@ -561,6 +577,10 @@ mod tests {
         assert_eq!(g.last_session.unwrap().seconds, 7.0);
         assert_eq!(g.furthest.unwrap().room, "r4");
         assert!(!book.game_mode("g", true).played());
+        // The player card's per-mode totals (the main menu's card follows the mode).
+        let classic = book.mode_totals(false);
+        assert_eq!((classic.games_cleared, classic.deaths, classic.clears), (1, 6, 2));
+        assert_eq!(book.mode_totals(true), Totals::default(), "nothing in Time Attack");
         let back = Book::parse(&book.to_text()).unwrap();
         assert_eq!(back, book);
         let old = Book::parse("version = 2

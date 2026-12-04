@@ -10,4 +10,4 @@ One blood drop. Source: `crates/sim/src/builtins/blood.rs`.
 | Param | Type | Default | Meaning |
 |---|---|---|---|
 | `flipped` | bool | false | Negative gravity. The emitter passes it on. |
-| `sticks` | bool | true | Handle the block collision. |
+| `sticks` | bool | true | Handle the block collision. False when the original's blood has no Collision with block (rely, poronkusema, get-the-rainbow-feather): the drops fall through blocks and leave the room. |

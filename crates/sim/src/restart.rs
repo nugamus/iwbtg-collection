@@ -10,10 +10,12 @@
 //!
 //! Kid-side steps (`RestartModel::kid_steps`): B's +2 to the play timer and saveDeathTime, clearing
 //! `frozen` and `frozen2`, and showdown's jump-value reset after the load, through `kid::api`.
-//! Showdown's loadGame also resets the trigger arrays (`kid_steps.clear_triggers`). What is **not**
-//! here: its laser (reiza), move (idou), shift, rihuto and taru globals, which are game code
-//! (the package's own variables, #245 follow-up), and the dormant `global.tjump` (never set to 1,
-//! kid/yuutu-showdown.md).
+//! Showdown's loadGame also resets the trigger arrays (`kid_steps.clear_triggers`). The other
+//! package globals it resets — the laser (`reiza`), move (`idou`) and trigger buses — are not
+//! here: a retry ends in a room request, so they are cleared at room entry from
+//! `[engine] reset_globals_on_room_change` (`crate::room`, #333), which covers the roomChanger
+//! half too. `shift`, `rihuto` and `taru` have no state in the port, and `global.tjump` is
+//! dormant (never set to 1, kid/yuutu-showdown.md).
 
 use crate::def::{ClassMask, DeathOnRestart, EngineKind, ResetKind, RestartKind, RoomId, RoomRole};
 use crate::error::SimError;

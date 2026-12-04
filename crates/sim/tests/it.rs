@@ -418,6 +418,9 @@ mod script_engine;
 #[path = "script_host.rs"]
 mod script_host;
 
+#[path = "script_save_flow.rs"]
+mod script_save_flow;
+
 #[path = "script_instance_change.rs"]
 mod script_instance_change;
 

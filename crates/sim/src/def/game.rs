@@ -84,6 +84,12 @@ pub struct GameDef {
     /// their [`VarId`]s are part of `var_names`; a name this list does not hold is never saved or
     /// restored. See [`crate::save`].
     pub saved_globals: Vec<String>,
+    /// Package globals a room change clears before the new room is built (`[engine]
+    /// reset_globals_on_room_change` in `game.toml`, #333), sorted by name. The original's
+    /// `roomChanger` (and a retry, which ends in a room request) starts with these buses rebuilt
+    /// by the new room's own objects, so their `ensure_*` Create runs again. The names are
+    /// interned at load; a name the run never set needs no clearing. See [`crate::room`].
+    pub reset_globals_on_room_change: Vec<String>,
     /// Instance names (`NameId` index).
     pub names: Vec<String>,
     /// Instance groups (`GroupId` index).

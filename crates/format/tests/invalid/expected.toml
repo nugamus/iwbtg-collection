@@ -13,6 +13,42 @@ line = 6
 column = 11
 message = "version `1.0` is not semver (`MAJOR.MINOR.PATCH`, for example `1.0.0`)"
 
+[changelog_date_has_time]
+file = "game.toml"
+line = 31
+column = 8
+message = "changelog date must be a date without a time"
+
+[changelog_duplicate_version]
+file = "game.toml"
+line = 35
+column = 11
+message = "changelog version `0.1.0` is used twice"
+
+[changelog_first_is_not_package_version]
+file = "game.toml"
+line = 30
+column = 11
+message = "the first changelog entry is version `0.2.0`, but the package version is `0.1.0`"
+
+[changelog_not_newest_first]
+file = "game.toml"
+line = 36
+column = 8
+message = "changelog entries are newest first"
+
+[changelog_not_semver]
+file = "game.toml"
+line = 35
+column = 11
+message = "version `1.0` is not semver"
+
+[changelog_notes_empty]
+file = "game.toml"
+line = 32
+column = 9
+message = "changelog notes must not be empty"
+
 [creator_role_wrong]
 file = "game.toml"
 line = 16
@@ -254,6 +290,61 @@ line = 9
 column = 11
 message = "physics profile `physics.toml` is not in the package"
 
+[preview_start_seconds_out_of_range]
+file = "game.toml"
+line = 31
+column = 17
+message = "start_seconds must be between 0 and 3600"
+
+[preview_track_engine_missing]
+file = "game.toml"
+line = 30
+column = 9
+message = "preview track `engine:nope/missing`: the engine pack has no such asset"
+
+[preview_track_missing]
+file = "game.toml"
+line = 30
+column = 9
+message = "preview track `stage1` has no `music/stage1.ogg`"
+
+[previews_file_missing]
+file = "game.toml"
+line = 30
+column = 17
+message = "preview `main/stage1` `art/missing.png` is not in the package"
+
+[previews_key_malformed]
+file = "game.toml"
+line = 30
+column = 1
+message = "previews key `medium` must be `<map>/<stage>`"
+
+[previews_map_missing]
+file = "game.toml"
+line = 30
+column = 1
+message = "previews key `medium/stage1`: `medium` is not a map of this package"
+
+[previews_not_16_9]
+file = "game.toml"
+line = 30
+column = 17
+severity = "warning"
+message = "preview `main/stage1` `art/key.png` is 1024 x 768; a stage preview should be 16:9"
+
+[previews_not_png]
+file = "game.toml"
+line = 30
+column = 17
+message = "preview `main/stage1` `art/key.png`: not a readable PNG"
+
+[previews_stage_missing]
+file = "game.toml"
+line = 30
+column = 1
+message = "previews key `main/nope`: map `main` has no stage `nope`"
+
 [release_date_with_time]
 file = "game.toml"
 line = 21
@@ -308,6 +399,18 @@ file = "game.toml"
 line = 28
 column = 69
 message = "timeout_ticks must be at least 1"
+
+[tags_too_many]
+file = "game.toml"
+line = 13
+column = 45
+message = "tags has more than 3 entries"
+
+[tags_unknown]
+file = "game.toml"
+line = 13
+column = 9
+message = "unknown tag `bogus`: tags are needle, avoidance, adventure, boss_rush, gimmick, trap, puzzle, medley"
 
 [third_party_file_missing]
 file = "game.toml"

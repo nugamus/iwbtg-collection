@@ -31,8 +31,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::bbox::{instance_box, reported_box};
-use crate::def::{GameDef, IRect};
+use crate::def::{ClassMask, GameDef, IRect};
 use crate::error::SimError;
+use crate::events::event_set;
 use crate::rules::CollideRules;
 use crate::world::{InstId, Instance, World};
 
@@ -57,6 +58,30 @@ enum Slot {
     Nowhere,
 }
 
+/// What the pair walk needs of a bucketed instance without looking it up: its classes and every
+/// handler class of its kind. Cell entries that can meet nothing in a turn are then dropped one by
+/// one instead of gathered and sorted (a death's pile of ~800 blood drops shares one cell).
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub struct Tag {
+    /// The instance's classes.
+    pub classes: ClassMask,
+    /// Every class its kind's collision handlers accept.
+    pub handles: ClassMask,
+}
+
+impl Tag {
+    fn of(inst: &Instance, def: &GameDef) -> Tag {
+        let handles = event_set(def, inst.kind)
+            .collisions
+            .iter()
+            .fold(ClassMask::NONE, |m, c| m | *c);
+        Tag {
+            classes: inst.classes,
+            handles,
+        }
+    }
+}
+
 /// The broadphase cache.
 #[derive(Clone, Debug, Default)]
 pub struct Grid {
@@ -65,11 +90,11 @@ pub struct Grid {
     /// False until [`Grid::rebuild`]: queries then test every instance.
     built: bool,
     /// Bucketed ids per cell, keyed `(cell_y, cell_x)`.
-    cells: BTreeMap<(i64, i64), Vec<InstId>>,
+    cells: BTreeMap<(i64, i64), Vec<(InstId, Tag)>>,
     /// Instances every query tests.
     overflow: BTreeSet<InstId>,
-    /// Where each bucketed instance sits, to remove it when it moves.
-    placed: BTreeMap<InstId, Slot>,
+    /// Where each bucketed instance sits, to remove it when it moves, and its tag.
+    placed: BTreeMap<InstId, (Slot, Tag)>,
 }
 
 /// A cache never makes two worlds differ: two worlds with the same instances are equal whatever
@@ -148,16 +173,16 @@ impl Grid {
 
     /// Buckets one instance that is not bucketed now.
     fn place(&mut self, inst: &Instance, def: &GameDef, rules: &CollideRules) {
-        self.place_in(inst.id, slot_for(inst, def, rules));
+        self.place_in(inst.id, slot_for(inst, def, rules), Tag::of(inst, def));
     }
 
     /// Buckets `id`, not bucketed now, in `slot`.
-    fn place_in(&mut self, id: InstId, slot: Slot) {
+    fn place_in(&mut self, id: InstId, slot: Slot, tag: Tag) {
         match slot {
             Slot::Cells(c) => {
                 for cy in c.top..=c.bottom {
                     for cx in c.left..=c.right {
-                        self.cells.entry((cy, cx)).or_default().push(id);
+                        self.cells.entry((cy, cx)).or_default().push((id, tag));
                     }
                 }
             }
@@ -166,17 +191,17 @@ impl Grid {
             }
             Slot::Nowhere => {}
         }
-        self.placed.insert(id, slot);
+        self.placed.insert(id, (slot, tag));
     }
 
     /// Removes one instance from its buckets.
     fn unplace(&mut self, id: InstId) {
         match self.placed.remove(&id) {
-            Some(Slot::Cells(c)) => {
+            Some((Slot::Cells(c), _)) => {
                 for cy in c.top..=c.bottom {
                     for cx in c.left..=c.right {
                         if let Some(v) = self.cells.get_mut(&(cy, cx)) {
-                            v.retain(|i| *i != id);
+                            v.retain(|(i, _)| *i != id);
                             if v.is_empty() {
                                 self.cells.remove(&(cy, cx));
                             }
@@ -184,10 +209,10 @@ impl Grid {
                     }
                 }
             }
-            Some(Slot::Overflow) => {
+            Some((Slot::Overflow, _)) => {
                 self.overflow.remove(&id);
             }
-            Some(Slot::Nowhere) | None => {}
+            Some((Slot::Nowhere, _)) | None => {}
         }
     }
 
@@ -195,6 +220,19 @@ impl Grid {
     /// unsorted. Queries add [`Grid::moved`] to these (module docs). An unbuilt grid gives none;
     /// queries check [`Grid::is_built`] first.
     pub fn candidates(&self, x1: i64, y1: i64, x2: i64, y2: i64) -> Result<Vec<InstId>, SimError> {
+        self.candidates_where(x1, y1, x2, y2, |_| true)
+    }
+
+    /// [`Grid::candidates`] without the bucket entries whose tag fails `keep`. Overflow instances
+    /// are always kept.
+    pub fn candidates_where(
+        &self,
+        x1: i64,
+        y1: i64,
+        x2: i64,
+        y2: i64,
+        keep: impl Fn(Tag) -> bool,
+    ) -> Result<Vec<InstId>, SimError> {
         let mut out: BTreeSet<InstId> = self.overflow.clone();
         let r = IRect {
             left: x1.min(x2),
@@ -217,7 +255,7 @@ impl Grid {
                 break;
             }
             for (_, ids) in self.cells.range((ky, c.left)..=(ky, c.right)) {
-                out.extend(ids.iter().copied());
+                out.extend(ids.iter().filter(|(_, tag)| keep(*tag)).map(|(id, _)| *id));
             }
             match ky.checked_add(1) {
                 Some(n) => cy = n,
@@ -268,11 +306,12 @@ impl Grid {
                 self.unplace(id);
                 continue;
             };
-            // Most moves stay inside the same cells: nothing to re-bucket then.
-            let slot = slot_for(inst, def, rules);
-            if self.placed.get(&id) != Some(&slot) {
+            // Most moves stay inside the same cells: nothing to re-bucket then. A changed kind
+            // (instance_change) re-buckets for its new tag.
+            let at = (slot_for(inst, def, rules), Tag::of(inst, def));
+            if self.placed.get(&id) != Some(&at) {
                 self.unplace(id);
-                self.place_in(id, slot);
+                self.place_in(id, at.0, at.1);
             }
         }
         let limit = instances.len().saturating_mul(2).saturating_add(64);

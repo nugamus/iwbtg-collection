@@ -92,6 +92,7 @@ impl GameDefBuilder {
                 engine_kinds: Default::default(),
                 var_names: Default::default(),
                 saved_globals: Vec::new(),
+                reset_globals_on_room_change: Vec::new(),
                 names: Vec::new(),
                 groups: Vec::new(),
                 physics: PhysicsProfile::default(),

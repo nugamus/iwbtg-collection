@@ -59,7 +59,7 @@ pub enum Icon {
     MenuBrowse,
     /// Replays: a clock turning back.
     MenuReplays,
-    /// Settings: a sun-like gear.
+    /// Settings: a cog.
     MenuSettings,
     /// Exit: a door with an arrow out.
     MenuExit,
@@ -244,13 +244,12 @@ impl Icon {
                 1.8,
             )],
             Icon::Update => vec![Stroke("M 18 11a7 7 0 1 1-2-4.9M 18 3v4h-4", 1.8)],
-            Icon::Gear => vec![
-                Stroke("M 11 8a3 3 0 1 0 0 6a3 3 0 1 0 0-6", 1.8),
-                Stroke(
-                    "M 11 2.5v2.4M 11 17.1v2.4M 2.5 11h2.4M 17.1 11h2.4M 5 5l1.7 1.7M 15.3 15.3L17 17M 5 17l1.7-1.7M 15.3 6.7L17 5",
-                    1.8,
-                ),
-            ],
+            // A cog: eight square teeth round a ring, a hole in the middle (a sun's rays read as
+            // brightness, not settings).
+            Icon::Gear => vec![Stroke(
+                "M 17.42 9.46 L 20.12 9.78 L 20.12 12.22 L 17.42 12.54 L 16.63 14.45 L 18.31 16.58 L 16.58 18.31 L 14.45 16.63 L 12.54 17.42 L 12.22 20.12 L 9.78 20.12 L 9.46 17.42 L 7.55 16.63 L 5.42 18.31 L 3.69 16.58 L 5.37 14.45 L 4.58 12.54 L 1.88 12.22 L 1.88 9.78 L 4.58 9.46 L 5.37 7.55 L 3.69 5.42 L 5.42 3.69 L 7.55 5.37 L 9.46 4.58 L 9.78 1.88 L 12.22 1.88 L 12.54 4.58 L 14.45 5.37 L 16.58 3.69 L 18.31 5.42 L 16.63 7.55 Z M 13.8 11a2.8 2.8 0 1 0 -5.6 0a2.8 2.8 0 1 0 5.6 0",
+                1.6,
+            )],
             Icon::SignIn => vec![
                 Stroke("M 8 2.5a3 3 0 1 0 0 6a3 3 0 1 0 0-6", 1.6),
                 Stroke("M 2.5 14c.8-3 3-4.5 5.5-4.5s4.7 1.5 5.5 4.5", 1.6),
@@ -262,8 +261,8 @@ impl Icon {
                 2.2,
             )],
             Icon::MenuSettings => vec![Stroke(
-                "M 16 12a4 4 0 1 0 0 8a4 4 0 1 0 0-8M 16 4v3M 16 25v3M 4 16h3M 25 16h3M 7.5 7.5l2.1 2.1M 22.4 22.4l2.1 2.1M 7.5 24.5l2.1-2.1M 22.4 9.6l2.1-2.1",
-                2.2,
+                "M 24.56 13.95 L 27.89 14.4 L 27.89 17.6 L 24.56 18.05 L 23.5 20.6 L 25.54 23.28 L 23.28 25.54 L 20.6 23.5 L 18.05 24.56 L 17.6 27.89 L 14.4 27.89 L 13.95 24.56 L 11.4 23.5 L 8.72 25.54 L 6.46 23.28 L 8.5 20.6 L 7.44 18.05 L 4.11 17.6 L 4.11 14.4 L 7.44 13.95 L 8.5 11.4 L 6.46 8.72 L 8.72 6.46 L 11.4 8.5 L 13.95 7.44 L 14.4 4.11 L 17.6 4.11 L 18.05 7.44 L 20.6 8.5 L 23.28 6.46 L 25.54 8.72 L 23.5 11.4 Z M 19.8 16a3.8 3.8 0 1 0 -7.6 0a3.8 3.8 0 1 0 7.6 0",
+                2.0,
             )],
             Icon::MenuExit => vec![Stroke("M 14 6H7v20h7M 19.5 10.5L25 16l-5.5 5.5M 25 16H13", 2.2)],
             Icon::MenuBack => vec![Stroke("M 19 8l-8 8 8 8", 2.2)],
