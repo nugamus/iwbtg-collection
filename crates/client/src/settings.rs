@@ -105,6 +105,10 @@ pub struct Settings {
     /// How fast the window draws (`[display] frame_limit`, #1664): the display's refresh (vsync,
     /// the default), a cap in frames per second, or none. Never the game's tick rate.
     pub frame_limit: FrameLimit,
+    /// Blend frames between the last two ticks (`[display] interpolate`, #1194). Off by default:
+    /// the originals draw every step, so a blended frame shows positions the game never had. It
+    /// changes the picture only, never the sim.
+    pub interpolate: bool,
     /// Which HUD elements are shown (`[hud.show]`).
     pub hud_show: HudShow,
     /// Start the run again after every death (`[retry] auto`; `--auto-retry` overrides it for
@@ -224,6 +228,7 @@ impl Default for Settings {
             backdrop_blur: DEFAULT_BACKDROP_BLUR,
             background_dim: DEFAULT_BACKGROUND_DIM,
             frame_limit: FrameLimit::Display,
+            interpolate: false,
             hud_show: HudShow::default(),
             auto_retry: false,
             slow_speed: crate::practice::SLOW_DEFAULT,
@@ -459,9 +464,10 @@ impl Settings {
                         "display.frame_limit {v} is outside 1 to 1000, using display"
                     )),
                 },
+                ("interpolate", Value::Boolean(b)) => self.interpolate = *b,
                 (
                     "fullscreen" | "exclusive" | "ratio" | "window" | "integer_scale" | "backdrop_blur"
-                    | "background_dim" | "frame_limit",
+                    | "background_dim" | "frame_limit" | "interpolate",
                     _,
                 ) => {
                     w.push(format!("display.{key} has the wrong type, using the default"));
@@ -632,6 +638,7 @@ impl Settings {
                 FrameLimit::Fps(n) => i64::from(n).into(),
             },
         );
+        display.insert("interpolate".into(), self.interpolate.into());
         let mut audio = Table::new();
         audio.insert("offset_ms".into(), i64::from(self.audio_offset_ms).into());
         audio.insert("master_volume".into(), i64::from(self.master_volume).into());
@@ -1190,6 +1197,31 @@ frame_limit = \"fast\"
 ",
         );
         assert_eq!((s.frame_limit, w.len()), (FrameLimit::Display, 1));
+    }
+
+    /// Interpolation is a declared render option, off unless the file turns it on (#1194).
+    #[test]
+    fn interpolation_is_off_unless_the_file_turns_it_on() {
+        assert!(!parse("").0.interpolate);
+        let (s, w) = parse(
+            "[display]
+interpolate = true
+",
+        );
+        assert!(s.interpolate && w.is_empty(), "{w:?}");
+        let (s, w) = parse(
+            "[display]
+interpolate = \"on\"
+",
+        );
+        assert!(!s.interpolate);
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(Settings::default().to_toml().contains("interpolate = false"));
+        let on = Settings {
+            interpolate: true,
+            ..Settings::default()
+        };
+        assert!(parse(&on.to_toml()).0.interpolate);
     }
 
     #[test]
