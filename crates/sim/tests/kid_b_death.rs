@@ -182,7 +182,7 @@ fn a_save_stores_the_first_kid_wherever_the_save_point_was_touched() {
         |_| {},
         |ctx, _, b, _| {
             save::save_now(ctx, b, SavedPosition::XyPrevious, None).unwrap();
-            let s = ctx.w.save.as_ref().expect("saved");
+            let s = ctx.w.save().expect("saved");
             assert_eq!(
                 (s.x.get(), s.y.get()),
                 (100.0, 200.0),
@@ -194,7 +194,7 @@ fn a_save_stores_the_first_kid_wherever_the_save_point_was_touched() {
         |p| p.save.first_kid = false,
         |ctx, _, b, _| {
             save::save_now(ctx, b, SavedPosition::XyPrevious, None).unwrap();
-            let s = ctx.w.save.as_ref().expect("saved");
+            let s = ctx.w.save().expect("saved");
             assert_eq!((s.x.get(), s.y.get()), (300.0, 400.0));
         },
     );

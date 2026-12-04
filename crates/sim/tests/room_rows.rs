@@ -14,7 +14,7 @@ fn rows_629_move_the_kid_and_save_below_the_threshold() {
     let (def, stage, _) = rows_game(true, showdown_rows);
     let w = run_rows(&def, stage, 2);
     assert_eq!(kid_pos(&w, &def), (Real::new(241.0), Real::new(503.0)));
-    let save = w.save.clone().expect("saved");
+    let save = w.save().cloned().expect("saved");
     assert_eq!(
         (save.room, save.x, save.y),
         (stage, Real::new(241.0), Real::new(503.0))
@@ -33,7 +33,7 @@ fn rows_629_at_or_above_the_threshold_do_nothing() {
     let (def, stage, _) = rows_game(true, showdown_rows);
     let w = run_rows(&def, stage, 3);
     assert_eq!(kid_pos(&w, &def), (Real::new(10.0), Real::new(20.0)));
-    assert_eq!(w.save, None);
+    assert_eq!(w.save(), None);
 }
 
 /// kid/yuutu-showdown.md "Saves", a3-t20-a: with no kid the move does nothing and the save holds 0, 0.
@@ -41,7 +41,7 @@ fn rows_629_at_or_above_the_threshold_do_nothing() {
 fn rows_629_save_with_no_kid_is_at_zero() {
     let (def, stage, _) = rows_game(false, showdown_rows);
     let w = run_rows(&def, stage, 0);
-    let save = w.save.clone().expect("saved");
+    let save = w.save().cloned().expect("saved");
     assert_eq!((save.room, save.x, save.y), (stage, Real::ZERO, Real::ZERO));
     assert_eq!(save.facing, 1);
     assert!(!save.flipped);
@@ -59,9 +59,9 @@ fn rows_629_kid_exists_gates_the_save() {
         )]
     };
     let (def, stage, _) = rows_game(false, rows);
-    assert_eq!(run_rows(&def, stage, 0).save, None);
+    assert_eq!(run_rows(&def, stage, 0).save(), None);
     let (def, stage, _) = rows_game(true, rows);
-    assert!(run_rows(&def, stage, 0).save.is_some());
+    assert!(run_rows(&def, stage, 0).save().is_some());
 }
 
 #[test]
@@ -123,7 +123,7 @@ fn rows_629_save_death_time_updates_the_counters_only() {
     let rules = RunnerRules::default();
     let mut host = Probe::default();
     let mut w = World::new(def.start_room, 1);
-    w.save = Some(slot(stage));
+    w.set_save(Some(slot(stage))).expect("slot");
     w.engine.run.deaths = 12;
     w.engine.run.time = 34;
     with_ctx(&def, &rules, &mut w, |ctx| {
@@ -137,7 +137,7 @@ fn rows_629_save_death_time_updates_the_counters_only() {
         )
     })
     .unwrap();
-    let save = w.save.clone().unwrap();
+    let save = w.save().cloned().unwrap();
     assert_eq!((save.deaths, save.time), (w.engine.run.deaths, w.engine.run.time));
     assert_eq!(
         (save.x, save.y),

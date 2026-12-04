@@ -453,13 +453,17 @@ fn set_field(
 fn set_save(def: &GameDef, w: &mut World, field: SaveField, value: &Value) -> Result<(), SimError> {
     if field == SaveField::Exists {
         if int(value, "save.exists")? == 0 {
-            w.save = None;
-        } else if w.save.is_none() {
-            w.save = Some(empty_slot());
+            w.set_save(None)?;
+        } else if w.save().is_none() {
+            w.set_save(Some(empty_slot()))?;
         }
         return Ok(());
     }
-    let slot = w.save.get_or_insert_with(empty_slot);
+    if w.save().is_none() {
+        w.set_save(Some(empty_slot()))?;
+    }
+    #[allow(clippy::expect_used, reason = "the slot was just created")]
+    let slot = w.save_mut().expect("the slot was just created");
     match field {
         SaveField::Exists => {}
         SaveField::Room => {
@@ -672,7 +676,7 @@ mod tests {
             value: Value::Real(Real::new(12.0)),
         })
         .expect("save");
-        let slot = s.world.save.clone().expect("slot created");
+        let slot = s.world.save().cloned().expect("slot created");
         assert_eq!((slot.deaths, slot.facing, slot.room), (12, 1, RoomId(0)));
         for (field, v) in [
             (SaveField::Deaths, 1.5),
@@ -694,7 +698,7 @@ mod tests {
             value: Value::Real(Real::ZERO),
         })
         .expect("delete");
-        assert!(s.world.save.is_none());
+        assert!(s.world.save().is_none());
     }
 
     #[test]

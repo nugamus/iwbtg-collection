@@ -688,8 +688,7 @@ fn observation(sim: &iwbtg_sim::sim::Sim, menu: Option<&crate::pause::Menu>) -> 
         kid,
         room: world.room.0,
         save: world
-            .save
-            .as_ref()
+            .save()
             .map(|s| (s.room.0, s.x.get().round() as i32, s.y.get().round() as i32)),
     }
 }

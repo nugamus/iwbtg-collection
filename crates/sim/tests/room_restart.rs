@@ -85,7 +85,7 @@ fn game_end_and_game_restart() {
         "globals cleared (R16)"
     );
     assert!(w.persistent_rooms.is_empty());
-    assert_eq!(w.save, Some(slot(stage)), "the save file survives");
+    assert_eq!(w.save(), Some(&slot(stage)), "the save file survives");
 
     change(&def, &rules, &mut w, &mut host, RoomRequest::GameEnd).unwrap();
     assert_eq!(w.status, SimStatus::Ended);

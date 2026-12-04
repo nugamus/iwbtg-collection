@@ -88,7 +88,7 @@ fn r_while_the_placed_kids_are_alive_leaves_one_kid() {
     let mut sim = sim();
     sim.step(InputFrame::default());
     assert_eq!(kids(&sim), 2, "the room's two placed kids");
-    let save = sim.world().save.clone().expect("the first-play save");
+    let save = sim.world().save().cloned().expect("the first-play save");
     assert_eq!(save.room, sim.world().room);
 
     // First R: both placed kids are alive. The retry destroys them and enters the saved room in
