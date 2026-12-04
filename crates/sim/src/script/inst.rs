@@ -1463,43 +1463,78 @@ fn no_timeline(name: &str) -> String {
     format!("`{name}`: the instance runs no timeline (call start_timeline first)")
 }
 
-/// The game's own save from a script (#100): whether it exists, continuing from it, and deleting
-/// it. A Classic game whose start room is its own menu scripts these; Time Attack has no save.
+/// The game's own save from a script (#100): the slot `global.savenum` names, the snapshot a
+/// file select draws for any slot, and continuing from or deleting the named one. A Classic game
+/// whose start room is its own menu scripts these; Time Attack has no save.
 fn register_save(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     let s = Rc::clone(shared);
     docs.add(
         "save_exists",
-        "`save_exists()`: whether the run has the game's save. True in Classic when the client \
-         installed its save file or a save point has written one; false in Time Attack, which \
-         never has a save.",
+        "`save_exists()`: whether the save slot `global.savenum` names holds a save. True in \
+         Classic when the client installed the game's save files or a save point has written \
+         that slot; false in Time Attack, which never has a save.",
     );
     engine.register_fn("save_exists", move || -> Res<bool> {
-        s.with_world(|w, _| w.save.is_some())
+        s.with_world(|w, _| w.save().is_some())
     });
     let s = Rc::clone(shared);
     docs.add(
-        "delete_save",
-        "`delete_save()`: drops the game's save, so a later `load_game` starts a new game; a \
-         Classic client deletes its save file. The game's own New game uses it; Time Attack never \
-         has a save.",
+        "save_info",
+        "`save_info(slot)`: the save in slot 1, 2 or 3 as a map: `room` (the stable room name), \
+         `difficulty`, `deaths`, `time` and `clear`. An empty slot gives `room` \"\", zero \
+         counters and `clear` false, as the original's file select reads a missing file. A \
+         menu's file select reads all three; `load_game`/`delete_save` act on `global.savenum`.",
     );
-    engine.register_fn("delete_save", move || -> Res<()> {
-        s.with_world(|w, _| {
-            w.save = None;
+    engine.register_fn("save_info", move |slot: i64| -> Res<Map> {
+        let slot = u8::try_from(slot)
+            .ok()
+            .filter(|n| (1..=3).contains(n))
+            .ok_or_else(|| runtime_error("save_info: the slot is 1, 2 or 3"))?;
+        s.with_world(|w, host| {
+            let save = w.saves.get(slot);
+            let mut info = Map::new();
+            let room = save
+                .and_then(|s| host.def.room(s.room))
+                .map_or_else(String::new, |r| r.name.clone());
+            info.insert("room".into(), Dynamic::from(room));
+            info.insert(
+                "difficulty".into(),
+                Dynamic::from(i64::from(save.map_or(0, |s| s.difficulty))),
+            );
+            info.insert(
+                "deaths".into(),
+                Dynamic::from(i64::from(save.map_or(0, |s| s.deaths))),
+            );
+            info.insert(
+                "time".into(),
+                Dynamic::from(i64::from(save.map_or(0, |s| s.time))),
+            );
+            info.insert("clear".into(), Dynamic::from(save.is_some_and(|s| s.clear)));
+            info
         })
     });
     let s = Rc::clone(shared);
     docs.add(
+        "delete_save",
+        "`delete_save()`: drops the save in the slot `global.savenum` names, so a later \
+         `load_game` starts a new game; a Classic client deletes that slot's file. The game's own \
+         New game uses it; Time Attack never has a save.",
+    );
+    engine.register_fn("delete_save", move || -> Res<()> {
+        s.with_world(|w, _| w.set_save(None).map_err(sim_err))?
+    });
+    let s = Rc::clone(shared);
+    docs.add(
         "load_game",
-        "`load_game()`: continues from the game's save, restoring the saved room, position, \
-         difficulty, counters, flags and the package globals the save carries. The room change \
-         happens once the script returns, as `room_goto` does; the save is loaded as that room is \
-         entered, so the kid's Create runs under the saved room's physics profile. An error when \
-         `save_exists()` is false.",
+        "`load_game()`: continues from the save in the slot `global.savenum` names, restoring \
+         the saved room, position, difficulty, counters, flags and the package globals the save \
+         carries. The room change happens once the script returns, as `room_goto` does; the save \
+         is loaded as that room is entered, so the kid's Create runs under the saved room's \
+         physics profile. An error when `save_exists()` is false.",
     );
     engine.register_fn("load_game", move || -> Res<()> {
         let r = s.with_ctx(|ctx| {
-            let slot = ctx.w.save.clone().ok_or_else(|| {
+            let slot = ctx.w.save().cloned().ok_or_else(|| {
                 SimError::unsupported("load_game: the run has no save (check save_exists first)")
             })?;
             // Loaded at the room transaction's Commit, so the kid is spawned in the saved room
@@ -1803,7 +1838,7 @@ fn register_draw(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     let s = Rc::clone(shared);
     docs.add(
         "text",
-        "`d.text(text, map)` in a `draw(d)` event: queues text for this tick, for the client only. The map takes `x` and `y` (required, the top-left corner in room pixels), `size` (1 to 512, 16), `colour` (`#rrggbb`, white) and `alpha` (0 to 1, 1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.",
+        "`d.text(text, map)` in a `draw(d)` event: queues text for this tick, for the client only. The map takes `x` and `y` (required, the alignment point in room pixels; `y` is the top of the text), `size` (1 to 512, 16), `align` (`\"left\"`, `\"center\"` or `\"right\"`, `\"left\"`; the GM `fa_left`/`fa_center`/`fa_right`), `colour` (`#rrggbb`, white) and `alpha` (0 to 1, 1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.",
     );
     engine.register_fn(
         "text",
@@ -1880,6 +1915,7 @@ fn text_draw(text: &str, d: &Map) -> Res<crate::draw::TextDraw> {
     }
     let alpha = alpha_of(d)?;
     let colour = colour_of(d)?;
+    let align = align_of(d)?;
     Ok(crate::draw::TextDraw {
         text: text.to_owned(),
         x: Real::new(x),
@@ -1887,7 +1923,28 @@ fn text_draw(text: &str, d: &Map) -> Res<crate::draw::TextDraw> {
         size: Real::new(size),
         colour,
         alpha: Real::new(alpha),
+        align,
     })
+}
+
+/// The `draw` map's `align`, `"left"` (the GM `fa_left` default), `"center"` or `"right"`.
+fn align_of(d: &Map) -> Res<crate::draw::TextAlign> {
+    use crate::draw::TextAlign;
+    let Some(v) = d.get("align") else {
+        return Ok(TextAlign::Left);
+    };
+    let s = v
+        .clone()
+        .try_cast::<ImmutableString>()
+        .ok_or_else(|| runtime_error("draw: `align` is \"left\", \"center\" or \"right\""))?;
+    match s.as_str() {
+        "left" => Ok(TextAlign::Left),
+        "center" => Ok(TextAlign::Centre),
+        "right" => Ok(TextAlign::Right),
+        _ => Err(runtime_error(
+            "draw: `align` is \"left\", \"center\" or \"right\"",
+        )),
+    }
 }
 
 /// A `draw_sprite_ext` from its sprite id and map.

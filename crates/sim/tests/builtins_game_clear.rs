@@ -15,7 +15,7 @@ fn game_clear_sets_the_flag_saves_and_raises_run_end() {
     touch(&g, &mut w, c, kid);
     assert!(w.engine.run.clear);
     assert!(w.timing.run_end_raised);
-    let slot = w.save.as_ref().expect("saved");
+    let slot = w.save().expect("saved");
     assert!(slot.clear);
     assert_eq!(slot.room, g.room);
 }
@@ -29,7 +29,7 @@ fn game_clear_without_position_updates_only_an_existing_slot() {
     let kid = spawn(&g, &mut w, g.kid, 100.0, 200.0);
     touch(&g, &mut w, c, kid);
     assert!(w.engine.run.clear && w.timing.run_end_raised);
-    assert!(w.save.is_none(), "no slot to update");
+    assert!(w.save().is_none(), "no slot to update");
 }
 
 #[test]

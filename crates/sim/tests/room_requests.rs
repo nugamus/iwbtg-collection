@@ -29,7 +29,7 @@ fn nested_request_chains_after_the_sequence() {
         },
     );
     r.unwrap();
-    w.save = Some(slot(saved));
+    w.set_save(Some(slot(saved))).expect("slot");
     host.log.clear();
     change(&def, &rules, &mut w, &mut host, RoomRequest::Goto(load)).unwrap();
     assert_eq!(
@@ -277,7 +277,7 @@ fn tr_room_12_spends_no_tick_in_rload() {
     r.unwrap();
     let mut s = slot(saved);
     s.difficulty = as_u8(saved_diff);
-    w.save = Some(s);
+    w.set_save(Some(s)).expect("slot");
     // Tick 136, row 15: the warp's request.
     change(&def, &rules, &mut w, &mut host, RoomRequest::Goto(load)).unwrap();
     assert!(w.pending.is_empty(), "nothing left for tick 137");

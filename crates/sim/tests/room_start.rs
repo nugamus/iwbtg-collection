@@ -24,13 +24,13 @@ fn start_points() {
 
     let mut host = Probe::default();
     let mut w = World::new(def.start_room, 1);
-    w.save = Some(slot(saved));
+    w.set_save(Some(slot(saved))).expect("slot");
     with_ctx(&def, &rules, &mut w, |ctx| {
         start_game_with(ctx, &StartPoint::NewGame { difficulty: 3 }, &mut host)
     })
     .unwrap();
     assert_eq!(w.room, saved);
-    assert_eq!(w.save, None, "a new game deletes the save");
+    assert_eq!(w.save(), None, "a new game deletes the save");
     assert_eq!(w.engine.run.difficulty, 3);
 
     let mut host = Probe {
@@ -71,7 +71,7 @@ fn start_points() {
     );
     assert_eq!(w.room, saved);
     assert!(w.pending.is_empty(), "the load's own request is this entry");
-    assert_eq!(w.save, Some(s));
+    assert_eq!(w.save(), Some(&s));
     assert_eq!(w.engine.run.difficulty, 1);
     let kid = ids_of(&w, &def, "kid");
     assert_eq!(
@@ -97,12 +97,14 @@ fn a_room_start_installs_the_save_without_resuming_at_it() {
         StartPoint::RoomWithSave {
             room: select,
             difficulty: 3,
-            save: s.clone(),
+            saves: iwbtg_sim::save::SaveSlots {
+                slots: [Some(s.clone()), None, None],
+            },
         },
     );
     r.unwrap();
     assert_eq!(w.room, select, "the run starts at its own room, not the save's");
-    assert_eq!(w.save, Some(s), "the file's slot is on the world");
+    assert_eq!(w.save(), Some(&s), "the file's slot is on the world");
     assert_eq!(
         w.engine.run.difficulty, 3,
         "the start's difficulty, not the slot's"
@@ -124,12 +126,14 @@ fn the_start_rooms_creation_code_can_load_the_installed_save() {
         StartPoint::RoomWithSave {
             room: load,
             difficulty: 3,
-            save: s.clone(),
+            saves: iwbtg_sim::save::SaveSlots {
+                slots: [Some(s.clone()), None, None],
+            },
         },
     );
     r.unwrap();
     assert_eq!(w.room, saved, "LoadGame entered the saved room");
-    assert_eq!(w.save, Some(s.clone()));
+    assert_eq!(w.save(), Some(&s.clone()));
     assert_eq!(
         w.engine.run.difficulty, s.difficulty,
         "LoadGame applies the save's difficulty"

@@ -328,6 +328,9 @@ mod kid_water_setters;
 #[path = "lifecycle.rs"]
 mod lifecycle;
 
+#[path = "menu.rs"]
+mod menu;
+
 #[path = "multikid_restart.rs"]
 mod multikid_restart;
 

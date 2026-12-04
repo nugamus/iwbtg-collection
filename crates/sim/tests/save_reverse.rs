@@ -87,7 +87,7 @@ fn a_family_b_save_stores_reverse_and_loads_it_back() {
     let kid = spawn_kid(&mut c, g.kid);
     c.w.engine.kid.b.reverse = true;
     save_now(&mut c, kid, SavedPosition::XyBase100Bytes, None).unwrap();
-    let slot = c.w.save.clone().expect("saved");
+    let slot = c.w.save().cloned().expect("saved");
     assert!(slot.flipped, "reverse = 1 is stored in `flipped`");
 
     c.w.engine.kid.b.reverse = false;
@@ -108,7 +108,7 @@ fn a_family_b_save_without_reverse_stores_false() {
     let mut c = ctx(&g, &mut s);
     let kid = spawn_kid(&mut c, g.kid);
     save_now(&mut c, kid, SavedPosition::XyBase100Bytes, None).unwrap();
-    let slot = c.w.save.clone().unwrap();
+    let slot = c.w.save().cloned().unwrap();
     assert!(!slot.flipped);
     c.w.engine.kid.b.reverse = true;
     load_into(&mut c, &slot).unwrap();
@@ -126,7 +126,7 @@ fn a_family_b_save_ignores_a_flipped_kid_class() {
     let mut c = ctx(&g, &mut s);
     let kid = spawn_kid(&mut c, g.flipped_kid);
     save_now(&mut c, kid, SavedPosition::XyBase100Bytes, None).unwrap();
-    assert!(!c.w.save.as_ref().unwrap().flipped);
+    assert!(!c.w.save().unwrap().flipped);
 }
 
 #[test]
@@ -137,7 +137,7 @@ fn a_game_that_flips_by_kind_still_saves_the_kind_and_loads_the_offset() {
     let kid = spawn_kid(&mut c, g.flipped_kid);
     c.w.engine.kid.b.reverse = true; // not this game's business: reverse is B's
     save_now(&mut c, kid, SavedPosition::XyBase100Bytes, None).unwrap();
-    let slot = c.w.save.clone().unwrap();
+    let slot = c.w.save().cloned().unwrap();
     assert!(slot.flipped, "the flipped kind is saved as flipped");
     let loaded = load_into(&mut c, &slot).unwrap();
     let inst = c.w.get(loaded).unwrap();
