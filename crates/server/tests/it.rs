@@ -43,3 +43,6 @@ mod submissions;
 
 #[path = "verify.rs"]
 mod verify;
+
+#[path = "boards.rs"]
+mod boards;
