@@ -114,6 +114,9 @@ pub fn verify(files: &PackageFiles, bytes: &[u8], label: &str) -> Result<Verific
             trailer.splits
         ));
     }
+    // A ranked run's `end` is only a clear when the map's content was reached. The trailer can
+    // match a shortcut's splits and time exactly, so this is checked from the simulated run.
+    mismatches.extend(required_mismatches(&summary.missing_required));
     if summary.ranked_ticks != trailer.ranked_ticks {
         mismatches.push(format!(
             "ranked time {}, the replay claims {}",
@@ -209,6 +212,9 @@ pub struct ReplaySummary {
     pub ranked_ticks: u64,
     /// The timer's ticks inside a region (`Sim::frozen_ticks`).
     pub frozen_ticks: u64,
+    /// Required content the run's `end` fired without (`Sim::missing_required`); empty when
+    /// the run did not end or requires nothing.
+    pub missing_required: Vec<String>,
     /// The final state hash.
     pub hash: [u8; 32],
     /// Original or stripped.
@@ -340,9 +346,17 @@ pub fn run_def(
             }
         }
     }
+    // Requirements only matter after `end` fired: a run that stopped short is already not a
+    // clear, and its `end` split is missing from `splits`.
+    let missing_required = if sim.world().timing.ended {
+        sim.missing_required()
+    } else {
+        Vec::new()
+    };
     Ok(ReplaySummary {
         ticks: sim.world().tick,
         splits,
+        missing_required,
         ranked_ticks: sim.ranked_ticks(),
         frozen_ticks: sim.frozen_ticks(),
         hash: sim.state_hash(),
@@ -361,6 +375,14 @@ pub fn sim_version_mismatch(recorded: u32, current: u32) -> Option<String> {
             "sim_version {recorded}, this build is {current}: a replay is verified by a build with its own SIM_VERSION"
         )
     })
+}
+
+/// One mismatch line per required id a ranked run's `end` fired without.
+fn required_mismatches(missing: &[String]) -> Vec<String> {
+    missing
+        .iter()
+        .map(|id| format!("required {id} not reached"))
+        .collect()
 }
 
 /// A room's id from the package, or its number when the definition has no such room.
@@ -383,6 +405,7 @@ mod tests {
         let summary = ReplaySummary {
             ticks: 12,
             splits: Vec::new(),
+            missing_required: Vec::new(),
             ranked_ticks: 10,
             frozen_ticks: 2,
             hash: [0xab; 32],
@@ -394,6 +417,14 @@ mod tests {
         let text = summary.lines();
         assert!(text.starts_with("ticks: 12\nsplits: none\nranked: 10 frozen: 2\nhash: abab"));
         assert!(text.contains("mode: stripped\nmap: hard\nstart: stage1\n"));
+    }
+
+    #[test]
+    fn a_missing_requirement_is_named_in_the_mismatch() {
+        assert_eq!(
+            required_mismatches(&["boss1".to_owned(), "bossitem[1]".to_owned()]),
+            ["required boss1 not reached", "required bossitem[1] not reached"]
+        );
     }
 
     #[test]

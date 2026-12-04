@@ -792,9 +792,16 @@ mod tests {
                     start: base.start,
                     end: base.end,
                     stages: vec![
-                        iwbtg_sim::timing::TimingTrigger::RunStart,
-                        iwbtg_sim::timing::TimingTrigger::RunStart,
+                        iwbtg_sim::timing::StageDef {
+                            id: "a".to_owned(),
+                            trigger: iwbtg_sim::timing::TimingTrigger::RunStart,
+                        },
+                        iwbtg_sim::timing::StageDef {
+                            id: "b".to_owned(),
+                            trigger: iwbtg_sim::timing::TimingTrigger::RunStart,
+                        },
                     ],
+                    ..iwbtg_sim::timing::TimingDef::default()
                 },
                 start: iwbtg_sim::stripped::RankedStart::default(),
             },
