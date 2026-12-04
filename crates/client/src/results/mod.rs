@@ -13,9 +13,10 @@
 //! replay to `exports/` in the data area.
 //! Watch replay opens the run's replay in the viewer (`viewer.rs`, #42), Upload replay for M7.
 //!
-//! Under the deaths per stage, the death timeline (each death a tick along the run) and, when
-//! the `[results] heatmap` setting is on, where you died in the stage hovered or clicked in the
-//! splits (`room.rs` draws the room; #654). The row whose stage it shows is lit and the clicked
+//! Under the deaths per stage, the death timeline (each death a tick along the run), the pace
+//! against the PB (cumulative delta over the run, 0 = the PB) and, when the `[results] heatmap`
+//! setting is on, where you died in the stage hovered or clicked in the splits (`room.rs` draws
+//! the room; #654). The row whose stage it shows is lit and the clicked
 //! row carries the accent's mark (#705).
 //!
 //! [`Summary`] is everything the page shows, built from the stats book ([`Summary::new`]) or from
@@ -152,6 +153,23 @@ pub struct Stage {
     /// The best this segment has ever been.
     pub gold: bool,
     pub deaths: u32,
+}
+
+/// One point of the pace graph: how far through the run (0 at the start, 1 at the finish) and the
+/// cumulative delta against the PB there, in ticks (negative: ahead).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct PacePoint {
+    pub at: f32,
+    pub delta: i64,
+}
+
+/// The run's pace against the PB over its length, for the performance graph: a point at the start
+/// and one at each stage's split, and the stage boundaries drawn between them.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Pace {
+    pub points: Vec<PacePoint>,
+    /// Stage boundaries as a share of the run, without the start and the finish.
+    pub bounds: Vec<f32>,
 }
 
 /// What the header says and how the run counts.
@@ -470,6 +488,27 @@ impl Summary {
     /// Every split has the PB's to compare with.
     pub fn has_pb(&self) -> bool {
         !self.stages.is_empty() && self.stages.iter().all(|s| s.delta.is_some())
+    }
+
+    /// The run's pace against the PB, from the start to the finish; `None` on a first clear (no
+    /// PB to compare with), which the page says instead of drawing a graph.
+    pub fn pace(&self) -> Option<Pace> {
+        if !self.has_pb() {
+            return None;
+        }
+        let total = self.ticks.max(1) as f32;
+        let at = |split: u64| (split as f32 / total).clamp(0.0, 1.0);
+        let mut points = Vec::with_capacity(self.stages.len() + 1);
+        points.push(PacePoint { at: 0.0, delta: 0 });
+        points.extend(self.stages.iter().map(|s| PacePoint {
+            at: at(s.split),
+            delta: s.delta.unwrap_or(0),
+        }));
+        let bounds = self.stages[..self.stages.len().saturating_sub(1)]
+            .iter()
+            .map(|s| at(s.split))
+            .collect();
+        Some(Pace { points, bounds })
     }
 
     /// What stage `i` itself lost (+) or gained (−) against the PB, in ticks: its split's delta
@@ -1372,6 +1411,37 @@ mod tests {
         let mut one = Board::default();
         let single = summary_after(&mut one, &run(&[100], &[0]), true);
         assert!(!single.has_where() && single.decided().is_empty() && single.verdict().is_none());
+    }
+
+    /// The pace graph: the start at zero and each stage's cumulative delta at its split; a first
+    /// clear has no PB to compare with, and a one-stage run is the start and the finish.
+    #[test]
+    fn the_pace_curve_adds_up_the_delta_at_each_stage() {
+        let mut board = Board::default();
+        let first = summary_after(&mut board, &run(&[100, 200, 300], &[0, 0, 0]), true);
+        assert_eq!(first.pace(), None, "a first clear has no PB");
+
+        // 90, 200, 340 against the PB's 100, 200, 300: −10, 0, +40.
+        let s = summary_after(&mut board, &run(&[90, 200, 340], &[0, 0, 0]), true);
+        let pace = s.pace().expect("a PB to compare with");
+        let deltas: Vec<i64> = pace.points.iter().map(|p| p.delta).collect();
+        assert_eq!(deltas, [0, -10, 0, 40]);
+        let ats: Vec<f32> = pace.points.iter().map(|p| p.at).collect();
+        assert_eq!((ats[0], ats[3]), (0.0, 1.0));
+        assert!((ats[1] - 90.0 / 340.0).abs() < 1e-6);
+        assert!((ats[2] - 200.0 / 340.0).abs() < 1e-6);
+        assert_eq!(pace.bounds.len(), 2, "the boundaries between three stages");
+        assert!((pace.bounds[0] - 90.0 / 340.0).abs() < 1e-6);
+        assert!((pace.bounds[1] - 200.0 / 340.0).abs() < 1e-6);
+
+        // One stage: the start and the finish, no boundary between.
+        let mut one = Board::default();
+        summary_after(&mut one, &run(&[100], &[0]), true);
+        let single = summary_after(&mut one, &run(&[90], &[0]), true);
+        let pace = single.pace().expect("a PB");
+        assert_eq!(pace.points.len(), 2);
+        assert_eq!((pace.points[1].at, pace.points[1].delta), (1.0, -10));
+        assert!(pace.bounds.is_empty());
     }
 
     /// Watch your PB (m5 I2, #1576): the PB replay opens at the stage's start — tick 0 for stage
