@@ -2,8 +2,8 @@
 //!
 //! [`pack`] writes it, [`unpack`] reads it back into [`PackageFiles`], and
 //! [`unpack_selected`] reads only named entries for a preview. [`Archive`] does the same over a
-//! `Read + Seek` source, so a preview seeks to the few entries it wants instead of reading the
-//! whole archive into memory (#1591). All go through
+//! `Read + Seek` source, so a preview seeks to the few entries it wants and a full open reads
+//! each entry in turn instead of holding the whole archive in memory (#1591, #1629). All go through
 //! [`check_entry`], the list of what a package may hold: the folders and file types of the
 //! package layout (docs/format/v0.md), nothing else. So an `.iwbz` can never carry code, a
 //! `tests/` folder, a link or a path outside the package.
@@ -324,7 +324,11 @@ struct Entry {
 /// Reads `.iwbz` bytes into a package, refusing anything [`check_entry`] refuses and every
 /// archive that breaks a limit (see the module docs). Folder entries (`rooms/`) are skipped.
 pub fn unpack(bytes: &[u8]) -> Result<PackageFiles, IwbzError> {
-    let files = unpack_selected(bytes, |_| true)?;
+    require_manifest(unpack_selected(bytes, |_| true)?)
+}
+
+/// The rule [`unpack`] and [`Archive::read_all`] share: a package must hold `game.toml`.
+fn require_manifest(files: PackageFiles) -> Result<PackageFiles, IwbzError> {
     if !files.contains("game.toml") {
         return Err(IwbzError::NoManifest);
     }
@@ -581,10 +585,11 @@ struct LocalEntry {
     data: u64,
 }
 
-/// A `.iwbz` opened on a `Read + Seek` source, for a preview that must not read the whole archive
-/// into memory (#1591). [`open`](Archive::open) reads the end record and the central directory,
-/// checks the archive-wide limits and every local header and data range, then
-/// [`read_selected`](Archive::read_selected) seeks to and reads only the kept files.
+/// A `.iwbz` opened on a `Read + Seek` source, for a preview or a full open that must not read the
+/// whole archive into memory (#1591). [`open`](Archive::open) reads the end record and the central
+/// directory, checks the archive-wide limits and every local header and data range, then
+/// [`read_selected`](Archive::read_selected) seeks to and reads only the kept files, and
+/// [`read_all`](Archive::read_all) reads every one for a full open.
 ///
 /// The directory is validated once, so a preview that reads the manifest and then the files it
 /// names (the client does up to three passes) pays for it once. Nothing else is retained: peak
@@ -701,6 +706,13 @@ impl<R: Read + Seek> Archive<R> {
             source,
             entries: locals,
         })
+    }
+
+    /// Reads every entry, with [`unpack`]'s checks and its `game.toml` rule: each is CRC-checked
+    /// and passed to [`check_entry`]. This is the full open over a `File`, so a native open reads
+    /// the source but never holds the compressed archive itself.
+    pub fn read_all(&mut self) -> Result<PackageFiles, IwbzError> {
+        require_manifest(self.read_selected(|_| true)?)
     }
 
     /// Reads only the entries `keep` accepts, with [`unpack_selected`]'s checks: every kept

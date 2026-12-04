@@ -9,7 +9,7 @@ use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::room::{EngineHost, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
-use iwbtg_sim::script::validate::validate;
+use iwbtg_sim::script::validate::{Severity, validate};
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
 use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::test_support::start_game_with;
@@ -103,6 +103,13 @@ fn game() -> Game {
         .0
         .insert("mode".into(), ParamValue::Str("object".into()));
     let kind = b.kind(holder);
+    // A second kind with its own param, never attached to the script (#1643).
+    let mut other = KindDef::new("other", Builtin::Scripted);
+    other
+        .params
+        .0
+        .insert("hp".into(), ParamValue::Real(Real::new(5.0)));
+    b.kind(other);
     b.start_room(room);
     // File order: the room-file override first, the object default second.
     b.place(room, kind, 10.0, 20.0)
@@ -196,18 +203,83 @@ fn a_missing_param_is_a_runtime_error() {
     assert!(err.contains("not set"), "{err}");
 }
 
-/// #1389: a literal naming no parameter of the object or its room placements is a load error.
+/// #1389, #1643: a literal naming no parameter of the object or its room placements is a load
+/// error, through the bare and the `this.` form.
 #[test]
 fn a_missing_param_literal_is_a_load_error() {
+    for src in [
+        "fn step() { this.res = param(\"nope\"); }",
+        "fn step() { this.res = this.param(\"nope\"); }",
+    ] {
+        let mut def = game().def;
+        def.scripts[0].source = src.into();
+        // `res` is declared, so the only error is the missing param literal.
+        def.var_names.insert("res".into(), RES);
+        let issues = validate(&def);
+        assert!(
+            issues
+                .iter()
+                .any(|i| i.message.contains("`nope` is not a parameter")),
+            "{src}: {issues:?}"
+        );
+    }
+}
+
+/// #1643: a literal read through another instance is checked against that instance's kind, not
+/// the calling script's kinds, in the method and the explicit form.
+#[test]
+fn another_kinds_param_is_checked_against_that_kind() {
+    for src in [
+        "fn step() { let other = instance_create(\"other\", 0.0, 0.0); this.res = other.param(\"hp\"); }",
+        "fn step() { let other = instance_create(\"other\", 0.0, 0.0); this.res = param(other, \"hp\"); }",
+    ] {
+        let mut def = game().def;
+        def.scripts[0].source = src.into();
+        def.var_names.insert("res".into(), RES);
+        let issues = validate(&def);
+        assert!(
+            !issues
+                .iter()
+                .any(|i| i.severity == Severity::Error && i.message.contains("hp")),
+            "{src}: {issues:?}"
+        );
+    }
+}
+
+/// #1643: a literal that is not a param of the statically known receiver kind is still an error,
+/// so the check is not simply downgraded.
+#[test]
+fn a_wrong_literal_on_a_known_receiver_kind_is_an_error() {
     let mut def = game().def;
-    def.scripts[0].source = "fn step() { this.res = param(\"nope\"); }".into();
-    // `res` is declared, so the only error is the missing param literal.
+    def.scripts[0].source =
+        "fn step() { let other = instance_create(\"other\", 0.0, 0.0); this.res = other.param(\"speed\"); }"
+            .into();
     def.var_names.insert("res".into(), RES);
     let issues = validate(&def);
     assert!(
+        issues.iter().any(|i| i.severity == Severity::Error
+            && i.message.contains("`speed` is not a parameter of kind \"other\"")),
+        "{issues:?}"
+    );
+}
+
+/// #1643: a receiver whose kind the load cannot know only warns, so a name resolved at run time
+/// is never a false load error.
+#[test]
+fn an_unknown_receiver_kind_is_a_warning() {
+    let mut def = game().def;
+    // `this.other` is another instance; its kind is not known at load time.
+    def.scripts[0].source = "fn step() { this.res = this.other.param(\"hp\"); }".into();
+    def.var_names.insert("res".into(), RES);
+    let issues = validate(&def);
+    assert!(
+        !issues.iter().any(|i| i.severity == Severity::Error),
+        "{issues:?}"
+    );
+    assert!(
         issues
             .iter()
-            .any(|i| i.message.contains("`nope` is not a parameter")),
+            .any(|i| i.severity == Severity::Warning && i.message.contains("checked when it runs")),
         "{issues:?}"
     );
 }

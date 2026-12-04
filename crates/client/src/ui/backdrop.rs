@@ -178,6 +178,12 @@ fn spawn(
     commands.insert_resource(Fade::default());
 }
 
+/// The front layer's material: a screen that covers the window (the HUD editor) draws the same
+/// backdrop with it, blur and all.
+pub(crate) fn front_material(world: &World) -> Option<Handle<BackdropMaterial>> {
+    world.get_resource::<Layers>().map(|l| l.front.clone())
+}
+
 /// Moves the art, blur and dim from [`Backdrop`] into the layers and runs the cross-fade.
 fn drive(
     backdrop: Res<Backdrop>,

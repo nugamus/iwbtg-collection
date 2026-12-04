@@ -394,6 +394,34 @@ impl Scene {
         self.app.update();
     }
 
+    /// Clicks the nearest `Button` above the laid-out text containing `text`, as a pointer click
+    /// on that text does.
+    pub fn click(&mut self, text: &str) -> Result<(), String> {
+        self.ensure_ready();
+        let button = {
+            let world = self.app.world_mut();
+            let mut q = world.query::<(Entity, &Text)>();
+            let start = q
+                .iter(world)
+                .find(|(_, t)| t.0.contains(text))
+                .map(|(e, _)| e)
+                .ok_or_else(|| format!("no text contains `{text}`"))?;
+            let mut at = Some(start);
+            let mut found = None;
+            while let Some(e) = at {
+                if world.get::<Button>(e).is_some() {
+                    found = Some(e);
+                    break;
+                }
+                at = world.get::<ChildOf>(e).map(|c| c.0);
+            }
+            found.ok_or_else(|| format!("`{text}` is not inside a button"))?
+        };
+        self.app.world_mut().trigger(Activate { entity: button });
+        self.app.update();
+        Ok(())
+    }
+
     /// Resizes the fake window; the next frames lay the UI out at the new size.
     pub fn resize(&mut self, size: UVec2) {
         self.size = size;
@@ -425,11 +453,15 @@ impl Scene {
                 computed.content_box().size(),
                 computed.inverse_scale_factor().max(f32::EPSILON),
             );
-            let centre = world
+            // A `UiTransform` scale (a panel scaled to fit) scales the box as drawn.
+            let (scale, centre) = world
                 .get::<UiGlobalTransform>(entity)
-                .map(|t| t.to_scale_angle_translation().2)
-                .unwrap_or(Vec2::ZERO);
-            let rect = Rect::from_center_size(centre, physical);
+                .map(|t| {
+                    let (scale, _, centre) = t.to_scale_angle_translation();
+                    (scale.abs(), centre)
+                })
+                .unwrap_or((Vec2::ONE, Vec2::ZERO));
+            let rect = Rect::from_center_size(centre, physical * scale);
             let below_fold = rect.max.y <= 0.0 || rect.min.y >= window.y as f32;
             // The chain: inherited opacity, fade mask, clipping, and visibility.
             let mut opacity = 1.0_f32;
@@ -467,8 +499,8 @@ impl Scene {
                         && let (Some(computed), Some(transform)) =
                             (world.get::<ComputedNode>(e), world.get::<UiGlobalTransform>(e))
                     {
-                        let box_rect =
-                            Rect::from_center_size(transform.to_scale_angle_translation().2, computed.size());
+                        let (scale, _, centre) = transform.to_scale_angle_translation();
+                        let box_rect = Rect::from_center_size(centre, computed.size() * scale.abs());
                         clip_rect = Some(clip_rect.map_or(box_rect, |r| r.intersect(box_rect)));
                     }
                 }

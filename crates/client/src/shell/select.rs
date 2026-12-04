@@ -132,6 +132,7 @@ impl Plugin for SelectPlugin {
                         sheet.open_with(mods);
                     }
                     let camera = camera(&mut commands);
+                    let classic = is_classic(mode.as_deref());
                     let sel = sel.map(|s| *s).unwrap_or_default();
                     // A package replaced or changed at the same path has a new key (#1593).
                     let keys: Vec<library::PathKey> = paths.iter().map(|p| library::path_key(p)).collect();
@@ -150,6 +151,7 @@ impl Plugin for SelectPlugin {
                                 &filters,
                                 &lists,
                                 &mut shown,
+                                classic,
                             )
                         }
                         _ => {
@@ -165,6 +167,7 @@ impl Plugin for SelectPlugin {
                                 &filters,
                                 &lists,
                                 &mut shown,
+                                classic,
                             );
                             commands.insert_resource(lib);
                             sel
@@ -185,7 +188,7 @@ impl Plugin for SelectPlugin {
                             mode.as_deref().copied().unwrap_or_default()
                         )],
                     ));
-                    footer::spawn(&mut commands, camera, mods, footer::player(stats.as_deref()));
+                    footer::spawn(&mut commands, camera, mods, footer::player(stats.as_deref(), classic), classic);
                     mod_sheet::spawn(
                         &mut commands,
                         camera,
@@ -230,7 +233,7 @@ impl Plugin for SelectPlugin {
                         mod_sheet::follow,
                         mod_sheet::auto_retry,
                         records,
-                        list::looks,
+                        (list::looks, list::hover, list::arc.after(crate::ui::motion::Motion)).chain(),
                         list::arrange,
                         list::settle,
                         list::dim,
@@ -314,6 +317,7 @@ fn enter(
     filters: &Filters,
     lists: &Collections,
     shown: &mut Shown,
+    classic: bool,
 ) -> Selection {
     shown.rows = filters::rows(&lib.games, &lib.records, filters, lists);
     let order = shown.order();
@@ -353,18 +357,18 @@ fn enter(
     );
     footer::hint(commands, camera, hint);
     controls::spawn(commands, camera, lib, filters);
-    list::spawn(commands, camera, lib, sel, shown);
+    list::spawn(commands, camera, lib, sel, shown, classic);
     sel
 }
 
 /// The id of the game's `index`th map; `None` for a game without maps (one that did not read).
-fn map_id(game: &GameInfo, index: usize) -> Option<String> {
+pub(super) fn map_id(game: &GameInfo, index: usize) -> Option<String> {
     game.maps.get(index).map(|m| m.id.clone())
 }
 
 /// Stages the package at `path` on map `map` (`None`: its first); the list stays up with
 /// `Opening <name>…` until it is ready, and one that does not open shows the NOT OPENED notice.
-fn play(
+pub(super) fn play(
     commands: &mut Commands,
     path: PathBuf,
     map: Option<String>,
@@ -377,6 +381,11 @@ fn play(
         }
         super::start_map(world, &path, map.as_deref(), mode, start);
     });
+}
+
+/// Game select is in Classic (the same screen; one entry per game, no maps, mods or practice).
+pub(super) fn is_classic(mode: Option<&Mode>) -> bool {
+    mode.copied().unwrap_or_default() == Mode::Classic
 }
 
 /// How the picked mode plays a game: Time Attack the stripped game from its ranked start,
@@ -443,7 +452,7 @@ fn keys(
     mut next: ResMut<NextState<AppScreen>>,
     mut commands: Commands,
 ) {
-    let maps: Vec<usize> = lib.games.iter().map(|g| g.maps.len()).collect();
+    let maps = list::map_counts(&lib, is_classic(mode.as_deref()));
     let order = shown.order();
     let typing = search.iter().any(|(_, s)| !s.value().to_string().is_empty());
     // The search field has the keyboard even when it is empty: Delete there edits text, it does
@@ -544,6 +553,11 @@ fn on_click(
     if let Ok(game) = games.get(click.entity) {
         if game.0 != sel.game {
             *sel = Selection { game: game.0, map: 0 };
+        } else if is_classic(mode.as_deref())
+            && let Some(info) = lib.games.get(game.0)
+        {
+            // Classic has no map rows: a click on the picked game plays it.
+            play(&mut commands, info.path.clone(), map_id(info, 0), PlayMode::Original, None);
         }
     } else if let Ok(map) = maps.get(click.entity) {
         let picked = Selection {
@@ -573,7 +587,15 @@ pub(super) const MIN_WIDTH: f32 = 1720.0;
 
 /// Scales the page with the window: by its height, or by its width when the window is narrower
 /// than [`MIN_WIDTH`] at that height (`ui::fit_scale`).
-pub(super) fn scale(window: Single<&Window, With<PrimaryWindow>>, mut ui_scale: ResMut<UiScale>) {
+pub(super) fn scale(
+    window: Single<&Window, With<PrimaryWindow>>,
+    editor: Option<Res<crate::settings_screen::hud_editor::Editor>>,
+    mut ui_scale: ResMut<UiScale>,
+) {
+    // The HUD editor lays out at the HUD's own scale while it is open.
+    if editor.is_some_and(|e| e.open) {
+        return;
+    }
     let size = window.size();
     if size.x < 1.0 || size.y < 1.0 {
         return;
