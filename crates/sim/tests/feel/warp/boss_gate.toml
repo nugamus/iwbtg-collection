@@ -1,0 +1,55 @@
+# KAE and eat-the-lemon `bossWarp` (#895): the warp is invisible and inert while a `bossItem`
+# instance exists, and works on the first Step after the last one is gone. The kid walks right
+# through the hidden warp, takes the item further right, and walks back to the warp, which then
+# takes him to the next room.
+id = "warp/boss_gate"
+impact = "F1"
+package = "fixture:warp_boss_gate"
+start = { new_game = true, difficulty = 0 }
+play_mode = "original"
+seed = 0
+mods = []
+evidence = ["research:kaenbyou/spec bossWarp", "research:eat-the-lemon/spec bossItem", "#895"]
+
+inputs = """
+frames 1-110: hold right
+frames 111-240: hold left
+frame 240: end
+"""
+
+# The warp starts hidden; the item is alive.
+[[assert]]
+tick = 1
+room = "room_0"
+kid_count = 1
+"warp.visible" = { exact = 0.0 }
+"instance_number(bossitem)" = { exact = 1.0 }
+
+# The kid has walked through the warp and nothing happened: the item still exists.
+[[assert]]
+tick = 60
+room = "room_0"
+death = 0
+"warp.visible" = { exact = 0.0 }
+"instance_number(bossitem)" = { exact = 1.0 }
+
+# The kid took the item; the next Step showed the warp.
+[[assert]]
+tick = 120
+room = "room_0"
+"warp.visible" = { exact = 1.0 }
+"instance_number(bossitem)" = { exact = 0.0 }
+
+# Walking back, the kid touches the warp and the room changes.
+# The kid is in the next room, on its floor, alive.
+[[assert]]
+tick = 190
+room = "next"
+kid_count = 1
+death = 0
+
+[[assert]]
+tick = 230
+room = "next"
+kid_count = 1
+death = 0
