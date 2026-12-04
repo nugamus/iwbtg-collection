@@ -2,9 +2,11 @@
 //! sign flip, symmetric early vines, water 3, the flipped platform rule, the End Step edge and
 //! killer tests, the suicide press.
 
+use iwbtg_sim::builtins;
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{
-    Builtin, ClassMask, EngineKind, GameDef, KidFamily, KindDef, KindId, PhysicsProfile, RoomDef, SpriteId,
+    Builtin, ClassMask, EngineKind, GameDef, KidFamily, KindDef, KindId, ParamValue, PhysicsProfile, RoomDef,
+    SpriteId,
 };
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::input::{Action, InputFrame};
@@ -27,6 +29,11 @@ fn r(v: f64) -> Real {
 struct Kinds {
     kid: KindId,
     block: KindId,
+    slide_block: KindId,
+    slip: KindId,
+    slope: KindId,
+    slope_mirror: KindId,
+    moving_platform: KindId,
     platform: KindId,
     vine_l: KindId,
     vine_r: KindId,
@@ -63,6 +70,26 @@ fn game(tweak: impl FnOnce(&mut PhysicsProfile)) -> (GameDef, Kinds, Sprites) {
         b.kind(k)
     };
     let block = inert("block", ClassMask::BLOCK, true, tile, &mut b);
+    let solid_block = |name: &str, classes: ClassMask, b: &mut GameDefBuilder| {
+        let mut k = KindDef::new(name, Builtin::Block);
+        k.sprite = Some(tile);
+        k.classes = classes;
+        k.solid = true;
+        b.kind(k)
+    };
+    let slide_block = solid_block("slide_block", ClassMask::BLOCK, &mut b);
+    let slip = solid_block("slip", ClassMask::BLOCK | ClassMask::SLIP, &mut b);
+    let slope = inert("slope", ClassMask::SLOPE, true, tile, &mut b);
+    let slope_mirror = inert("slope_mirror", ClassMask::SLOPE_MIRROR, true, tile, &mut b);
+    let mut mp = KindDef::new("moving_platform", Builtin::MovingPlatform);
+    mp.sprite = Some(plat);
+    mp.classes = ClassMask::PLATFORM | ClassMask::BLOCK;
+    mp.solid = false;
+    mp.params
+        .0
+        .insert("carry_rule".into(), ParamValue::Str("xia_grav".into()));
+    mp.params.0.insert("vspeed".into(), ParamValue::Real(r(-2.0)));
+    let moving_platform = b.kind(mp);
     let platform = inert(
         "platform",
         ClassMask::PLATFORM | ClassMask::BLOCK,
@@ -100,6 +127,11 @@ fn game(tweak: impl FnOnce(&mut PhysicsProfile)) -> (GameDef, Kinds, Sprites) {
         Kinds {
             kid,
             block,
+            slide_block,
+            slip,
+            slope,
+            slope_mirror,
+            moving_platform,
             platform,
             vine_l,
             vine_r,
@@ -446,6 +478,196 @@ fn water_two_gives_the_air_jump_and_water_three_keeps_djump() {
             common(ctx, kid, CommonAction::Jump);
             assert_eq!(hv(ctx, kid).1, -7.0);
             assert!(kstate(ctx, kid).djump, "water 3 keeps it");
+        },
+    );
+}
+
+// ---- Slide blocks, slip and slopes (C-045, C-040/C-042.2/C-043, C-050) ----
+
+fn spawn_with(ctx: &mut Ctx, kind: KindId, x: f64, y: f64, name: &str, value: ParamValue) -> InstId {
+    let mut init = SpawnInit::default();
+    init.params.0.insert(name.into(), value);
+    ctx.spawn(kind, r(x), r(y), init).expect("spawn")
+}
+
+fn x(ctx: &Ctx, id: InstId) -> f64 {
+    ctx.w.get(id).unwrap().m.x().get()
+}
+
+fn previous(ctx: &Ctx, id: InstId) -> (f64, f64) {
+    let m = &ctx.w.get(id).unwrap().m;
+    (m.xprevious().get(), m.yprevious().get())
+}
+
+#[test]
+fn slide_block_adds_its_slide_to_hspeed() {
+    with_kid(
+        false,
+        |_| {},
+        |ctx, kid, k, _| {
+            // The block's top row is 1 px below the kid's feet (108), the step's
+            // `instance_place(x, y + grav)`.
+            spawn_with(ctx, k.slide_block, 80.0, 109.0, "slide", ParamValue::Real(r(2.0)));
+            c(ctx, kid, CAction::SlideBlock);
+            assert_eq!(hv(ctx, kid).0, 2.0);
+            c(ctx, kid, CAction::SlideBlock);
+            assert_eq!(hv(ctx, kid).0, 4.0, "once per Step, unclamped");
+        },
+    );
+    with_kid(
+        false,
+        |_| {},
+        |ctx, kid, k, _| {
+            // A plain block has slide 0; a slide block 2 px down is out of reach.
+            spawn(ctx, k.block, 80.0, 109.0);
+            spawn_with(ctx, k.slide_block, 80.0, 110.0, "slide", ParamValue::Real(r(2.0)));
+            c(ctx, kid, CAction::SlideBlock);
+            assert_eq!(hv(ctx, kid).0, 0.0);
+        },
+    );
+    with_kid(
+        true,
+        |_| {},
+        |ctx, kid, k, _| {
+            // Flipped gravity: the block is above; its bottom row is 1 px above the mask's top.
+            spawn_with(ctx, k.slide_block, 80.0, 112.0, "slide", ParamValue::Real(r(2.0)));
+            c(ctx, kid, CAction::SlideBlock);
+            assert_eq!(hv(ctx, kid).0, 0.0, "below the flipped kid's mask");
+            spawn_with(ctx, k.slide_block, 80.0, 60.0, "slide", ParamValue::Real(r(2.0)));
+            c(ctx, kid, CAction::SlideBlock);
+            assert_eq!(hv(ctx, kid).0, 2.0);
+        },
+    );
+}
+
+#[test]
+fn the_c_preset_enables_slip_with_a_one_pixel_probe() {
+    with_kid(
+        false,
+        |_| {},
+        |ctx, kid, k, _| {
+            // Top row at 109, the kid's feet at 108: within probe 1.
+            spawn_with(ctx, k.slip, 80.0, 109.0, "slip", ParamValue::Real(r(0.4)));
+            input(ctx, &[Action::Right], &[Action::Right], &[]);
+            common(ctx, kid, CommonAction::Walk);
+            assert_eq!(hv(ctx, kid).0, 0.4, "slip * h, read at 1 px");
+            for _ in 0..10 {
+                common(ctx, kid, CommonAction::Walk);
+            }
+            assert_eq!(hv(ctx, kid).0, 3.0, "clamped to the run speed");
+            input(ctx, &[], &[], &[]);
+            common(ctx, kid, CommonAction::Walk);
+            assert!((hv(ctx, kid).0 - 2.6).abs() < 1e-9, "standing subtracts slip");
+            set_v(ctx, kid, 0.2, 0.0);
+            common(ctx, kid, CommonAction::Walk);
+            assert!((hv(ctx, kid).0 + 0.2).abs() < 1e-9, "past zero, no clamp");
+        },
+    );
+    with_kid(
+        false,
+        |_| {},
+        |ctx, kid, k, _| {
+            // A slip block 2 px down is outside the 1 px probe: full speed.
+            spawn_with(ctx, k.slip, 80.0, 111.0, "slip", ParamValue::Real(r(0.4)));
+            input(ctx, &[Action::Right], &[Action::Right], &[]);
+            common(ctx, kid, CommonAction::Walk);
+            assert_eq!(hv(ctx, kid).0, 3.0);
+        },
+    );
+}
+
+#[test]
+fn slope_c_falls_onto_a_slope_and_sets_djump() {
+    with_kid(
+        false,
+        |_| {},
+        |ctx, kid, k, _| {
+            // The slope's top row starts at 109, to the right but not under the kid.
+            spawn(ctx, k.slope, 106.0, 109.0);
+            set_v(ctx, kid, 3.0, 4.0);
+            kstate(ctx, kid).djump = false;
+            c(ctx, kid, CAction::SlopeC);
+            assert_eq!(
+                hv(ctx, kid),
+                (0.0, 0.0),
+                "the horizontal move and the solid contact"
+            );
+            assert_eq!(x(ctx, kid), 103.0);
+            assert_eq!(y(ctx, kid), 100.0, "snapped 1 px above the slope");
+            assert!(kstate(ctx, kid).djump, "snapped onto the slope");
+            assert_eq!(previous(ctx, kid), (103.0, 100.0));
+        },
+    );
+}
+
+#[test]
+fn slope_c_steps_down_a_slope() {
+    with_kid(
+        false,
+        |_| {},
+        |ctx, kid, k, _| {
+            // Standing on the slope (solid 1 px below), a right try of 3 drops by 3.
+            spawn(ctx, k.slope, 100.0, 109.0);
+            set_v(ctx, kid, 3.0, 0.0);
+            c(ctx, kid, CAction::SlopeC);
+            assert_eq!((x(ctx, kid), y(ctx, kid)), (103.0, 103.0));
+            assert_eq!(hv(ctx, kid).0, 0.0);
+            assert_eq!(previous(ctx, kid), (103.0, 103.0));
+        },
+    );
+}
+
+#[test]
+fn slope_c_steps_up_a_mirror_slope() {
+    with_kid(
+        false,
+        |_| {},
+        |ctx, kid, k, _| {
+            // A mirror slope in the way at x + hspeed, not under the kid: step up 2 and stop.
+            spawn(ctx, k.slope_mirror, 106.0, 107.0);
+            set_v(ctx, kid, 3.0, -5.0);
+            c(ctx, kid, CAction::SlopeC);
+            assert_eq!((x(ctx, kid), y(ctx, kid)), (103.0, 98.0));
+            assert_eq!(hv(ctx, kid).0, 0.0);
+            assert_eq!(previous(ctx, kid), (103.0, 98.0));
+        },
+    );
+}
+
+#[test]
+fn a_kid_standing_on_a_slide_slip_or_slope_can_single_jump() {
+    with_kid(
+        false,
+        |_| {},
+        |ctx, kid, k, _| {
+            // place_meeting(objBlock) matches the slide block, the slip block and a slope.
+            for kind in [k.slide_block, k.slip, k.slope] {
+                spawn(ctx, kind, 80.0, 109.0);
+                kstate(ctx, kid).djump = false;
+                input(ctx, &[Action::Jump], &[Action::Jump], &[]);
+                common(ctx, kid, CommonAction::Jump);
+                assert_eq!(hv(ctx, kid).1, -8.5, "a single jump, not the air jump");
+                assert!(kstate(ctx, kid).djump);
+            }
+        },
+    );
+}
+
+#[test]
+fn a_flipped_kid_takes_the_moving_platform_yspeed() {
+    with_kid(
+        true,
+        |_| {},
+        |ctx, kid, k, _| {
+            let p = spawn(ctx, k.moving_platform, 80.0, 85.0);
+            builtins::moving_platform::on_event(ctx, p, &EventKind::Create).expect("create");
+            // Step 5 moves the -2 `vspeed` into `yspeed`.
+            builtins::moving_platform::on_event(ctx, p, &EventKind::Step).expect("step");
+            let run = KidCollisionRun::Platform(PlatformRun::PlatformStandard);
+            kid::run_collision(ctx, kid, p, &run).expect("collision");
+            assert_eq!(y(ctx, kid), 101.0, "platform.y + sprite height + 8");
+            assert_eq!(hv(ctx, kid).1, -2.0, "the platform's yspeed");
+            assert!(kstate(ctx, kid).on_platform && kstate(ctx, kid).djump);
         },
     );
 }

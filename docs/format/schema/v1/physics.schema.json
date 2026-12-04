@@ -251,6 +251,11 @@
           "type": "string"
         },
         {
+          "const": "slide_block",
+          "description": "Step 8 (C-045): `instance_place(x, y + grav, objSlideBlock)`: the block 1 px below in the\ngravity direction adds its `slide` (the slide block's own `h`) to `hspeed`, once, unclamped.",
+          "type": "string"
+        },
+        {
           "const": "suicide_press",
           "description": "Step 10: the Suicide key pressed (not held) runs `killPlayer`, when not frozen.",
           "type": "string"
@@ -258,6 +263,11 @@
         {
           "const": "teleport_to_start",
           "description": "Key C pressed (kid/xia.md \"Key C pressed\"): the kid moves to the top-left of the\n`kid_start` marker (17 px left of and 23 px above the normal spawn). Speeds, `djump` and\nthe room are unchanged; frozen does not gate it. Nothing without a marker in the room.\nListed under `events.keys` for the client action `extra1`.",
+          "type": "string"
+        },
+        {
+          "const": "slope_c",
+          "description": "Step 13 (C-050): the slopes, when an `objSlope` exists and `hspeed` is not 0. Falling onto a\nslope snaps and sets `djump`; otherwise a kid standing on something may step down or up;\nboth move `x`/`y` directly, set `hspeed` 0 and then set `xprevious`/`yprevious`.",
           "type": "string"
         }
       ]
