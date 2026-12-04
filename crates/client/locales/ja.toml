@@ -476,7 +476,7 @@ select_search = "{n} 本から検索：タイトル、作者"
 filter_rename = "「{name}」の名前を変更"
 filter_delete = "「{name}」を削除"
 brand_title = "IWBTG Collection"
-mods_footnote = "ミラーは後日対応です (#1574)：シムの作業と、キッドの x を読むすべてのルームの確認が必要です。フラッシュライトとゴーストはクライアントが描くので、リプレイはどちらでも同じに再生されます。"
+mods_footnote = "ミラーは後日対応です：シムの作業と、キッドの x を読むすべてのルームの確認が必要です。フラッシュライトとゴーストはクライアントが描くので、リプレイはどちらでも同じに再生されます。"
 # The shelf, game select's left side and the list's groups (#1626)
 shelf_status_finished = "クリア済み"
 shelf_status_played = "プレイ済み"

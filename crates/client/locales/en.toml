@@ -478,7 +478,7 @@ select_search = "Search {n} games: title, creator"
 filter_rename = "Rename \"{name}\""
 filter_delete = "Delete \"{name}\""
 brand_title = "IWBTG Collection"
-mods_footnote = "Mirror comes later (#1574): it needs sim work and a check of every room that reads the kid's x. Flashlight and the ghost are drawn by the client, so a replay plays the same with or without them."
+mods_footnote = "Mirror comes later: it needs sim work and a check of every room that reads the kid's x. Flashlight and the ghost are drawn by the client, so a replay plays the same with or without them."
 # The shelf, game select's left side and the list's groups (#1626)
 shelf_status_finished = "Finished"
 shelf_status_played = "Played"
