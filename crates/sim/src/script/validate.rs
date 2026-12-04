@@ -12,6 +12,10 @@
 //! - every called function is registered on the engine or defined in the same file, with a
 //!   matching argument count;
 //! - string literals passed to the API (kinds, sounds, rooms) name something in the package;
+//! - a literal `param("x")` names a parameter of the receiver's kind: the script's own kinds for
+//!   `this` (bare, `this.param` and `param(this, ...)`), the statically known kind for a variable
+//!   set from `instance_create`/`nearest`, and a warning when the receiver's kind is not known
+//!   (#1643);
 //! - lints: a call that draws from the RNG or changes state in a later operand of `&&`/`||`
 //!   (Rhai short-circuits, GML does not), `switch` on float case values, a bare number as a
 //!   condition (`if this.hp`), and raw `==`/`!=` on a real value.
@@ -25,7 +29,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use rhai::{AST, ASTFlags, ASTNode, Expr, FnCallExpr, Position, Stmt, Token};
 
 use super::host::Iws;
-use crate::def::{GameDef, ScriptId};
+use crate::def::{GameDef, KindId, ScriptId};
 use crate::input::Action;
 use crate::rules::RunnerRules;
 
@@ -541,6 +545,8 @@ struct Ctx<'a> {
     /// The parameters this script can read: its kinds' object-file params and their room-file
     /// overrides, for the literal `param("x")` check (#1389).
     params: BTreeSet<String>,
+    /// The kind each local variable is known to hold, for a receiver other than `this` (#1643).
+    var_kinds: BTreeMap<String, String>,
     /// Script functions as name to argument counts.
     defined: BTreeMap<String, BTreeSet<usize>>,
     /// Script functions that can draw from the RNG or change state, directly or through a call.
@@ -576,20 +582,31 @@ impl Ctx<'_> {
     }
 }
 
-/// The parameters a script can read with `param(name)` (#1389): every kind that runs it (its
-/// object-file params) and every room placement of those kinds (the room-file override).
+/// The parameters a script can read with `param(name)` on `this` (#1389): every kind that runs it
+/// (its object-file params) and every room placement of those kinds (the room-file override). The
+/// bare form, `this.param` and `param(this, ...)` all check against this set. A receiver other
+/// than `this` is checked against its own kind ([`kind_params`]) or, when its kind is not known at
+/// load time, only warned about (#1643).
 fn script_params(def: &GameDef, script: usize) -> BTreeSet<String> {
     let Ok(index) = u32::try_from(script) else {
         return BTreeSet::new();
     };
     let sid = Some(ScriptId(index));
-    let mut kinds: BTreeSet<u32> = BTreeSet::new();
+    let kinds: BTreeSet<u32> = def
+        .kinds
+        .iter()
+        .enumerate()
+        .filter(|(_, k)| k.script == sid)
+        .filter_map(|(i, _)| u32::try_from(i).ok())
+        .collect();
+    placed_params(def, &kinds)
+}
+
+/// The params of the kinds named by index, and of their room placements.
+fn placed_params(def: &GameDef, kinds: &BTreeSet<u32>) -> BTreeSet<String> {
     let mut params: BTreeSet<String> = BTreeSet::new();
     for (i, k) in def.kinds.iter().enumerate() {
-        if k.script == sid {
-            if let Ok(i) = u32::try_from(i) {
-                kinds.insert(i);
-            }
+        if u32::try_from(i).is_ok_and(|i| kinds.contains(&i)) {
             params.extend(k.params.0.keys().cloned());
         }
     }
@@ -601,6 +618,120 @@ fn script_params(def: &GameDef, script: usize) -> BTreeSet<String> {
         }
     }
     params
+}
+
+/// The params a receiver of the kind `base` can read, plus its room placements, or `None` when no
+/// kind is named `base`. A receiver from `instance_create`/`nearest` can be any kind `base` covers
+/// (the loader's derived kinds), so those params count too.
+fn kind_params(def: &GameDef, base: &str) -> Option<BTreeSet<String>> {
+    let base = KindId(u32::try_from(def.kinds.iter().position(|k| k.name == base)?).ok()?);
+    let mut kinds: BTreeSet<u32> = BTreeSet::new();
+    for (i, _) in def.kinds.iter().enumerate() {
+        let Ok(i) = u32::try_from(i) else { continue };
+        if def.kind_covers(base, KindId(i)) {
+            kinds.insert(i);
+        }
+    }
+    Some(placed_params(def, &kinds))
+}
+
+/// The kind each local variable is known to hold (#1643): a variable set only from
+/// `instance_create("k", ...)` or `nearest("k", ...)` with a literal kind. A name that is a
+/// function parameter, is set from anything else, or takes more than one kind is dropped, so the
+/// check stays a `Warning` rather than risking a false load error.
+fn known_var_kinds(ast: &AST) -> BTreeMap<String, String> {
+    let params: BTreeSet<String> = ast
+        .iter_fn_def()
+        .flat_map(|f| f.params.iter().map(ToString::to_string))
+        .collect();
+    let mut assigned: BTreeMap<String, Vec<Option<String>>> = BTreeMap::new();
+    ast.walk(&mut |path: &[ASTNode]| {
+        match path.last() {
+            Some(ASTNode::Stmt(Stmt::Var(v, _, _))) => {
+                let kind = instance_kind_of(&v.1);
+                assigned.entry(v.0.name.to_string()).or_default().push(kind);
+            }
+            // A plain `=` only; `+=` and friends keep the old value's kind, which is not tracked.
+            Some(ASTNode::Stmt(Stmt::Assignment(a))) if !a.0.is_op_assignment() => {
+                if let Expr::Variable(x, ..) = &a.1.lhs {
+                    let kind = instance_kind_of(&a.1.rhs);
+                    assigned.entry(x.1.to_string()).or_default().push(kind);
+                }
+            }
+            _ => {}
+        }
+        true
+    });
+    assigned
+        .into_iter()
+        .filter_map(|(name, kinds)| {
+            let mut kinds = kinds.into_iter();
+            let first = kinds.next().flatten()?;
+            kinds
+                .all(|k| k.as_deref() == Some(first.as_str()))
+                .then_some((name, first))
+        })
+        .filter(|(name, _)| !params.contains(name))
+        .collect()
+}
+
+/// The kind a `instance_create("k", ...)` or `nearest("k", ...)` expression names.
+fn instance_kind_of(e: &Expr) -> Option<String> {
+    let Expr::FnCall(c, _) = e else { return None };
+    instance_kind(c).map(str::to_owned)
+}
+
+fn instance_kind(c: &FnCallExpr) -> Option<&str> {
+    if !matches!(c.name.as_str(), "instance_create" | "nearest") {
+        return None;
+    }
+    match c.args.first() {
+        Some(Expr::StringConstant(s, _)) => Some(s.as_str()),
+        _ => None,
+    }
+}
+
+/// What a `param` receiver is known to be at load time.
+enum Receiver {
+    /// `this`: bare `param("x")`, `this.param("x")` or `param(this, "x")`.
+    This,
+    /// A statically known kind; the literal is checked against its params and placements.
+    Kind(String),
+    /// Another instance whose kind the load cannot know; the literal is checked at run time.
+    Unknown,
+}
+
+/// The receiver of a call: the left side of the `Dot` for `recv.name(...)`, the first argument of
+/// the two-argument `param(recv, "x")`, or `None` for the bare form (which reads `this`).
+fn receiver_expr<'a>(path: &[ASTNode<'a>], c: &'a FnCallExpr, method: bool) -> Option<&'a Expr> {
+    if method {
+        match path.len().checked_sub(2).and_then(|i| path.get(i)) {
+            Some(ASTNode::Expr(Expr::Dot(b, ..))) => Some(&b.lhs),
+            _ => None,
+        }
+    } else if c.name == "param" && c.args.len() == 2 {
+        Some(&c.args[0])
+    } else {
+        None
+    }
+}
+
+fn receiver_of(receiver: Option<&Expr>, var_kinds: &BTreeMap<String, String>) -> Receiver {
+    let Some(e) = receiver else {
+        return Receiver::This;
+    };
+    match e {
+        Expr::ThisPtr(_) => Receiver::This,
+        Expr::Variable(x, ..) => match var_kinds.get(x.1.as_str()) {
+            Some(kind) => Receiver::Kind(kind.clone()),
+            None => Receiver::Unknown,
+        },
+        Expr::FnCall(c, _) => match instance_kind(c) {
+            Some(kind) => Receiver::Kind(kind.to_owned()),
+            None => Receiver::Unknown,
+        },
+        _ => Receiver::Unknown,
+    }
 }
 
 /// Checks one script's source.
@@ -618,6 +749,7 @@ fn check_script(
         script,
         package_fns,
         params: script_params(def, script),
+        var_kinds: BTreeMap::new(),
         defined: BTreeMap::new(),
         impure: BTreeSet::new(),
         issues: Vec::new(),
@@ -639,10 +771,9 @@ fn check_script(
     check_top_level(&mut cx, &ast);
     check_event_fns(&mut cx, &tokens);
     cx.impure = impure_fns(&ast, &cx.defined);
+    cx.var_kinds = known_var_kinds(&ast);
     ast.walk(&mut |path: &[ASTNode]| {
-        if let Some(node) = path.last() {
-            check_node(&mut cx, node);
-        }
+        check_node(&mut cx, path);
         true
     });
     for (pos, what) in tokens.float_cases {
@@ -887,9 +1018,12 @@ fn impure_fns(ast: &AST, defined: &BTreeMap<String, BTreeSet<usize>>) -> BTreeSe
     }
 }
 
-fn check_node(cx: &mut Ctx, node: &ASTNode) {
+fn check_node(cx: &mut Ctx, path: &[ASTNode]) {
+    let Some(node) = path.last() else {
+        return;
+    };
     if let Some((c, pos, method)) = call_of(node) {
-        check_call(cx, c, pos, method);
+        check_call(cx, c, pos, method, receiver_expr(path, c, method));
     }
     match node {
         ASTNode::Expr(Expr::And(ops, _)) => check_operands(cx, ops, "&&", "&"),
@@ -967,7 +1101,7 @@ fn check_operands(cx: &mut Ctx, ops: &[Expr], op: &str, non_short: &str) {
     }
 }
 
-fn check_call(cx: &mut Ctx, c: &FnCallExpr, pos: Position, method: bool) {
+fn check_call(cx: &mut Ctx, c: &FnCallExpr, pos: Position, method: bool, receiver: Option<&Expr>) {
     let name = c.name.as_str();
     let args = c.args.len() + usize::from(method);
     // Operators (`&`, `|`, `+`) on built-in types are the engine's own.
@@ -1022,18 +1156,43 @@ fn check_call(cx: &mut Ctx, c: &FnCallExpr, pos: Position, method: bool) {
             ),
         }
     }
-    // `param("x")`, `this.param("x")` and `param(other, "x")` all end in the name (#1389): a
-    // literal must be a parameter of an object that runs this script or of its room placements.
+    // `param("x")`, `this.param("x")` and `param(other, "x")` all end in the name (#1389). The
+    // literal is checked against the receiver's kind: the script's own kinds and their room
+    // placements for `this`, a statically known kind for `other`, and only a warning when the
+    // receiver's kind is not known at load time (#1643).
     if name == "param"
         && let Some(Expr::StringConstant(s, p)) = c.args.last()
-        && !cx.params.contains(s.as_str())
     {
-        cx.error(
-            *p,
-            format!(
-                "param: `{s}` is not a parameter of the object that runs this script or of its room placements"
+        match receiver_of(receiver, &cx.var_kinds) {
+            Receiver::This => {
+                if !cx.params.contains(s.as_str()) {
+                    cx.error(
+                        *p,
+                        format!(
+                            "param: `{s}` is not a parameter of the object that runs this script or of its room placements"
+                        ),
+                    );
+                }
+            }
+            Receiver::Kind(kind) => {
+                if let Some(params) = kind_params(cx.def, &kind)
+                    && !params.contains(s.as_str())
+                {
+                    cx.error(
+                        *p,
+                        format!(
+                            "param: `{s}` is not a parameter of kind \"{kind}\" or of its room placements"
+                        ),
+                    );
+                }
+            }
+            Receiver::Unknown => cx.warn(
+                *p,
+                format!(
+                    "param: the receiver's kind is not known at load time, so `{s}` is checked when it runs"
+                ),
             ),
-        );
+        }
     }
     // A method call (`this.place_meeting(x, y, "block")`) has its first argument before the dot.
     for (f, index, what) in NAME_ARGS {
