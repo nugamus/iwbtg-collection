@@ -30,7 +30,13 @@ pub struct Panel;
 /// The panel `width` px wide.
 pub fn build(width: f32) -> impl Bundle {
     let caption = |s: &str| text(s, Type::LABEL, tokens::MUTED);
-    let note = |part: Part| (text("", Type::barlow(13.0, 400), tokens::MUTED), TextLayout::no_wrap(), part);
+    let note = |part: Part| {
+        (
+            text("", Type::barlow(13.0, 400), tokens::MUTED),
+            TextLayout::no_wrap(),
+            part,
+        )
+    };
     (
         Panel,
         crate::ui::shape::UiOpacity(1.0),
@@ -56,7 +62,11 @@ pub fn build(width: f32) -> impl Bundle {
                 },
                 children![
                     caption(locale::text("pause_this_session")),
-                    (text("", Type::barlow(30.0, 600), tokens::INK), TextLayout::no_wrap(), Part::Time),
+                    (
+                        text("", Type::barlow(30.0, 600), tokens::INK),
+                        TextLayout::no_wrap(),
+                        Part::Time
+                    ),
                     note(Part::TimeNote),
                 ],
             ),
@@ -111,7 +121,10 @@ pub fn words(stats: Option<&Stats>, info: &super::run_info::RunInfo, game: &str)
         (Part::Deaths, crate::card::grouped(deaths)),
         (
             Part::DeathsNote,
-            locale::format("session_panel_total", &[("n", &crate::card::grouped(mode.deaths))]),
+            locale::format(
+                "session_panel_total",
+                &[("n", &crate::card::grouped(mode.deaths))],
+            ),
         ),
         (Part::Stage, info.stage.to_string()),
         (
@@ -140,9 +153,8 @@ pub fn update(
             text.0.clone_from(w);
         }
     }
-    let moving = info.held
-        & (iwbtg_sim::input::Action::Left.bit() | iwbtg_sim::input::Action::Right.bit())
-        != 0;
+    let moving =
+        info.held & (iwbtg_sim::input::Action::Left.bit() | iwbtg_sim::input::Action::Right.bit()) != 0;
     let want = if moving { 0.4 } else { 1.0 };
     for mut o in &mut panels {
         if (o.0 - want).abs() > 1e-3 {

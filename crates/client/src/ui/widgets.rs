@@ -277,7 +277,14 @@ pub fn unranked_pill() -> impl Bundle {
         tracking: 0.1,
         ..Type::PILL_CAPS
     };
-    pill(locale::text("pill_unranked"), style, tokens::AMBER, tokens::ON_AMBER, 26.0, 12.0)
+    pill(
+        locale::text("pill_unranked"),
+        style,
+        tokens::AMBER,
+        tokens::ON_AMBER,
+        26.0,
+        12.0,
+    )
 }
 
 /// The blue Ranked pill.
@@ -413,9 +420,7 @@ impl ButtonKind {
     fn rest_shape_in(self, accent: Color) -> Shape {
         let shape = Shape::fill(self.rest_in(accent));
         match self {
-            ButtonKind::Primary => {
-                shape.with_shadow(8.0, 24.0, tokens::over(accent, 0.35, tokens::GROUND))
-            }
+            ButtonKind::Primary => shape.with_shadow(8.0, 24.0, tokens::over(accent, 0.35, tokens::GROUND)),
             _ => shape,
         }
     }

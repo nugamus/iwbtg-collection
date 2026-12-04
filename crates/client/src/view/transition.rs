@@ -101,8 +101,7 @@ pub(crate) struct Playing {
 
 impl Playing {
     fn elapsed(self, now: Instant) -> Duration {
-        now.checked_duration_since(self.started)
-            .unwrap_or(Duration::ZERO)
+        now.checked_duration_since(self.started).unwrap_or(Duration::ZERO)
     }
 
     /// The phase at `now`.
@@ -232,7 +231,13 @@ mod tests {
         t.entered(start);
         assert!(t.pending().is_none(), "the request is consumed");
         let playing = t.playing().unwrap();
-        assert_eq!(playing.spec, Spec { kind: FADE, steps: 30 });
+        assert_eq!(
+            playing.spec,
+            Spec {
+                kind: FADE,
+                steps: 30
+            }
+        );
         assert_eq!(playing.duration, Duration::from_millis(300));
         // A later room change without a new request starts nothing.
         t.entered(start + Duration::from_secs(1));
@@ -261,15 +266,9 @@ mod tests {
         t.request(FADE, 30);
         t.entered(start);
         assert_eq!(t.playing().unwrap().progress(start), 0.0);
-        let half = t
-            .playing()
-            .unwrap()
-            .progress(start + Duration::from_millis(150));
+        let half = t.playing().unwrap().progress(start + Duration::from_millis(150));
         assert!((half - 0.5).abs() < 1e-9, "half is {half}");
-        assert_eq!(
-            t.playing().unwrap().progress(start + Duration::from_secs(9)),
-            1.0
-        );
+        assert_eq!(t.playing().unwrap().progress(start + Duration::from_secs(9)), 1.0);
     }
 
     #[test]

@@ -138,12 +138,9 @@ impl Icon {
             Icon::Person | Icon::SignIn => (16.0, 16.0),
             Icon::TimeAttack | Icon::Classic => (20.0, 20.0),
             Icon::Update => (20.0, 20.0),
-            Icon::Bell
-            | Icon::Gear
-            | Icon::NoteWarn
-            | Icon::NoteFile
-            | Icon::NotePad
-            | Icon::NoteInfo => (22.0, 22.0),
+            Icon::Bell | Icon::Gear | Icon::NoteWarn | Icon::NoteFile | Icon::NotePad | Icon::NoteInfo => {
+                (22.0, 22.0)
+            }
             Icon::MenuPlay
             | Icon::MenuBrowse
             | Icon::MenuReplays
@@ -212,7 +209,10 @@ impl Icon {
             Icon::SetGeneral => vec![Stroke("M13 4a9 9 0 1 0 0 18a9 9 0 1 0 0-18M13 11v6M13 8v.5", 1.9)],
             Icon::SetGraphics => vec![Stroke("M4 6h18v12H4zM9 22h8M13 18v4", 1.9)],
             Icon::SetAudio => vec![Stroke("M5 10h4l5-4v14l-5-4H5zM18 9.5a5 5 0 0 1 0 7", 1.9)],
-            Icon::SetInput => vec![Stroke("M3 8h20v10H3zM7 13h.5M11 13h.5M15 13h.5M19 13h.5M8 16h10", 1.9)],
+            Icon::SetInput => vec![Stroke(
+                "M3 8h20v10H3zM7 13h.5M11 13h.5M15 13h.5M19 13h.5M8 16h10",
+                1.9,
+            )],
             Icon::SetGameplay => vec![Stroke("M13 4a9 9 0 1 0 0 18a9 9 0 1 0 0-18M13 8v5l3 2", 1.9)],
             Icon::SetAbout => vec![Stroke("M7 4h12v18H7zM10 8h6M10 12h6M10 16h3", 1.9)],
             Icon::Random => vec![

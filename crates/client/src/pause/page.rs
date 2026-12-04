@@ -64,7 +64,11 @@ pub const SQUARE: Board = Board {
 impl Board {
     /// The board for a window: 4:3 below a 1.5 aspect, else 16:9.
     pub fn for_window(win: Vec2) -> Board {
-        if win.x / win.y.max(1.0) < 1.5 { SQUARE } else { WIDE }
+        if win.x / win.y.max(1.0) < 1.5 {
+            SQUARE
+        } else {
+            WIDE
+        }
     }
 
     /// The UI scale that fits the board in `win`.
@@ -197,7 +201,10 @@ fn hints(classic: bool, pad: bool) -> Vec<(&'static str, &'static str)> {
         (if pad { "Y" } else { "R" }, locale::text("pause_retry_from_save")),
     ];
     if !classic {
-        h.push((if pad { "Back" } else { "`" }, locale::text("pause_hint_hold_restart")));
+        h.push((
+            if pad { "Back" } else { "`" },
+            locale::text("pause_hint_hold_restart"),
+        ));
     }
     h
 }
@@ -263,7 +270,16 @@ fn menu_column(
             ],
         ));
         for &item in items {
-            row(c, board, item, item == selected, classic, fruit.clone(), pad, accent);
+            row(
+                c,
+                board,
+                item,
+                item == selected,
+                classic,
+                fruit.clone(),
+                pad,
+                accent,
+            );
         }
     });
 }
@@ -365,7 +381,11 @@ fn row(
                 ));
                 if !sub.is_empty() {
                     c.spawn((
-                        text(sub, Type::barlow(13.0, 400), if on { IDLE_INK } else { tokens::MUTED }),
+                        text(
+                            sub,
+                            Type::barlow(13.0, 400),
+                            if on { IDLE_INK } else { tokens::MUTED },
+                        ),
                         TextLayout::no_wrap(),
                         Sub(item),
                     ));
@@ -483,7 +503,11 @@ fn run_card(c: &mut ChildSpawner, board: Board, card: &Card) {
         c.spawn(Node {
             display: Display::Grid,
             grid_template_columns: vec![
-                RepeatedGridTrack::minmax(1, MinTrackSizingFunction::Px(0.0), MaxTrackSizingFunction::Fraction(1.0)),
+                RepeatedGridTrack::minmax(
+                    1,
+                    MinTrackSizingFunction::Px(0.0),
+                    MaxTrackSizingFunction::Fraction(1.0),
+                ),
                 RepeatedGridTrack::px(1, board.controls_w),
             ],
             column_gap: Val::Px(28.0),
@@ -526,9 +550,11 @@ fn run_card(c: &mut ChildSpawner, board: Board, card: &Card) {
                         ..default()
                     })
                     .with_children(|c| {
-                        c.spawn((
-                            crate::ui::widgets::ellipsis_text(name, Type::barlow(14.0, 400), ink),
-                        ));
+                        c.spawn((crate::ui::widgets::ellipsis_text(
+                            name,
+                            Type::barlow(14.0, 400),
+                            ink,
+                        ),));
                         c.spawn((
                             Node {
                                 height: Val::Px(8.0),
@@ -566,11 +592,7 @@ fn run_card(c: &mut ChildSpawner, board: Board, card: &Card) {
                 ..default()
             })
             .with_children(|c| {
-                c.spawn(text(
-                    locale::text("pause_controls"),
-                    Type::LABEL,
-                    tokens::MUTED,
-                ));
+                c.spawn(text(locale::text("pause_controls"), Type::LABEL, tokens::MUTED));
                 for (glyph, action, extra) in &card.controls {
                     c.spawn(Node {
                         align_items: AlignItems::Center,

@@ -192,9 +192,8 @@ impl Collections {
 
     /// The file as readable TOML.
     pub fn to_text(&self) -> String {
-        let array = |games: &[String]| {
-            toml::Value::Array(games.iter().cloned().map(toml::Value::String).collect())
-        };
+        let array =
+            |games: &[String]| toml::Value::Array(games.iter().cloned().map(toml::Value::String).collect());
         let mut root = toml::Table::new();
         root.insert("version".to_owned(), toml::Value::Integer(VERSION));
         root.insert("favorites".to_owned(), array(&self.favorites));
@@ -256,17 +255,15 @@ impl Collections {
 /// Checks a collection name: trimmed, non-empty, at most [`MAX_NAME_CHARS`], not
 /// [`FAVORITES`], and not another collection's name in any case. `renaming` is the
 /// collection's own name when it is being renamed, so a change of case is allowed.
-fn valid_name<'a>(
-    lists: &[Named],
-    name: &'a str,
-    renaming: Option<&str>,
-) -> Result<&'a str, String> {
+fn valid_name<'a>(lists: &[Named], name: &'a str, renaming: Option<&str>) -> Result<&'a str, String> {
     let name = name.trim();
     if name.is_empty() {
         return Err("a collection needs a name".into());
     }
     if name.chars().count() > MAX_NAME_CHARS {
-        return Err(format!("a collection name is at most {MAX_NAME_CHARS} characters"));
+        return Err(format!(
+            "a collection name is at most {MAX_NAME_CHARS} characters"
+        ));
     }
     if name.eq_ignore_ascii_case(FAVORITES) {
         return Err(format!("{FAVORITES} is the built-in list's name"));
@@ -384,7 +381,11 @@ pub(super) fn controls(lists: &Collections, selected: Option<&str>) -> impl Bund
                             34.0,
                             14.0,
                             (
-                                text(crate::locale::text("collections_favorite"), Type::barlow(14.0, 600), tokens::INK),
+                                text(
+                                    crate::locale::text("collections_favorite"),
+                                    Type::barlow(14.0, 600),
+                                    tokens::INK
+                                ),
                                 FavoriteLabel
                             )
                         ),
@@ -398,9 +399,11 @@ pub(super) fn controls(lists: &Collections, selected: Option<&str>) -> impl Bund
                             ..default()
                         },
                         Chips,
-                        Children::spawn(SpawnIter(chips.into_iter().map(|(name, on)| {
-                            (chip(&name, on), Member(name))
-                        })))
+                        Children::spawn(SpawnIter(
+                            chips
+                                .into_iter()
+                                .map(|(name, on)| { (chip(&name, on), Member(name)) })
+                        ))
                     ),
                 ],
             ),
@@ -411,7 +414,11 @@ pub(super) fn controls(lists: &Collections, selected: Option<&str>) -> impl Bund
                     ..default()
                 },
                 children![
-                    text(crate::locale::text("collections_new"), Type::barlow(14.0, 400), tokens::SOFT),
+                    text(
+                        crate::locale::text("collections_new"),
+                        Type::barlow(14.0, 400),
+                        tokens::SOFT
+                    ),
                     name_field(),
                     (
                         button_with(
@@ -419,7 +426,11 @@ pub(super) fn controls(lists: &Collections, selected: Option<&str>) -> impl Bund
                             34.0,
                             14.0,
                             (
-                                text(crate::locale::text("collections_add"), Type::barlow(14.0, 600), tokens::INK),
+                                text(
+                                    crate::locale::text("collections_add"),
+                                    Type::barlow(14.0, 600),
+                                    tokens::INK
+                                ),
                                 CreateLabel
                             )
                         ),
@@ -629,10 +640,7 @@ pub(super) fn favorite_label(
     if !sel.is_changed() && !lib.is_changed() && !lists.is_changed() {
         return;
     }
-    let on = lib
-        .games
-        .get(sel.game)
-        .is_some_and(|g| lists.is_favorite(&g.id));
+    let on = lib.games.get(sel.game).is_some_and(|g| lists.is_favorite(&g.id));
     let want = if on {
         crate::locale::text("collections_favorited")
     } else {
@@ -667,8 +675,7 @@ pub(super) fn chips(
     if same {
         for (entity, member) in &members {
             if let Ok(mut chip) = visuals.get_mut(entity) {
-                chip.on =
-                    id.is_some_and(|id| lists.contains(&Pick::Named(member.0.clone()), id));
+                chip.on = id.is_some_and(|id| lists.contains(&Pick::Named(member.0.clone()), id));
             }
         }
         return;
@@ -692,10 +699,7 @@ mod tests {
     use super::*;
 
     fn temp(name: &str) -> Store {
-        let d = std::env::temp_dir().join(format!(
-            "iwbtg-collections-test-{}-{name}",
-            std::process::id()
-        ));
+        let d = std::env::temp_dir().join(format!("iwbtg-collections-test-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         Store::at(d)
     }
@@ -743,7 +747,10 @@ mod tests {
         store.write_text(FILE, "favorites = 3\n").unwrap();
         let lists = Collections::open(Some(store.clone()));
         assert!(lists.favorites.is_empty());
-        assert_eq!(store.read_text(BROKEN_FILE).unwrap().as_deref(), Some("favorites = 3\n"));
+        assert_eq!(
+            store.read_text(BROKEN_FILE).unwrap().as_deref(),
+            Some("favorites = 3\n")
+        );
         assert!(Collections::parse("[[collections]]\ngames = []").is_err());
         assert!(Collections::parse("collections = 3").is_err());
         assert!(Collections::parse("favorites = [1]").is_err());
@@ -780,7 +787,10 @@ mod tests {
         let lower = lists.rename("Fights", "fights").unwrap();
         assert_eq!(lower, Pick::Named("fights".into()));
         lists.create("Other", None).unwrap();
-        assert!(lists.rename("fights", "OTHER").is_err(), "another collection's name");
+        assert!(
+            lists.rename("fights", "OTHER").is_err(),
+            "another collection's name"
+        );
         assert!(lists.rename("fights", "").is_err());
         assert!(lists.rename("fights", "Favorites").is_err());
         assert!(lists.rename("missing", "X").is_err(), "no such collection");
