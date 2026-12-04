@@ -362,6 +362,8 @@ fn random_range(_: ?, _: ?) -> float;
 
 fn released(_: Input, _: string) -> bool;
 
+fn room() -> string;
+
 fn room_goto(_: string) -> ();
 
 fn room_goto_next() -> ();
