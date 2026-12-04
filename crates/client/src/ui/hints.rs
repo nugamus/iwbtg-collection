@@ -62,11 +62,7 @@ fn hint(glyph: &str, label: &str) -> impl Bundle + use<> {
                     padding: UiRect::horizontal(Val::Px(if round { 0.0 } else { 7.0 })),
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    border_radius: BorderRadius::all(Val::Px(if round {
-                        GLYPH / 2.0
-                    } else {
-                        6.0
-                    })),
+                    border_radius: BorderRadius::all(Val::Px(if round { GLYPH / 2.0 } else { 6.0 })),
                     border: UiRect::bottom(Val::Px(if round { 0.0 } else { 3.0 })),
                     ..default()
                 },
@@ -93,9 +89,7 @@ mod tests {
     #[test]
     fn the_bar_holds_one_hint_per_item() {
         let mut world = World::new();
-        let bar = world
-            .spawn(hints(&[("Enter", "Play"), ("Esc", "Back")]))
-            .id();
+        let bar = world.spawn(hints(&[("Enter", "Play"), ("Esc", "Back")])).id();
         assert_eq!(world.entity(bar).get::<Children>().map(|c| c.len()), Some(2));
     }
 }

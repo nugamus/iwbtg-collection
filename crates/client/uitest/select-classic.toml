@@ -1,9 +1,12 @@
 # Game select in Classic lays out as Time Attack's does: one entry per game, its Classic numbers,
-# no ranking, Play in the footer bar (Mods and Practice are not there).
+# Play in the footer bar (Mods and Practice are not there). Classic has no ranking, so there is
+# no Ranking tab and no scope switch: only Details shows.
 scene = "select.classic"
 sizes = ["1920x1080", "1280x1024", "1024x768"]
 steps = [
-  { expect = { text = "Classic plays the game as made" } },
+  { expect = { text = "Details" } },
+  { expect = { no_text = "Ranking" } },
+  { expect = { no_text = "Scope" } },
   { expect = { text = "Play" } },
   { audit = true },
 ]

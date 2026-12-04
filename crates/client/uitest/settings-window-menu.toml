@@ -1,17 +1,10 @@
-# The window size field opens a dropdown over the rows below it: a tab per shape and the sizes
-# of the picked one. Escape closes the dropdown first, the settings stay open.
+# The window size row shows its sizes in place (no dropdown): the monitor with the window drawn
+# to scale, a tab per shape and the shown shape's sizes. Nothing in it overlaps or leaves the
+# panel, at any size.
 scene = "settings.overlay"
-sizes = ["1920x1080"]
+sizes = ["1920x1080", "800x608"]
 steps = [
-  { press = "ArrowDown" },
-  { press = "ArrowDown" },
-  { press = "ArrowDown" },
-  { press = "ArrowDown" },
-  { press = "ArrowDown" },
-  { press = "Enter" },
   { expect = { text = "16:9" } },
-  { expect = { text = "✓" } },
-  { press = "Escape" },
-  { expect = { no_text = "✓" } },
-  { expect = { text = "Language" } },
+  { expect = { text = "800 × 608" } },
+  { audit = true },
 ]

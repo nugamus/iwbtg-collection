@@ -129,21 +129,36 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
     ]
 }
 
-/// The main menu (`shell.menu`): the real menu over an empty library.
+/// The main menu (`shell.menu`): the real menu over an empty library, with the settings overlay
+/// its Settings button opens.
 pub(crate) fn build_shell_menu() -> Scene {
+    shell_menu(Default::default())
+}
+
+/// The menu scene with its settings overlay, opened at `settings` (closed when `None`).
+fn shell_menu(settings: crate::settings_screen::SettingsScreenArgs) -> Scene {
     init();
     let state = state("shell.menu");
     let mut scene = Scene::empty(WINDOW);
     scene.id = "shell.menu";
     scene.min_nodes = 20;
+    // The player's collections would make a capture depend on this machine; the screen inserts an
+    // empty set when none is there (its own tests do the same).
+    scene
+        .app
+        .world_mut()
+        .insert_resource(crate::shell::select::collections::Collections::default());
+    // Game select is reachable from the menu, so the scene has it to leave from and come back to.
     scene.app.add_plugins((
         crate::shell::ShellPlugin {
             library: Some(library()),
             trace_mode: false,
             start: AppScreen::Menu,
         },
+        crate::shell::select::SelectPlugin(Some(library()), false, false, false),
         crate::shell::menu::MenuPlugin { preview: state.menu },
     ));
+    crate::settings_screen::Registration::add(&mut scene.app, settings, &Startup::default());
     scene
 }
 
@@ -172,14 +187,13 @@ pub(crate) fn build_select_time_attack() -> Scene {
 
 /// The settings overlay (`settings.overlay`) over the real main menu host.
 pub(crate) fn build_settings_overlay() -> Scene {
-    let mut scene = build_shell_menu();
-    scene.id = "settings.overlay";
-    scene.min_nodes = 200;
     let args = crate::settings_screen::SettingsScreenArgs {
         settings_preview: state("settings.overlay").settings,
         ..default()
     };
-    crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
+    let mut scene = shell_menu(args);
+    scene.id = "settings.overlay";
+    scene.min_nodes = 200;
     scene
 }
 
@@ -264,6 +278,50 @@ pub(crate) fn build_pause_continue() -> Scene {
         .world_mut()
         .resource_mut::<NextState<RunScreen>>()
         .set(RunScreen::Paused);
+    scene.update();
+    scene
+}
+
+/// The layer stack of #1929: a paused Classic run under the settings overlay with its value menu
+/// (the resolution list) open. Not a shot scene: the player cannot open Settings inside a run;
+/// the test presses Escape three times to prove each press closes one layer.
+pub(crate) fn build_layers_escape() -> Scene {
+    let mut scene = run_scene("layers.escape", 80);
+    scene.app.add_plugins(PausePlugin {
+        args: PauseArgs::default(),
+    });
+    crate::settings_screen::Registration::add(
+        &mut scene.app,
+        crate::settings_screen::SettingsScreenArgs::default(),
+        &Startup::default(),
+    );
+    // The settings overlay draws on the default UI camera; a run has one only with the HUD.
+    scene
+        .app
+        .world_mut()
+        .spawn((Camera2d, bevy::ui::IsDefaultUiCamera));
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<AppScreen>>()
+        .set(AppScreen::Run);
+    scene.update();
+    {
+        let mut menu = scene.app.world_mut().resource_mut::<Menu>();
+        menu.classic = true;
+        menu.selected = crate::pause::Item::Continue;
+    }
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<RunScreen>>()
+        .set(RunScreen::Paused);
+    scene.update();
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<crate::settings_screen::Overlay>()
+        .show();
     scene.update();
     scene
 }
@@ -401,14 +459,13 @@ pub(crate) fn build_script_error() -> Scene {
 
 /// The settings overlay's gamepad calibration sheet (`settings.calibrate`).
 pub(crate) fn build_settings_calibrate() -> Scene {
-    let mut scene = build_shell_menu();
-    scene.id = "settings.calibrate";
-    scene.min_nodes = 80;
     let args = crate::settings_screen::SettingsScreenArgs {
         calibrate_preview: state("settings.calibrate").calibrate,
         ..default()
     };
-    crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
+    let mut scene = shell_menu(args);
+    scene.id = "settings.calibrate";
+    scene.min_nodes = 80;
     scene
 }
 

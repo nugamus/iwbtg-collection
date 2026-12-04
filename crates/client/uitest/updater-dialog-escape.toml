@@ -1,0 +1,10 @@
+# The update dialog holds the keyboard: Escape dismisses it (Later), not the menu behind (which
+# any key opens) (#1935).
+scene = "updater.dialog"
+sizes = ["1920x1080", "800x608"]
+steps = [
+  { expect = { text = "Version 0.1.0 is ready" } },
+  { press = "Escape" },
+  { expect = { no_text = "Version 0.1.0 is ready" } },
+  { expect = { text = "Press any key", screen = "Menu" } },
+]

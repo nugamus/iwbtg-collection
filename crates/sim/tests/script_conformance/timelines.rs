@@ -19,6 +19,11 @@ use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
 const M0_TICK: VarId = VarId(0);
 const M2_TICK: VarId = VarId(1);
+/// What a read test stores: the four properties as numbers.
+const READ_POSITION: VarId = VarId(2);
+const READ_SPEED: VarId = VarId(3);
+const READ_RUNNING: VarId = VarId(4);
+const READ_LOOP: VarId = VarId(5);
 
 const SCRIPT: &str = r#"
 fn create() {
@@ -31,6 +36,20 @@ fn user(n) {
     else if n == 1 { stop_timeline(this); }
     else if n == 2 { let name = "tl"; start_timeline(this, name); }
     else if n == 3 { let name = "nope"; start_timeline(this, name); }
+    // #1671: the four properties read as numbers.
+    else if n == 4 {
+        this.read_position = this.timeline_position;
+        this.read_speed = this.timeline_speed;
+        this.read_running = if this.timeline_running { 1.0 } else { 0.0 };
+        this.read_loop = if this.timeline_loop { 1.0 } else { 0.0 };
+    }
+    else if n == 5 { this.timeline_position = 1.0; }
+    else if n == 6 { this.timeline_speed = 3.0; }
+    else if n == 7 { this.timeline_loop = true; }
+    else if n == 8 { this.timeline_running = false; }
+    else if n == 9 { this.timeline_running = true; }
+    else if n == 10 { this.timeline_position = 1e308 * 10.0; }
+    else if n == 11 { this.timeline_speed = 1e308 * 10.0; }
 }
 fn moment_m0() { this.m0_tick = tick(); }
 fn moment_m2() { this.m2_tick = tick(); }
@@ -82,6 +101,11 @@ impl Game {
             other => panic!("no var: {other:?}"),
         }
     }
+
+    /// The four timeline properties as the read case stored them.
+    fn reads(&self, me: InstId) -> [f64; 4] {
+        [READ_POSITION, READ_SPEED, READ_RUNNING, READ_LOOP].map(|id| self.var(me, id))
+    }
 }
 
 fn game() -> Game {
@@ -109,6 +133,10 @@ fn game() -> Game {
     def.kinds[builtin.0 as usize].script = Some(ScriptId(0));
     def.var_names.insert("m0_tick".into(), M0_TICK);
     def.var_names.insert("m2_tick".into(), M2_TICK);
+    def.var_names.insert("read_position".into(), READ_POSITION);
+    def.var_names.insert("read_speed".into(), READ_SPEED);
+    def.var_names.insert("read_running".into(), READ_RUNNING);
+    def.var_names.insert("read_loop".into(), READ_LOOP);
     let issues = validate(&def);
     assert!(
         issues.is_empty(),
@@ -191,5 +219,110 @@ fn the_validator_checks_a_literal_timeline_name() {
             .iter()
             .any(|i| i.message.contains("unknown timeline \"nope\"")),
         "{issues:?}"
+    );
+}
+
+/// #1671: reads before a start give the defaults a fresh start uses; after one tick the
+/// position is 1 because moment 0 has run.
+#[test]
+fn timeline_properties_read_defaults_then_the_run() {
+    let mut g = game();
+    let me = g.spawn(g.scripted);
+    g.user(me, 4).expect("read before start");
+    assert_eq!(g.reads(me), [0.0, 1.0, 0.0, 0.0]);
+    g.user(me, 0).expect("start_timeline");
+    g.tick();
+    g.user(me, 4).expect("read after a tick");
+    assert_eq!(g.reads(me), [1.0, 1.0, 1.0, 0.0]);
+}
+
+/// #1671: the set position is the window the next advance runs, at the speed set with it.
+#[test]
+fn timeline_position_steers_the_next_advance() {
+    let mut g = game();
+    let me = g.spawn(g.scripted);
+    g.user(me, 0).expect("start");
+    g.user(me, 5).expect("position = 1");
+    // [1, 2): moment 0 at 0 is behind the position, so it never runs.
+    g.tick();
+    assert_eq!(g.var(me, M0_TICK), -1.0);
+    // [2, 3): moment 2.
+    g.tick();
+    assert_eq!(g.var(me, M2_TICK), 1.0);
+}
+
+/// #1671: a speed of 3 runs both moments in one advance.
+#[test]
+fn timeline_speed_runs_several_moments_in_one_tick() {
+    let mut g = game();
+    let me = g.spawn(g.scripted);
+    g.user(me, 0).expect("start");
+    g.user(me, 6).expect("speed = 3");
+    g.tick();
+    assert_eq!(g.var(me, M0_TICK), 0.0);
+    assert_eq!(g.var(me, M2_TICK), 0.0);
+}
+
+/// #1671: looping wraps the position past the last moment, so moment 0 runs again.
+#[test]
+fn timeline_loop_wraps_to_the_start() {
+    let mut g = game();
+    let me = g.spawn(g.scripted);
+    g.user(me, 0).expect("start");
+    g.user(me, 7).expect("loop on");
+    for _ in 0..4 {
+        g.tick();
+    }
+    // Ticks 0-2 run 0 and 2 and wrap; tick 3 runs moment 0 again.
+    assert_eq!(g.var(me, M0_TICK), 3.0);
+    assert_eq!(g.var(me, M2_TICK), 2.0);
+}
+
+/// #1671: `timeline_running = false` freezes the position and `true` resumes from it.
+#[test]
+fn timeline_running_pauses_and_resumes_from_the_stored_position() {
+    let mut g = game();
+    let me = g.spawn(g.scripted);
+    g.user(me, 0).expect("start");
+    g.tick();
+    g.user(me, 8).expect("pause");
+    for _ in 0..3 {
+        g.tick();
+    }
+    g.user(me, 4).expect("read while paused");
+    assert_eq!(g.reads(me), [1.0, 1.0, 0.0, 0.0], "paused at position 1");
+    assert_eq!(g.var(me, M2_TICK), -1.0, "moment 2 did not run");
+    g.user(me, 9).expect("resume");
+    g.tick();
+    g.tick();
+    assert_ne!(g.var(me, M2_TICK), -1.0, "moment 2 ran after the resume");
+}
+
+/// #1671: a non-finite position or speed is rejected, as `timeline::start` and `advance` do.
+#[test]
+fn a_non_finite_timeline_property_is_an_error() {
+    let mut g = game();
+    let me = g.spawn(g.scripted);
+    g.user(me, 0).expect("start");
+    let err = g.user(me, 10).expect_err("non-finite position");
+    assert!(err.contains("timeline_position"), "{err}");
+    let err = g.user(me, 11).expect_err("non-finite speed");
+    assert!(err.contains("timeline_speed"), "{err}");
+}
+
+/// #1671: a write before `start_timeline` names the property and the start call.
+#[test]
+fn a_timeline_write_needs_a_run() {
+    let mut g = game();
+    let me = g.spawn(g.scripted);
+    let err = g.user(me, 5).expect_err("position with no run");
+    assert!(
+        err.contains("timeline_position") && err.contains("start_timeline"),
+        "{err}"
+    );
+    let err = g.user(me, 7).expect_err("loop with no run");
+    assert!(
+        err.contains("timeline_loop") && err.contains("start_timeline"),
+        "{err}"
     );
 }

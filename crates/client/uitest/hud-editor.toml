@@ -1,12 +1,17 @@
 # The HUD editor turns the window into a run: the leaderboard and run info laid out around the
-# options. Down from the elements reaches the UI scale; Escape closes the editor only.
+# options, at the HUD's own scale. A hidden element stays in place as a ghost (its text is still
+# laid out). Escape closes the editor only, and the settings lay out at their own scale again.
 scene = "settings.hud-editor"
-sizes = ["1920x1080", "1024x768"]
+sizes = ["1920x1080", "1024x768", "800x608"]
 steps = [
   { expect = { text = "Customize the HUD" } },
   { expect = { text = "40:02" } },
   { audit = true },
+  { press = "Enter" },
+  { expect = { text = "40:02" } },
+  { press = "Enter" },
   { press = "Escape" },
   { expect = { no_text = "Customize the HUD" } },
   { expect = { text = "Language" } },
+  { audit = true },
 ]

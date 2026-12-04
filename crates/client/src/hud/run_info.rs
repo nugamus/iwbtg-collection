@@ -262,6 +262,11 @@ pub enum Field {
 #[derive(Component)]
 pub struct PausedLine;
 
+/// The node of one HUD element, by its `HudShow` name (`timer`, `deaths`, ...): the HUD editor
+/// fades and outlines it.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct HudPart(pub &'static str);
+
 /// An arrow or a word of the input display.
 #[derive(Component)]
 pub struct Key(pub Action);
@@ -357,10 +362,14 @@ pub fn build(width: f32, density: Density, look: Look) -> impl Bundle {
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             c.spawn(paused_line());
             if look.mod_row() {
-                c.spawn(mod_row(look.unranked, look.mods, look.auto_retry));
+                c.spawn((
+                    mod_row(look.unranked, look.mods, look.auto_retry),
+                    HudPart("mods"),
+                ));
             }
             if show.timer {
                 c.spawn((
+                    HudPart("timer"),
                     Node {
                         align_items: AlignItems::Baseline,
                         ..default()
@@ -388,7 +397,7 @@ pub fn build(width: f32, density: Density, look: Look) -> impl Bundle {
                 c.spawn(stats(look.show, stack, value));
             }
             if show.input && !stack {
-                c.spawn(input_display(width, &look.extras));
+                c.spawn((input_display(width, &look.extras), HudPart("input")));
             }
         })),
     )
@@ -530,24 +539,33 @@ fn stats(show: HudShow, stack: bool, value: f32) -> impl Bundle {
         },
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             if show.deaths {
-                c.spawn(stat(
-                    locale::text("hud_deaths"),
-                    vec![(Field::Deaths, "0", tokens::INK)],
+                c.spawn((
+                    stat(
+                        locale::text("hud_deaths"),
+                        vec![(Field::Deaths, "0", tokens::INK)],
+                    ),
+                    HudPart("deaths"),
                 ));
             }
             if show.stage {
-                c.spawn(stat(
-                    locale::text("hud_stage"),
-                    vec![
-                        (Field::Stage, "1", tokens::INK),
-                        (Field::Stages, " / 1", tokens::MUTED),
-                    ],
+                c.spawn((
+                    stat(
+                        locale::text("hud_stage"),
+                        vec![
+                            (Field::Stage, "1", tokens::INK),
+                            (Field::Stages, " / 1", tokens::MUTED),
+                        ],
+                    ),
+                    HudPart("stage"),
                 ));
             }
             if show.stage_deaths {
-                c.spawn(stat(
-                    locale::text("hud_this_stage"),
-                    vec![(Field::StageDeaths, "0", tokens::INK)],
+                c.spawn((
+                    stat(
+                        locale::text("hud_this_stage"),
+                        vec![(Field::StageDeaths, "0", tokens::INK)],
+                    ),
+                    HudPart("stage_deaths"),
                 ));
             }
         })),

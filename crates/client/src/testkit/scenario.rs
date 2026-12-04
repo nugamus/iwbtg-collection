@@ -7,7 +7,8 @@
 //! xfail = "why"                       # optional: a known bug; the run must fail until it is fixed
 //! steps = [
 //!   { press = "ArrowDown" },          # a key (KeyCode name), then the UI settles
-//!   { expect = { text = "Language" } },
+//!   { click = "English" },            # click the control whose text contains this
+//!   { expect = { text = "Language" } },  # a shown text (not hidden, not Display::None)
 //!   { expect = { no_text = "Open scenes", screen = "Menu" } },
 //!   { resize = "800x608" },
 //!   { audit = true },                 # every layout audit (reach, fit, overlap, ...)
@@ -41,6 +42,8 @@ pub struct Scenario {
 #[serde(rename_all = "snake_case", deny_unknown_fields)]
 pub enum Step {
     Press(String),
+    /// Clicks the control whose laid-out text contains this, as a pointer click does.
+    Click(String),
     Settle(bool),
     Frames(usize),
     Resize(String),
@@ -57,6 +60,12 @@ pub struct Expect {
     pub no_text: Option<String>,
     /// The app screen state (`AppScreen` variant name).
     pub screen: Option<String>,
+    /// The app has asked to exit (`true`) or has not.
+    pub exit: Option<bool>,
+    /// A settings value, by its TOML path (`accessibility.shake`), with `value` its expected
+    /// text: the row changed the setting the client reads.
+    pub setting: Option<String>,
+    pub value: Option<String>,
 }
 
 pub fn parse_size(s: &str) -> Option<UVec2> {
@@ -87,11 +96,13 @@ pub fn key(name: &str) -> Option<KeyCode> {
     })
 }
 
+/// The texts shown now: a text under `Display::None` or a hidden node is not.
 fn texts(scene: &mut Scene) -> Vec<String> {
     scene
         .snapshot()
         .nodes
         .into_iter()
+        .filter(|n| n.visible)
         .filter_map(|n| n.text)
         .collect()
 }
@@ -110,6 +121,10 @@ fn step(scene: &mut Scene, step: &Step) -> Result<(), String> {
         Step::Press(name) => {
             let code = key(name).ok_or_else(|| format!("unknown key `{name}` (testkit::scenario::key)"))?;
             scene.press(code);
+            scene.settle();
+        }
+        Step::Click(text) => {
+            scene.click(text)?;
             scene.settle();
         }
         Step::Settle(_) => scene.settle(),
@@ -145,6 +160,30 @@ fn step(scene: &mut Scene, step: &Step) -> Result<(), String> {
                 let got = screen_name(scene).unwrap_or_else(|| "(no AppScreen)".into());
                 if &got != want {
                     return Err(format!("screen is {got}, want {want}"));
+                }
+            }
+            if let Some(want) = e.exit {
+                let got = scene.app.should_exit().is_some();
+                if got != want {
+                    return Err(format!("exit is {got}, want {want}"));
+                }
+            }
+            if let Some(path) = &e.setting {
+                let want = e.value.as_deref().ok_or("a setting needs a value")?;
+                let doc: toml::Table = crate::settings::get().to_toml().parse().unwrap_or_default();
+                let got = path
+                    .split('.')
+                    .try_fold(toml::Value::Table(doc), |v, key| match v {
+                        toml::Value::Table(t) => t.get(key).cloned(),
+                        _ => None,
+                    });
+                let got = match got {
+                    Some(toml::Value::String(s)) => s,
+                    Some(v) => v.to_string(),
+                    None => "(missing)".to_owned(),
+                };
+                if got != want {
+                    return Err(format!("setting `{path}` is `{got}`, want `{want}`"));
                 }
             }
         }
@@ -236,11 +275,16 @@ mod tests {
     fn steps_parse_from_inline_tables() {
         let s: Scenario = toml::from_str(
             r#"scene = "x"
-steps = [{ press = "Enter" }, { expect = { text = "a", screen = "Menu" } }, { resize = "800x608" }, { audit = true }]"#,
+steps = [{ press = "Enter" }, { expect = { text = "a", screen = "Menu" } }, { resize = "800x608" }, { audit = true }, { expect = { setting = "accessibility.shake", value = "false" } }]"#,
         )
         .unwrap();
-        assert_eq!(s.steps.len(), 4);
+        assert_eq!(s.steps.len(), 5);
         assert!(matches!(&s.steps[0], Step::Press(k) if k == "Enter"));
+        assert!(matches!(
+            &s.steps[4],
+            Step::Expect(e) if e.setting.as_deref() == Some("accessibility.shake")
+                && e.value.as_deref() == Some("false")
+        ));
         assert_eq!(parse_size("800x608"), Some(UVec2::new(800, 608)));
         assert!(toml::from_str::<Scenario>("scene = \"x\"\nsteps = [{ prss = \"a\" }]").is_err());
     }

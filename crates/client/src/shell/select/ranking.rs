@@ -183,8 +183,19 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
                             ..default()
                         },
                         children![
-                            text(crate::locale::text("select_scope"), Type::barlow(14.0, 400), tokens::MUTED),
-                            (text(crate::locale::text("select_scope_local"), Type::barlow(14.0, 600), tokens::INK), ScopeLabel),
+                            text(
+                                crate::locale::text("select_scope"),
+                                Type::barlow(14.0, 400),
+                                tokens::MUTED
+                            ),
+                            (
+                                text(
+                                    crate::locale::text("select_scope_local"),
+                                    Type::barlow(14.0, 600),
+                                    tokens::INK
+                                ),
+                                ScopeLabel
+                            ),
                         ],
                     ),
                 ),
@@ -245,21 +256,32 @@ pub(super) fn follow(
     mut labels: Query<(&TabLabel, &mut TextColor, &mut crate::ui::shape::Ink)>,
     mut lines: Query<(&TabLine, &mut BackgroundColor)>,
     mut scope_label: Query<&mut Text, With<ScopeLabel>>,
-    mut panels: Query<(Entity, &Part, &mut Visibility)>,
+    mut panels: Query<(Entity, &Part, &mut Visibility, &mut Node)>,
     mut commands: Commands,
 ) {
     let stats_changed = stats.as_ref().is_some_and(|s| s.is_changed());
-    if !tab.is_changed() && !scope.is_changed() && !sel.is_changed() && !lib.is_changed() && !mods.is_changed() && !stats_changed {
+    let mode_changed = mode.as_ref().is_some_and(|m| m.is_changed());
+    if !tab.is_changed()
+        && !scope.is_changed()
+        && !sel.is_changed()
+        && !lib.is_changed()
+        && !mods.is_changed()
+        && !stats_changed
+        && !mode_changed
+    {
         return;
     }
-    let accent = tokens::ACCENT;
+    // Classic has no ranking: only Details shows, with no Ranking tab and no scope switch.
+    let classic = super::is_classic(mode.as_deref());
+    let tab = if classic { Tab::Details } else { *tab };
+    let accent = crate::ui::mode::accent(mode.as_deref());
     for (TabLabel(t), mut color, mut ink) in &mut labels {
-        let want = if *t == *tab { tokens::INK } else { tokens::MUTED };
+        let want = if *t == tab { tokens::INK } else { tokens::MUTED };
         color.0 = want;
         ink.0 = want;
     }
     for (TabLine(t), mut bg) in &mut lines {
-        bg.0 = if *t == *tab { accent } else { Color::NONE };
+        bg.0 = if *t == tab { accent } else { Color::NONE };
     }
     for mut t in &mut scope_label {
         let want = Type::barlow(14.0, 600).set(match *scope {
@@ -288,13 +310,24 @@ pub(super) fn follow(
                 .unwrap_or(Board::Empty)
         }
     };
-    for (e, part, mut vis) in &mut panels {
+    for (e, part, mut vis, mut node) in &mut panels {
         let shown = match part {
-            Part::RankingPanel => *tab == Tab::Ranking,
-            Part::DetailsPanel => *tab == Tab::Details,
+            Part::RankingPanel => tab == Tab::Ranking,
+            Part::DetailsPanel => tab == Tab::Details,
+            Part::TabButton(Tab::Ranking) | Part::ScopeButton => {
+                let want = if classic { Display::None } else { Display::Flex };
+                if node.display != want {
+                    node.display = want;
+                }
+                continue;
+            }
             _ => continue,
         };
-        vis.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        vis.set_if_neq(if shown {
+            Visibility::Inherited
+        } else {
+            Visibility::Hidden
+        });
         if *part == Part::RankingPanel {
             crate::ui::live::queue_refresh(&mut commands, e, board.clone(), panel);
         }
@@ -342,10 +375,18 @@ fn header() -> impl Bundle {
                 width: w.map_or(Val::Auto, Val::Px),
                 flex_grow: if w.is_none() { 1.0 } else { 0.0 },
                 flex_shrink: 0.0,
-                justify_content: if end { JustifyContent::FlexEnd } else { JustifyContent::FlexStart },
+                justify_content: if end {
+                    JustifyContent::FlexEnd
+                } else {
+                    JustifyContent::FlexStart
+                },
                 ..default()
             },
-            children![text(crate::locale::text(key), crate::ui::notice::HEADING, tokens::MUTED)],
+            children![text(
+                crate::locale::text(key),
+                crate::ui::notice::HEADING,
+                tokens::MUTED
+            )],
         )
     };
     (
@@ -411,7 +452,14 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                 flex_shrink: 0.0,
                 ..default()
             };
-            c.spawn((cell(56.0), children![text(&format!("#{}", r.rank), Type::condensed(22.0, 700).italic(), rank_ink)]));
+            c.spawn((
+                cell(56.0),
+                children![text(
+                    &format!("#{}", r.rank),
+                    Type::condensed(22.0, 700).italic(),
+                    rank_ink
+                )],
+            ));
             c.spawn((
                 Node {
                     width: Val::Px(30.0),
@@ -450,7 +498,11 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                             });
                         if pb {
                             c.spawn((
-                                text(crate::locale::text("select_your_pb_tag"), Type::LABEL, tokens::MUTED),
+                                text(
+                                    crate::locale::text("select_your_pb_tag"),
+                                    Type::LABEL,
+                                    tokens::MUTED,
+                                ),
                                 TextLayout::no_wrap(),
                                 Node {
                                     flex_shrink: 0.0,
@@ -461,8 +513,14 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                     }
                 })),
             ));
-            c.spawn((cell(130.0), children![text(&r.time, Type::barlow(18.0, 700), tokens::INK)]));
-            c.spawn((cell(90.0), children![text(&r.deaths, Type::barlow(15.0, 500), tokens::SOFT)]));
+            c.spawn((
+                cell(130.0),
+                children![text(&r.time, Type::barlow(18.0, 700), tokens::INK)],
+            ));
+            c.spawn((
+                cell(90.0),
+                children![text(&r.deaths, Type::barlow(15.0, 500), tokens::SOFT)],
+            ));
             c.spawn((
                 Node {
                     width: Val::Px(70.0),
@@ -508,7 +566,9 @@ mod tests {
     fn no_runs_is_the_empty_line_and_the_list_is_capped() {
         assert_eq!(rows(&[], 50, "x"), Board::Empty);
         let many: Vec<_> = (0..10).map(|i| run(1000 + i, 0)).collect();
-        let Board::Rows(r) = rows(&many, 50, "x") else { panic!() };
+        let Board::Rows(r) = rows(&many, 50, "x") else {
+            panic!()
+        };
         assert_eq!(r.len(), MAX_ROWS);
     }
 }

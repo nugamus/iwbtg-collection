@@ -2,13 +2,15 @@
 //! `find(name)` and the group rule `instances(kind)` shares with them.
 //!
 //! A script names a kind, and the query selects that kind's **group**: the kind itself and every
-//! kind the loader derived from it (`GameDef::kind_covers`, #694). The order is the GM
+//! kind the loader derived from it (`GameDef::kind_covers`, #694). A name that is no kind may be
+//! a room-file **group** tag (`group = "..."`, #1781), which selects every live instance the room
+//! file tags with it. A kind name wins over a group tag of the same name. The order is the GM
 //! instance-list order of #1079: depth largest first, then room entry, then id. R22 applies, so
 //! an instance destroyed this step is not counted, found or nearest.
 
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{
-    Builtin, GameDef, KindDef, KindId, NameId, RoomDef, RoomId, ScriptDef, ScriptId, VarId,
+    Builtin, GameDef, GroupId, KindDef, KindId, NameId, RoomDef, RoomId, ScriptDef, ScriptId, VarId,
 };
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
@@ -50,6 +52,8 @@ fn fx(source: &str) -> Fx {
             .insert((*n).into(), VarId(u32::try_from(i).unwrap()));
     }
     def.names = vec!["alpha".into(), "solo".into()];
+    // Room-file group tags: `trap1` is no kind, `gem` is also a kind (kind wins).
+    def.groups = vec!["trap1".into(), "gem".into()];
     let rules = RunnerRules::default();
     let scripts = ScriptRuntime::new(&def, &rules).expect("scripts compile");
     def.kinds[0].events = scripts.event_set(ScriptId(0));
@@ -71,6 +75,15 @@ fn deep(depth: f64) -> SpawnInit {
 fn named(name: u32, depth: f64) -> SpawnInit {
     SpawnInit {
         name: Some(NameId(name)),
+        depth: Some(Real::new(depth)),
+        ..SpawnInit::default()
+    }
+}
+
+/// A room-placed instance with a room-file group tag (`GameDef::groups` index) and a depth.
+fn grouped(group: u32, depth: f64) -> SpawnInit {
+    SpawnInit {
+        group: Some(GroupId(group)),
         depth: Some(Real::new(depth)),
         ..SpawnInit::default()
     }
@@ -253,6 +266,92 @@ fn find_matches_the_room_file_name() {
     assert_eq!(f.var(probe, 3), 1.0, "a destroyed instance is not found (R22)");
 }
 
+/// A room-file `group = "..."` tag selects every tagged instance, across kinds, in the GM
+/// instance-list order; `count` and `nearest` select the same set (issue #1781).
+#[test]
+fn a_room_group_tag_selects_across_kinds() {
+    let src = r#"fn create() {
+        let list = instances("trap1");
+        this.a = to_float(list.len());
+        this.b = list[0].id;
+        this.c = list[1].id;
+        this.d = count("trap1");
+        this.e = nearest("trap1", 0.0, 0.0).id;
+        // Equidistant from both tagged instances: the instance list puts the deeper one first.
+        this.f = nearest("trap1", 16.0, 0.0).id;
+    }"#;
+    let mut f = fx(src);
+    let shallow = f.spawn_with(KindId(1), 0.0, 0.0, grouped(0, 0.0));
+    let deeper = f.spawn_with(KindId(3), 32.0, 0.0, grouped(0, 5.0));
+    f.spawn(KindId(1), 64.0, 0.0);
+    let probe = f.spawn(KindId(0), 100.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 0), 2.0, "two kinds share the tag");
+    assert_eq!(f.var(probe, 1), id(deeper), "depth 5 sorts first (#1079)");
+    assert_eq!(f.var(probe, 2), id(shallow));
+    assert_eq!(f.var(probe, 3), 2.0, "count is the tag's size");
+    assert_eq!(f.var(probe, 4), id(shallow), "nearest by distance");
+    assert_eq!(f.var(probe, 5), id(deeper), "tie: depth first (#1079)");
+}
+
+/// A name that is both a kind and a room-file group selects the kind (#1781): group tags are
+/// per-room data, kinds are the package's names.
+#[test]
+fn a_name_that_is_a_kind_selects_the_kind_not_the_group() {
+    let src = r#"fn create() {
+        this.a = count("gem");
+        this.b = to_float(instances("gem").len());
+    }"#;
+    let mut f = fx(src);
+    f.spawn(KindId(1), 0.0, 0.0);
+    f.spawn(KindId(2), 32.0, 0.0);
+    // A gemstone tagged with the room-file group also named `gem`: the kind must win.
+    f.spawn_with(KindId(3), 64.0, 0.0, grouped(1, 0.0));
+    let probe = f.spawn(KindId(0), 100.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(
+        f.var(probe, 0),
+        2.0,
+        "kind gem + gem[v=1], not the tagged gemstone"
+    );
+    assert_eq!(f.var(probe, 1), 2.0);
+}
+
+/// A destroyed or deactivated tagged instance is neither returned nor counted (R22).
+#[test]
+fn a_destroyed_or_deactivated_tagged_instance_is_excluded() {
+    let src = r#"fn create() {
+        let list = instances("trap1");
+        this.a = to_float(list.len());
+        this.b = list[0].id;
+        destroy(list[0]);
+        this.c = count("trap1");
+        this.d = to_float(instances("trap1").len());
+        this.e = if nearest("trap1", 0.0, 0.0) == () { 1.0 } else { 0.0 };
+    }"#;
+    let mut f = fx(src);
+    let inactive = f.spawn_with(KindId(1), 0.0, 0.0, grouped(0, 0.0));
+    let live = f.spawn_with(KindId(1), 32.0, 0.0, grouped(0, 0.0));
+    f.w.get_mut(inactive).expect("stored").active = false;
+    let probe = f.spawn(KindId(0), 100.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 0), 1.0, "the deactivated tag is not visible");
+    assert_eq!(f.var(probe, 1), id(live));
+    assert_eq!(f.var(probe, 2), 0.0, "the destroyed tag is not counted");
+    assert_eq!(f.var(probe, 3), 0.0);
+    assert_eq!(f.var(probe, 4), 1.0, "an empty set gives ()");
+}
+
+/// A literal group tag passes validation; a name that is neither kind nor group is an error.
+#[test]
+fn a_literal_group_tag_passes_validation() {
+    let src = "fn create() { let g = instances(\"trap1\"); this.a = count(\"trap1\"); \
+               this.b = nearest(\"trap1\", 0.0, 0.0).id; }";
+    let f = fx(src);
+    let issues = iwbtg_sim::script::validate::validate(&f.def);
+    assert!(issues.is_empty(), "{issues:#?}");
+}
+
 /// A name that is no kind of the package is a script error in every instance query.
 #[test]
 fn unknown_kind_names_are_script_errors() {
@@ -267,6 +366,6 @@ fn unknown_kind_names_are_script_errors() {
             .ctx()
             .spawn(KindId(0), Real::new(0.0), Real::new(0.0), SpawnInit::default());
         let e = f.halted().unwrap_or_else(|| panic!("{src} did not halt"));
-        assert!(e.contains("unknown kind `nope`"), "{src}: {e}");
+        assert!(e.contains("unknown kind or group `nope`"), "{src}: {e}");
     }
 }
