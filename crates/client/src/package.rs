@@ -102,6 +102,7 @@ fn open_iwbz<R: std::io::Read + std::io::Seek>(
 
 /// Loads a package from an `.iwbz` already in memory: the browser fetches one over HTTP
 /// (docs/ARCHITECTURE.md). `source` names it in messages, a path or the page's URL.
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), allow(dead_code))]
 pub fn from_iwbz_bytes(
     bytes: &[u8],
     trace_mode: bool,
@@ -113,7 +114,8 @@ pub fn from_iwbz_bytes(
 
 /// Unpacks an `.iwbz` already in memory, refusing one over the archive limit. [`from_iwbz_bytes`]
 /// adds the game definition; the browser times the two steps apart for its startup measurement
-/// (#1489, `crates/client/web/measure_startup.py`).
+/// (#1489, `crates/client/web/measure_startup.py`). Native opens use a `File` and `Archive`.
+#[cfg_attr(not(all(target_arch = "wasm32", target_os = "unknown")), allow(dead_code))]
 pub fn unpack_iwbz(bytes: &[u8]) -> Result<PackageFiles, String> {
     use iwbtg_format::iwbz;
     if bytes.len() as u64 > iwbz::MAX_ARCHIVE_BYTES {
