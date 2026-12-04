@@ -108,6 +108,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_script_error,
         ),
         (
+            "report.dialog",
+            "testkit::scenes::report_dialog",
+            build_report_dialog,
+        ),
+        (
             "settings.calibrate",
             "testkit::scenes::settings_calibrate",
             build_settings_calibrate,
@@ -725,7 +730,27 @@ pub(crate) fn build_script_error() -> Scene {
     scene
 }
 
-/// The settings overlay's gamepad calibration sheet (`settings.calibrate`).
+/// The report confirmation over the script error card (`report.dialog`, #197).
+pub(crate) fn build_report_dialog() -> Scene {
+    let mut scene = run_scene("report.dialog", 20);
+    scene.expect_run_screen = Some(RunScreen::Error);
+    scene.expect_dim = Some(dim::LOADING);
+    scene.app.add_plugins(crate::script_error::ScriptErrorPlugin(
+        crate::script_error::ScriptErrorArgs {
+            script_error_preview: state("report.dialog").script_error,
+        },
+    ));
+    let preview = state("report.dialog").report;
+    crate::report::Registration::add(
+        &mut scene.app,
+        crate::report::ReportArgs {
+            report_preview: preview,
+        },
+        &Startup::default(),
+    );
+    enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
 pub(crate) fn build_settings_calibrate() -> Scene {
     let args = crate::settings_screen::SettingsScreenArgs {
         calibrate_preview: state("settings.calibrate").calibrate,
@@ -1048,6 +1073,23 @@ mod tests {
     #[test]
     fn script_error_page() {
         checked(build_script_error()).finish();
+    }
+
+    #[test]
+    fn report_dialog() {
+        let mut scene = checked(build_report_dialog());
+        scene.settle();
+        let snapshot = scene.snapshot();
+        for want in ["Report to the porter", "Sends this note", "Send report"] {
+            assert!(
+                snapshot
+                    .nodes
+                    .iter()
+                    .any(|n| n.text.as_deref().is_some_and(|t| t.contains(want))),
+                "the confirmation's `{want}`"
+            );
+        }
+        scene.finish();
     }
 
     #[test]

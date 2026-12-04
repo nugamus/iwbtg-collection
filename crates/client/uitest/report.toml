@@ -1,0 +1,13 @@
+# The script error card's Report to the porter asks first: the confirmation names the note, the
+# log and the replay, and Escape closes it without leaving the card (#197).
+scene = "report.dialog"
+sizes = ["1920x1080", "800x608"]
+steps = [
+  { expect = { text = "Report to the porter" } },
+  { expect = { text = "Sends this note" } },
+  { expect = { text = "Send report" } },
+  { press = "Escape" },
+  { expect = { no_text = "Sends this note" } },
+  { expect = { text = "Retry" } },
+  { audit = true },
+]

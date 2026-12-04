@@ -6,8 +6,8 @@ database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`, taked
 `IWBTG_TAKEDOWN_CONTACT` (unset, `GET /takedown` leaves the link out).
 
 - Entry: `src/main.rs` (config, listeners), `src/lib.rs` (router), one module per area (`auth`,
-  `admin`, `boards`, `catalog`, `claims`, `lifecycle`, `submissions`, `verify`, `replays`, `saves`,
-  `profile`, `removal`, `takedown`, `pages`, `rate_limit`, `mail`, `health`).
+  `admin`, `boards`, `catalog`, `claims`, `lifecycle`, `submissions`, `reports`, `verify`,
+  `replays`, `saves`, `profile`, `removal`, `takedown`, `pages`, `rate_limit`, `mail`, `health`).
 - Migrations: `migrations/` (run at startup). Deployment: `deploy/` (`docker compose up -d --build`
   in that folder; secrets only in `/srv/iwbtg/*.env`).
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).
@@ -66,6 +66,25 @@ decided this policy; the issue route and the intake check are not built yet.
 never decoded. Each route needs a `Session` and is scoped to its account, so an unknown package
 and another account's package both answer `404`; a `DELETE` is idempotent (`204`). Requests are
 limited per `CF-Connecting-IP`; `X-Forwarded-For` is never read.
+
+## Bug reports
+
+`POST /reports` takes the client's script-error report as JSON: `description`, `client`,
+`log_hex` and `replay_hex` (lowercase hex; the replay may be empty). It needs no session; a
+session only fills `account_id`. The route caps the body at 4 MiB, the log at 256 KiB and the
+replay at 1 MiB, decodes the replay with the same `iwbtg_sim::replay` as submissions, stores both
+attachments in `reports` and opens one issue in `nugamus/iwbtg-collection` with the `triage`
+label. Requests are limited to 5 per `CF-Connecting-IP` per hour; `X-Forwarded-For` is never read.
+
+Filing needs `IWBTG_GITHUB_TOKEN`, a fine-grained PAT scoped to `nugamus/iwbtg-collection` with
+Issues read/write and nothing else, in `/srv/iwbtg/server.env`. Unset, the route answers `503` and
+stores nothing. GitHub failing answers `502` (the row stays, `github_error` says why and
+`github_issue` is NULL), so the client does not retry and store a duplicate. The log and replay
+never go into the public issue and there is no download route for them. Create the label once:
+
+```sh
+gh label create triage
+```
 
 ## Privacy, export and deletion
 

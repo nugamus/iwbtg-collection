@@ -80,6 +80,7 @@ client_modules! {
     death_blood,
     script_draw,
     script_error,
+    report,
     updater,
     settings_screen,
     room_check,
