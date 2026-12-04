@@ -710,6 +710,7 @@ mod tests {
                 stage_rooms: Vec::new(),
             }],
             tricks: Vec::new(),
+            details: crate::shell::select::library::Details::default(),
         }
     }
 

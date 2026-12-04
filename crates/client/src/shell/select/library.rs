@@ -13,7 +13,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use bevy::prelude::*;
 use iwbtg_format::PackageFiles;
 use iwbtg_format::key_art;
-use iwbtg_format::manifest::{Manifest, TrickSetting};
+use iwbtg_format::manifest::{CreatorRole, Manifest, TrickSetting};
 use iwbtg_sim::mods::ModSet;
 
 use crate::package::{self, SpriteImage, decode_png};
@@ -55,6 +55,25 @@ impl Trick {
     }
 }
 
+/// What the Details tab shows of the package itself (#498, m5 C11). The catalog-only half
+/// (description, port status, known differences) arrives with the online catalog (#806); the
+/// package is read until then.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Details {
+    /// The music-role creators, joined with `, `; empty when none are credited.
+    pub music: String,
+    /// `[[third_party]]`: what each file is and whose it is.
+    pub third_party: Vec<(String, String)>,
+    /// `[[changelog]]`, newest first: version, date and notes.
+    pub changelog: Vec<(String, String, String)>,
+    /// The port's version.
+    pub version: String,
+    /// The original's version, when known.
+    pub source_version: Option<String>,
+    /// The original's page.
+    pub source: Option<String>,
+}
+
 /// One package of the folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GameInfo {
@@ -70,6 +89,8 @@ pub struct GameInfo {
     pub maps: Vec<MapInfo>,
     /// The `[tricks]` the package declares, by key; empty when it declares none.
     pub tricks: Vec<Trick>,
+    /// The package's own page data for the Details tab.
+    pub details: Details,
 }
 
 /// The file or folder name of `path`.
@@ -121,6 +142,35 @@ impl GameInfo {
                     setting: *setting.get_ref(),
                 })
                 .collect(),
+            details: Details {
+                music: manifest
+                    .creators
+                    .get_ref()
+                    .iter()
+                    .filter(|c| c.role == CreatorRole::Music)
+                    .map(|c| c.name.get_ref().as_str())
+                    .collect::<Vec<_>>()
+                    .join(", "),
+                third_party: manifest
+                    .third_party
+                    .iter()
+                    .map(|t| (t.what.get_ref().clone(), t.owner.get_ref().clone()))
+                    .collect(),
+                changelog: manifest
+                    .changelog
+                    .iter()
+                    .map(|e| {
+                        (
+                            e.version.get_ref().clone(),
+                            e.date.get_ref().to_string(),
+                            e.notes.get_ref().clone(),
+                        )
+                    })
+                    .collect(),
+                version: manifest.version.get_ref().clone(),
+                source_version: manifest.source_version.as_ref().map(|v| v.get_ref().clone()),
+                source: Some(manifest.source.get_ref().url.get_ref().clone()),
+            },
         }
     }
 
@@ -140,6 +190,7 @@ impl GameInfo {
             creator: String::new(),
             maps: Vec::new(),
             tricks: Vec::new(),
+            details: Details::default(),
         }
     }
 }
@@ -678,6 +729,20 @@ mod tests {
             files.contains("rooms/goal.toml") && files.contains("art/key.png"),
             "the ranked start room, which the key art falls back to (#43)"
         );
+    }
+
+    /// #498: the Details tab's package half (the catalog-only fields arrive with #806).
+    #[test]
+    fn a_package_carries_its_details_page() {
+        let (info, _) = read(&fixture("maps.pkg"));
+        assert_eq!(info.details.version, "0.1.0");
+        assert_eq!(
+            info.details.source.as_deref(),
+            Some("https://github.com/nugamus/iwbtg-collection")
+        );
+        assert_eq!(info.details.source_version, None);
+        assert!(info.details.changelog.is_empty());
+        assert!(info.details.third_party.is_empty());
     }
 
     #[test]
