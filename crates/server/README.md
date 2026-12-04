@@ -5,11 +5,21 @@ and the removal list. `cargo run -p iwbtg-server` listens on 127.0.0.1:8080 (`--
 database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`.
 
 - Entry: `src/main.rs` (config, listeners), `src/lib.rs` (router), one module per area (`auth`,
-  `admin`, `catalog`, `submissions`, `replays`, `removal`, `rate_limit`, `mail`, `health`).
+  `admin`, `catalog`, `submissions`, `verify`, `replays`, `removal`, `rate_limit`, `mail`, `health`).
 - Migrations: `migrations/` (run at startup). Deployment: `deploy/` (`docker compose up -d --build`
   in that folder; secrets only in `/srv/iwbtg/*.env`).
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).
-- Missing: the verification worker and board reads (see ARCHITECTURE.md, Server).
+- Missing: board reads (see ARCHITECTURE.md, Server).
+
+## Replay verification
+
+`POST /submissions` queues a `verify_jobs` row; the worker started by `serve` runs each job as
+`iwbtg-server verify --run <id>` in a child process: at most two at once, with a cleared
+environment, a wall-clock timeout, `kill_on_drop` and (Unix) memory and CPU rlimits. The child
+re-simulates with `format::verify` and writes the outcome; a child that crashes or times out only
+fails its job, and its run stays `pending`. A replay over the package's `max_ticks` is rejected
+before the sim runs. Without `IWBTG_CATALOG_DIR` there is nothing to verify against and the worker
+stays off.
 
 ## Sign-in
 

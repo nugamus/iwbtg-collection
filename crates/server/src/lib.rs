@@ -15,6 +15,7 @@ pub mod rate_limit;
 pub mod removal;
 pub mod replays;
 pub mod submissions;
+pub mod verify;
 
 use std::path::PathBuf;
 use std::sync::Arc;
