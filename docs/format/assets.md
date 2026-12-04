@@ -63,3 +63,7 @@ Part of [format v0](v0.md).
 - **Fonts:** bitmap PNG plus sidecar.
 - **Package size:** at most 512 MB. At most 50,000 instances per room.
 - Every file that is not the creator's own work or ours is listed in `[[third_party]]`.
+
+## Tags
+
+`<games dir>/assets-index.toml` holds one entry per distinct asset content, keyed by the content hash, so every copy of the same bytes shares its `tags`. `iwbtg assets index <games dir>` writes the file and keeps the tags already there; an empty list is valid. The vocabulary is `crates/tools/asset-tags.txt` in the client repo: one tag per line, grouped by comments. A tag outside it prints a warning and is kept. Porters tag the entries for their game ([porting](../porting.md)).

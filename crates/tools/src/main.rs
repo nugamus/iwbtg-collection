@@ -2,6 +2,7 @@
 //!
 //! Commands are described in docs/ARCHITECTURE.md.
 
+mod assets_cmd;
 mod baseline;
 mod case;
 mod determinism_cmd;
@@ -79,11 +80,29 @@ enum Command {
     /// The script language.
     #[command(subcommand)]
     Script(ScriptCommand),
+    /// Assets across the games repo.
+    #[command(subcommand)]
+    Assets(AssetsCommand),
     /// Signed removal lists for the catalog (docs/ARCHITECTURE.md, Removal list).
     #[command(subcommand)]
     Removals(removals_cmd::RemovalsCommand),
     /// Prints the resolved developer mode and where it came from (#1204).
     DevMode,
+}
+
+#[derive(Subcommand)]
+enum AssetsCommand {
+    /// Writes the global asset index keyed by content hash (docs/format/assets.md, Tags).
+    Index {
+        /// Games repo folder: one package folder per game, each with game.toml or package/game.toml.
+        dir: PathBuf,
+        /// Write the index here instead of `<dir>/assets-index.toml`.
+        #[arg(long)]
+        out: Option<PathBuf>,
+        /// Change nothing: exit 1 when the index is missing or would change.
+        #[arg(long)]
+        check: bool,
+    },
 }
 
 #[derive(Subcommand)]
@@ -442,6 +461,9 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             catalog_dir,
             trace_mode,
         }) => publish_cmd::publish_main(&pkg, &catalog_dir, trace_mode),
+        Command::Assets(AssetsCommand::Index { dir, out, check }) => {
+            assets_cmd::index_main(&dir, out.as_deref(), check)
+        }
         Command::Removals(command) => removals_cmd::run(command),
         Command::Script(ScriptCommand::ApiDocs { docs, check }) => {
             let docs = docs.unwrap_or_else(script_cmd::default_docs_dir);

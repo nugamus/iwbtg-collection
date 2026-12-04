@@ -1,0 +1,45 @@
+# What the asset shows.
+block
+blood
+boss
+cursor
+enemy
+fruit
+kid
+logo
+platform
+projectile
+save
+scenery
+slope
+spike
+text
+trap
+ui
+vine
+warp
+water
+
+# How it looks.
+abstract
+anime
+colorful
+hand-drawn
+monochrome
+photo
+pixel-art
+
+# What it sounds like.
+ambient
+impact
+jingle
+loop
+sfx
+voice
+
+# Where it is heard or seen.
+cutscene
+effect
+gameplay
+menu
+title
