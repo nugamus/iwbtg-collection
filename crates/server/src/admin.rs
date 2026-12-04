@@ -489,6 +489,19 @@ async fn apply_status(
                 .into_response();
         }
     };
+    // Ranked is public: it needs the fidelity proof the lifecycle names (#2055).
+    if form.status == "ranked" {
+        if fidelity_state != Some("proven") {
+            return (StatusCode::BAD_REQUEST, "Ranked needs a proven fidelity record").into_response();
+        }
+        if verified_clears.unwrap_or(0) < 1 {
+            return (
+                StatusCode::BAD_REQUEST,
+                "Ranked needs at least one verified clear",
+            )
+                .into_response();
+        }
+    }
     let fidelity = fidelity_state.map(|state| (state, trace_cases, verified_clears));
     if let Err(err) = crate::lifecycle::set(
         &state.pool,
@@ -856,6 +869,7 @@ fn render_queue(
          <option value=\"unproven\">unproven</option></select></label>\
          <label>Trace cases <input name=\"trace_cases\" inputmode=\"numeric\" size=\"4\"></label>\
          <label>Verified clears <input name=\"verified_clears\" inputmode=\"numeric\" size=\"4\"></label>\
+         <p class=\"hint\">Ranked requires fidelity proven and at least one verified clear.</p>\
          <button type=\"submit\">Save</button></form>",
     );
     page("Review queue", &body)
