@@ -1184,6 +1184,37 @@ frame 3: end",
         assert_eq!(InputFrame::from_held(0, 0), InputFrame::EMPTY);
     }
 
+    /// #1954: a script binding replaces the client's action bits with its raw key, and a generic
+    /// Shift/Ctrl/Alt binding reads either hand, as GM's `keyboard_check` does.
+    #[test]
+    fn a_script_binding_drives_its_action_from_the_raw_key() {
+        let mut bindings = InputBindings::default();
+        bindings.bind(Action::Jump, vk::SHIFT);
+        assert_eq!(bindings.key(Action::Jump), Some(vk::SHIFT));
+        let mut frame = InputFrame {
+            // The client still mapped its own key to jump; the binding must replace that.
+            held: Action::Jump.bit(),
+            pressed: Action::Jump.bit(),
+            ..InputFrame::EMPTY
+        };
+        let (word, bit) = (usize::from(vk::RIGHT_SHIFT / 64), 1u64 << (vk::RIGHT_SHIFT % 64));
+        frame.keys_down[word] |= bit;
+        frame.keys_pressed[word] |= bit;
+        let out = bindings.apply(frame);
+        assert!(out.is_held(Action::Jump) && out.was_pressed(Action::Jump));
+        // Without the key the action is not held, whatever the client's bits said.
+        let out = bindings.apply(InputFrame {
+            held: Action::Jump.bit(),
+            pressed: Action::Jump.bit(),
+            ..InputFrame::EMPTY
+        });
+        assert!(!out.is_held(Action::Jump) && !out.was_pressed(Action::Jump));
+        // 0 gives the action back to the client's map.
+        bindings.bind(Action::Jump, 0);
+        assert_eq!(bindings.key(Action::Jump), default_key(Action::Jump));
+        assert!(!bindings.is_bound(Action::Jump));
+    }
+
     #[test]
     fn the_wire_contract_is_action_bits_only() {
         // A valid frame is unchanged and reports itself as a contract frame.
