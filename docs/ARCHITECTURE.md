@@ -87,7 +87,9 @@ per tick; the frame also carries the raw keys and the mouse, which a package's o
 (#1954), while client keys such as quick retry set no action. `bindings.rs` maps the actions.
 Each visible
 instance is a Bevy sprite placed from the sim; sprites are decoded from the package in memory (no
-`AssetServer`). Runs are recorded as `.iwbr` replays.
+`AssetServer`). Frames can blend between the last two ticks when `[display] interpolate` (or
+`--interpolate` for one run) is on; it is off by default because the originals draw every step, and
+it changes the picture only, never the sim. Runs are recorded as `.iwbr` replays.
 
 **UI kit.** `ui/`: tokens, bundled fonts (no system fonts), the sheared-shape and backdrop
 shaders, and widgets on Bevy's headless widgets and `bevy_input_focus` (ADR 0003). The approved
