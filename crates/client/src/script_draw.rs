@@ -13,7 +13,9 @@ use iwbtg_sim::draw::{Draw, SpriteDraw, TextAlign, TextDraw};
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::script::ScriptOutput;
 
-use crate::shell::{RUN_ONLY, run_resource};
+use crate::package::Package;
+use crate::settings::Language;
+use crate::shell::{LoadedPackage, RUN_ONLY, run_resource};
 use crate::view::{Game, RoomSize, SimTick, Textures, place_sprite};
 
 /// Over the world band's instances (its top is 990), under the foreground layers (995) and the
@@ -73,11 +75,13 @@ type Shown<'a> = (
 fn show(
     game: NonSend<Game>,
     room: Res<RoomSize>,
+    pkg: Option<Res<LoadedPackage>>,
     textures: Option<Res<Textures>>,
     mut drawn: ResMut<Drawn>,
     mut commands: Commands,
     mut shown: Query<Shown<'static>>,
 ) {
+    let pkg = pkg.as_deref().map(|p| &p.pkg);
     let calls: Vec<&Draw> = game
         .sim
         .world()
@@ -95,7 +99,16 @@ fn show(
         let z = Z + i as f32 * 0.001;
         match call {
             Draw::Text(text) => {
-                if show_text(&mut drawn.0, &mut shown, &mut commands, next, room.0, text, z) {
+                if show_text(
+                    pkg,
+                    &mut drawn.0,
+                    &mut shown,
+                    &mut commands,
+                    next,
+                    room.0,
+                    text,
+                    z,
+                ) {
                     next += 1;
                 }
             }
@@ -121,8 +134,27 @@ fn show(
     }
 }
 
+/// The text a draw shows: the package's translation for `language`, else the original.
+fn display<'a>(pkg: Option<&'a Package>, language: Language, original: &'a str) -> &'a str {
+    pkg.map_or(original, |p| p.spoken(language, original))
+}
+
+/// Sets `text` to `shown`, leaving the entity's contents alone when they already match.
+fn update_text(text: &mut Text2d, shown: &str) -> bool {
+    if text.0 == shown {
+        return false;
+    }
+    text.0 = shown.to_owned();
+    true
+}
+
 /// Shows `call` at slot `at`, reusing the slot's text entity.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "a Bevy system helper: one value per resource and per slot"
+)]
 fn show_text(
+    pkg: Option<&Package>,
     slots: &mut Vec<(Entity, Kind)>,
     shown: &mut Query<Shown<'static>>,
     commands: &mut Commands,
@@ -134,14 +166,13 @@ fn show_text(
     let at_pos = text_at(room, call) + Vec3::new(0.0, 0.0, z - Z);
     let color = colour(call);
     let size = call.size.get() as f32;
+    let label = display(pkg, crate::locale::language(), &call.text);
     let existing = slots.get(at).copied();
     if let Some((entity, Kind::Text)) = existing
         && let Ok((mut transform, text, text_color, text_font, _, anchor)) = shown.get_mut(entity)
         && let Some(mut text) = text
     {
-        if text.0 != call.text {
-            text.0.clone_from(&call.text);
-        }
+        update_text(&mut text, label);
         transform.translation = at_pos;
         if let Some(mut text_color) = text_color {
             text_color.0 = color;
@@ -159,7 +190,7 @@ fn show_text(
     }
     let entity = commands
         .spawn((
-            Text2d::new(call.text.clone()),
+            Text2d::new(label),
             font(size),
             TextColor(color),
             anchor_of(call.align),
@@ -299,6 +330,25 @@ mod tests {
             alpha: Real::new(0.5),
             align: TextAlign::Left,
         }
+    }
+
+    #[test]
+    fn the_drawn_text_uses_the_pack_and_an_unchanged_translation_keeps_the_entity() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/text.pkg");
+        let pkg = crate::package::open(&dir, false).unwrap();
+        assert_eq!(display(Some(&pkg), Language::En, "ようこそ"), "Welcome");
+        assert_eq!(display(None, Language::Ja, "ようこそ"), "ようこそ");
+        let mut label = Text2d::new(display(Some(&pkg), Language::En, "ようこそ"));
+        assert!(
+            !update_text(&mut label, display(Some(&pkg), Language::En, "ようこそ")),
+            "the same translation leaves the text entity alone"
+        );
+        assert_eq!(label.0, "Welcome");
+        assert!(update_text(
+            &mut label,
+            display(Some(&pkg), Language::Ja, "ようこそ")
+        ));
+        assert_eq!(label.0, "ようこそ");
     }
 
     #[test]

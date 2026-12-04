@@ -1,0 +1,6 @@
+#:schema ../../../../../../docs/format/schema/v1/text.schema.json
+
+[[string]]
+source = "ようこそ"
+text = "Welcome"
+context = "the sign the kid starts on"

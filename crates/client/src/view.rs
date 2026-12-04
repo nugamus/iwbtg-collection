@@ -1436,6 +1436,7 @@ mod tests {
             def: Arc::new(def),
             gameplay_hash: opened.gameplay_hash,
             sound_bytes: opened.sound_bytes.clone(),
+            text: opened.text,
         };
         let mut world = World::new();
         world.insert_resource(RunConfig {
