@@ -37,6 +37,8 @@ fn begin_step() {
 fn step() {
     let t = room_tick();
     let course = gm_eq(this.xstart, 400.0);
+    // The current room id (#1789): a pure read, never equal to a room the package lacks.
+    if room() == "<no such room>" { this.phase = 0.0; }
     // Input (#1185): the three readers of this tick's action frame, over the action table. The
     // course runs with no input, so the reads are false; times 0 keeps the hash unchanged.
     this.phase = this.phase
@@ -104,6 +106,14 @@ fn step() {
     // Timelines (#1386): start one and stop it the same tick; no moment can run.
     if t == 1.0 {
         this.start_timeline("api_tl");
+    }
+    // The four timeline properties (#1671): read and write each while the run exists.
+    if t == 2.0 {
+        this.timeline_position = this.timeline_position;
+        this.timeline_speed = this.timeline_speed;
+        this.timeline_loop = this.timeline_loop;
+        this.timeline_running = this.timeline_running;
+        this.phase = this.phase + this.timeline_position + this.timeline_speed;
     }
     if t == 1.0 {
         stop_timeline(this);

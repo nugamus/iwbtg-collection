@@ -21,6 +21,8 @@ pub(super) enum FooterButton {
     Back,
     Options,
     Random,
+    /// Classic's Play: the picked game, as made.
+    Play,
 }
 
 /// The bar's height, design px: the list ends above it.
@@ -29,7 +31,7 @@ pub const BAR: f32 = 96.0;
 const EDGE: f32 = 24.0;
 
 /// The footer bar along the bottom.
-pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player: Card) {
+pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player: Card, classic: bool) {
     let secondary = |label: &'static str, icon_kind: Option<Icon>| {
         button_with(
             ButtonKind::Secondary,
@@ -68,6 +70,14 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
         BackgroundColor(tokens::CARD_SOLID.with_alpha(0.96)),
         BorderColor::all(tokens::white(0.08)),
         BoxShadow::new(tokens::black(0.35), Val::Px(0.0), Val::Px(-6.0), Val::Px(0.0), Val::Px(18.0)),
+        // It rises into place as the screen opens.
+        UiTransform::from_translation(Val2::px(0.0, BAR)),
+        crate::ui::motion::Tween::<crate::ui::motion::OffsetY>::new(
+            BAR,
+            0.0,
+            tokens::motion::SCREEN,
+            crate::ui::motion::Ease::OutQuint,
+        ),
         UiTargetCamera(camera),
         DespawnOnExit(AppScreen::Select),
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
@@ -81,6 +91,18 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
                 Pickable::IGNORE,
             ));
             c.spawn((secondary(crate::locale::text("select_random"), Some(Icon::Random)), FooterButton::Random));
+            if classic {
+                // Classic: no mods or practice, the game as made; Play starts it.
+                c.spawn((
+                    button_with(
+                        ButtonKind::Primary,
+                        52.0,
+                        34.0,
+                        text(crate::locale::text("select_play"), Type::PRIMARY, tokens::INK),
+                    ),
+                    FooterButton::Play,
+                ));
+            } else {
             c.spawn((secondary(crate::locale::text("practice_title"), None), super::practice::OpenButton));
             c.spawn((
                 button_with(
@@ -108,6 +130,7 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
                 ),
                 SheetButton::Mods,
             ));
+            }
             c.spawn((
                 Node {
                     margin: UiRect::left(Val::Px(10.0)),
@@ -138,10 +161,11 @@ pub(super) fn hint(commands: &mut Commands, camera: Entity, hint: &str) {
 }
 
 /// The player card for the footer, from the stats book.
-pub(super) fn player(stats: Option<&crate::stats::Stats>) -> Card {
+pub(super) fn player(stats: Option<&crate::stats::Stats>, classic: bool) -> Card {
     let empty = crate::stats::Book::default();
     let book = stats.map_or(&empty, |s| &s.book);
-    Card::from_book(book, &profile_name(), COLLECTION_GAMES)
+    // The mode's own numbers.
+    Card::from_book_mode(book, &profile_name(), COLLECTION_GAMES, !classic)
 }
 
 /// Back goes to the main menu, Options opens the settings, Random picks a game among those
@@ -153,6 +177,7 @@ pub(super) fn on_activate(
     buttons: Query<&FooterButton>,
     shown: Option<Res<Shown>>,
     sel: Option<ResMut<Selection>>,
+    lib: Option<Res<super::library::Library>>,
     next: Option<ResMut<NextState<AppScreen>>>,
     overlay: Option<ResMut<crate::settings_screen::Overlay>>,
     reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
@@ -164,6 +189,13 @@ pub(super) fn on_activate(
         FooterButton::Back => {
             if let Some(mut next) = next {
                 next.set(AppScreen::Menu);
+            }
+        }
+        FooterButton::Play => {
+            if let (Some(sel), Some(lib)) = (sel.as_deref(), lib.as_deref())
+                && let Some(game) = lib.games.get(sel.game)
+            {
+                super::play(&mut commands, game.path.clone(), super::map_id(game, 0), iwbtg_sim::stripped::PlayMode::Original, None);
             }
         }
         FooterButton::Options => {

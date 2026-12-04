@@ -2,16 +2,16 @@
 //! by a flat name (`results_back`), with `{name}` placeholders substituted by [`format`].
 //!
 //! The catalogue is read once from the compiled-in files; the language comes from the settings
-//! file (`settings::Settings::language`, `language = "en"` or `"ja"`), resolved on first use. The
-//! language setting applies on the next start, like the display settings; a settings screen that
-//! changes it live will need a reload path once the screen exists (#53). English is the fallback
-//! for any key a translation leaves out.
+//! file (`settings::Settings::language`, `language = "en"` or `"ja"`), resolved on first use, and
+//! the settings screen changes it live ([`switch`]; the screens then rebuild, `shell::relocalize`).
+//! English is the fallback for any key a translation leaves out.
 //!
 //! Module strings are English keys in the locale files; game content (titles, room names, sign
 //! text, sound names) is data and is never translated here.
 
 use std::collections::BTreeMap;
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicU8, Ordering};
 
 use crate::settings::Language;
 
@@ -45,19 +45,52 @@ fn catalogues() -> &'static Catalogues {
     })
 }
 
-/// The language this process uses: the settings file's, read on first use.
-static LANGUAGE: OnceLock<Language> = OnceLock::new();
+/// The language in effect: 0 before the first lookup, else [`code`] of it.
+static LANGUAGE: AtomicU8 = AtomicU8::new(0);
+/// `--language` pinned it for this run: [`switch`] leaves it.
+static PINNED: AtomicU8 = AtomicU8::new(0);
 
-/// The language in effect. Read from the settings file the first time anything asks for a string;
-/// the language setting applies on the next start until a settings screen adds a reload (#53).
+fn code(language: Language) -> u8 {
+    match language {
+        Language::En => 1,
+        Language::Ja => 2,
+    }
+}
+
+/// The language in effect. Read from the settings file the first time anything asks for a
+/// string.
 pub fn language() -> Language {
-    *LANGUAGE.get_or_init(|| crate::settings::get().language)
+    match LANGUAGE.load(Ordering::Relaxed) {
+        1 => Language::En,
+        2 => Language::Ja,
+        _ => {
+            let l = crate::settings::get().language;
+            // Another thread may have set it first: theirs stands.
+            let _ = LANGUAGE.compare_exchange(0, code(l), Ordering::Relaxed, Ordering::Relaxed);
+            language()
+        }
+    }
 }
 
 /// `--language`: this run uses `language` whatever the settings file says (a screenshot check
 /// reads no settings). Only before the first lookup; `false` when a string was already read.
 pub fn set_for_run(language: Language) -> bool {
-    LANGUAGE.set(language).is_ok()
+    let ok = LANGUAGE
+        .compare_exchange(0, code(language), Ordering::Relaxed, Ordering::Relaxed)
+        .is_ok();
+    if ok {
+        PINNED.store(1, Ordering::Relaxed);
+    }
+    ok
+}
+
+/// The settings screen picked `language`: strings read from now on are in it. Returns whether
+/// it changed (a run pinned by `--language` keeps its own).
+pub fn switch(language: Language) -> bool {
+    if PINNED.load(Ordering::Relaxed) == 1 {
+        return false;
+    }
+    LANGUAGE.swap(code(language), Ordering::Relaxed) != code(language)
 }
 
 /// The string for `key` in the language in effect.
@@ -99,6 +132,21 @@ pub fn format_in(language: Language, key: &str, args: &[(&str, &dyn std::fmt::Di
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The settings switch the language live; `--language` pins a run's.
+    #[test]
+    fn switch_changes_the_language_unless_pinned() {
+        LANGUAGE.store(code(Language::En), Ordering::Relaxed);
+        PINNED.store(0, Ordering::Relaxed);
+        assert!(switch(Language::Ja));
+        assert_eq!(language(), Language::Ja);
+        assert!(!switch(Language::Ja), "no change");
+        PINNED.store(1, Ordering::Relaxed);
+        assert!(!switch(Language::En));
+        assert_eq!(language(), Language::Ja);
+        PINNED.store(0, Ordering::Relaxed);
+        switch(Language::En);
+    }
 
     fn keys(language: Language) -> Vec<&'static str> {
         let c = catalogues();

@@ -127,6 +127,27 @@ allow.overlap = [
 ]
 
 [[scenes]]
+id = "select.classic"
+state = { start = "select", library = true, select = "classic" }
+covers = [
+    "crates/client/src/shell/select.rs",
+    "crates/client/src/shell/select/*.rs",
+]
+test = "testkit::scenes::select_classic"
+allow.overlap = [
+    ["TextInput", "Search ", "the placeholder sits under the empty editable line"],
+]
+
+[[scenes]]
+id = "settings.hud-editor"
+state = { start = "menu", library = true, settings = "", hud_editor = true }
+covers = ["crates/client/src/settings_screen/hud_editor.rs", "crates/client/src/hud/*.rs"]
+test = "testkit::scenes::settings_hud_editor"
+allow.overlap = [
+    ["Text", "Press any key", "the main menu under the editor lays out at the HUD's scale; the editor covers it"],
+]
+
+[[scenes]]
 id = "select.mod-select"
 state = { start = "select", library = true, mod_select = true }
 covers = ["crates/client/src/shell/select/mod_sheet.rs"]
