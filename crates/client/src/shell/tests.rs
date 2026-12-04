@@ -417,7 +417,12 @@ fn a_new_run_from_select_does_not_open_the_old_results() {
             sum_of_best_before: None,
             sum_of_best: None,
         });
-        stats.cleared = Some(Cleared { map, board, run });
+        stats.cleared = Some(Cleared {
+            map,
+            board,
+            run,
+            missing: Vec::new(),
+        });
     }
     frames(&mut app, 2);
     assert_eq!(
