@@ -842,7 +842,7 @@ fn fixed_value(def: &GameDef, w: &World, inst: &Instance, c: FixedColumn, frame:
 
 /// A save slot field; every field but `Exists` is empty while no save exists.
 fn save_value(def: &GameDef, w: &World, f: SaveField) -> trace::Value {
-    let Some(s) = &w.save else {
+    let Some(s) = w.save() else {
         return match f {
             SaveField::Exists => truth(false),
             _ => trace::Value::Empty,
@@ -1026,23 +1026,25 @@ mod tests {
             save_value(sim.def(), sim.world(), SaveField::X),
             trace::Value::Empty
         );
-        sim.world.save = Some(SaveSlot {
-            room: RoomId(0),
-            x: Real::new(96.0),
-            y: Real::new(567.4),
-            precision: Default::default(),
-            point: None,
-            flipped: false,
-            facing: -1,
-            difficulty: 2,
-            deaths: 5,
-            time: 9,
-            bosses: 0,
-            items: 0,
-            clear: false,
-            flags: Default::default(),
-            saved_globals: Default::default(),
-        });
+        sim.world
+            .set_save(Some(SaveSlot {
+                room: RoomId(0),
+                x: Real::new(96.0),
+                y: Real::new(567.4),
+                precision: Default::default(),
+                point: None,
+                flipped: false,
+                facing: -1,
+                difficulty: 2,
+                deaths: 5,
+                time: 9,
+                bosses: 0,
+                items: 0,
+                clear: false,
+                flags: Default::default(),
+                saved_globals: Default::default(),
+            }))
+            .expect("slot");
         assert_eq!(
             save_value(sim.def(), sim.world(), SaveField::Exists),
             trace::Value::Real(1.0)
@@ -1064,7 +1066,7 @@ mod tests {
             save_value(sim.def(), sim.world(), SaveField::Point),
             trace::Value::Empty
         );
-        sim.world.save.as_mut().expect("a save").point = Some("name:checkpoint_a".into());
+        sim.world.save_mut().expect("a save").point = Some("name:checkpoint_a".into());
         assert_eq!(
             save_value(sim.def(), sim.world(), SaveField::Point),
             trace::Value::Str("name:checkpoint_a".into())

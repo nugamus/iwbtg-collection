@@ -186,7 +186,7 @@ fn a_kill_runs_the_a1_death_sequence() {
         true,
         |_| {},
         |ctx, kid, k| {
-            ctx.w.save = Some(slot(5, 7));
+            ctx.w.set_save(Some(slot(5, 7))).expect("slot");
             ctx.w.engine.run.deaths = 5;
             ctx.w.engine.run.time = 9;
             let flow = api::kill(ctx, kid, KillCause::Script).expect("kill");
@@ -204,7 +204,7 @@ fn a_kill_runs_the_a1_death_sequence() {
                 "GAMEOVER places itself (its own offset params)"
             );
             assert_eq!(ctx.w.engine.run.deaths, 6);
-            let s = ctx.w.save.as_ref().unwrap();
+            let s = ctx.w.save().unwrap();
             assert_eq!(
                 (s.deaths, s.time),
                 (6, 9),
@@ -396,11 +396,11 @@ fn first_play_save_writes_a_save_only_when_none_exists() {
         true,
         |_| {},
         |ctx, kid, _| {
-            ctx.w.save = None; // the kid's Create already saved once
+            ctx.w.set_save(None).expect("clear"); // the kid's Create already saved once
             ctx.w.engine.run.deaths = 4;
             ctx.w.engine.run.time = 4;
             run(ctx, kid, CommonAction::FirstPlaySave);
-            let s = ctx.w.save.clone().expect("saved");
+            let s = ctx.w.save().cloned().expect("saved");
             assert_eq!((s.x, s.y), (r(100.0), r(200.0)));
             assert_eq!(
                 (s.deaths, s.time),
@@ -409,11 +409,7 @@ fn first_play_save_writes_a_save_only_when_none_exists() {
             );
             ctx.w.engine.run.deaths = 9;
             run(ctx, kid, CommonAction::FirstPlaySave);
-            assert_eq!(
-                ctx.w.save.as_ref().unwrap().deaths,
-                0,
-                "an existing save is left alone"
-            );
+            assert_eq!(ctx.w.save().unwrap().deaths, 0, "an existing save is left alone");
         },
     );
 }

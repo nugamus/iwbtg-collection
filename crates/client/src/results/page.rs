@@ -46,6 +46,10 @@ pub struct HeatPanel {
     pub drawn: Option<Option<usize>>,
 }
 
+/// The pace graph's box; absent on a first clear, which says there is no PB instead.
+#[derive(Component)]
+struct PaceChart;
+
 /// The heatmap's room picture: the artboard's `224px` wide box (an 800×608 room at `.28`).
 const HEAT_W: f32 = 224.0;
 /// The tallest the picture gets, for rooms taller than they are wide.
@@ -103,6 +107,7 @@ impl Size {
                 chart_gap: 30.0,
                 chart: 120.0,
                 timeline: 56.0,
+                pace: 84.0,
                 button: 48.0,
                 button_text: 17.0,
                 card: Variant::Results,
@@ -129,6 +134,7 @@ impl Size {
                 chart_gap: 16.0,
                 chart: 92.0,
                 timeline: 40.0,
+                pace: 60.0,
                 button: 38.0,
                 button_text: 14.0,
                 card: Variant::ResultsCompact,
@@ -171,6 +177,8 @@ struct Dims {
     chart: f32,
     /// The death timeline's height (`tlH`).
     timeline: f32,
+    /// The pace graph's height.
+    pace: f32,
     button: f32,
     button_text: f32,
     card: Variant,
@@ -786,6 +794,7 @@ fn deaths(c: &mut ChildSpawner, s: &Summary, d: &Dims, heatmap: bool) {
             });
         });
         timeline(c, s, d);
+        pace(c, s, d);
         if heatmap {
             c.spawn((
                 Node {
@@ -868,6 +877,151 @@ fn timeline(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
             }
             for t in ticks {
                 line(c, t.at, 0.5 - t.height / 2.0, 1.0, t.height, tokens::BAR);
+            }
+        });
+    });
+}
+
+/// How many columns the pace line is drawn with, so it reads as a line at either layout's width.
+const PACE_SAMPLES: usize = 200;
+/// The pace line's thickness.
+const PACE_WIDTH: f32 = 3.0;
+/// How far from the middle the curve reaches, leaving room for its thickness.
+const PACE_MARGIN: f32 = 0.46;
+
+/// `Pace vs PB` over the run: the cumulative delta from the start to each stage split, 0 = the PB
+/// and up = behind it, with the stage boundaries marked. A first clear says there is no PB to
+/// compare with instead of drawing an empty graph.
+fn pace(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
+    let small = Type::barlow(12.0, 400);
+    let Some(pace) = s.pace() else {
+        c.spawn(Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(8.0),
+            flex_shrink: 0.0,
+            ..default()
+        })
+        .with_children(|c| {
+            c.spawn((
+                text(locale::text("results_pace"), LABEL, tokens::MUTED),
+                TextLayout::no_wrap(),
+            ));
+            c.spawn((
+                text(locale::text("results_pace_none"), small, tokens::MUTED),
+                TextLayout::no_wrap(),
+            ));
+        });
+        return;
+    };
+    let most = pace
+        .points
+        .iter()
+        .map(|p| p.delta.unsigned_abs())
+        .max()
+        .unwrap_or(0) as f32;
+    // Below the middle is ahead: a positive delta sits higher than the PB's line.
+    let y = |delta: f32| 0.5 - PACE_MARGIN * delta / most.max(1.0);
+    let delta_at = |at: f32| {
+        let mut prev = pace.points[0];
+        for p in &pace.points[1..] {
+            if at <= p.at {
+                let span = (p.at - prev.at).max(f32::EPSILON);
+                let t = ((at - prev.at) / span).clamp(0.0, 1.0);
+                return prev.delta as f32 + (p.delta - prev.delta) as f32 * t;
+            }
+            prev = *p;
+        }
+        prev.delta as f32
+    };
+    c.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        row_gap: Val::Px(8.0),
+        flex_shrink: 0.0,
+        ..default()
+    })
+    .with_children(|c| {
+        c.spawn(Node {
+            justify_content: JustifyContent::SpaceBetween,
+            align_items: AlignItems::Baseline,
+            ..default()
+        })
+        .with_children(|c| {
+            c.spawn((
+                text(locale::text("results_pace"), LABEL, tokens::MUTED),
+                TextLayout::no_wrap(),
+            ));
+            c.spawn((
+                text(locale::text("results_pace_hint"), small, tokens::MUTED),
+                TextLayout::no_wrap(),
+            ));
+        });
+        c.spawn((
+            Node {
+                height: Val::Px(d.pace),
+                width: Val::Percent(100.0),
+                ..default()
+            },
+            PaceChart,
+        ))
+        .with_children(|c| {
+            // The PB's line at the middle.
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    right: Val::Px(0.0),
+                    top: Val::Percent(50.0),
+                    height: Val::Px(1.0),
+                    ..default()
+                },
+                BackgroundColor(tokens::AXIS),
+            ));
+            // Where each stage ends, so each gain or loss is read against its segment.
+            for b in &pace.bounds {
+                c.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(b * 100.0),
+                        top: Val::Px(0.0),
+                        width: Val::Px(1.0),
+                        height: Val::Percent(100.0),
+                        ..default()
+                    },
+                    BackgroundColor(tokens::AXIS),
+                ));
+            }
+            // The line: a column per sample joined to the one before, so no rotation (and no
+            // assumed width) is needed.
+            let mut before = y(delta_at(0.0));
+            for k in 0..=PACE_SAMPLES {
+                let at = k as f32 / PACE_SAMPLES as f32;
+                let delta = delta_at(at);
+                let y = y(delta);
+                let (top, span) = if y < before {
+                    (y, before - y)
+                } else {
+                    (before, y - before)
+                };
+                let color = if delta > 0.5 {
+                    tokens::BEHIND
+                } else if delta < -0.5 {
+                    tokens::AHEAD
+                } else {
+                    tokens::MUTED
+                };
+                c.spawn((
+                    Node {
+                        position_type: PositionType::Absolute,
+                        left: Val::Percent(at * 100.0),
+                        top: Val::Percent(top * 100.0),
+                        width: Val::Px(PACE_WIDTH),
+                        height: Val::Px((span * d.pace).max(2.0)),
+                        margin: UiRect::left(Val::Px(-PACE_WIDTH / 2.0)),
+                        ..default()
+                    },
+                    BackgroundColor(color),
+                ));
+                before = y;
             }
         });
     });
@@ -1181,10 +1335,14 @@ mod tests {
                 "Save replay",
                 "DEATH TIMELINE",
                 "0:00 → 38:12.46",
+                "PACE VS PB",
+                "0 = PB · above = behind",
                 "39:40.12 → 38:12.46",
             ] {
                 assert!(all.iter().any(|t| t == want), "{want} missing from {all:?}");
             }
+            let mut charts = world.query::<&PaceChart>();
+            assert_eq!(charts.iter(&world).count(), 1, "the pace graph");
             let mut actions = world.query::<&Action>();
             assert_eq!(
                 actions.iter(&world).count(),
@@ -1202,6 +1360,30 @@ mod tests {
             );
             world.entity_mut(root).despawn();
         }
+    }
+
+    #[test]
+    fn a_first_clear_has_no_pace_graph_and_says_so() {
+        let mut world = World::new();
+        let mut s = super::super::sample::summary(super::super::Scenario::Pb, None);
+        s.pb_before = None;
+        s.pb = None;
+        for stage in &mut s.stages {
+            stage.delta = None;
+        }
+        let look = Look {
+            size: Size::Wide,
+            fruit: None,
+            saved: false,
+            heatmap: false,
+        };
+        world.spawn(page(&s, &look));
+        let mut charts = world.query::<&PaceChart>();
+        assert_eq!(charts.iter(&world).count(), 0, "no graph to compare");
+        let mut texts = world.query::<&Text>();
+        let all: Vec<String> = texts.iter(&world).map(|t| t.0.clone()).collect();
+        assert!(all.iter().any(|t| t == "PACE VS PB"));
+        assert!(all.iter().any(|t| t == "No PB to compare with."));
     }
 
     #[test]

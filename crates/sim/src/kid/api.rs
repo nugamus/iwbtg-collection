@@ -235,10 +235,11 @@ pub fn apply_param_zone(ctx: &mut Ctx, kid: InstId, z: &ParamZone) -> Result<(),
     Ok(())
 }
 
-/// What the bow copies from the kid: position and image variables as they are now. For an
-/// instance that does not exist the snapshot is the origin with scales and alpha 1.
-pub fn bow_snapshot(w: &World, kid: InstId) -> BowSnapshot {
-    match w.get(kid) {
+/// What the bow copies from the kid: position and image variables as they are now. With no kid
+/// (`None`, or an instance that is gone) the snapshot is all zero, as the originals read
+/// `player.x`, `player.image_xscale` and so on as 0 when the player does not exist.
+pub fn bow_snapshot(w: &World, kid: Option<InstId>) -> BowSnapshot {
+    match kid.and_then(|k| w.get(k)) {
         Some(i) => BowSnapshot {
             x: i.m.x(),
             y: i.m.y(),
@@ -249,9 +250,9 @@ pub fn bow_snapshot(w: &World, kid: InstId) -> BowSnapshot {
         None => BowSnapshot {
             x: Real::ZERO,
             y: Real::ZERO,
-            xscale: Real::ONE,
-            yscale: Real::ONE,
-            alpha: Real::ONE,
+            xscale: Real::ZERO,
+            yscale: Real::ZERO,
+            alpha: Real::ZERO,
         },
     }
 }

@@ -378,6 +378,8 @@ fn round(_: ?) -> float;
 
 fn save_exists() -> bool;
 
+fn save_info(_: int) -> Dynamic>;
+
 fn script_execute(_: string) -> ?;
 
 fn script_execute(_: string, _: ?) -> ?;

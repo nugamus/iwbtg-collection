@@ -1428,7 +1428,7 @@ fn snapshot(sim: &mut Sim, metrics: &BTreeMap<String, Column>) -> Snapshot {
         .and_then(|id| sim.world().get(id))
         .filter(|i| i.alive && i.active)
         .map(|i| (i.m.x().get(), i.m.y().get()));
-    let save = sim.world().save.as_ref().map(|s| {
+    let save = sim.world().save().map(|s| {
         (
             sim.def().room(s.room).map(|r| r.name.clone()),
             s.x.get(),

@@ -255,11 +255,13 @@ type Selector = Vec<(String, ParamValue)>;
 /// One variant default: the params it matches, its sprite and its mask.
 type Variant = (Selector, Option<SpriteId>, Option<MaskId>);
 
-/// Default sprite and mask of a bare built-in, per variant.
+/// Default sprite, mask, visibility and depth of a bare built-in, per variant.
 #[derive(Clone, Debug, Default)]
 struct Defaults {
     sprite: Option<SpriteId>,
     mask: Option<MaskId>,
+    visible: Option<bool>,
+    depth: Option<Real>,
     /// (params to match, sprite, mask).
     variants: Vec<Variant>,
 }

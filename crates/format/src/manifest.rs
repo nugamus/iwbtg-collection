@@ -953,8 +953,8 @@ impl ResetSection {
     }
 }
 
-/// `[defaults.<builtin>]`: the sprite and mask a bare built-in kind uses, per variant
-/// (docs/format/game.md).
+/// `[defaults.<builtin>]`: the sprite, mask, visibility and depth a bare built-in kind uses, per
+/// variant (docs/format/game.md).
 #[derive(Debug, Clone, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -967,6 +967,13 @@ pub struct KindDefaults {
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
     pub mask: Option<Spanned<String>>,
+    /// GM `visible`; absent keeps the built-in's (true). An instance key overrides it.
+    #[serde(default)]
+    pub visible: Option<bool>,
+    /// GM `depth`; absent keeps the built-in's (0). An instance key overrides it.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<Number>"))]
+    pub depth: Option<Spanned<Number>>,
     /// Per-variant sprites: each table has param keys to match (`dir = "up"`) plus `sprite`
     /// and/or `mask`.
     #[serde(default)]

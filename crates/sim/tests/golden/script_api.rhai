@@ -49,6 +49,10 @@ fn step() {
     // calls live in `api_save_menu` below, which this corpus never calls (a real load would
     // restart the course); `script_save_flow.rs` runs all three.
     this.phase = this.phase + (if save_exists() { 1.0 } else { 0.0 }) * 0.0;
+    // The slot snapshot (#100): any of the three, and the slot `global.savenum` names. Read only,
+    // times 0 so the run and its hash do not change.
+    this.phase = this.phase + save_info(2).deaths * 0.0 + global.savenum * 0.0;
+    this.phase = this.phase + (if save_info(2).room == "" { 0.0 } else { 0.0 });
     // Parameters (#1389): the object sets `speed`; the bare form reads `this` and the method
     // form reads the same value, times 0 so the run and its hash do not change.
     this.phase = this.phase + param("speed") * 0.0;
@@ -255,6 +259,6 @@ fn api_save_menu() {
 
 fn draw(d) {
     // The client-only draw queue (#1385): text and a package sprite, in room pixels.
-    d.text("golden", #{ x: 0.0, y: 0.0, size: 16.0, colour: "#ffffff", alpha: 1.0 });
+    d.text("golden", #{ x: 0.0, y: 0.0, size: 16.0, colour: "#ffffff", alpha: 1.0, align: "center" });
     d.sprite("small", #{ x: 0.0, y: 0.0, frame: 0.0, xscale: 1.0, yscale: 1.0 });
 }

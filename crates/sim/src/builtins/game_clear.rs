@@ -87,7 +87,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         crate::save::save_now(ctx, *other, model_of(&s.position), s.fixed)?;
     } else {
         crate::save::save_counters(ctx)?;
-        if let Some(slot) = ctx.w.save.as_mut() {
+        if let Some(slot) = ctx.w.save_mut() {
             slot.clear = true;
         }
     }

@@ -82,7 +82,7 @@ fn world_step_counts_down_the_boot_load() {
         Flow::Continue,
         "nothing waiting"
     );
-    w.save = Some(iwbtg_sim::save::SaveSlot {
+    w.saves.slots[0] = Some(iwbtg_sim::save::SaveSlot {
         room: g.room,
         x: r(49.0),
         y: r(567.0),

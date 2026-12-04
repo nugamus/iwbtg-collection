@@ -55,8 +55,10 @@ kid_steps = { add_time = 2, save_death_time = true, clear_frozen = true }   # ki
 kind = "game_reset"              # delete_temp_and_restart | game_reset
 trigger = "key_press_event"
 
-[defaults.spike]                 # default sprite and mask of a bare built-in, per variant
+[defaults.spike]                 # default sprite, mask, visibility and depth of a bare built-in, per variant
 sprite = "spike_up"
+# visible = false                # GM `visible`; absent keeps the built-in's (true). An instance key overrides it
+# depth = -50                    # GM `depth`; absent keeps the built-in's (0). An instance key overrides it
 variants = [{ dir = "down", sprite = "spike_down" }]
 
 [[creators]]
@@ -174,7 +176,7 @@ Field rules:
 | `object_order` | yes | Rank order of every kind placed or spawnable. An entry is a kind name or a selector `{ kind = "spike", dir = "up" }` that matches instances by their params, so originals that collapsed into one kind keep their original order (R2). A merged kind's directions are ordered with one selector each: `{ kind = "slope", shape = "rise_left" }` ranks the mirrored slope apart from plain `"slope"`, as the original's nanameblockR and nanameblockL do (COL-062). An instance takes the first matching selector of its kind, else the plain entry. The research converter emits it from the original's object order. |
 | `room_order` | no | GM room order for `room_goto_next` and `room_goto_previous`. Rooms not listed follow in path order. |
 | `[engine]` | no | `new_game_room`, `boot`, `uninit_reads_zero`, `float_model`, `first_runtime_id` (the GM8 instance id the first instance created at run time gets: the game file's last-instance-id + 1, above every `gm_id`; see [Rooms](rooms.md)), `roles` (engine role to kind: `world`, `kid`, `kid_flipped`, `kid_bullet`, `bow`, `blood`, `blood_emitter`, `game_over`, `playerface`, `death_sound`; `"none"` when the game never spawns one), `[engine.restart]` and `[engine.reset]` (restart and reset models, sim plan 4.3), and `reset_globals_on_room_change` (package globals a room change clears; see [Room-change globals](#room-change-globals)). |
-| `[defaults.<kind>]` | no | Default `sprite` and `mask` of a bare built-in kind, plus `variants` tables that match param values (`dir = "down"`) and give their own `sprite` or `mask`. |
+| `[defaults.<kind>]` | no | Default `sprite`, `mask`, `visible` and `depth` of a bare built-in kind, plus `variants` tables that match param values (`dir = "down"`) and give their own `sprite` or `mask`. An instance key of the same name overrides `visible` and `depth`. |
 | `[[creators]]` | yes, at least one | Name and role. |
 | `[source].url` | yes | Original game page. |
 | `[source].permission` | yes | `granted`, `community-assumed`, `pending` or `revoked`. A `revoked` package is never loaded, built or served. |
