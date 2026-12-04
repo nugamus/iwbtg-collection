@@ -31,8 +31,10 @@
 //! - The plain edge contract above is what `standard` and every existing package use. Per-engine
 //!   edge behavior is a named rule/profile value only where a trace proves a player feels it:
 //!   `TickRules::direct_latch` is the one such value today, and the recorder's traces cannot settle
-//!   it (register I1). No port gets a new edge model without that evidence; xia's `tap_fix` remains
-//!   a documented research gap (docs/ARCHITECTURE.md).
+//!   it (register I1). No port gets a new edge model without that evidence; xia's
+//!   `directionalTapFix` is off (`research/specs/gm8/kid/xia.md` C-006), so the plain frame
+//!   contract applies. Where a directional tap inside one tick registers, it does so through
+//!   `[input] walk = "direct_latch"`, the same latch `restart_glitch` reads.
 //! - A control press must reach the sim within [`CONTROL_LATENCY_MAX_TICKS`] ticks (F1 feel
 //!   contract, docs/ARCHITECTURE.md).
 //!

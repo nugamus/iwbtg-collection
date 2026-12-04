@@ -363,7 +363,7 @@ fn a_mask_alias_with_enough_frames_loads() {
 #[test]
 fn a_required_trick_needs_its_switch_on() {
     let ok = package(
-        "\n[tricks]\ndual_shift = \"required\"\nrestart_glitch = \"required\"\nh_align = \"required\"\n",
+        "\n[tricks]\ndual_shift = \"required\"\nrestart_glitch = \"required\"\nsub_frame_tap = \"required\"\nh_align = \"required\"\n",
         |_| {},
     );
     let (_, r) = load_ok(&ok, STRICT);
@@ -374,13 +374,16 @@ fn a_required_trick_needs_its_switch_on() {
     assert_eq!(e.len(), 1, "{}", render(&r));
     assert!(e[0].starts_with("game.toml:"), "{}", e[0]);
     assert!(e[0].contains("`vdiet`") && e[0].contains("required"), "{}", e[0]);
-    let sampled = package("\n[tricks]\nrestart_glitch = \"required\"\n", |f| {
-        put(
-            f,
-            "physics.toml",
-            "preset = \"A1\"\n[input]\nwalk = \"sampled\"\n",
-        );
-    });
+    let sampled = package(
+        "\n[tricks]\nrestart_glitch = \"required\"\nsub_frame_tap = \"required\"\n",
+        |f| {
+            put(
+                f,
+                "physics.toml",
+                "preset = \"A1\"\n[input]\nwalk = \"sampled\"\n",
+            );
+        },
+    );
     let r = load_report(&sampled, STRICT);
     assert!(
         errors(&r).iter().any(|e| e.contains("direct_latch")),

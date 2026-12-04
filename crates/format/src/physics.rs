@@ -397,14 +397,13 @@ fn switch_state(id: &str, p: &PhysicsProfile) -> Option<(bool, &'static str)> {
     match id {
         // Built into the input layer.
         "dual_shift" => Some((true, "")),
-        "restart_glitch" => Some((
+        "restart_glitch" | "sub_frame_tap" => Some((
             p.input.walk == WalkRead::DirectLatch,
             "needs `[input] walk = \"direct_latch\"`",
         )),
         // No switch in the profile, or the client has no such layer (docs/ARCHITECTURE.md).
         "ad_align" => Some((false, "has no switch in the profile yet (`misc.ad_nudge`)")),
         "disable_cancels" => Some((false, "has no switch in the profile yet (`jump.cancel`)")),
-        "sub_frame_tap" => Some((false, "has no switch in the profile yet (`input.tap_fix`)")),
         "cactus_phantom_release"
         | "numpad_cancel"
         | "coyote_time"
