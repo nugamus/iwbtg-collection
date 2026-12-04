@@ -643,6 +643,9 @@ pub struct KidMisc {
     /// `walk` shows the idle sprite only with a `jump.ground_classes` instance 1 px below
     /// (spook house).
     pub idle_needs_block: bool,
+    /// `frozen` counts down: a set flag blocks the Step's walk and clears in the same Step
+    /// (A3, kid/yuutu-showdown.md A3-017); a flag alone stays set until a script clears it (A1/A2).
+    pub frozen_counts_down: bool,
 }
 
 /// `[sounds]`: the kid's sounds by role, played through `sound::play`. Package files give names;
@@ -983,7 +986,7 @@ draft_section! {
 }
 draft_section! {
     /// `[misc]` as written.
-    KidMiscDraft => KidMisc { fade_in: bool, fade_step: Real, idle_needs_block: bool }
+    KidMiscDraft => KidMisc { fade_in: bool, fade_step: Real, idle_needs_block: bool, frozen_counts_down: bool }
 }
 
 /// `[script]` as written: the loader resolves `file` to a [`ScriptId`] and interns `vars`.

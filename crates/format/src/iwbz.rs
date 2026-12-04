@@ -80,6 +80,8 @@ fn folder_extensions(folder: &str) -> Option<&'static [&'static str]> {
         "scripts" => &["rhai"],
         "sprites" | "backgrounds" | "fonts" | "art" => &["png", "toml"],
         "sounds" | "music" => &["ogg", "toml"],
+        // Language packs (docs/format/text.md); the file stem is the language code.
+        "text" => &["toml"],
         _ => return None,
     })
 }
@@ -90,7 +92,8 @@ fn folder_extensions(folder: &str) -> Option<&'static [&'static str]> {
 /// - at the top: `<id>.toml` (`game.toml`, `physics.toml`) and Markdown (`CREDITS.md`);
 /// - one level down, by folder: `.toml` in `objects/`, `timelines/`, `paths/`, `rooms/`,
 ///   `particles/` and `physics/` (also `rooms/<id>.tiles.toml`), `.rhai` in `scripts/`, `.png` and `.toml` in
-///   `sprites/`, `backgrounds/`, `fonts/` and `art/`, `.ogg` and `.toml` in `sounds/` and `music/`;
+///   `sprites/`, `backgrounds/`, `fonts/` and `art/`, `.ogg` and `.toml` in `sounds/` and `music/`,
+///   `.toml` in `text/`;
 /// - `engine/<pack>/`: `engine.toml`, Markdown, and the same folders as above;
 /// - file stems are ids (`[a-z][a-z0-9_]*`), never a Windows device name;
 /// - `.png` starts with the PNG signature and `.ogg` with `OggS`.

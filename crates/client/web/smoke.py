@@ -18,6 +18,10 @@ without a seek (#1650). Pass `--no-sustained` to keep the old load-only check, o
 Run after `cargo build --release --target wasm32-unknown-unknown` and `wasm-bindgen` have written
 `crates/client/web/pkg/` (CLAUDE.md, The client in a browser). `--chrome` or `$CHROME`
 picks a browser; otherwise common names and install paths are tried.
+
+`--url URL` checks an already deployed page (the public web build) instead: it loads the URL with
+the same flags, so a deployment that cannot load its package or panics is caught. That mode needs
+no local bundle or server, and runs the load check only.
 """
 import argparse
 import base64
@@ -514,13 +518,29 @@ def main():
                         help='headless Chrome timeout in seconds (default 180)')
     parser.add_argument('--keep', action='store_true',
                         help='keep the packed .iwbz files in the web folder')
+    parser.add_argument('--url',
+                        help='check an already deployed page instead of serving --web-dir '
+                             '(load check only)')
     args = parser.parse_args()
+
+    chrome = chrome_path(args.chrome)
+    if args.url:
+        print(f'loading {args.url} in {chrome}')
+        out, err = headless(chrome, args.url, args.timeout)
+        log = out + '\n' + err
+        if 'panicked at' in log:
+            raise SystemExit(f'the page panicked:\n{tail(log)}')
+        match = HASH_LINE.search(log)
+        if not match:
+            raise SystemExit(f'no "package ... loaded: gameplay hash" line at {args.url}; '
+                             f'last lines:\n{tail(log)}')
+        print(f'web url ok: package loaded, gameplay hash {match.group(1)}')
+        return 0
 
     web_dir = args.web_dir.resolve()
     if not (web_dir / 'pkg' / 'iwbtg-client.js').is_file():
         raise SystemExit(f'{web_dir}/pkg is missing; build the bundle first '
                          '(CLAUDE.md, The client in a browser)')
-    chrome = chrome_path(args.chrome)
 
     archive = web_dir / (args.package_dir.resolve().stem + '.iwbz')
     print(f'packing {args.package_dir} -> {archive}')

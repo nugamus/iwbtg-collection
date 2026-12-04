@@ -424,7 +424,7 @@ fn hex(bytes: &[u8]) -> String {
 
 /// Lowers this process's resource limits before it touches a submitted replay.
 #[cfg(unix)]
-fn apply_limits() -> std::io::Result<()> {
+pub(crate) fn apply_limits() -> std::io::Result<()> {
     use rustix::process::{Resource, Rlimit, setrlimit};
 
     let cpu = CHILD_TIMEOUT.as_secs().saturating_add(CPU_GRACE_SECS);
@@ -449,7 +449,7 @@ fn apply_limits() -> std::io::Result<()> {
 }
 
 #[cfg(not(unix))]
-fn apply_limits() -> std::io::Result<()> {
+pub(crate) fn apply_limits() -> std::io::Result<()> {
     Ok(())
 }
 

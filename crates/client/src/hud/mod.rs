@@ -299,6 +299,7 @@ fn place(
     mut columns: Query<ColumnParts, Without<GameShadow>>,
     mut shadow: Query<&mut Node, With<GameShadow>>,
     mut notices: ResMut<notice::Area>,
+    room_check: Option<Res<crate::room_check::Session>>,
     ghost: Option<Res<crate::ghost::GhostState>>,
 ) {
     if suspended.0 {
@@ -345,8 +346,10 @@ fn place(
     if notices.0.is_some() {
         notices.0 = None;
     }
+    // A room check's dock takes the columns (`room_check.rs`); they keep their place.
+    let panels = hud.0.shown && room_check.is_none();
     for (entity, column, mut node, mut visibility, built) in &mut columns {
-        let shown = if hud.0.shown {
+        let shown = if panels {
             Visibility::Inherited
         } else {
             Visibility::Hidden
@@ -356,7 +359,7 @@ fn place(
         }
         let r = if column.left { l.left } else { l.right };
         set(&mut node, r);
-        if !hud.0.shown {
+        if !panels {
             continue;
         }
         // The artboards' proportions: the leaderboard takes 92% of its column and sits 7% from

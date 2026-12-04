@@ -1,0 +1,6 @@
+#:schema ../../../../../../docs/format/schema/v1/text.schema.json
+
+[[string]]
+source = "A pack in a valid test package."
+text = "A translated line."
+context = "schema fixture"

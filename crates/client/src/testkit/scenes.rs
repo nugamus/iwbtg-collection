@@ -52,6 +52,16 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "testkit::scenes::settings_about",
             build_settings_about,
         ),
+        (
+            "settings.room-check",
+            "testkit::scenes::settings_room_check",
+            build_settings_room_check,
+        ),
+        (
+            "room-check.dock",
+            "testkit::scenes::room_check_dock",
+            build_room_check_dock,
+        ),
         ("results.pb", "testkit::scenes::results_pb", build_results_pb),
         (
             "results.not-clear",
@@ -76,6 +86,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "card.preview",
             "testkit::scenes::card_preview",
             build_card_preview,
+        ),
+        (
+            "profile.overlay",
+            "testkit::scenes::profile_overlay",
+            build_profile_overlay,
         ),
         (
             "script-error.page",
@@ -276,6 +291,37 @@ pub(crate) fn build_settings_about() -> Scene {
     let mut scene = shell_menu(args);
     scene.id = "settings.about";
     scene.min_nodes = 30;
+    scene
+}
+
+/// The owner's room check board over the menu (`settings.room-check`, developer mode): the
+/// client's test packages as the games.
+pub(crate) fn build_settings_room_check() -> Scene {
+    let mut scene = shell_menu(crate::settings_screen::SettingsScreenArgs::default());
+    scene.id = "settings.room-check";
+    scene.min_nodes = 40;
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    crate::room_check::add_to(&mut scene.app, Some(fixtures));
+    scene
+        .app
+        .add_systems(Update, |mut done: Local<bool>, mut commands: Commands| {
+            if !*done {
+                *done = true;
+                commands.queue(crate::room_check::open);
+            }
+        });
+    scene
+}
+
+/// A room check in a run (`room-check.dock`): the dock beside the game, one room rated wrong
+/// with a note, one right, the cursor's line empty.
+pub(crate) fn build_room_check_dock() -> Scene {
+    let mut scene = hud_scene("room-check.dock", 30);
+    scene.expect_run_screen = Some(RunScreen::Playing);
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    crate::room_check::add_to(&mut scene.app, Some(fixtures.clone()));
+    crate::room_check::preview_session(scene.app.world_mut(), &fixtures.join("clear.pkg"));
+    enter_run(&mut scene, RunScreen::Playing);
     scene
 }
 
@@ -582,6 +628,22 @@ pub(crate) fn build_card_preview() -> Scene {
     scene
 }
 
+/// The profile overlay (`profile.overlay`, m5 C16, #60) over the real main menu host, on the
+/// artboard's sample data so the picture is the same on every machine.
+pub(crate) fn build_profile_overlay() -> Scene {
+    let mut scene = shell_menu(Default::default());
+    scene.id = "profile.overlay";
+    scene.min_nodes = 120;
+    crate::profile::Registration::add(
+        &mut scene.app,
+        crate::profile::ProfileArgs {
+            profile_preview: state("profile.overlay").profile,
+        },
+        &Startup::default(),
+    );
+    scene
+}
+
 /// The script error page (`script-error.page`) with the fixture's sample error (#101).
 pub(crate) fn build_script_error() -> Scene {
     let mut scene = run_scene("script-error.page", 20);
@@ -836,6 +898,16 @@ mod tests {
     }
 
     #[test]
+    fn settings_room_check() {
+        checked(build_settings_room_check()).finish();
+    }
+
+    #[test]
+    fn room_check_dock() {
+        checked(build_room_check_dock()).finish();
+    }
+
+    #[test]
     fn ui_gallery() {
         checked(build_ui_gallery()).finish();
     }
@@ -878,6 +950,21 @@ mod tests {
     #[test]
     fn card_preview() {
         checked(build_card_preview()).finish();
+    }
+
+    #[test]
+    fn profile_overlay() {
+        let mut scene = checked(build_profile_overlay());
+        scene.settle();
+        let snapshot = scene.snapshot();
+        assert!(
+            snapshot
+                .nodes
+                .iter()
+                .any(|n| n.text.as_deref().is_some_and(|t| t.contains("Time Attack"))),
+            "the profile's Time Attack panel"
+        );
+        scene.finish();
     }
 
     #[test]

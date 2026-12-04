@@ -19,6 +19,7 @@ A package holds readable text and media, never code ([principle 1](README.md)). 
 | `scripts/` | `.rhai` |
 | `sprites/`, `backgrounds/`, `fonts/`, `art/` | `.png` and `.toml` |
 | `sounds/`, `music/` | `.ogg` and `.toml` |
+| `text/` | `.toml` (one language pack per language code) |
 | `engine/<pack>/` | `engine.toml`, Markdown, and the folders above |
 
 - File names are ids (`[a-z][a-z0-9_]*`), never a Windows device name (`con`, `nul`, `com1` and so on). Folders have no subfolders.

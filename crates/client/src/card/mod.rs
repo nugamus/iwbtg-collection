@@ -38,6 +38,20 @@ impl crate::registration::ClientModule for Registration {
 /// (the GitHub milestones, M5).
 pub const COLLECTION_GAMES: usize = 20;
 
+/// The card fading in as it takes over from the other mode's numbers (m5 A10, 300 ms OutQuint).
+pub fn fade_in<B: Bundle>(content: B) -> impl Bundle + use<B> {
+    (
+        content,
+        crate::ui::shape::UiOpacity(0.0),
+        crate::ui::motion::Tween::<crate::ui::motion::Opacity>::new(
+            0.0,
+            1.0,
+            tokens::motion::SCREEN,
+            crate::ui::motion::Ease::OutQuint,
+        ),
+    )
+}
+
 /// The three sizes of the artboard (`card.*` scenes' state).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -132,6 +146,8 @@ pub struct Card {
     pub games_total: usize,
     pub deaths: u64,
     pub play_seconds: f64,
+    /// The mode's accent: Time Attack's cherry or Classic's violet (m5 A10).
+    pub accent: Color,
     /// What the run on results changed; `None` in the footer.
     pub run: Option<RunChange>,
 }
@@ -151,21 +167,22 @@ pub struct RunChange {
 impl Card {
     /// The card from the stats book: account totals, the collection out of `games_total`.
     pub fn from_book(book: &Book, name: &str, games_total: usize) -> Card {
-        Card::from_totals(book.totals(), name, games_total)
+        Card::from_totals(book.totals(), name, games_total, true)
     }
 
     /// The card for one mode (`ranked`: Time Attack, else Classic): what you did in it only.
     pub fn from_book_mode(book: &Book, name: &str, games_total: usize, ranked: bool) -> Card {
-        Card::from_totals(book.mode_totals(ranked), name, games_total)
+        Card::from_totals(book.mode_totals(ranked), name, games_total, ranked)
     }
 
-    fn from_totals(t: crate::stats::Totals, name: &str, games_total: usize) -> Card {
+    fn from_totals(t: crate::stats::Totals, name: &str, games_total: usize, ranked: bool) -> Card {
         Card {
             name: name.to_owned(),
             games_cleared: t.games_cleared,
             games_total: games_total.max(t.games_cleared),
             deaths: t.deaths,
             play_seconds: t.play_seconds,
+            accent: crate::ui::mode::Mode::from_ranked(ranked).accent(),
             run: None,
         }
     }
@@ -351,7 +368,7 @@ pub fn card(card: &Card, variant: Variant) -> impl Bundle + use<> {
             .with_band(Band {
                 side: Side::Bottom,
                 width: 3.0,
-                color: tokens::ACCENT,
+                color: card.accent,
                 fade_to: 0.75,
             })
             .with_shadow(12.0, 36.0, tokens::black(0.4)),
@@ -517,8 +534,8 @@ fn collection(card: &Card, d: &Dims) -> impl Bundle + use<> {
         BackgroundGradient::from(LinearGradient {
             color_space: InterpolationColorSpace::Srgba,
             ..LinearGradient::to_right(vec![
-                ColorStop::auto(tokens::ACCENT),
-                ColorStop::auto(tokens::ACCENT_LIGHT),
+                ColorStop::auto(card.accent),
+                ColorStop::auto(tokens::over(Color::WHITE, 0.45, card.accent)),
             ])
         }),
     );
@@ -616,6 +633,38 @@ mod tests {
         assert_eq!(hours_minutes(2292.0), "38m 12s");
         assert_eq!(hours_minutes(3725.0), "1h 02m");
         assert_eq!(hours_minutes(-3.0), "0s");
+    }
+
+    /// m5 A10: each mode's card counts only its own numbers and wears its own accent.
+    #[test]
+    fn the_card_follows_the_mode() {
+        let mut book = Book::default();
+        let mut m = map("kaenbyou", 1, 100, 60.0);
+        let ta = m.mode_mut(true);
+        ta.finishes = 1;
+        ta.deaths = 70;
+        ta.play_seconds = 40.0;
+        let classic = m.mode_mut(false);
+        classic.finishes = 2;
+        classic.deaths = 30;
+        classic.play_seconds = 20.0;
+        book.maps.insert("kaenbyou/easy".into(), m);
+
+        let ta = Card::from_book_mode(&book, "kid", COLLECTION_GAMES, true);
+        let classic = Card::from_book_mode(&book, "kid", COLLECTION_GAMES, false);
+        assert_eq!(
+            (ta.games_cleared, ta.deaths, ta.play_seconds, ta.accent),
+            (1, 70, 40.0, tokens::ACCENT)
+        );
+        assert_eq!(
+            (
+                classic.games_cleared,
+                classic.deaths,
+                classic.play_seconds,
+                classic.accent
+            ),
+            (1, 30, 20.0, tokens::CLASSIC)
+        );
     }
 
     /// Totals over the book, the collection out of all games, and a run's changes: its deaths,

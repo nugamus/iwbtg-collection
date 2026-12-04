@@ -154,7 +154,7 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
                     margin: UiRect::left(Val::Px(10.0)),
                     ..default()
                 },
-                children![card(&player, Variant::Footer)],
+                children![crate::profile::openable(card(&player, Variant::Footer))],
             ));
         })),
     ));

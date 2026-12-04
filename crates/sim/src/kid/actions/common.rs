@@ -450,6 +450,11 @@ fn walk(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
     let h8 = if running { 0 } else { walk_dir(ctx, &s) };
     // `h` stays an instance variable after the Step (eat-the-new-year's slope event reads it).
     state_mut(ctx, me)?.ext.walk_h = h8;
+    // A3-017: `frozen` counts down. `walk_dir` already forced `h` to 0 for a frozen kid; clear
+    // the flag now so the shoot and jump actions later in the Step see it as 0 (A3-021).
+    if p.misc.frozen_counts_down && s.frozen {
+        state_mut(ctx, me)?.frozen = false;
+    }
     let h = i32::from(h8);
     // A3 (`vine.walk_ignores_vines`): no vine rule in walking; far means "no vine".
     let (dr, dl) = if p.vine.walk_ignores_vines {

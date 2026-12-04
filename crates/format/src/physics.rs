@@ -271,7 +271,7 @@ fn differing_fields(actual: &PhysicsProfile, base: &PhysicsProfile) -> Vec<Strin
         "misc",
         actual.misc,
         base.misc,
-        [fade_in, fade_step, idle_needs_block]
+        [fade_in, fade_step, idle_needs_block, frozen_counts_down]
     );
     // A profile with slots or vars differs from the pack preset, which has neither.
     differ_section!(out, "script", actual.script, base.script, [file, vars]);

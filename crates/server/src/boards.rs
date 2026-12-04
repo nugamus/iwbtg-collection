@@ -338,3 +338,39 @@ fn parse_hash(text: &str) -> Option<[u8; 32]> {
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
+
+/// One of a player's boards: a visible verified run, with the board's key.
+#[derive(sqlx::FromRow)]
+pub(crate) struct PlayerRun {
+    pub package_id: String,
+    pub map_id: String,
+    pub mods: i64,
+    pub gameplay_hash: Vec<u8>,
+    pub ticks: i64,
+    pub deaths: i64,
+}
+
+/// Every board-visible run of `account_id`, board by board and fastest first, so the first run of
+/// each `(package, map, mods, gameplay_hash)` is its PB. The key and visibility are [`board`]'s;
+/// the public profile (#60) is the second reader of them.
+pub(crate) async fn player_runs(
+    pool: &sqlx::SqlitePool,
+    account_id: i64,
+) -> Result<Vec<PlayerRun>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT r.package_id, r.map_id, r.mods, r.gameplay_hash, r.ticks, r.deaths
+         FROM runs r
+         JOIN accounts a ON a.id = r.account_id
+         LEFT JOIN run_reviews rv ON rv.run_id = r.id
+         WHERE r.account_id = ?1
+           AND r.status = 'verified'
+           AND r.ticks IS NOT NULL AND r.deaths IS NOT NULL
+           AND COALESCE(rv.state, 'pending') != 'quarantined'
+           AND a.banned_at IS NULL
+         ORDER BY r.package_id, r.map_id, r.mods, r.gameplay_hash,
+                  r.ticks ASC, r.submitted_at ASC, r.id ASC",
+    )
+    .bind(account_id)
+    .fetch_all(pool)
+    .await
+}

@@ -14,7 +14,7 @@ Fields other built-ins read go through `kid::api`, never `KidState` directly (pl
 | `cur_jumps`, `tjump` | Kaenbyou engine counter and showdown's third jump. |
 | `on_platform` | Standing on a platform. Not set at Create (reads 0). |
 | `ladder`, `ladder_ud`, `ladder_jump` | Ladder flags (WP5c). |
-| `frozen`, `frozen2` | Input blocked; movement action skipped: with `frozen2` (the kid's own or the global) the A1 actions `walk`, `air_sprite`, `fall_cap`, `shoot`, `jump` and `release` do nothing. Also `global.frozen`, `global.frozen2` (`KidGlobals`). |
+| `frozen`, `frozen2` | Input blocked; movement action skipped: with `frozen2` (the kid's own or the global) the A1 actions `walk`, `air_sprite`, `fall_cap`, `shoot`, `jump` and `release` do nothing. In A3 `frozen` counts down (`misc.frozen_counts_down`): `walk` forces `h` to 0 and clears it in the same Step, so `shoot`/`jump` later in that Step see 0 (A3-017/A3-021); A1/A2 keep it a flag a script must clear. Also `global.frozen`, `global.frozen2` (`KidGlobals`). |
 | `yflag`, `flipped` | Gravity side. |
 | `facing` | -1 or 1. |
 | `run_speed`, `jump_speeds`, `max_vspeed`, `max_fall_speed` | Copied from `[numbers]` at Create; parameter zones change them at run time. |
@@ -46,7 +46,6 @@ Xia engine (xia, client#295): key C (`teleport_to_start`, `extra1`) is built, as
 
 Known gaps of families A2 to A5 (client#286):
 
-- `frozen` is a flag. Wanna reads it as a countdown (`frozen > 0` forces `h` to 0 and subtracts 1), but nothing in wanna sets it above 0 (kid/yuutu-showdown.md), so the difference is dormant. A game that sets it above 0 needs a countdown first.
 - A3 Step action 1 (the `frames` and `seconds` counters) is not modelled: the client counts ticks and the saved time is our own format.
 - showdown's room-specific triple jump and bullet limit (1 in room046 and room049), `ad_nudge` while frozen, `key_flags` with a press and a release in one tick, machinary's depth-layer scale, spook house's wings and powerup gravity, and little-runner's boss death sound wait for spec answers: research#43.
 - The roomout edge targets of eat-the-new-year are an `edge_warp` with a per-edge table ([edge_warp](edge_warp.md)).

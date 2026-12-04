@@ -127,6 +127,8 @@ fn a3() -> PhysicsProfile {
     p.death.select_room_reset = false;
     p.death.killer_check_menu_rooms = true;
     p.misc.fade_in = false;
+    // A3-017: `frozen` is a countdown; `walk` clears it after forcing h to 0.
+    p.misc.frozen_counts_down = true;
     p
 }
 

@@ -11,8 +11,10 @@
 //! The list is a `ui::live` part keyed on the rows it shows, so moving through the game list
 //! rebuilds it only when the board differs.
 
+use bevy::input_focus::tab_navigation::TabIndex;
+use bevy::picking::hover::Hovered;
 use bevy::prelude::*;
-use bevy::ui_widgets::Activate;
+use bevy::ui_widgets::{Activate, Button};
 
 use super::library::Library;
 use super::list::Selection;
@@ -772,6 +774,12 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
             ..default()
         },
         shape,
+        // A row opens the profile of the player it names (#60).
+        Button,
+        Hovered::default(),
+        TabIndex(0),
+        crate::profile::OpenProfile,
+        crate::ui::focus::shape_ring(2.0, tokens::INK),
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             c.spawn((
                 Node {

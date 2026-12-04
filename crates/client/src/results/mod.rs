@@ -860,7 +860,12 @@ fn open(
             run,
             def.tick_rate,
         )),
-        ..Card::from_book(&stats.book, &card::profile_name(), card::COLLECTION_GAMES)
+        ..Card::from_book_mode(
+            &stats.book,
+            &card::profile_name(),
+            card::COLLECTION_GAMES,
+            !original,
+        )
     };
     let summary = if cleared.missing.is_empty() {
         let Some(rec) = &stats.last else {
@@ -954,7 +959,15 @@ fn on_row_click(click: On<PointerClick>, rows: Query<&page::StageRow>, results: 
 }
 
 /// A click (or Enter on a focused button) picks its action; nothing on game select (#1467).
-fn on_activate(activate: On<Activate>, actions: Query<&Action>, results: Option<ResMut<Results>>) {
+fn on_activate(
+    activate: On<Activate>,
+    actions: Query<&Action>,
+    results: Option<ResMut<Results>>,
+    profile: Option<Res<crate::profile::Profile>>,
+) {
+    if profile.is_some_and(|p| p.open) {
+        return;
+    }
     if let Some(mut results) = results
         && let Ok(action) = actions.get(activate.entity)
         && results.summary.is_some()
@@ -973,10 +986,15 @@ fn keys(
     mut results: ResMut<Results>,
     buttons: Query<(Entity, &Action, Has<Pressed>)>,
     viewer: Option<Res<crate::viewer::Viewer>>,
+    profile: Option<Res<crate::profile::Profile>>,
     mut down: Local<bool>,
     mut tone_on: Local<bool>,
 ) {
     if viewer.as_deref().is_some_and(crate::viewer::Viewer::is_open) {
+        return;
+    }
+    // The profile overlay is the top layer: the page waits under it.
+    if profile.is_some_and(|p| p.open) {
         return;
     }
     if results.summary.is_none() {
