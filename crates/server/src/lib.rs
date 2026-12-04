@@ -13,6 +13,7 @@ pub mod health;
 pub mod lifecycle;
 pub mod mail;
 pub mod oidc;
+pub mod profile;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
@@ -117,6 +118,8 @@ pub fn app_with_oidc(
             "/auth/oidc/{provider}/password",
             get(auth::oidc_password_page).post(auth::oidc_password_form),
         )
+        // A public, read-only profile page (#60): Time Attack boards only.
+        .route("/u/{username}", get(profile::page))
         .route("/removals.json", get(removal::removals))
         // Ranked reads (#57): one board, and the map's boards across gameplay hashes.
         .route("/boards/{package_id}/{map_id}", get(boards::board))

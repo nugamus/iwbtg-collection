@@ -955,7 +955,7 @@ fn csrf_cookie(token: &str) -> String {
     format!("{CSRF_COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax")
 }
 
-fn html_page(status: StatusCode, html: String, cookie: Option<String>) -> Response {
+pub(crate) fn html_page(status: StatusCode, html: String, cookie: Option<String>) -> Response {
     let mut response = html.into_response();
     *response.status_mut() = status;
     response.headers_mut().insert(
@@ -1162,7 +1162,7 @@ fn validate_username(raw: &str) -> Result<(String, String), AuthError> {
 }
 
 /// Lowercase and spaces as `_`; the unique form of a typed username.
-fn canonical_username(username: &str) -> String {
+pub(crate) fn canonical_username(username: &str) -> String {
     username
         .chars()
         .map(|character| match character {

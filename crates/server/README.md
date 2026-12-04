@@ -5,7 +5,7 @@ and the removal list. `cargo run -p iwbtg-server` listens on 127.0.0.1:8080 (`--
 database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`.
 
 - Entry: `src/main.rs` (config, listeners), `src/lib.rs` (router), one module per area (`auth`,
-  `admin`, `boards`, `catalog`, `submissions`, `verify`, `replays`, `saves`, `removal`,
+  `admin`, `boards`, `catalog`, `submissions`, `verify`, `replays`, `saves`, `profile`, `removal`,
   `rate_limit`, `mail`, `health`).
 - Migrations: `migrations/` (run at startup). Deployment: `deploy/` (`docker compose up -d --build`
   in that folder; secrets only in `/srv/iwbtg/*.env`).
@@ -29,6 +29,16 @@ SAFE advances the revision. A NOT SAFE report appears under Engine upgrade repor
 queue and is mailed to the admin accounts when `SMTP_URL`/`MAIL_FROM` are set. Nothing exists
 above `engine_rev` 0 yet, so the trigger is inert until a second revision ships. Board
 carry-over is #930.
+
+## Profiles
+
+`GET /u/{username}` serves a public, read-only profile of one account (m5 C16): the name, join
+date, the games and maps it has cleared, each board's personal best and death count, and the deaths
+of all its verified runs. Classic is local-only and never uploaded, so the page is Time Attack
+only. It counts a run exactly as `GET /replays/{id}` serves one: `verified` with both `ticks` and
+`deaths` set, and not quarantined. A deleted or banned account is 404. The page never reads the
+email and issues no session.
+
 
 ## Replay verification
 

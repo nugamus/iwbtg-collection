@@ -141,7 +141,9 @@ password; absent client credentials answer 404), `GET /catalog.json` and
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
 `GET`/`PUT`/`DELETE /saves/{package_id}` (cloud saves for Classic: one opaque save per account
 and package, 64 KiB cap, 404 for a package the account has none for, an idempotent delete),
-`GET /removals.json`, a Tailnet-only admin queue with TOTP, and the ranked reads
+`GET /u/{username}` (a public, read-only Time Attack profile: name, join date, games and maps
+cleared, each board's PB and deaths; deleted accounts are 404), `GET /removals.json`, a
+Tailnet-only admin queue with TOTP, and the ranked reads
 `GET /boards/{package_id}/{map_id}` (`sort=time|deaths`, one board per mod set and gameplay
 hash, the current one or a legacy one) and `GET /boards/{package_id}/{map_id}/versions`. A
 submitted replay is verified

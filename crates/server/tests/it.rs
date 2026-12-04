@@ -52,3 +52,6 @@ mod lifecycle;
 
 #[path = "boards.rs"]
 mod boards;
+
+#[path = "profile.rs"]
+mod profile;
