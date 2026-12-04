@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Shared-mime-info entry for .iwbz game packages (#647). install.sh copies it to
+     ~/.local/share/mime/packages; the glob is the only rule: the zip magic is too common. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-iwbz">
+    <comment>IWBTG Collection game package</comment>
+    <glob pattern="*.iwbz"/>
+  </mime-type>
+</mime-info>

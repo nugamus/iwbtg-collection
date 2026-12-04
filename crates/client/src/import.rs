@@ -54,6 +54,9 @@ impl Plugin for ImportPlugin {
         }
         app.init_resource::<Hovering>()
             .add_systems(Update, (track_hover, draw_hover.after(track_hover), open_dropped));
+        // A second launch hands its file to this instance (#647); the browser has no such launch.
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        app.add_systems(Update, open_handed_over);
     }
 }
 
@@ -212,6 +215,19 @@ fn open_dropped(mut drops: MessageReader<FileDragAndDrop>, mut commands: Command
             continue;
         };
         let path = path_buf.clone();
+        commands.queue(move |world: &mut World| {
+            if let Err(refused) = open_in_place(world, &path) {
+                storage::console_warn(&refused.log);
+                notice::post(notice::Kind::Drop, &refused.notice);
+            }
+        });
+    }
+}
+
+/// Opens a package a second launch handed over, as a drop does (#647).
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn open_handed_over(mut commands: Commands) {
+    for path in crate::instance::take_pending() {
         commands.queue(move |world: &mut World| {
             if let Err(refused) = open_in_place(world, &path) {
                 storage::console_warn(&refused.log);
