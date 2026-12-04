@@ -81,6 +81,9 @@ pub struct GameInfo {
     pub path: PathBuf,
     /// The package id (the stats book's key); the file name when `game.toml` does not read.
     pub id: String,
+    /// Ids the package was published under before a rename (`previous_ids`), which the save
+    /// file may still be keyed on (#1187).
+    pub previous_ids: Vec<String>,
     pub title: String,
     /// The authors, joined; empty when none are listed.
     pub creator: String,
@@ -109,6 +112,11 @@ impl GameInfo {
         GameInfo {
             path: path.to_owned(),
             id: manifest.id.get_ref().clone(),
+            previous_ids: manifest
+                .previous_ids
+                .iter()
+                .map(|id| id.get_ref().clone())
+                .collect(),
             title: if title.is_empty() {
                 file_name(path)
             } else {
@@ -186,6 +194,7 @@ impl GameInfo {
         GameInfo {
             path: path.to_owned(),
             id: file_name(path),
+            previous_ids: Vec::new(),
             title: file_name(path),
             creator: String::new(),
             maps: Vec::new(),

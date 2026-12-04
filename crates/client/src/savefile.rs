@@ -13,7 +13,9 @@
 //! into another room (adding a boot room did exactly that, #1144), and a save in a
 //! room that is not gameplay is refused. The package id and revision decide whether this build
 //! may read the save at all: a save from another package or another built-in revision is
-//! refused rather than resumed under rules it was not written for (#1019). The version 2
+//! refused rather than resumed under rules it was not written for (#1019). A package renamed
+//! after a save was written names its old ids in `previous_ids`; the client finds the file
+//! under one of them, resumes it and moves it to the current id (#1187). The version 2
 //! envelope (#1019) and version 1 (#1145) migrate on read; neither recorded the precision, so
 //! the migration infers it from the room's profile. Version 3 (#1384) carried a format 1
 //! checkpoint, which had no progress flags; version 4 (#1775) carried a format 2 checkpoint,
@@ -173,21 +175,26 @@ pub fn name_for_slot(game_id: &str, slot: u8) -> String {
     }
 }
 
-/// Whether a save exists for `game_id`, without decoding it: the shelf asks so a save copied in
-/// from another install, which has no Classic stats yet, reads `No stats yet` instead of `Not
+/// Whether a save exists for `game_id` or an id it was published under before a rename
+/// ([`GameDef::previous_ids`]), without decoding it: the shelf asks so a save copied in from
+/// another install, which has no Classic stats yet, reads `No stats yet` instead of `Not
 /// started` (#1743). It never resumes, lists or deletes the save; the game's own menu does that.
 /// `--no-save-file` never reads it, so neither does this.
-pub fn has_save(game_id: &str) -> bool {
-    enabled() && Store::data().is_some_and(|store| has_save_in(&store, game_id))
+pub fn has_save(game_id: &str, previous_ids: &[String]) -> bool {
+    enabled() && Store::data().is_some_and(|store| has_save_in(&store, game_id, previous_ids))
 }
 
 /// [`has_save`] with a store, so tests can exercise it without this machine's data folder.
-fn has_save_in(store: &Store, game_id: &str) -> bool {
-    (1..=3).any(|slot| {
-        store
-            .read(&name_for_slot(game_id, slot))
-            .is_ok_and(|bytes| bytes.is_some())
-    })
+fn has_save_in(store: &Store, game_id: &str, previous_ids: &[String]) -> bool {
+    std::iter::once(game_id)
+        .chain(previous_ids.iter().map(String::as_str))
+        .any(|id| {
+            (1..=3).any(|slot| {
+                store
+                    .read(&name_for_slot(id, slot))
+                    .is_ok_and(|bytes| bytes.is_some())
+            })
+        })
 }
 
 /// Reads a save. `Ok(None)` is nothing saved.
@@ -286,7 +293,8 @@ fn decode_checkpoint_v2(bytes: &[u8]) -> Result<(String, u16, Checkpoint), Strin
 }
 
 fn check_provenance(package: &str, engine_rev: u16, def: &GameDef, place: &str) -> Result<(), String> {
-    if package != def.id {
+    // A save written before the package was renamed is still this package's (#1187).
+    if package != def.id && !def.previous_ids.iter().any(|id| id == package) {
         return Err(format!(
             "{place}: the save belongs to package `{package}`, not `{}`",
             def.id
@@ -379,7 +387,7 @@ pub fn start_point(def: &GameDef) -> StartPoint {
 /// can exercise the refusal path.
 fn start_from(store: &Store, def: &GameDef) -> StartPoint {
     let new_game = StartPoint::NewGame { difficulty: 0 };
-    match load_slot(store, def, &name_for(&def.id)) {
+    match load_slot(store, def, 1) {
         // The envelope's checkpoint already resolved and validated the room and save point, so
         // this names the same room again; the start point carries it unresolved and the sim
         // looks the name up when it starts (#1238).
@@ -408,26 +416,57 @@ pub fn classic_slots(def: &GameDef) -> SaveSlots {
         return slots;
     };
     for i in 0..slots.slots.len() {
-        slots.slots[i] = load_slot(&store, def, &name_for_slot(&def.id, i as u8 + 1));
+        slots.slots[i] = load_slot(&store, def, i as u8 + 1);
     }
     slots
 }
 
-/// Reads one file's slot, warning once when it cannot be used and keeping its bytes. `None`
-/// when there is no file or it is unusable.
-fn load_slot(store: &Store, def: &GameDef, name: &str) -> Option<SaveSlot> {
-    match read(store, name, def) {
-        Ok(slot) => slot,
-        Err(e) => {
-            match keep_unusable(store, name) {
-                Some(kept) => storage::warn(&format!(
-                    "ignoring the save file: {e}; the old file is kept at {kept}"
-                )),
-                None => storage::warn(&format!("ignoring the save file: {e}")),
+/// Reads slot `slot` for `def`, falling back to a file a rename left under a previous id and
+/// moving the one it finds to the current id (#1187). A file under the current id is
+/// authoritative, even when it is unusable. `None` when there is no usable file.
+fn load_slot(store: &Store, def: &GameDef, slot: u8) -> Option<SaveSlot> {
+    let name = name_for_slot(&def.id, slot);
+    match read(store, &name, def) {
+        Ok(Some(saved)) => return Some(saved),
+        Ok(None) => {}
+        Err(e) => return warn_unusable(store, &name, &e),
+    }
+    for old in &def.previous_ids {
+        let old_name = name_for_slot(old, slot);
+        match read(store, &old_name, def) {
+            Ok(None) => {}
+            Err(e) => return warn_unusable(store, &old_name, &e),
+            Ok(Some(saved)) => {
+                match write(store, &name, def, &saved) {
+                    Ok(()) => {
+                        // Move it: the old id's bytes would otherwise stay orphaned.
+                        let _ = store.remove(&old_name);
+                        storage::warn(&format!(
+                            "the save from package `{old}` was moved to `{}` after the rename",
+                            def.id
+                        ));
+                    }
+                    Err(e) => storage::warn(&format!(
+                        "the save from package `{old}` could not be moved to `{}`: {e}",
+                        def.id
+                    )),
+                }
+                return Some(saved);
             }
-            None
         }
     }
+    None
+}
+
+/// One warning for a file this build cannot use, keeping its bytes beside it.
+fn warn_unusable(store: &Store, name: &str, e: &str) -> Option<SaveSlot> {
+    match keep_unusable(store, name) {
+        Some(kept) => storage::warn(&format!(
+            "ignoring the save file: {e}; the old file is kept at {kept}"
+        )),
+        None => storage::warn(&format!("ignoring the save file: {e}")),
+    }
+    None
 }
 
 /// Keeps a copy of a save this build cannot use beside it, so the bytes survive the new game
@@ -690,12 +729,45 @@ mod tests {
     fn has_save_reports_a_file_without_decoding_it() {
         let def = demo_def();
         let store = temp("has-save");
-        assert!(!has_save_in(&store, &def.id));
+        assert!(!has_save_in(&store, &def.id, &[]));
         write(&store, &name_for(&def.id), &def, &slot()).unwrap();
-        assert!(has_save_in(&store, &def.id));
+        assert!(has_save_in(&store, &def.id, &[]));
         store.write(&name_for(&def.id), b"junk").unwrap();
-        assert!(has_save_in(&store, &def.id), "a broken save is still a save");
-        assert!(!has_save_in(&store, "another_game"));
+        assert!(has_save_in(&store, &def.id, &[]), "a broken save is still a save");
+        assert!(!has_save_in(&store, "another_game", &[]));
+    }
+
+    /// #1187: a package renamed after a save was written names its old id in `previous_ids`.
+    /// The client finds the old file, resumes it and moves it to the new id, instead of
+    /// silently starting a new game and leaving the old bytes orphaned.
+    #[test]
+    fn a_renamed_package_resumes_and_moves_the_previous_ids_save() {
+        let def = rooms_fixture();
+        let store = temp("renamed");
+        let mut saved = slot();
+        saved.room = RoomId(room_index(&def, "hall"));
+        write(&store, &name_for_slot(&def.id, 1), &def, &saved).unwrap();
+        let old = def.id.clone();
+
+        let mut renamed = (*def).clone();
+        renamed.id = "renamed_game".into();
+        renamed.previous_ids = vec![old.clone()];
+
+        // The shelf finds the save under the old id; without it, the renamed game looks new.
+        assert!(has_save_in(&store, "renamed_game", std::slice::from_ref(&old)));
+        assert!(!has_save_in(&store, "renamed_game", &[]));
+
+        // Practice and Classic both read slot 1 through the same lookup: it resumes there.
+        assert_eq!(
+            start_from(&store, &renamed),
+            StartPoint::FromSave(Checkpoint::from_slot(&renamed, &saved).unwrap())
+        );
+        // The file moved to the new id, so the old bytes are not orphaned.
+        assert_eq!(
+            read(&store, &name_for_slot("renamed_game", 1), &renamed).unwrap(),
+            Some(saved)
+        );
+        assert!(store.read(&name_for_slot(&old, 1)).unwrap().is_none());
     }
 
     #[test]
