@@ -17,5 +17,8 @@ Status: items marked **owner** are owner-fixed (product decisions of 2026-11-02,
 - **owner** The m5 mockups (2026-11-26, except section W) are the approved look; m5 wins over m4.
 - **owner** Copyrighted game music is kept and removed on request.
 - Usernames are checked against a data-file blocklist, matched case- and leet-insensitively.
+- A signed-in player's Classic saves follow the account between machines. A sync never
+  overwrites the local save silently: on a conflict the local save is uploaded and the remote
+  bytes are kept beside it as `saves/<id>.save.conflict`.
 - The player build shows no issue numbers, CLI flags or developer controls.
 - Ideas without a decision live as GitHub issues labelled `needs-user`.

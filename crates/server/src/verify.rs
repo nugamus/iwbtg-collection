@@ -237,7 +237,12 @@ pub async fn verify_child(
 /// What one verification found.
 enum Outcome {
     /// Every trailer claim reproduced; `run_time` is the ranked ticks plus the claimed pauses.
-    Verified { run_time: u64 },
+    Verified {
+        run_time: u64,
+        deaths: u32,
+        /// The catalog package version that matched the replay's gameplay hash.
+        version: Option<String>,
+    },
     /// The replay is bad: `runs.status = 'rejected'`.
     Rejected { reason: String },
     /// We could not verify it (missing package): the job fails, the run stays `pending`.
@@ -248,14 +253,20 @@ enum Outcome {
 async fn finish(pool: &SqlitePool, run_id: i64, outcome: Outcome) -> Result<(), sqlx::Error> {
     let mut transaction = pool.begin().await?;
     match outcome {
-        Outcome::Verified { run_time } => {
+        Outcome::Verified {
+            run_time,
+            deaths,
+            version,
+        } => {
             sqlx::query(
                 "UPDATE runs
-                 SET status = 'verified', ticks = ?1,
+                 SET status = 'verified', ticks = ?1, deaths = ?2, version = ?3,
                      verified_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-                 WHERE id = ?2",
+                 WHERE id = ?4",
             )
             .bind(i64::try_from(run_time).unwrap_or(i64::MAX))
+            .bind(i64::from(deaths))
+            .bind(version)
             .bind(run_id)
             .execute(&mut *transaction)
             .await?;
@@ -302,10 +313,6 @@ async fn fail_in(
 
 /// Loads the package the run names and runs the shared verification.
 fn verify_replay(catalog_dir: &Path, package_id: &str, bytes: &[u8]) -> Outcome {
-    let files = match load_catalog_package(catalog_dir, package_id) {
-        Ok(files) => files,
-        Err(reason) => return Outcome::Unavailable { reason },
-    };
     let replay = match Replay::decode(bytes) {
         Ok(replay) => replay,
         Err(error) => {
@@ -314,7 +321,12 @@ fn verify_replay(catalog_dir: &Path, package_id: &str, bytes: &[u8]) -> Outcome 
             };
         }
     };
-    let def = match load_strict(&files, LoadMode::Strict) {
+    let package = match load_catalog_package(catalog_dir, package_id) {
+        Ok(package) => package,
+        Err(reason) => return Outcome::Unavailable { reason },
+    };
+    let files = &package.files;
+    let def = match load_strict(files, LoadMode::Strict) {
         Ok(def) => def,
         Err(error) => {
             return Outcome::Unavailable {
@@ -332,9 +344,14 @@ fn verify_replay(catalog_dir: &Path, package_id: &str, bytes: &[u8]) -> Outcome 
             ),
         };
     }
-    match verify(&files, bytes, "the replay") {
+    match verify(files, bytes, "the replay") {
         Ok(result) if result.verified => Outcome::Verified {
             run_time: result.run_time,
+            deaths: result.summary.as_ref().map_or(0, |summary| summary.deaths),
+            // Only the entry that names this replay's gameplay hash gives its version.
+            version: package
+                .version
+                .filter(|_| package.gameplay_hash == hex(&replay.header.gameplay_hash)),
         },
         Ok(result) => Outcome::Rejected {
             reason: result
@@ -349,14 +366,22 @@ fn verify_replay(catalog_dir: &Path, package_id: &str, bytes: &[u8]) -> Outcome 
     }
 }
 
+/// The catalog package and the entry fields a verified run stores.
+struct CatalogPackage {
+    files: iwbtg_format::PackageFiles,
+    version: Option<String>,
+    /// The entry's `gameplay_hash` as the catalog writes it (lowercase hex).
+    gameplay_hash: String,
+}
+
 /// The catalog's entry for `package_id`, unpacked (`catalog.json` and `files/<hash>.iwbz`, the
 /// same layout `iwbtg pkg publish` writes and `catalog` serves).
-fn load_catalog_package(dir: &Path, package_id: &str) -> Result<iwbtg_format::PackageFiles, String> {
+fn load_catalog_package(dir: &Path, package_id: &str) -> Result<CatalogPackage, String> {
     let path = dir.join("catalog.json");
     let text = std::fs::read_to_string(&path).map_err(|error| format!("{}: {error}", path.display()))?;
     let catalog: serde_json::Value =
         serde_json::from_str(&text).map_err(|error| format!("{}: {error}", path.display()))?;
-    let filename = catalog
+    let entry = catalog
         .get("files")
         .and_then(serde_json::Value::as_array)
         .and_then(|files| {
@@ -364,8 +389,11 @@ fn load_catalog_package(dir: &Path, package_id: &str) -> Result<iwbtg_format::Pa
                 .iter()
                 .find(|entry| entry.get("id").and_then(serde_json::Value::as_str) == Some(package_id))
         })
-        .and_then(|entry| entry.get("filename").and_then(serde_json::Value::as_str))
         .ok_or_else(|| format!("the catalog has no package `{package_id}`"))?;
+    let filename = entry
+        .get("filename")
+        .and_then(serde_json::Value::as_str)
+        .ok_or_else(|| format!("the catalog entry for `{package_id}` has no filename"))?;
     // The catalog is ours, but a name that is not a hash could leave `files/`; refuse it.
     if !crate::catalog::is_hashed_name(filename) {
         return Err(format!(
@@ -374,7 +402,24 @@ fn load_catalog_package(dir: &Path, package_id: &str) -> Result<iwbtg_format::Pa
     }
     let blob = dir.join("files").join(filename);
     let bytes = std::fs::read(&blob).map_err(|error| format!("{}: {error}", blob.display()))?;
-    iwbtg_format::iwbz::unpack(&bytes).map_err(|error| format!("{}: {error}", blob.display()))
+    let files = iwbtg_format::iwbz::unpack(&bytes).map_err(|error| format!("{}: {error}", blob.display()))?;
+    Ok(CatalogPackage {
+        files,
+        version: entry
+            .get("version")
+            .and_then(serde_json::Value::as_str)
+            .map(str::to_owned),
+        gameplay_hash: entry
+            .get("gameplay_hash")
+            .and_then(serde_json::Value::as_str)
+            .unwrap_or_default()
+            .to_owned(),
+    })
+}
+
+/// Lowercase hex, the catalog's spelling of a hash.
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 /// Lowers this process's resource limits before it touches a submitted replay.

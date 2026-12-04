@@ -1238,6 +1238,13 @@
           ],
           "default": null
         },
+        "frozen_counts_down": {
+          "default": null,
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "idle_needs_block": {
           "default": null,
           "type": [
