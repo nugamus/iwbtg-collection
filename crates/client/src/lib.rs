@@ -69,6 +69,7 @@ client_modules! {
     session,
     viewer,
     stats,
+    livesplit,
     replays,
     import,
     overlay,
