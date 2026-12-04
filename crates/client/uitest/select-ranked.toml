@@ -1,0 +1,11 @@
+# Game select's left side is one column under the title wedge: the stats, the stage strip, the
+# tab bar (Details, Ranking and the Local / Global switch) and the board, one gap apart. Nothing
+# in it overlaps another part at any size (the scope switch once sat on the stage strip).
+scene = "select.ranked"
+sizes = ["1920x1080", "1280x1024", "1024x768", "800x608", "2560x1080"]
+steps = [
+  { expect = { text = "DEATHS PER STAGE" } },
+  { expect = { text = "YOUR PB" } },
+  { expect = { text = "Local" } },
+  { audit = true },
+]

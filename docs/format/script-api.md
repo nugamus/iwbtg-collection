@@ -133,7 +133,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `darctan2(?, ?) -> float` (can fail) (cost: 1): Angle in degrees of the point (`x`, `y`).
 - `dcos(?) -> float` (can fail) (cost: 1): Cosine of an angle in degrees.
 - `degtorad(?) -> float` (can fail) (cost: 1): Degrees to radians.
-- `delete_save() -> ()` (can fail) (cost: 1): `delete_save()`: drops the game's save, so a later `load_game` starts a new game; a Classic client deletes its save file. The game's own New game uses it; Time Attack never has a save.
+- `delete_save() -> ()` (can fail) (cost: 1): `delete_save()`: drops the save in the slot `global.savenum` names, so a later `load_game` starts a new game; a Classic client deletes that slot's file. The game's own New game uses it; Time Attack never has a save.
 - `destroy(Instance) -> ()` (can fail) (cost: 1): Destroys an instance now; its Destroy event runs first.
 - `div(?, ?) -> float` (can fail) (cost: 1): GML `a div b`: integer division truncated toward zero; a zero divisor is an error.
 - `dsin(?) -> float` (can fail) (cost: 1): Sine of an angle in degrees.
@@ -176,7 +176,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `lengthdir_y(?, ?) -> float` (can fail) (cost: 1): Vertical part of a vector of length `len` toward `dir` degrees (up is negative, as GML).
 - `lerp(?, ?, ?) -> float` (can fail) (cost: 1): Linear interpolation from `a` to `b` by `t`.
 - `ln(?) -> float` (can fail) (cost: 1): Natural logarithm (software libm).
-- `load_game() -> ()` (can fail) (cost: 1): `load_game()`: continues from the game's save, restoring the saved room, position, difficulty, counters, flags and the package globals the save carries. The room change happens once the script returns, as `room_goto` does; the save is loaded as that room is entered, so the kid's Create runs under the saved room's physics profile. An error when `save_exists()` is false.
+- `load_game() -> ()` (can fail) (cost: 1): `load_game()`: continues from the save in the slot `global.savenum` names, restoring the saved room, position, difficulty, counters, flags and the package globals the save carries. The room change happens once the script returns, as `room_goto` does; the save is loaded as that room is entered, so the kid's Create runs under the saved room's physics profile. An error when `save_exists()` is false.
 - `max(?, ?) -> float` (can fail) (cost: 1): The larger of two numbers (GML tie rules).
 - `max(int, int) -> float` (cost: 1): The larger of two numbers (GML tie rules).
 - `min(?, ?) -> float` (can fail) (cost: 1): The smaller of two numbers (GML tie rules).
@@ -216,7 +216,8 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `room_restart() -> ()` (can fail) (cost: 1): Requests the current room again (Room End, then the room rebuilt from its file) once the current script returns.
 - `room_tick() -> float` (cost: 1): Ticks since the current room started.
 - `round(?) -> float` (can fail) (cost: 1): GML `round`: the nearest integer under the run's rounding rule.
-- `save_exists() -> bool` (can fail) (cost: 1): `save_exists()`: whether the run has the game's save. True in Classic when the client installed its save file or a save point has written one; false in Time Attack, which never has a save.
+- `save_exists() -> bool` (can fail) (cost: 1): `save_exists()`: whether the save slot `global.savenum` names holds a save. True in Classic when the client installed the game's save files or a save point has written that slot; false in Time Attack, which never has a save.
+- `save_info(int) -> Dynamic>` (can fail) (cost: 1): `save_info(slot)`: the save in slot 1, 2 or 3 as a map: `room` (the stable room name), `difficulty`, `deaths`, `time` and `clear`. An empty slot gives `room` "", zero counters and `clear` false, as the original's file select reads a missing file. A menu's file select reads all three; `load_game`/`delete_save` act on `global.savenum`.
 - `script_execute(string) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `script_execute(string, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `script_execute(string, ?, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
@@ -270,7 +271,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `string_replace_all(?, ?, ?) -> string` (can fail) (cost: 1): `string_replace_all(s, substr, new)`: replaces every `substr` in `s`.
 - `string_upper(?) -> string` (can fail) (cost: 1): `string_upper(s)`: `s` in upper case.
 - `tan(?) -> float` (can fail) (cost: 1): Tangent of an angle in radians (software libm).
-- `text(Draw, string, map) -> ()` (can fail) (cost: 1): `d.text(text, map)` in a `draw(d)` event: queues text for this tick, for the client only. The map takes `x` and `y` (required, the top-left corner in room pixels), `size` (1 to 512, 16), `colour` (`#rrggbb`, white) and `alpha` (0 to 1, 1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.
+- `text(Draw, string, map) -> ()` (can fail) (cost: 1): `d.text(text, map)` in a `draw(d)` event: queues text for this tick, for the client only. The map takes `x` and `y` (required, the alignment point in room pixels; `y` is the top of the text), `size` (1 to 512, 16), `align` (`"left"`, `"center"` or `"right"`, `"left"`; the GM `fa_left`/`fa_center`/`fa_right`), `colour` (`#rrggbb`, white) and `alpha` (0 to 1, 1). A draw is not part of the state: it is not saved, replayed or hashed, and the next tick replaces it.
 - `tick() -> float` (cost: 1): The run's tick counter.
 - `to_float(int) -> float` (cost: 1): An integer as a float.
 - `to_int(?) -> int` (can fail) (cost: 1): A float truncated toward zero as an integer; a non-finite or huge value is an error.

@@ -469,8 +469,15 @@ impl Book {
     /// games finished in it, its deaths, time and finishes.
     pub fn mode_totals(&self, ranked: bool) -> Totals {
         let key = mode_key(ranked);
-        let modes = || self.maps.values().filter_map(|m| m.modes.get(key).map(|s| (m, s)));
-        let mut cleared: Vec<&str> = modes().filter(|(_, s)| s.finishes > 0).map(|(m, _)| m.game.as_str()).collect();
+        let modes = || {
+            self.maps
+                .values()
+                .filter_map(|m| m.modes.get(key).map(|s| (m, s)))
+        };
+        let mut cleared: Vec<&str> = modes()
+            .filter(|(_, s)| s.finishes > 0)
+            .map(|(m, _)| m.game.as_str())
+            .collect();
         cleared.sort_unstable();
         cleared.dedup();
         Totals {
@@ -580,10 +587,15 @@ mod tests {
         // The player card's per-mode totals (the main menu's card follows the mode).
         let classic = book.mode_totals(false);
         assert_eq!((classic.games_cleared, classic.deaths, classic.clears), (1, 6, 2));
-        assert_eq!(book.mode_totals(true), Totals::default(), "nothing in Time Attack");
+        assert_eq!(
+            book.mode_totals(true),
+            Totals::default(),
+            "nothing in Time Attack"
+        );
         let back = Book::parse(&book.to_text()).unwrap();
         assert_eq!(back, book);
-        let old = Book::parse("version = 2
+        let old = Book::parse(
+            "version = 2
 [maps.\"g/main\"]
 game = \"g\"
 tick_rate = 50
@@ -591,7 +603,9 @@ clears = 1
 deaths = 4
 played_ticks = 9
 play_seconds = 1.5
-").unwrap();
+",
+        )
+        .unwrap();
         assert!(old.maps["g/main"].modes.is_empty());
         assert_eq!(old.maps["g/main"].deaths, 4);
     }

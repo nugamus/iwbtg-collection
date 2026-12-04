@@ -21,14 +21,14 @@ pub enum Draw {
     Sprite(SpriteDraw),
 }
 
-/// A `draw_text` in the client's room: `x`/`y` are the top-left corner, in room pixels.
+/// A `draw_text` in the client's room: `x`/`y` are the alignment point, in room pixels.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct TextDraw {
     /// The line to draw; newlines split it.
     pub text: String,
-    /// Room x of the text's top-left corner.
+    /// Room x of the alignment point.
     pub x: Real,
-    /// Room y of the text's top-left corner.
+    /// Room y of the top of the text.
     pub y: Real,
     /// Pixel height.
     pub size: Real,
@@ -36,6 +36,20 @@ pub struct TextDraw {
     pub colour: u32,
     /// 0 (invisible) to 1.
     pub alpha: Real,
+    /// Horizontal alignment about `x`, as `draw_set_halign` (MENU-018).
+    pub align: TextAlign,
+}
+
+/// `draw_set_halign`: where `x` sits on the drawn line.
+#[derive(Clone, Copy, Default, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum TextAlign {
+    /// `fa_left`: `x` is the line's left edge.
+    #[default]
+    Left,
+    /// `fa_center`: `x` is the line's centre.
+    Centre,
+    /// `fa_right`: `x` is the line's right edge.
+    Right,
 }
 
 /// A `draw_sprite_ext` in the client's room: `x`/`y` position the sprite's origin, in room

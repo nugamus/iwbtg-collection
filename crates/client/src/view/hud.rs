@@ -280,9 +280,7 @@ mod tests {
         let mut sign = SignText::default();
         note_tick(
             &mut sign,
-            &[OutputEvent::Builtin(BuiltinOutput::TextBox {
-                text: "hi".into(),
-            })],
+            &[OutputEvent::Builtin(BuiltinOutput::TextBox { text: "hi".into() })],
         );
         sign.clear();
         assert_eq!(sign.text(), None);

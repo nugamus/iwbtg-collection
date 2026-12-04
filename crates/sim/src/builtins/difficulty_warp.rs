@@ -97,7 +97,7 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
             run.difficulty = s.dif;
             run.deaths = 0;
             run.time = 0;
-            ctx.w.save = None;
+            ctx.w.set_save(None)?;
             emit_transition(ctx, s.transition, s.transition_steps);
             let to = s.room_to.unwrap_or(ctx.def.new_game_room);
             ctx.request_room(RoomRequest::Goto(to));

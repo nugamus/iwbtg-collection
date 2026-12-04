@@ -362,7 +362,10 @@ pub fn build(width: f32, density: Density, look: Look) -> impl Bundle {
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             c.spawn(paused_line());
             if look.mod_row() {
-                c.spawn((mod_row(look.unranked, look.mods, look.auto_retry), HudPart("mods")));
+                c.spawn((
+                    mod_row(look.unranked, look.mods, look.auto_retry),
+                    HudPart("mods"),
+                ));
             }
             if show.timer {
                 c.spawn((
@@ -537,7 +540,10 @@ fn stats(show: HudShow, stack: bool, value: f32) -> impl Bundle {
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             if show.deaths {
                 c.spawn((
-                    stat(locale::text("hud_deaths"), vec![(Field::Deaths, "0", tokens::INK)]),
+                    stat(
+                        locale::text("hud_deaths"),
+                        vec![(Field::Deaths, "0", tokens::INK)],
+                    ),
                     HudPart("deaths"),
                 ));
             }
@@ -555,7 +561,10 @@ fn stats(show: HudShow, stack: bool, value: f32) -> impl Bundle {
             }
             if show.stage_deaths {
                 c.spawn((
-                    stat(locale::text("hud_this_stage"), vec![(Field::StageDeaths, "0", tokens::INK)]),
+                    stat(
+                        locale::text("hud_this_stage"),
+                        vec![(Field::StageDeaths, "0", tokens::INK)],
+                    ),
                     HudPart("stage_deaths"),
                 ));
             }

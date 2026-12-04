@@ -130,7 +130,7 @@ fn create_bow(ctx: &mut Ctx, me: InstId) -> Result<Flow, SimError> {
 /// Create step 4: with no save, `global.death` and `global.time` become 0 and the position is
 /// saved with the game's model (`[save]`).
 fn first_play_save(ctx: &mut Ctx, me: InstId) -> Result<(), SimError> {
-    if ctx.w.save.is_some() {
+    if ctx.w.save().is_some() {
         return Ok(());
     }
     let rules = &ctx.physics().save;

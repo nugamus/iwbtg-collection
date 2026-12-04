@@ -42,7 +42,10 @@ pub struct FocusInk {
 
 /// A plain node's focus ring: the ring and the hidden outline it shows (keep the outline on the
 /// node: inserting and removing one moves the entity between tables).
-#[cfg_attr(not(test), allow(dead_code, reason = "no screen rings a plain node now; kept for the next"))]
+#[cfg_attr(
+    not(test),
+    allow(dead_code, reason = "no screen rings a plain node now; kept for the next")
+)]
 pub fn ring(width: f32, color: Color) -> (Focused, FocusRing, Outline) {
     (
         Focused(false),
@@ -153,7 +156,11 @@ mod tests {
             .id();
         let sheared = app
             .world_mut()
-            .spawn((node.clone(), Shape::fill(Color::BLACK), shape_ring(2.0, Color::WHITE)))
+            .spawn((
+                node.clone(),
+                Shape::fill(Color::BLACK),
+                shape_ring(2.0, Color::WHITE),
+            ))
             .id();
         app.update();
         for e in [plain, sheared] {
@@ -164,7 +171,11 @@ mod tests {
         assert_eq!(w.get::<BackgroundColor>(plain).unwrap().0, Color::WHITE);
         assert_eq!(w.get::<Outline>(plain).unwrap().color, Color::WHITE);
         assert_eq!(w.get::<Shape>(sheared).unwrap().ring, Some((2.0, Color::WHITE)));
-        assert_eq!(w.get::<Node>(plain).unwrap(), &node, "focus never touches the layout");
+        assert_eq!(
+            w.get::<Node>(plain).unwrap(),
+            &node,
+            "focus never touches the layout"
+        );
         assert_eq!(w.get::<Node>(sheared).unwrap(), &node);
         app.world_mut().get_mut::<Focused>(sheared).unwrap().0 = false;
         let ink = FocusInk {

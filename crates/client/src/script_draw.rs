@@ -9,11 +9,11 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
-use iwbtg_sim::draw::{Draw, SpriteDraw, TextDraw};
+use iwbtg_sim::draw::{Draw, SpriteDraw, TextAlign, TextDraw};
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::script::ScriptOutput;
 
-use crate::shell::{run_resource, RUN_ONLY};
+use crate::shell::{RUN_ONLY, run_resource};
 use crate::view::{Game, RoomSize, SimTick, Textures, place_sprite};
 
 /// Over the world band's instances (its top is 990), under the foreground layers (995) and the
@@ -41,10 +41,7 @@ impl crate::registration::ClientModule for Registration {
 impl Plugin for ScriptDrawPlugin {
     fn build(&self, app: &mut App) {
         run_resource(app, |_| Drawn::default());
-        app.add_systems(
-            FixedUpdate,
-            show.after(crate::view::tick).in_set(SimTick),
-        );
+        app.add_systems(FixedUpdate, show.after(crate::view::tick).in_set(SimTick));
     }
 }
 
@@ -66,6 +63,7 @@ type Shown<'a> = (
     Option<&'a mut TextColor>,
     Option<&'a mut TextFont>,
     Option<&'a mut Sprite>,
+    Option<&'a mut Anchor>,
 );
 
 #[allow(
@@ -138,7 +136,7 @@ fn show_text(
     let size = call.size.get() as f32;
     let existing = slots.get(at).copied();
     if let Some((entity, Kind::Text)) = existing
-        && let Ok((mut transform, text, text_color, text_font, _)) = shown.get_mut(entity)
+        && let Ok((mut transform, text, text_color, text_font, _, anchor)) = shown.get_mut(entity)
         && let Some(mut text) = text
     {
         if text.0 != call.text {
@@ -151,6 +149,9 @@ fn show_text(
         if let Some(mut text_font) = text_font {
             *text_font = font(size);
         }
+        if let Some(mut anchor) = anchor {
+            *anchor = anchor_of(call.align);
+        }
         return true;
     }
     if let Some((old, _)) = existing {
@@ -161,13 +162,22 @@ fn show_text(
             Text2d::new(call.text.clone()),
             font(size),
             TextColor(color),
-            Anchor::TOP_LEFT,
+            anchor_of(call.align),
             Transform::from_translation(at_pos),
             RUN_ONLY,
         ))
         .id();
     set_slot(slots, at, (entity, Kind::Text));
     true
+}
+
+/// The Bevy anchor for a GM `draw_set_halign`; `y` stays the top of the text.
+fn anchor_of(align: TextAlign) -> Anchor {
+    match align {
+        TextAlign::Left => Anchor::TOP_LEFT,
+        TextAlign::Centre => Anchor::TOP_CENTER,
+        TextAlign::Right => Anchor::TOP_RIGHT,
+    }
 }
 
 /// Shows `call` at slot `at`, reusing the slot's sprite entity. `false` when the sprite is not
@@ -207,7 +217,7 @@ fn show_sprite(
     let color = colour_of(call.colour, call.alpha.get() as f32);
     let existing = slots.get(at).copied();
     if let Some((entity, Kind::Sprite)) = existing
-        && let Ok((mut current, _, _, _, sprite)) = shown.get_mut(entity)
+        && let Ok((mut current, _, _, _, sprite, _)) = shown.get_mut(entity)
         && let Some(mut sprite) = sprite
     {
         sprite.image = handle.clone();
@@ -252,8 +262,8 @@ fn font(size: f32) -> TextFont {
     }
 }
 
-/// Where text drawn at room (`x`, `y`) (GM: top-left, y down) goes in the room-centred space the
-/// game camera sees.
+/// Where text drawn at room (`x`, `y`) (GM: alignment point, y down) goes in the room-centred
+/// space the game camera sees.
 fn text_at(room: Vec2, call: &TextDraw) -> Vec3 {
     Vec3::new(
         call.x.get() as f32 - room.x / 2.0,
@@ -287,7 +297,15 @@ mod tests {
             size: Real::new(16.0),
             colour: 0xff_8040,
             alpha: Real::new(0.5),
+            align: TextAlign::Left,
         }
+    }
+
+    #[test]
+    fn alignment_sets_the_text_anchor_at_the_draw_point() {
+        assert_eq!(anchor_of(TextAlign::Left), Anchor::TOP_LEFT);
+        assert_eq!(anchor_of(TextAlign::Centre), Anchor::TOP_CENTER);
+        assert_eq!(anchor_of(TextAlign::Right), Anchor::TOP_RIGHT);
     }
 
     #[test]

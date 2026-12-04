@@ -39,6 +39,11 @@ const MECH_TRIGGERED: &str = "triggered";
 /// built-ins that read the difficulty, and a save load or warp shows the value it set.
 const ENGINE_DIFFICULTY: &str = "difficulty";
 
+/// The save slot (`RunGlobals::slot`): `global.savenum` reads and writes it, not a separate copy
+/// in `World::globals`, so a menu's chosen slot reaches `load_game`/`delete_save` and the next
+/// save point (#100).
+const ENGINE_SAVENUM: &str = "savenum";
+
 /// A stored array as a script sees it: a copy of the elements, indexed by the GM rules.
 ///
 /// It carries the run's [`Shared`] and script rules so a `for v in a` loop converts each element
@@ -258,6 +263,10 @@ pub(super) fn global_read(s: &Rc<Shared>, w: &World, host: &Host, name: &str) ->
         // room creation code, a warp or a save load set.
         return Ok(Dynamic::from_float(f64::from(w.engine.run.difficulty)));
     }
+    if name == ENGINE_SAVENUM {
+        // The slot `load_game`, `delete_save` and the next save point act on (#100).
+        return Ok(Dynamic::from_float(f64::from(w.engine.run.slot)));
+    }
     let v = crate::room::known_var(&host.def, w, name).and_then(|id| w.globals.get(&id));
     value_to_dynamic(s, v, host.script_rules, &format!("global `{name}`"))
 }
@@ -282,6 +291,25 @@ pub(super) fn global_write(s: &Rc<Shared>, w: &mut World, host: &Host, name: &st
             None => {
                 return Err(runtime_error(
                     "global.difficulty sets the engine difficulty: a whole number from 0 to 255",
+                ));
+            }
+        }
+    }
+    if name == ENGINE_SAVENUM {
+        // The slot the save calls act on (#100). Validate before storing, like the difficulty.
+        match &value {
+            Value::Real(r) if r.get().fract() == 0.0 && (0.0..=255.0).contains(&r.get()) => {
+                #[allow(
+                    clippy::cast_possible_truncation,
+                    clippy::cast_sign_loss,
+                    reason = "checked whole and in 0..=255 just above"
+                )]
+                let slot = r.get() as u8;
+                w.engine.run.slot = slot;
+            }
+            _ => {
+                return Err(runtime_error(
+                    "global.savenum sets the save slot: a whole number from 0 to 255",
                 ));
             }
         }

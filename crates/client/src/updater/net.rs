@@ -152,8 +152,7 @@ fn check(
     fs::create_dir_all(&dir)
         .map_err(|e| Failure::loud(format!("the update folder could not be made: {e}")))?;
     let download = dir.join("update.zip");
-    fs::write(&download, &zip)
-        .map_err(|e| Failure::loud(format!("the update could not be saved: {e}")))?;
+    fs::write(&download, &zip).map_err(|e| Failure::loud(format!("the update could not be saved: {e}")))?;
     if let Err(message) = install::verify(&zip, &manifest) {
         // The unverified download is deleted before anything else sees it.
         cleanup();
