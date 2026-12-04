@@ -161,7 +161,7 @@ pub(crate) async fn edit_page(
     }
     let approved = match approved_claimant(&state.pool, &package_id, session.account_id).await {
         Ok(approved) => approved,
-        Err(response) => return response,
+        Err(error) => return internal(error, "check the claim"),
     };
     if !approved {
         return forbidden();
@@ -210,7 +210,7 @@ pub(crate) async fn approve_version(
     }
     let approved = match approved_claimant(&state.pool, &package_id, session.account_id).await {
         Ok(approved) => approved,
-        Err(response) => return response,
+        Err(error) => return internal(error, "check the claim"),
     };
     if !approved {
         return forbidden();
@@ -258,7 +258,7 @@ pub(crate) async fn takedown(
     }
     let approved = match approved_claimant(&state.pool, &package_id, session.account_id).await {
         Ok(approved) => approved,
-        Err(response) => return response,
+        Err(error) => return internal(error, "check the claim"),
     };
     if !approved {
         return forbidden();
@@ -304,25 +304,25 @@ pub(crate) async fn takedown(
 }
 
 #[derive(Deserialize)]
-struct ClaimForm {
+pub(crate) struct ClaimForm {
     evidence: String,
     csrf: String,
 }
 
 #[derive(Deserialize)]
-struct EditForm {
+pub(crate) struct EditForm {
     description: String,
     reuse_locked: Option<String>,
     csrf: String,
 }
 
 #[derive(Deserialize)]
-struct CsrfForm {
+pub(crate) struct CsrfForm {
     csrf: String,
 }
 
 #[derive(Deserialize)]
-struct TakedownForm {
+pub(crate) struct TakedownForm {
     reason: Option<String>,
     csrf: String,
 }
@@ -334,7 +334,11 @@ async fn catalog_entry(state: &AppState, package_id: &str) -> Option<Value> {
 }
 
 /// Whether this account holds the game's single approved claim.
-async fn approved_claimant(pool: &SqlitePool, package_id: &str, account_id: i64) -> Result<bool, Response> {
+async fn approved_claimant(
+    pool: &SqlitePool,
+    package_id: &str,
+    account_id: i64,
+) -> Result<bool, sqlx::Error> {
     sqlx::query_scalar::<_, i64>(
         "SELECT 1 FROM creator_claims
          WHERE package_id = ?1 AND account_id = ?2 AND state = 'approved'",
@@ -344,7 +348,6 @@ async fn approved_claimant(pool: &SqlitePool, package_id: &str, account_id: i64)
     .fetch_optional(pool)
     .await
     .map(|found| found.is_some())
-    .map_err(|error| internal(error, "check the claim"))
 }
 
 fn is_unique(error: &sqlx::Error) -> bool {

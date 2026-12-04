@@ -307,8 +307,7 @@ async fn decide_claim(
     headers: HeaderMap,
     package_id: String,
     session: Result<Session, auth::AuthError>,
-    account_id: i64,
-    csrf: &str,
+    form: ClaimDecisionForm,
     state_value: &'static str,
 ) -> Response {
     let Ok(session) = session else {
@@ -322,7 +321,7 @@ async fn decide_claim(
         Ok(false) => return Redirect::to("/").into_response(),
         Err(err) => return internal(err, "check the admin session"),
     }
-    if !csrf_matches(&headers, csrf) {
+    if !csrf_matches(&headers, &form.csrf) {
         return (StatusCode::FORBIDDEN, "Your form expired. Please try again.").into_response();
     }
     let result = sqlx::query(
@@ -331,7 +330,7 @@ async fn decide_claim(
          WHERE package_id = ?1 AND account_id = ?2 AND state = 'pending'",
     )
     .bind(&package_id)
-    .bind(account_id)
+    .bind(form.account_id)
     .bind(state_value)
     .bind(session.account_id)
     .execute(&state.pool)
@@ -358,17 +357,7 @@ async fn approve_claim(
     session: Result<Session, auth::AuthError>,
     Form(form): Form<ClaimDecisionForm>,
 ) -> Response {
-    decide_claim(
-        state,
-        config,
-        headers,
-        package_id,
-        session,
-        form.account_id,
-        &form.csrf,
-        "approved",
-    )
-    .await
+    decide_claim(state, config, headers, package_id, session, form, "approved").await
 }
 
 async fn reject_claim(
@@ -379,17 +368,7 @@ async fn reject_claim(
     session: Result<Session, auth::AuthError>,
     Form(form): Form<ClaimDecisionForm>,
 ) -> Response {
-    decide_claim(
-        state,
-        config,
-        headers,
-        package_id,
-        session,
-        form.account_id,
-        &form.csrf,
-        "rejected",
-    )
-    .await
+    decide_claim(state, config, headers, package_id, session, form, "rejected").await
 }
 
 #[derive(Deserialize)]
