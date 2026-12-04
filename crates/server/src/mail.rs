@@ -15,6 +15,7 @@ use lettre::message::{Mailbox, Message};
 use lettre::transport::smtp::SmtpTransport;
 
 /// An SMTP sender, or a disabled placeholder when the environment does not configure one.
+#[derive(Clone)]
 pub struct Mailer {
     transport: Option<SmtpTransport>,
     from: Option<Mailbox>,
@@ -118,6 +119,27 @@ impl Mailer {
                 .map_err(|error| error.to_string())?;
             transport.send(&message).map_err(|error| error.to_string())?;
         }
+        Ok(())
+    }
+
+    /// Sends a NOT SAFE engine-revision report (#62). Blocking: call it on `spawn_blocking`.
+    pub fn send_upgrade_report(&self, to: &str, package_id: &str, report: &str) -> Result<(), String> {
+        let (Some(transport), Some(from)) = (&self.transport, &self.from) else {
+            return Err("email delivery is not configured".to_owned());
+        };
+        let to = to.parse::<Mailbox>().map_err(|error| error.to_string())?;
+        let message = Message::builder()
+            .from(from.clone())
+            .to(to)
+            .subject(format!(
+                "IWBTG Collection: {package_id} failed an engine revision check"
+            ))
+            .body(format!(
+                "The stored verified runs for `{package_id}` no longer reproduce on the new \
+                 engine revision:\n\n{report}\n\nThe game keeps its old verdict.\n"
+            ))
+            .map_err(|error| error.to_string())?;
+        transport.send(&message).map_err(|error| error.to_string())?;
         Ok(())
     }
 }

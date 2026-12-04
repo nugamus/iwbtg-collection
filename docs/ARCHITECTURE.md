@@ -159,6 +159,26 @@ address, so the same person can register again (migration `0005`). Deployment: `
 Cloudflare Tunnel). Not built yet: server-issued ranked seeds and the client's
 networking.
 
+### Port lifecycle
+
+Every game has at most one server-owned status, `beta`, `ranked` or `loved`
+(`port_status` in `/catalog.json`). It is never package data: `iwbtg pkg publish` writes only the
+package half, and the server joins its half (status and the `fidelity` proof: `state`,
+`trace_cases`, `verified_clears`, `checked_at`) into the answer by game `id` at request time. The
+file on disk is never written, so a republish cannot erase them, and a game with no row has
+neither field (absent is unknown). A moderator sets the status on the admin listener
+(`POST /status/{package_id}`, TOTP-gated); the account and time are recorded with it.
+
+When a catalog package declares an engine revision above the game's last SAFE revision, a
+startup scan re-runs every stored verified run of that game against the new revision. The
+simulation runs in an `iwbtg-server upgrade` child (the same isolation as replay verification)
+and stores one `upgrade_verdicts` row: `safe` (at least one verified run, all reproduced) marks
+the revision tested, `not-safe` records every differing run and field, `unproven` means there is
+no verified run, and `failed` (a child that crashed or timed out) retries on the next scan. Only
+SAFE advances the game's revision; a NOT SAFE report is listed in the admin queue and mailed to
+the admin accounts until creator claims (#74). The trigger is inert while only `engine_rev` 0
+exists. Board carry-over is #930; the rest of the server half of the catalog is #1632.
+
 ## CLI (`iwbtg`)
 
 `pkg check|fmt|collider bake|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,

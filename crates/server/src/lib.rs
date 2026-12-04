@@ -11,6 +11,7 @@ pub mod catalog;
 pub mod claims;
 pub mod db;
 pub mod health;
+pub mod lifecycle;
 pub mod mail;
 pub mod oidc;
 pub mod rate_limit;
@@ -18,6 +19,7 @@ pub mod removal;
 pub mod replays;
 pub mod saves;
 pub mod submissions;
+pub mod upgrade;
 pub mod verify;
 
 use std::path::PathBuf;

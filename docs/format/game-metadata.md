@@ -108,8 +108,8 @@ The entry the client sees at `/catalog.json` ([server](../ARCHITECTURE.md#server
 | `release_date` | package | `pkg publish` (#1050) | proposed |
 | `tags` | package | `pkg publish` | exists |
 | `custom_physics` | package, derived | `pkg publish` from `LoadReport::physics` | exists (#969) |
-| `port_status` (Beta, Ranked, Loved) | server | the server, from the database | proposed (#62) |
-| `fidelity` (state, counts, check date) | server | the server, from the ranking job | proposed (#62) |
+| `port_status` (Beta, Ranked, Loved) | server | the server, from the database | exists (#62) |
+| `fidelity` (state, counts, check date) | server | the server, set with the status action | exists (#62) |
 | `free_tags` | server | the server, from the community tags | proposed |
 | `known_differences` (`[{ text, tier }]`) | server | generated from the deviation log | proposed |
 | `stars` (per map) | server | play data (#111) | proposed |
