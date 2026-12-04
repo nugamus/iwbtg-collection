@@ -119,7 +119,12 @@ fn keys(world: &mut World) {
     }
 }
 
-fn on_activate(activate: On<Activate>, tiles: Query<&Tile>, done: Query<(), With<Done>>, mut commands: Commands) {
+fn on_activate(
+    activate: On<Activate>,
+    tiles: Query<&Tile>,
+    done: Query<(), With<Done>>,
+    mut commands: Commands,
+) {
     if let Ok(&Tile(i)) = tiles.get(activate.entity) {
         commands.queue(move |world: &mut World| {
             world.resource_mut::<Editor>().at = i;
@@ -167,7 +172,12 @@ fn tile(i: usize, label: &str, on: bool, focused: bool, height: f32) -> impl Bun
         }
     };
     let label = label.to_owned();
-    let state = locale::text(if on { "hud_editor_shown" } else { "hud_editor_hidden" }).to_owned();
+    let state = locale::text(if on {
+        "hud_editor_shown"
+    } else {
+        "hud_editor_hidden"
+    })
+    .to_owned();
     (
         Button,
         Hovered::default(),
@@ -183,8 +193,16 @@ fn tile(i: usize, label: &str, on: bool, focused: bool, height: f32) -> impl Bun
         },
         shape,
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn(text(&label, Type::barlow(15.0, 700), if on { tokens::INK } else { tokens::MUTED }));
-            c.spawn(text(&state, Type::barlow(12.0, 500), if on { tokens::SOFT } else { tokens::MUTED }));
+            c.spawn(text(
+                &label,
+                Type::barlow(15.0, 700),
+                if on { tokens::INK } else { tokens::MUTED },
+            ));
+            c.spawn(text(
+                &state,
+                Type::barlow(12.0, 500),
+                if on { tokens::SOFT } else { tokens::MUTED },
+            ));
         })),
     )
 }
@@ -209,8 +227,16 @@ fn build(world: &mut World, key: (Vec<bool>, usize)) {
         GlobalZIndex(70),
         crate::pause::OverPause,
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn(text(locale::text("hud_editor_title"), Type::condensed(44.0, 700).italic(), tokens::INK));
-            c.spawn(text(locale::text("hud_editor_hint"), Type::barlow(15.0, 500), tokens::SOFT));
+            c.spawn(text(
+                locale::text("hud_editor_title"),
+                Type::condensed(44.0, 700).italic(),
+                tokens::INK,
+            ));
+            c.spawn(text(
+                locale::text("hud_editor_hint"),
+                Type::barlow(15.0, 500),
+                tokens::SOFT,
+            ));
             // The game window: the left column, the game, the right column.
             c.spawn((
                 Node {
@@ -257,7 +283,11 @@ fn build(world: &mut World, key: (Vec<bool>, usize)) {
                         radius: 6.0,
                         ..Shape::fill(tokens::black(0.35))
                     },
-                    children![text(locale::text("hud_editor_game"), Type::barlow(16.0, 600), tokens::MUTED)],
+                    children![text(
+                        locale::text("hud_editor_game"),
+                        Type::barlow(16.0, 600),
+                        tokens::MUTED
+                    )],
                 ));
                 column(c, true, &on, at);
             });
@@ -302,7 +332,11 @@ mod tests {
         assert_eq!(app.world().resource::<Editor>().at, 1, "on the timer");
         press(&mut app, KeyCode::Enter);
         assert_eq!(settings::get().hud_show.timer, !before);
-        assert_eq!(app.world().resource::<crate::hud::Shown>().0.timer, !before, "the HUD follows");
+        assert_eq!(
+            app.world().resource::<crate::hud::Shown>().0.timer,
+            !before,
+            "the HUD follows"
+        );
         press(&mut app, KeyCode::Enter);
         assert_eq!(settings::get().hud_show.timer, before);
         press(&mut app, KeyCode::Escape);

@@ -96,7 +96,8 @@ pub enum Id {
     Music,
     Sounds,
     AudioOffset,
-    KeyBindings,
+    /// The `i`th row of the Input section: a global binding (see [`binding_target`]).
+    Binding(u8),
     HudElements,
     Shake,
     Flashes,
@@ -132,6 +133,11 @@ pub enum Kind {
         value: String,
         button: String,
     },
+    /// A global input binding's keys; Enter or a click listens for the next key (#1932).
+    Binding {
+        keys: Vec<String>,
+        listening: bool,
+    },
 }
 
 /// One row: what it is, its section, its texts and how it reads now.
@@ -145,7 +151,7 @@ pub struct Row {
 }
 
 impl Id {
-    pub const ALL: [Id; 17] = [
+    pub const ALL: [Id; 16] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
@@ -159,7 +165,6 @@ impl Id {
         Id::Music,
         Id::Sounds,
         Id::AudioOffset,
-        Id::KeyBindings,
         Id::HudElements,
         Id::Shake,
         Id::Flashes,
@@ -168,9 +173,11 @@ impl Id {
     fn section(self) -> Section {
         match self {
             Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates => Section::General,
-            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => Section::Graphics,
+            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => {
+                Section::Graphics
+            }
             Id::Master | Id::Music | Id::Sounds | Id::AudioOffset => Section::Audio,
-            Id::KeyBindings => Section::Input,
+            Id::Binding(_) => Section::Input,
             Id::HudElements | Id::Shake | Id::Flashes => Section::Gameplay,
         }
     }
@@ -191,15 +198,15 @@ impl Id {
             Id::Music => ("set_music", "set_volume_desc"),
             Id::Sounds => ("set_sounds", "set_volume_desc"),
             Id::AudioOffset => ("set_audio_offset", "set_audio_offset_desc"),
-            Id::KeyBindings => ("set_key_bindings", "set_key_bindings_desc"),
+            Id::Binding(i) => (binding_target(i).label(), ""),
             Id::HudElements => ("set_hud_elements", "set_hud_elements_desc"),
             Id::Shake => ("set_shake", "set_shake_desc"),
             Id::Flashes => ("set_flashes", "set_flashes_desc"),
         }
     }
 
-    /// The row as the settings read now.
-    pub fn row(self, s: &settings::Settings) -> Row {
+    /// The row as the settings and the bindings read now.
+    pub fn row(self, s: &settings::Settings, bindings: &crate::bindings::Bindings) -> Row {
         let pct = |v: u32, max: u32| (v as f32 / max.max(1) as f32, format!("{v}%"));
         let names = |keys: &[&str]| {
             keys.iter()
@@ -235,9 +242,7 @@ impl Id {
             },
             Id::WindowSize => {
                 let sizes = window_sizes(s);
-                let picked = s
-                    .window
-                    .unwrap_or(crate::screen::DEFAULT_WINDOW);
+                let picked = s.window.unwrap_or(crate::screen::DEFAULT_WINDOW);
                 let picked = sizes.iter().position(|p| *p == picked).unwrap_or(0);
                 Kind::Menu {
                     options: sizes.iter().map(|&(w, h)| size_label(w, h)).collect(),
@@ -272,7 +277,18 @@ impl Id {
                 value: format!("+{} ms", s.audio_offset_ms),
                 button: locale::text("calibrate_open").to_owned(),
             },
-            Id::KeyBindings => Kind::Info(String::new()),
+            Id::Binding(i) => {
+                let (keys, pads) = binding_target(i).inputs(bindings);
+                let mut keys = keys;
+                keys.extend(
+                    pads.into_iter()
+                        .map(|p| locale::format("controls_pad", &[("pad", &p)])),
+                );
+                Kind::Binding {
+                    keys,
+                    listening: false,
+                }
+            }
             Id::HudElements => {
                 let mut show = s.hud_show;
                 let on = HUD_NAMES
@@ -354,13 +370,43 @@ fn frame_label(l: settings::FrameLimit) -> String {
     }
 }
 
+/// The Input section's rows: every global binding the settings screen can rebind.
+const BINDING_ROWS: u8 = (crate::controls::GAME_ACTIONS.len() + crate::bindings::ClientKey::ALL.len()) as u8;
+
+/// The binding behind Input row `i`: a game action first, then a client key.
+fn binding_target(i: u8) -> crate::controls::Target {
+    let i = i as usize;
+    match crate::controls::GAME_ACTIONS.get(i) {
+        Some(action) => crate::controls::Target::Action(*action),
+        None => crate::controls::Target::Client(
+            crate::bindings::ClientKey::ALL[i - crate::controls::GAME_ACTIONS.len()],
+        ),
+    }
+}
+
+/// The id of the row that shows `target`, when it has one.
+fn binding_row(target: crate::controls::Target) -> Option<Id> {
+    (0..BINDING_ROWS)
+        .find(|i| binding_target(*i) == target)
+        .map(Id::Binding)
+}
+
 /// The rows that match `query` (every word in the label or the description; all with none).
 pub fn rows(s: &settings::Settings, query: &str) -> Vec<Row> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    Id::ALL
-        .iter()
-        .filter(|id| id.available())
-        .map(|id| id.row(s))
+    let mut warnings = Vec::new();
+    let config = crate::bindings::Config::from_table(&s.bindings, &mut warnings);
+    let bindings = crate::bindings::Bindings::from_config(&config).unwrap_or_default();
+    let ids = Section::ALL.into_iter().flat_map(|section| match section {
+        Section::Input => (0..BINDING_ROWS).map(Id::Binding).collect(),
+        _ => Id::ALL
+            .iter()
+            .copied()
+            .filter(|id| id.section() == section)
+            .collect(),
+    });
+    ids.filter(|id| id.available())
+        .map(|id| id.row(s, &bindings))
         .filter(|r| {
             let hay = format!("{} {} {}", r.label, r.desc, r.section.title()).to_lowercase();
             words.iter().all(|w| hay.contains(w))
@@ -399,7 +445,9 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
                 .iter()
                 .position(|p| *p == s.window.unwrap_or(crate::screen::DEFAULT_WINDOW))
                 .unwrap_or(0);
-            let i = chip.unwrap_or_else(|| (at as i32 + if step < 0 { -1 } else { 1 }).rem_euclid(sizes.len() as i32) as usize);
+            let i = chip.unwrap_or_else(|| {
+                (at as i32 + if step < 0 { -1 } else { 1 }).rem_euclid(sizes.len() as i32) as usize
+            });
             s.window = sizes.get(i).copied();
         }
         Id::FrameLimit => {
@@ -425,7 +473,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::HudElements => {}
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::KeyBindings | Id::Updates => {}
+        Id::ProfileName | Id::AudioOffset | Id::Binding(_) | Id::Updates => {}
     }
     s
 }
@@ -457,6 +505,10 @@ pub struct Overlay {
     pub right: bool,
     /// The focus moved under the pointer: it is not scrolled into view.
     hovered: bool,
+    /// The binding row waiting for the next key, and whether its activation frame is current yet.
+    listen: Option<(crate::controls::Target, bool)>,
+    /// The last binding refused (a double binding, say), and why, shown on its row.
+    bind_error: Option<(crate::controls::Target, String)>,
 }
 
 impl Overlay {
@@ -475,6 +527,8 @@ impl Overlay {
         self.query.clear();
         self.menu = None;
         self.frac = None;
+        self.listen = None;
+        self.bind_error = None;
     }
 
     /// Opens it on the right side of the window (the pause menu's Options).
@@ -551,7 +605,16 @@ impl crate::registration::ClientModule for Registration {
             .add_observer(on_gear)
             .add_systems(
                 Update,
-                (keys, hover_focus, wheel, slide, act, draw, settings_looks, save_later)
+                (
+                    keys,
+                    hover_focus,
+                    wheel,
+                    slide,
+                    act,
+                    draw,
+                    settings_looks,
+                    save_later,
+                )
                     .chain()
                     .run_if(|o: Res<Overlay>| o.open || o.is_changed())
                     .run_if(calibrate::closed)
@@ -576,6 +639,8 @@ enum Hit {
     MenuPick(usize, usize),
     /// A stepper's back (-1) or forward (+1) arrow on row `i`.
     Step(usize, i32),
+    /// Binding row `i`'s keys: a click starts listening for the next key.
+    Listen(usize),
     Section(Section),
     Close,
 }
@@ -606,6 +671,13 @@ fn on_activate(activate: On<Activate>, hits: Query<&Hit>, overlay: Option<ResMut
             overlay.focus = i;
             if let Some(r) = rows(&settings::get(), &overlay.query).get(i) {
                 overlay.pending = Some((r.id, by, None));
+            }
+        }
+        Hit::Listen(i) => {
+            if let Some(Id::Binding(b)) = rows(&settings::get(), &overlay.query).get(i).map(|r| r.id) {
+                overlay.focus = i;
+                overlay.bind_error = None;
+                overlay.listen = Some((binding_target(b), true));
             }
         }
         Hit::Section(s) => overlay.jump = Some(s),
@@ -1160,9 +1232,9 @@ fn slide_in_place(world: &mut World, e: Entity, row: &Row) -> bool {
     let Kind::Slider(f, value) = &row.kind else {
         return false;
     };
-    let same_row = world
-        .get::<crate::ui::live::Live<Row>>(e)
-        .is_some_and(|l| matches!(l.0.kind, Kind::Slider(..)) && l.0.label == row.label && l.0.desc == row.desc);
+    let same_row = world.get::<crate::ui::live::Live<Row>>(e).is_some_and(|l| {
+        matches!(l.0.kind, Kind::Slider(..)) && l.0.label == row.label && l.0.desc == row.desc
+    });
     if !same_row {
         return false;
     }
@@ -1243,7 +1315,10 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
                     ..default()
                 },
                 // Over the pause page only a light dim: the run's card stays readable beside it.
-                BackgroundColor(tokens::dark(Color::srgb_u8(5, 6, 10), if right { 0.25 } else { 0.4 })),
+                BackgroundColor(tokens::dark(
+                    Color::srgb_u8(5, 6, 10),
+                    if right { 0.25 } else { 0.4 },
+                )),
             ));
             strip(c, accent, right);
             panel(c, &sections, found, &query, accent, keep_scroll, right);
@@ -1472,7 +1547,8 @@ fn panel(
 /// Whether a row lays its choices out under its label (more than three choices, or an open size
 /// menu).
 fn wide(row: &Row) -> bool {
-    matches!(&row.kind, Kind::Chips { options, .. } if options.len() > 3) || matches!(&row.kind, Kind::Menu { open: true, .. })
+    matches!(&row.kind, Kind::Chips { options, .. } if options.len() > 3)
+        || matches!(&row.kind, Kind::Menu { open: true, .. })
 }
 
 /// The size menu's options grouped by shape, in the menu's order: (`16:9`, [(index, label)]).
@@ -1767,7 +1843,10 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                     justify_content: JustifyContent::FlexEnd,
                     ..default()
                 },
-                children![(text(value, Type::barlow(15.0, 600), tokens::INK), SliderPart::Value(id))],
+                children![(
+                    text(value, Type::barlow(15.0, 600), tokens::INK),
+                    SliderPart::Value(id)
+                )],
             ));
         }
         Kind::Menu {
@@ -1804,7 +1883,11 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                 },
                 children![
                     text(&label, Type::barlow(15.0, 600), tokens::INK),
-                    text(if *open { "▴" } else { "▾" }, Type::barlow(15.0, 600), tokens::SOFT),
+                    text(
+                        if *open { "▴" } else { "▾" },
+                        Type::barlow(15.0, 600),
+                        tokens::SOFT
+                    ),
                 ],
             ));
             if *open {
@@ -2260,7 +2343,10 @@ mod tests {
     fn the_window_menu_picks_a_size() {
         let d = settings::Settings::default();
         let sizes = window_sizes(&d);
-        assert!(sizes.contains(&crate::screen::DEFAULT_WINDOW), "the current size stays listed");
+        assert!(
+            sizes.contains(&crate::screen::DEFAULT_WINDOW),
+            "the current size stays listed"
+        );
         assert!(
             sizes.windows(2).all(|w| w[0].0 * w[0].1 >= w[1].0 * w[1].1),
             "largest first: {sizes:?}"
@@ -2270,9 +2356,18 @@ mod tests {
         // Left/Right keep cycling when no option is picked.
         let s = change(s, Id::WindowSize, 1, None);
         assert_eq!(s.window, Some(sizes[3]));
-        let groups = size_groups(&window_sizes(&s).iter().map(|&(w, h)| size_label(w, h)).collect::<Vec<_>>());
+        let groups = size_groups(
+            &window_sizes(&s)
+                .iter()
+                .map(|&(w, h)| size_label(w, h))
+                .collect::<Vec<_>>(),
+        );
         let names: Vec<&str> = groups.iter().map(|g| g.0.as_str()).collect();
-        assert_eq!(&names[..4], ["16:9", "21:9", "32:9", "4:3"], "grouped by shape: {names:?}");
+        assert_eq!(
+            &names[..4],
+            ["16:9", "21:9", "32:9", "4:3"],
+            "grouped by shape: {names:?}"
+        );
     }
 
     /// A pointer fraction on a slider sets the value it points at (#1831).
