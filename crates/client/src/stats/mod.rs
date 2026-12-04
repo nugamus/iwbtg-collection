@@ -751,7 +751,6 @@ mod tests {
     use iwbtg_sim::def::{GameDef, MapDef};
     use iwbtg_sim::input::{Action, InputFrame};
     use iwbtg_sim::sim::{Sim, SimOptions};
-    use iwbtg_sim::sound::DllMode;
     use iwbtg_sim::stripped::RankedStart;
     use iwbtg_sim::timing::{StageDef, TimingDef, TimingTrigger};
 
@@ -807,7 +806,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Original,
             map: Some(map.to_owned()),
         };
@@ -1050,7 +1049,6 @@ mod tests {
     fn a_practice_run_is_never_on_a_board() {
         use iwbtg_sim::room::StartPoint;
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
         use iwbtg_sim::stripped::PlayMode;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
@@ -1059,7 +1057,7 @@ mod tests {
             SimOptions {
                 start: StartPoint::NewGame { difficulty: 0 },
                 seed: 1,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },

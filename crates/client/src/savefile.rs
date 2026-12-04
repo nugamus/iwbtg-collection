@@ -1033,14 +1033,13 @@ mod tests {
     fn touching_a_save_and_starting_again_resumes_there() {
         use iwbtg_sim::input::{Action, InputFrame};
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
 
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
         let def = crate::package::open(&dir, false).unwrap().def;
         let options = |start| SimOptions {
             start,
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: iwbtg_sim::stripped::PlayMode::Original,
             map: None,
         };
@@ -1084,7 +1083,6 @@ mod tests {
 
         use iwbtg_sim::input::{Action, InputFrame};
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
         use iwbtg_sim::stripped::PlayMode;
 
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
@@ -1104,7 +1102,7 @@ mod tests {
             let options = SimOptions {
                 start: StartPoint::NewGame { difficulty: 0 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode,
                 map: None,
             };
@@ -1171,7 +1169,6 @@ mod tests {
         use std::sync::Arc;
 
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
 
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
         let def = crate::package::open(&dir, false).unwrap().def;
@@ -1183,7 +1180,7 @@ mod tests {
         let options = |start| SimOptions {
             start,
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: iwbtg_sim::stripped::PlayMode::Original,
             map: None,
         };
@@ -1245,7 +1242,6 @@ mod tests {
         use std::sync::Arc;
 
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
 
         assert_eq!(name_for_slot("game", 2), "saves/game.2.save", "slot 2's own file");
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
@@ -1267,7 +1263,7 @@ mod tests {
                     },
                 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: iwbtg_sim::stripped::PlayMode::Original,
                 map: None,
             },
@@ -1311,7 +1307,6 @@ mod tests {
         use iwbtg_sim::num::Real;
         use iwbtg_sim::replay::{Header, MAGIC, REPLAY_FORMAT, Replay, StartMode, Trailer};
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
         use iwbtg_sim::stripped::PlayMode;
 
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
@@ -1320,7 +1315,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Original,
             map: None,
         };

@@ -9,9 +9,9 @@ use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::room::{EngineHost, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::validate::{Severity, validate};
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::test_support::start_game_with;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
@@ -50,7 +50,7 @@ impl Game {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 

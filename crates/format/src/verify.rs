@@ -19,7 +19,6 @@ use iwbtg_sim::mods::ModSet;
 use iwbtg_sim::replay::{CHECKPOINT_INTERVAL, Replay, SAVE_SLOT_FORMAT, StartMode};
 use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::save::{Checkpoint, SaveSlot};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::timing::Split;
 use iwbtg_sim::world::SimStatus;
@@ -66,7 +65,7 @@ pub fn verify(files: &PackageFiles, bytes: &[u8], label: &str) -> Result<Verific
     let options = SimOptions {
         start: input.start(&def, 0)?,
         seed: input.seed,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode: input.mode,
         map: input.map.clone(),
     };

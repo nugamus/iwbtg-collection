@@ -7,7 +7,7 @@
 ///
 /// The format-0 default, [`SoundModel::Gm8`], reproduces today's behavior: both gm8 DLL
 /// adapters are modeled. A format-1 profile names `event`, `supersound`, `gmfmod` or `stub`, and
-/// a recorder `--stub-dlls` run (`DllMode::Stub`) overrides any of them with [`SoundModel::Stub`]
+/// a recorder `--stub-dlls` run passes `Some(SoundModel::Stub)` as its override
 /// ([`crate::world::Ctx::sound_model`]). The built-in copies and the client event stream run in
 /// every model: only the DLL adapters are selected here.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
