@@ -338,6 +338,9 @@ impl Plugin for UpdaterPlugin {
             Update,
             (tick, prompt, hide_in_run, toolbar_button, follow).chain(),
         )
+        .add_systems(Update, ui::focus_button)
+        // After `InputSystems`, so the press is taken before any screen's keys see it (#1935).
+        .add_systems(PreUpdate, ui::hold_keys.after(bevy::input::InputSystems))
         .add_observer(ui::on_activate)
         .add_observer(on_opened);
     }

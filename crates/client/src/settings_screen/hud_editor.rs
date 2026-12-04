@@ -21,12 +21,12 @@ use super::Id;
 use crate::hud::layout::{self, Options};
 use crate::hud::run_info::HudPart;
 use crate::hud::{leaderboard, run_info};
-use crate::ui::motion::{Ease, Opacity, Tween};
-use crate::ui::shape::UiOpacity;
 use crate::locale;
 use crate::settings;
 use crate::ui::fonts::Type;
+use crate::ui::motion::{Ease, Opacity, Tween};
 use crate::ui::shape::Shape;
+use crate::ui::shape::UiOpacity;
 use crate::ui::tokens;
 use crate::ui::widgets::text;
 
@@ -128,7 +128,16 @@ pub fn plugin(app: &mut App) {
         .add_observer(on_activate)
         .add_systems(
             Update,
-            (keys, drag, take_backdrop, draw, parts, sliders, super::settings_looks, run_info::show)
+            (
+                keys,
+                drag,
+                take_backdrop,
+                draw,
+                parts,
+                sliders,
+                super::settings_looks,
+                run_info::show,
+            )
                 .chain()
                 .after(super::calibrate::Systems)
                 .run_if(|e: Res<Editor>, roots: Query<(), With<Preview>>| e.open || !roots.is_empty()),
@@ -197,7 +206,8 @@ fn keys(world: &mut World) {
     };
     let down = keys.just_pressed(KeyCode::ArrowDown);
     let up = keys.just_pressed(KeyCode::ArrowUp);
-    let side = i32::from(keys.just_pressed(KeyCode::ArrowRight)) - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
+    let side =
+        i32::from(keys.just_pressed(KeyCode::ArrowRight)) - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
     let enter = keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]);
     let close = keys.just_pressed(KeyCode::Escape);
     let mut editor = world.resource_mut::<Editor>();
@@ -247,10 +257,12 @@ fn drag(world: &mut World, mut held: Local<bool>) {
     let pressed: Option<(usize, f32)> = world
         .query::<(&Stop, &RelativeCursorPosition, Has<Pressed>)>()
         .iter(world)
-        .find_map(|(stop, cursor, pressed)| match (*stop, pressed, cursor.normalized) {
-            (Stop::Slider(k), true, Some(p)) => Some((k, p.x + 0.5)),
-            _ => None,
-        });
+        .find_map(
+            |(stop, cursor, pressed)| match (*stop, pressed, cursor.normalized) {
+                (Stop::Slider(k), true, Some(p)) => Some((k, p.x + 0.5)),
+                _ => None,
+            },
+        );
     match pressed {
         Some((k, f)) => {
             *held = true;
@@ -387,7 +399,10 @@ fn draw(world: &mut World) {
     };
     if !preview_ok {
         let backdrop = crate::ui::backdrop::front_material(world);
-        let fade = first && !world.get_resource::<crate::ui::motion::ReducedMotion>().is_some_and(|r| r.0);
+        let fade = first
+            && !world
+                .get_resource::<crate::ui::motion::ReducedMotion>()
+                .is_some_and(|r| r.0);
         build_preview(world, preview_key, &l, dpi, ui, to_ui, backdrop, fade);
     }
     if !panel_ok {
@@ -402,7 +417,11 @@ pub fn is_open(world: &World) -> bool {
 
 /// Fades each element of the preview to its state (shown, or a ghost) and outlines the one under
 /// the pointer, or under the keys when the pointer is on none.
-#[allow(clippy::type_complexity, clippy::too_many_arguments, reason = "the preview's parts")]
+#[allow(
+    clippy::type_complexity,
+    clippy::too_many_arguments,
+    reason = "the preview's parts"
+)]
 fn parts(
     mut commands: Commands,
     editor: Res<Editor>,
@@ -410,7 +429,12 @@ fn parts(
     roots: Query<(), With<Preview>>,
     parents: Query<&ChildOf>,
     stops: Query<(&Stop, &Hovered)>,
-    mut hud: Query<(Entity, &HudPart, Option<&mut Tween<Opacity>>, Option<&mut Outline>)>,
+    mut hud: Query<(
+        Entity,
+        &HudPart,
+        Option<&mut Tween<Opacity>>,
+        Option<&mut Outline>,
+    )>,
     time: Res<Time>,
     mut scaled: Query<(&HudScale, &mut UiTransform)>,
     mut panels: Query<&mut Tween<Opacity>, (With<Panel>, Without<HudPart>, Without<GameFrame>)>,
@@ -433,9 +457,7 @@ fn parts(
     let dim_hovered = stops
         .iter()
         .any(|(stop, h)| *stop == Stop::Slider(DIM_SLIDER) && h.get());
-    let dim_key = editor
-        .dim_key_at
-        .is_some_and(|t| time.elapsed_secs() - t < 1.2);
+    let dim_key = editor.dim_key_at.is_some_and(|t| time.elapsed_secs() - t < 1.2);
     let peek = dim_hovered || editor.dragging == Some(DIM_SLIDER) || dim_key;
     for mut t in &mut panels {
         t.retarget(if peek { 0.25 } else { 1.0 });
@@ -456,16 +478,25 @@ fn parts(
             continue;
         }
         let i = ELEMENTS.iter().position(|(name, ..)| *name == part.0);
-        let to = if i.is_none_or(|i| on.get(i).copied().unwrap_or(true)) { 1.0 } else { GHOST };
+        let to = if i.is_none_or(|i| on.get(i).copied().unwrap_or(true)) {
+            1.0
+        } else {
+            GHOST
+        };
         match tween {
             Some(mut t) => t.retarget(to),
             None => {
-                commands
-                    .entity(entity)
-                    .insert((UiOpacity(to), Tween::<Opacity>::at_rest(to, tokens::motion::PANEL, Ease::OutQuint)));
+                commands.entity(entity).insert((
+                    UiOpacity(to),
+                    Tween::<Opacity>::at_rest(to, tokens::motion::PANEL, Ease::OutQuint),
+                ));
             }
         }
-        let want = if i.is_some() && i == lit { accent } else { Color::NONE };
+        let want = if i.is_some() && i == lit {
+            accent
+        } else {
+            Color::NONE
+        };
         match outline {
             Some(mut o) => {
                 if o.color != want {
@@ -473,7 +504,9 @@ fn parts(
                 }
             }
             None => {
-                commands.entity(entity).insert(Outline::new(Val::Px(2.0), Val::Px(4.0), want));
+                commands
+                    .entity(entity)
+                    .insert(Outline::new(Val::Px(2.0), Val::Px(4.0), want));
             }
         }
     }
@@ -521,10 +554,18 @@ fn build_preview(
     // from the game (all of it in a small window); run info takes 84%, 9% from the game.
     let small = density_small(l.density);
     let (lcol, rcol) = (hud_px(l.left), hud_px(l.right));
-    let (lead_w, lead_gap) = if small { (lcol, 0.0) } else { (lcol * 0.92, lcol * 0.07) };
+    let (lead_w, lead_gap) = if small {
+        (lcol, 0.0)
+    } else {
+        (lcol * 0.92, lcol * 0.07)
+    };
     let (info_w, info_gap) = (rcol * 0.84, rcol * 0.09);
     let density = l.density;
-    let mut live = leaderboard::Live::frozen(leaderboard::Sample::Local.entries(50), 50, leaderboard::Sample::Local.ticks(50));
+    let mut live = leaderboard::Live::frozen(
+        leaderboard::Sample::Local.entries(50),
+        50,
+        leaderboard::Sample::Local.ticks(50),
+    );
     live.frozen = false;
     // Every element, so a hidden one can stay as a ghost; a sample mod so the mod row shows.
     let look = run_info::Look {
@@ -557,7 +598,11 @@ fn build_preview(
             crate::ui::shape::Shape {
                 shear: 0.0,
                 radius: 0.0,
-                ..crate::ui::shape::Shape::fill(tokens::black(0.55)).with_shadow(0.0, 60.0, tokens::black(0.6))
+                ..crate::ui::shape::Shape::fill(tokens::black(0.55)).with_shadow(
+                    0.0,
+                    60.0,
+                    tokens::black(0.6),
+                )
             },
             UiOpacity(1.0),
             Tween::<Opacity>::at_rest(1.0, tokens::motion::PANEL, Ease::OutQuint),
@@ -568,7 +613,10 @@ fn build_preview(
                 c.spawn(corner(top, left));
             }
         });
-        let column = |c: &mut ChildSpawner, r: Rect, margin: f32, panel: Box<dyn FnOnce(&mut ChildSpawner) + Send + Sync>| {
+        let column = |c: &mut ChildSpawner,
+                      r: Rect,
+                      margin: f32,
+                      panel: Box<dyn FnOnce(&mut ChildSpawner) + Send + Sync>| {
             c.spawn(Node {
                 align_items: AlignItems::Center,
                 ..at(r)
@@ -670,7 +718,9 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize, u32, UVec2), game: Rec
         .collect();
     let accent = crate::ui::mode::accent(world.get_resource::<crate::ui::mode::Mode>());
     // Scaled down to fit the game's place, never up (text stays sharp).
-    let fit = (game.height() / PANEL_H).min(game.width() / (PANEL_W + 40.0)).min(1.0);
+    let fit = (game.height() / PANEL_H)
+        .min(game.width() / (PANEL_W + 40.0))
+        .min(1.0);
     world.spawn((
         Panel(key),
         UiOpacity(1.0),
@@ -694,7 +744,11 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize, u32, UVec2), game: Rec
                 UiTransform::from_scale(Vec2::splat(fit)),
             ))
             .with_children(|c| {
-                c.spawn(text(locale::text("hud_editor_title"), Type::condensed(40.0, 700).italic(), tokens::INK));
+                c.spawn(text(
+                    locale::text("hud_editor_title"),
+                    Type::condensed(40.0, 700).italic(),
+                    tokens::INK,
+                ));
                 c.spawn(section(locale::text("hud_editor_elements")));
                 // The elements, two to a line, each a switch.
                 c.spawn(Node {
@@ -727,7 +781,11 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize, u32, UVec2), game: Rec
                             min_width: Val::Px(0.0),
                             ..default()
                         },
-                        children![text(locale::text("hud_editor_hint"), Type::barlow(14.0, 500), tokens::MUTED)],
+                        children![text(
+                            locale::text("hud_editor_hint"),
+                            Type::barlow(14.0, 500),
+                            tokens::MUTED
+                        )],
                     ));
                     let mut done = c.spawn((
                         Stop::Done,
@@ -778,7 +836,11 @@ fn focus_bar(on: bool, accent: Color) -> impl Bundle {
 
 /// An element's switch: its name and a toggle like the settings' (accent when shown).
 fn element(i: usize, label: &str, on: bool, focused: bool, accent: Color) -> impl Bundle + use<> {
-    let fill = if focused { tokens::white(0.1) } else { tokens::white(0.045) };
+    let fill = if focused {
+        tokens::white(0.1)
+    } else {
+        tokens::white(0.045)
+    };
     let label = label.to_owned();
     (
         Button,
@@ -799,7 +861,11 @@ fn element(i: usize, label: &str, on: bool, focused: bool, accent: Color) -> imp
         },
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             c.spawn(focus_bar(focused, accent));
-            c.spawn(text(&label, Type::barlow(16.0, 600), if on { tokens::INK } else { tokens::MUTED }));
+            c.spawn(text(
+                &label,
+                Type::barlow(16.0, 600),
+                if on { tokens::INK } else { tokens::MUTED },
+            ));
             c.spawn((
                 Node {
                     width: Val::Px(40.0),
@@ -846,7 +912,11 @@ fn slider(k: usize, label: &str, f: f32, value: &str, focused: bool, accent: Col
         Shape {
             shear: 0.0,
             radius: 8.0,
-            ..Shape::fill(if focused { tokens::white(0.1) } else { tokens::white(0.045) })
+            ..Shape::fill(if focused {
+                tokens::white(0.1)
+            } else {
+                tokens::white(0.045)
+            })
         },
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             c.spawn(focus_bar(focused, accent));
@@ -994,7 +1064,11 @@ mod tests {
         assert_eq!(app.world().resource::<Editor>().at, 1, "on the timer");
         press(&mut app, KeyCode::Enter);
         assert_eq!(settings::get().hud_show.timer, !before);
-        assert_eq!(app.world().resource::<crate::hud::Shown>().0.timer, !before, "the HUD follows");
+        assert_eq!(
+            app.world().resource::<crate::hud::Shown>().0.timer,
+            !before,
+            "the HUD follows"
+        );
         press(&mut app, KeyCode::Enter);
         assert_eq!(settings::get().hud_show.timer, before);
         // Down to the UI scale.
@@ -1015,7 +1089,10 @@ mod tests {
         press(&mut app, KeyCode::ArrowDown);
         let dim = settings::get().background_dim;
         press(&mut app, KeyCode::ArrowRight);
-        assert_eq!(settings::get().background_dim, (dim + 5).min(settings::MAX_BACKGROUND_DIM));
+        assert_eq!(
+            settings::get().background_dim,
+            (dim + 5).min(settings::MAX_BACKGROUND_DIM)
+        );
         assert_eq!(
             app.world().resource::<crate::ui::backdrop::Backdrop>().dim,
             settings::get().background_dim as f32 / 100.0,

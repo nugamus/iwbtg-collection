@@ -64,7 +64,13 @@ pub struct StageBar {
 
 impl HeroData {
     /// The left side for map `map` of `game`, with your records and the map's stats.
-    pub fn of(game: &GameInfo, map: usize, records: Option<&Records>, stats: Option<&MapStats>, ranked: bool) -> HeroData {
+    pub fn of(
+        game: &GameInfo,
+        map: usize,
+        records: Option<&Records>,
+        stats: Option<&MapStats>,
+        ranked: bool,
+    ) -> HeroData {
         let info = game.maps.get(map);
         let pb = records
             .and_then(|r| r.pbs.get(map).cloned().flatten())
@@ -117,7 +123,10 @@ impl HeroData {
             stats: vec![
                 (crate::locale::text("hero_stages"), stage_count),
                 (crate::locale::text("pause_your_pb"), pb),
-                (crate::locale::text("hero_your_deaths"), crate::card::grouped(deaths)),
+                (
+                    crate::locale::text("hero_your_deaths"),
+                    crate::card::grouped(deaths),
+                ),
                 (
                     crate::locale::text("hero_clears"),
                     if clears == 0 {
@@ -126,7 +135,10 @@ impl HeroData {
                         crate::card::grouped(u64::from(clears))
                     },
                 ),
-                (crate::locale::text("shelf_time_played"), super::super::shelf::clock(seconds)),
+                (
+                    crate::locale::text("shelf_time_played"),
+                    super::super::shelf::clock(seconds),
+                ),
                 (crate::locale::text("hero_world_record"), "—".to_owned()),
             ],
             stages,
@@ -155,9 +167,18 @@ impl HeroData {
                     n => crate::locale::format("shelf_times", &[("n", &n)]),
                 },
             ),
-            (crate::locale::text("hero_your_deaths"), crate::card::grouped(g.deaths)),
-            (crate::locale::text("shelf_time_played"), super::super::shelf::clock(g.play_seconds)),
-            (crate::locale::text("shelf_furthest"), g.furthest.map_or_else(none, |f| f.room)),
+            (
+                crate::locale::text("hero_your_deaths"),
+                crate::card::grouped(g.deaths),
+            ),
+            (
+                crate::locale::text("shelf_time_played"),
+                super::super::shelf::clock(g.play_seconds),
+            ),
+            (
+                crate::locale::text("shelf_furthest"),
+                g.furthest.map_or_else(none, |f| f.room),
+            ),
             (
                 crate::locale::text("hero_last_played"),
                 g.last_played.map_or_else(none, |t| crate::card::ago(t, now)),
@@ -300,7 +321,13 @@ pub(super) fn follow(
     let previews = lib.revision() != *seen;
     *seen = lib.revision();
     let stats_changed = stats.as_ref().is_some_and(|s| s.is_changed());
-    if !sel.is_changed() && !lib.is_changed() && !mods.is_changed() && !speed.is_changed() && !previews && !stats_changed {
+    if !sel.is_changed()
+        && !lib.is_changed()
+        && !mods.is_changed()
+        && !speed.is_changed()
+        && !previews
+        && !stats_changed
+    {
         return;
     }
     let art = lib.backdrop.get(sel.game).cloned().flatten();
@@ -319,7 +346,10 @@ pub(super) fn follow(
         let map = game.maps.get(sel.map)?;
         s.book.map(&crate::stats::map_key(&game.id, &map.id))
     });
-    let map_name = game.maps.get(sel.map).map_or_else(String::new, |m| m.name.clone());
+    let map_name = game
+        .maps
+        .get(sel.map)
+        .map_or_else(String::new, |m| m.name.clone());
     let (ranked, _) = super::mod_sheet::header(mods.0, speed.0, &map_name);
     let data = if super::is_classic(mode.as_deref()) {
         let empty = crate::stats::Book::default();
@@ -330,22 +360,42 @@ pub(super) fn follow(
     for (e, slot) in &slots {
         let d = data.clone();
         match slot {
-            HeroSlot::Head => crate::ui::live::queue_refresh(&mut commands, e, head_key(&d), move |c, _| head(c, &d)),
-            HeroSlot::Stats => crate::ui::live::queue_refresh(&mut commands, e, d.stats.clone(), |c, s| stats_row(c, s)),
-            HeroSlot::Strip => crate::ui::live::queue_refresh(&mut commands, e, (d.stages.clone(), d.classic), |c, (s, classic)| {
-                if *classic {
-                    c.spawn(text(crate::locale::text("shelf_play_note"), Type::barlow(14.0, 500), tokens::SOFT));
-                } else {
-                    strip(c, s);
-                }
-            }),
+            HeroSlot::Head => {
+                crate::ui::live::queue_refresh(&mut commands, e, head_key(&d), move |c, _| head(c, &d))
+            }
+            HeroSlot::Stats => {
+                crate::ui::live::queue_refresh(&mut commands, e, d.stats.clone(), |c, s| stats_row(c, s))
+            }
+            HeroSlot::Strip => crate::ui::live::queue_refresh(
+                &mut commands,
+                e,
+                (d.stages.clone(), d.classic),
+                |c, (s, classic)| {
+                    if *classic {
+                        c.spawn(text(
+                            crate::locale::text("shelf_play_note"),
+                            Type::barlow(14.0, 500),
+                            tokens::SOFT,
+                        ));
+                    } else {
+                        strip(c, s);
+                    }
+                },
+            ),
         }
     }
 }
 
 /// What the head shows, as its key.
 fn head_key(d: &HeroData) -> (String, String, String, Option<u32>, bool, bool) {
-    (d.title.clone(), d.by.clone(), d.map.clone(), d.stars.map(f32::to_bits), d.ranked, d.classic)
+    (
+        d.title.clone(),
+        d.by.clone(),
+        d.map.clone(),
+        d.stars.map(f32::to_bits),
+        d.ranked,
+        d.classic,
+    )
 }
 
 /// The pills, the title and the creator line; they slide in from the left on a new pick
@@ -393,7 +443,11 @@ fn head_parts(c: &mut ChildSpawner, d: &HeroData) {
             flex_direction: FlexDirection::Column,
             ..default()
         },
-        children![ellipsis_text(&d.title, Type::condensed(64.0, 700).italic(), tokens::INK)],
+        children![ellipsis_text(
+            &d.title,
+            Type::condensed(64.0, 700).italic(),
+            tokens::INK
+        )],
     ));
     c.spawn(Node {
         align_items: AlignItems::Center,
@@ -427,7 +481,10 @@ fn stats_row(c: &mut ChildSpawner, stats: &[(&'static str, String)]) {
     })
     .with_children(|row| {
         for (label, value) in stats {
-            let color = if value == "—" || value == crate::locale::text("select_no_pb") || value == crate::locale::text("hero_no_clears") {
+            let color = if value == "—"
+                || value == crate::locale::text("select_no_pb")
+                || value == crate::locale::text("hero_no_clears")
+            {
                 tokens::MUTED
             } else {
                 tokens::INK
@@ -518,7 +575,11 @@ fn histogram(c: &mut ChildSpawner, stages: &[StageBar], max: u64) {
     })
     .with_children(|row| {
         for s in stages {
-            let share = if max == 0 { 0.0 } else { s.deaths as f32 / max as f32 };
+            let share = if max == 0 {
+                0.0
+            } else {
+                s.deaths as f32 / max as f32
+            };
             row.spawn((
                 Node {
                     flex_grow: 1.0,
@@ -593,14 +654,21 @@ mod tests {
         assert_eq!(d.map, "Very Hard");
         assert_eq!(d.by, "by Kira");
         assert_eq!(d.stars, Some(6.84));
-        assert_eq!(d.stats[0], ("Stages", "4".to_owned()), "three splits make four segments");
+        assert_eq!(
+            d.stats[0],
+            ("Stages", "4".to_owned()),
+            "three splits make four segments"
+        );
         assert_eq!(d.stats[1], ("Your PB", "No PB".to_owned()));
         assert_eq!(d.stats[3], ("Clears", "No clears".to_owned()));
         assert_eq!(d.stats[5], ("World record", "—".to_owned()), "offline");
         let labels: Vec<&str> = d.stages.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(labels, ["1", "2", "Boss", "4"]);
         assert_eq!(d.stages[1].deaths, 1520);
-        assert_eq!(d.stages[3].deaths, 42, "the segment after the last split counts too");
+        assert_eq!(
+            d.stages[3].deaths, 42,
+            "the segment after the last split counts too"
+        );
     }
 
     #[test]

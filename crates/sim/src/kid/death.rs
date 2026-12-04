@@ -76,10 +76,10 @@ pub fn kill(ctx: &mut Ctx, kid: InstId, _cause: KillCause) -> Result<Flow, SimEr
     if invincible {
         return Ok(Flow::Continue);
     }
+    // A1 killPlayer: `sound_stop_all(); sound_play(sndOnDeath)`, so the stop comes before every
+    // step (the death sound itself is one of them).
     if rules.stop_music {
-        return Err(SimError::unsupported(
-            "kid death: death.stop_music (WP10 sound model)",
-        ));
+        crate::sound::stop_all(ctx);
     }
     // Kaenbyou engine with several kids: the effects sit on the first kid, not on the one that died.
     if rules.first_kid

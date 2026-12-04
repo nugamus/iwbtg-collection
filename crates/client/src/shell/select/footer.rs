@@ -69,7 +69,13 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
         },
         BackgroundColor(tokens::CARD_SOLID.with_alpha(0.96)),
         BorderColor::all(tokens::white(0.08)),
-        BoxShadow::new(tokens::black(0.35), Val::Px(0.0), Val::Px(-6.0), Val::Px(0.0), Val::Px(18.0)),
+        BoxShadow::new(
+            tokens::black(0.35),
+            Val::Px(0.0),
+            Val::Px(-6.0),
+            Val::Px(0.0),
+            Val::Px(18.0),
+        ),
         // It rises into place as the screen opens.
         UiTransform::from_translation(Val2::px(0.0, BAR)),
         crate::ui::motion::Tween::<crate::ui::motion::OffsetY>::new(
@@ -81,8 +87,14 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
         UiTargetCamera(camera),
         DespawnOnExit(AppScreen::Select),
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            c.spawn((secondary(crate::locale::text("menu_back"), Some(Icon::Back)), FooterButton::Back));
-            c.spawn((secondary(crate::locale::text("select_options"), None), FooterButton::Options));
+            c.spawn((
+                secondary(crate::locale::text("menu_back"), Some(Icon::Back)),
+                FooterButton::Back,
+            ));
+            c.spawn((
+                secondary(crate::locale::text("select_options"), None),
+                FooterButton::Options,
+            ));
             c.spawn((
                 Node {
                     flex_grow: 1.0,
@@ -90,7 +102,10 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
                 },
                 Pickable::IGNORE,
             ));
-            c.spawn((secondary(crate::locale::text("select_random"), Some(Icon::Random)), FooterButton::Random));
+            c.spawn((
+                secondary(crate::locale::text("select_random"), Some(Icon::Random)),
+                FooterButton::Random,
+            ));
             if classic {
                 // Classic: no mods or practice, the game as made; Play starts it.
                 c.spawn((
@@ -103,33 +118,36 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
                     FooterButton::Play,
                 ));
             } else {
-            c.spawn((secondary(crate::locale::text("practice_title"), None), super::practice::OpenButton));
-            c.spawn((
-                button_with(
-                    ButtonKind::Primary,
-                    52.0,
-                    28.0,
-                    (
-                        Node {
-                            align_items: AlignItems::Baseline,
-                            column_gap: Val::Px(10.0),
-                            ..default()
-                        },
-                        children![
-                            text(crate::locale::text("select_mods"), Type::PRIMARY, tokens::INK),
-                            (
-                                text(
-                                    &button_value(set),
-                                    Type::barlow(13.0, 600),
-                                    tokens::INK.with_alpha(0.85)
+                c.spawn((
+                    secondary(crate::locale::text("practice_title"), None),
+                    super::practice::OpenButton,
+                ));
+                c.spawn((
+                    button_with(
+                        ButtonKind::Primary,
+                        52.0,
+                        28.0,
+                        (
+                            Node {
+                                align_items: AlignItems::Baseline,
+                                column_gap: Val::Px(10.0),
+                                ..default()
+                            },
+                            children![
+                                text(crate::locale::text("select_mods"), Type::PRIMARY, tokens::INK),
+                                (
+                                    text(
+                                        &button_value(set),
+                                        Type::barlow(13.0, 600),
+                                        tokens::INK.with_alpha(0.85)
+                                    ),
+                                    ModsValue
                                 ),
-                                ModsValue
-                            ),
-                        ],
+                            ],
+                        ),
                     ),
-                ),
-                SheetButton::Mods,
-            ));
+                    SheetButton::Mods,
+                ));
             }
             c.spawn((
                 Node {
@@ -156,7 +174,10 @@ pub(super) fn hint(commands: &mut Commands, camera: Entity, hint: &str) {
         Pickable::IGNORE,
         UiTargetCamera(camera),
         DespawnOnExit(AppScreen::Select),
-        children![(text(hint, Type::barlow(14.0, 500), tokens::MUTED), super::super::select::HintText)],
+        children![(
+            text(hint, Type::barlow(14.0, 500), tokens::MUTED),
+            super::super::select::HintText
+        )],
     ));
 }
 
@@ -195,7 +216,13 @@ pub(super) fn on_activate(
             if let (Some(sel), Some(lib)) = (sel.as_deref(), lib.as_deref())
                 && let Some(game) = lib.games.get(sel.game)
             {
-                super::play(&mut commands, game.path.clone(), super::map_id(game, 0), iwbtg_sim::stripped::PlayMode::Original, None);
+                super::play(
+                    &mut commands,
+                    game.path.clone(),
+                    super::map_id(game, 0),
+                    iwbtg_sim::stripped::PlayMode::Original,
+                    None,
+                );
             }
         }
         FooterButton::Options => {
@@ -257,7 +284,9 @@ pub fn spin_path(order: &[usize], pick: usize) -> Vec<usize> {
         return vec![pick];
     };
     let n = SPIN_STEPS.min(order.len());
-    (0..n).map(|j| order[(at + order.len() + 1 + j - n) % order.len()]).collect()
+    (0..n)
+        .map(|j| order[(at + order.len() + 1 + j - n) % order.len()])
+        .collect()
 }
 
 /// Walks the spin; a key, a mouse button or the end lands it on the pick.
@@ -352,18 +381,29 @@ mod tests {
             });
             let mut seen = vec![];
             for f in 0..frames {
-                world.resource_mut::<Time>().advance_by(std::time::Duration::from_millis(16));
+                world
+                    .resource_mut::<Time>()
+                    .advance_by(std::time::Duration::from_millis(16));
                 if press && f == 1 {
-                    world.resource_mut::<ButtonInput<KeyCode>>().press(KeyCode::ArrowDown);
+                    world
+                        .resource_mut::<ButtonInput<KeyCode>>()
+                        .press(KeyCode::ArrowDown);
                 }
                 world.run_system_once(spin).unwrap();
                 seen.push(world.resource::<Selection>().game);
             }
-            (seen, world.contains_resource::<Spin>(), *world.resource::<Selection>())
+            (
+                seen,
+                world.contains_resource::<Spin>(),
+                *world.resource::<Selection>(),
+            )
         };
         let (seen, spinning, sel) = run(false, 30);
         assert_eq!(seen[0], 5, "the first step at once");
-        assert!(seen.windows(2).all(|w| w[1] >= w[0]), "it walks forward: {seen:?}");
+        assert!(
+            seen.windows(2).all(|w| w[1] >= w[0]),
+            "it walks forward: {seen:?}"
+        );
         assert_eq!(sel, Selection { game: 8, map: 0 });
         assert!(!spinning, "done");
         let (seen, spinning, _) = run(true, 3);

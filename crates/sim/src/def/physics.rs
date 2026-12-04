@@ -733,7 +733,8 @@ pub struct DeathRules {
     /// In a `Select` room a kill goes to the same room again and destroys the kid, and nothing
     /// else happens (rely's special case).
     pub select_room_reset: bool,
-    /// Death stops the music. Not built; `true` is `Unsupported`.
+    /// Death stops every sound (`sound_stop_all`) before the steps run and the death sound
+    /// starts (A1 killPlayer).
     pub stop_music: bool,
     /// The blood emitter and GAMEOVER use the first kid's position and gravity instead of the
     /// killed kid's (Kaenbyou engine with several kids, R21).

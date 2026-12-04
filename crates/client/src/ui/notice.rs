@@ -386,7 +386,11 @@ fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
                 children![
                     text(kind.heading(), HEADING, tone),
                     (
-                        text(&clip(&kind.body(message)), Type::barlow(14.0, 500), tokens::ROW_NAME),
+                        text(
+                            &clip(&kind.body(message)),
+                            Type::barlow(14.0, 500),
+                            tokens::ROW_NAME
+                        ),
                         TextLayout::linebreak(LineBreak::WordOrCharacter),
                     ),
                 ],
@@ -497,7 +501,11 @@ fn place(
         None => (
             Val::Auto,
             Val::Px(MARGIN),
-            Val::Px(if toolbar.is_empty() { MARGIN } else { super::toolbar::HEIGHT + MARGIN }),
+            Val::Px(if toolbar.is_empty() {
+                MARGIN
+            } else {
+                super::toolbar::HEIGHT + MARGIN
+            }),
             Val::Auto,
             Val::Px(MAX_WIDTH.min(size.x - 2.0 * MARGIN).max(MIN_WIDTH)),
         ),

@@ -63,11 +63,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = PracticeArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: PracticeArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: PracticeArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(PracticePlugin {
             slow_speed: args.slow_speed,
         });
@@ -213,8 +209,7 @@ fn save_state_keys(
     practice: Option<Res<Practice>>,
     mods: Option<Res<RunMods>>,
 ) {
-    let on = practice.is_some_and(|p| p.0)
-        || mods.is_some_and(|m| m.0.contains(Mod::SaveStates));
+    let on = practice.is_some_and(|p| p.0) || mods.is_some_and(|m| m.0.contains(Mod::SaveStates));
     if !on {
         return;
     }

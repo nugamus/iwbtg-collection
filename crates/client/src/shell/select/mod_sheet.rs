@@ -24,8 +24,8 @@ use crate::ui::motion::{Ease, OffsetY, Opacity, Tween};
 use crate::ui::shape::{Shape, UiOpacity, Veil};
 use crate::ui::tokens;
 use crate::ui::widgets::{
-    ButtonKind, Chip, ModCard, SearchField, Switch, button_with, chip, mod_card, mod_card_off,
-    pill, rich, selected_mod_pill, switch, text,
+    ButtonKind, Chip, ModCard, SearchField, Switch, button_with, chip, mod_card, mod_card_off, pill, rich,
+    selected_mod_pill, switch, text,
 };
 
 /// Where the sheet's top edge sits on the 1080 px page, and so how far it slides.
@@ -349,7 +349,10 @@ fn spawn_card(c: &mut ChildSpawnerCommands, d: &ModDef, color: Color, on: bool, 
     }
     // Flashlight is new with the m5 sheet (D9).
     let tag = (d.id == Mod::Flashlight).then_some(crate::locale::text("mods_new"));
-    let mut card = c.spawn((mod_card(d.code, d.name, d.description, color, on, &[], tag), Card(d.id)));
+    let mut card = c.spawn((
+        mod_card(d.code, d.name, d.description, color, on, &[], tag),
+        Card(d.id),
+    ));
     // Slow motion's speed is a slider at the card's right end (osu!'s rate mods: a speed slider
     // in the mod's own settings).
     if d.id == Mod::SlowMotion {
@@ -441,7 +444,13 @@ fn slow_slider(speed: u8, color: Color) -> impl Bundle {
                                 ..default()
                             },
                             BackgroundColor(Color::WHITE),
-                            BoxShadow::new(tokens::black(0.4), Val::ZERO, Val::Px(2.0), Val::ZERO, Val::Px(4.0)),
+                            BoxShadow::new(
+                                tokens::black(0.4),
+                                Val::ZERO,
+                                Val::Px(2.0),
+                                Val::ZERO,
+                                Val::Px(4.0)
+                            ),
                             Pickable::IGNORE,
                         ),
                     ],
@@ -455,7 +464,10 @@ fn slow_slider(speed: u8, color: Color) -> impl Bundle {
                     ..default()
                 },
                 Pickable::IGNORE,
-                children![(SlowPart::Value, text(&format!("{speed}%"), Type::barlow(16.0, 700), tokens::INK))],
+                children![(
+                    SlowPart::Value,
+                    text(&format!("{speed}%"), Type::barlow(16.0, 700), tokens::INK)
+                )],
             ),
         ],
     )
@@ -745,7 +757,11 @@ pub(super) struct WasPickable(Option<Pickable>);
 /// takes the keyboard focus from the search field, closing gives it back. A closing sheet takes
 /// no clicks: while it slides away, a click goes to game select under it (a click on Mods right
 /// after Done used to land on the leaving dim and do nothing).
-#[allow(clippy::type_complexity, clippy::too_many_arguments, reason = "one query per part")]
+#[allow(
+    clippy::type_complexity,
+    clippy::too_many_arguments,
+    reason = "one query per part"
+)]
 pub(super) fn slide(
     mut commands: Commands,
     sheet: Res<Sheet>,

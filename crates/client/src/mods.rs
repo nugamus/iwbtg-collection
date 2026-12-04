@@ -46,11 +46,7 @@ impl crate::registration::ClientModule for Registration {
         Ok(())
     }
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: ModsArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: ModsArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(ModsPlugin(args.mods));
     }
 }
@@ -190,10 +186,7 @@ mod tests {
     #[test]
     fn start_line_names_the_play_mode() {
         let sd = ModSet::parse("SD").unwrap();
-        assert_eq!(
-            describe(ModSet::NONE, false),
-            "Classic (unranked), mods: NM"
-        );
+        assert_eq!(describe(ModSet::NONE, false), "Classic (unranked), mods: NM");
         assert_eq!(describe(sd, false), "Classic (unranked), mods: SD");
         assert_eq!(describe(ModSet::NONE, true), "Time Attack, mods: NM (ranked)");
         assert!(describe(sd, true).starts_with("Time Attack, mods: SD ("));

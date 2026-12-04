@@ -264,7 +264,14 @@ pub(super) fn follow(
 ) {
     let stats_changed = stats.as_ref().is_some_and(|s| s.is_changed());
     let mode_changed = mode.as_ref().is_some_and(|m| m.is_changed());
-    if !tab.is_changed() && !scope.is_changed() && !sel.is_changed() && !lib.is_changed() && !mods.is_changed() && !stats_changed && !mode_changed {
+    if !tab.is_changed()
+        && !scope.is_changed()
+        && !sel.is_changed()
+        && !lib.is_changed()
+        && !mods.is_changed()
+        && !stats_changed
+        && !mode_changed
+    {
         return;
     }
     // Classic has no ranking: only Details shows, with no Ranking tab and no scope switch.
@@ -310,7 +317,11 @@ pub(super) fn follow(
             Part::ScopeChoice(s) => {
                 // The scope picked sits on a lit pill.
                 if let Some(mut shape) = shape {
-                    let want = if *s == *scope { tokens::white(0.14) } else { Color::NONE };
+                    let want = if *s == *scope {
+                        tokens::white(0.14)
+                    } else {
+                        Color::NONE
+                    };
                     if shape.fill != want {
                         shape.fill = want;
                     }
@@ -342,7 +353,12 @@ fn panel(c: &mut ChildSpawner, board: &Board) {
         ));
     };
     match board {
-        Board::Classic => note(c, "select_classic_unranked", Type::barlow(15.0, 500), tokens::SOFT),
+        Board::Classic => note(
+            c,
+            "select_classic_unranked",
+            Type::barlow(15.0, 500),
+            tokens::SOFT,
+        ),
         Board::Offline => note(c, "select_global_later", Type::barlow(15.0, 500), tokens::MUTED),
         Board::Empty => note(c, "select_no_clears", Type::barlow(17.0, 600), tokens::SOFT),
         Board::Rows(rows) => {
@@ -376,7 +392,8 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
             crate::ui::shape::Shape::fill(tokens::over(accent, 0.16, tokens::CARD_SOLID))
                 .with_ring(1.0, accent.with_alpha(0.55))
         } else {
-            crate::ui::shape::Shape::fill(tokens::dark(tokens::GROUND, 0.7)).with_ring(1.0, tokens::white(0.06))
+            crate::ui::shape::Shape::fill(tokens::dark(tokens::GROUND, 0.7))
+                .with_ring(1.0, tokens::white(0.06))
         }
     };
     let initial = r
@@ -463,7 +480,11 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
                                 ..crate::ui::shape::Shape::fill(accent)
                             },
                             children![(
-                                text(crate::locale::text("select_your_pb_tag"), Type::PILL_CAPS, tokens::INK),
+                                text(
+                                    crate::locale::text("select_your_pb_tag"),
+                                    Type::PILL_CAPS,
+                                    tokens::INK
+                                ),
                                 TextLayout::no_wrap(),
                             )],
                         ));
@@ -521,7 +542,9 @@ mod tests {
     fn no_runs_is_the_empty_line_and_the_list_is_capped() {
         assert_eq!(rows(&[], 50, "x"), Board::Empty);
         let many: Vec<_> = (0..10).map(|i| run(1000 + i, 0)).collect();
-        let Board::Rows(r) = rows(&many, 50, "x") else { panic!() };
+        let Board::Rows(r) = rows(&many, 50, "x") else {
+            panic!()
+        };
         assert_eq!(r.len(), MAX_ROWS);
     }
 }

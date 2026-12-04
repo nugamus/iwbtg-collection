@@ -175,10 +175,7 @@ fn save_line(mode: Mode) -> impl Bundle {
             padding: UiRect::left(Val::Px(12.0)),
             ..default()
         },
-        children![(
-            text(mode.save_line(), SAVE_LINE, tokens::MUTED),
-            ModeSaveLine
-        )],
+        children![(text(mode.save_line(), SAVE_LINE, tokens::MUTED), ModeSaveLine)],
     )
 }
 
@@ -241,7 +238,11 @@ fn update_button() -> impl Bundle {
             Shape::fill(tokens::over(tokens::RANKED, 0.35, SHADE)).with_ring(1.5, tokens::RANKED),
             children![
                 icon(Icon::Update, 18.0, tokens::INK),
-                text(crate::locale::text("toolbar_update"), Type::barlow(15.0, 700), tokens::INK),
+                text(
+                    crate::locale::text("toolbar_update"),
+                    Type::barlow(15.0, 700),
+                    tokens::INK
+                ),
             ],
         )],
     )
@@ -291,7 +292,11 @@ fn sign_in() -> impl Bundle {
             Shape::fill(tokens::white(0.12)),
             children![
                 icon(Icon::SignIn, 16.0, tokens::INK),
-                text(crate::locale::text("toolbar_sign_in"), Type::barlow(15.0, 700), tokens::INK),
+                text(
+                    crate::locale::text("toolbar_sign_in"),
+                    Type::barlow(15.0, 700),
+                    tokens::INK
+                ),
             ],
         )],
     )
@@ -315,11 +320,7 @@ type TabParts = (
 );
 
 /// The mode switch follows [`Mode`]: the picked tab in ink at 700 with its accent icon and line.
-fn tabs(
-    mode: Res<Mode>,
-    added: Query<(), Added<TabPart>>,
-    mut parts: Query<TabParts>,
-) {
+fn tabs(mode: Res<Mode>, added: Query<(), Added<TabPart>>, mut parts: Query<TabParts>) {
     if !mode.is_changed() && added.is_empty() {
         return;
     }
@@ -383,7 +384,11 @@ fn wide(
 ) {
     for bar in &bars {
         let w = bar.size().x * bar.inverse_scale_factor();
-        let want = if w >= CLOCK_FROM { Display::Flex } else { Display::None };
+        let want = if w >= CLOCK_FROM {
+            Display::Flex
+        } else {
+            Display::None
+        };
         for mut node in &mut clocks {
             if node.display != want {
                 node.display = want;

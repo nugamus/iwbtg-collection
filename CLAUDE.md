@@ -29,6 +29,8 @@ cargo xtask test replay [--bless] fidelity vs the originals; needs IWBTG_RESEARC
 cargo xtask test wasm             browser build in headless Chrome
 cargo xtask live [client args]    dev client with Bevy Remote Protocol on :15702 (bevy_brp MCP)
 cargo xtask repin | regen         re-pin sim hashes | rewrite schemas, script API docs, feel list
+cargo xtask fmt [--check]         cargo fmt --all plus rustfmt on every .rs under crates/*/src
+                                  (the client's module list is a macro, so cargo fmt skips them)
 cargo run -p iwbtg-tools -- pkg check|fmt|pack <package>
 cargo run -p iwbtg-client -- --mute ../games/<game>/<game>.iwbz
 ```
