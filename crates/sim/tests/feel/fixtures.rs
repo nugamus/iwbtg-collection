@@ -10,8 +10,9 @@ use iwbtg_sim::def::class::{default_classes, param_classes};
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{
     Builtin, ClassMask, EngineKind, GameDef, KidFamily, KindDef, ParamValue, Params, RoomDef, RoomId,
-    RoomRole, SoundDef, SoundId, SoundKind, SpriteId,
+    RoomRole, ScriptDef, ScriptId, SoundDef, SoundId, SoundKind, SpriteId,
 };
+use iwbtg_sim::events::EventSet;
 use iwbtg_sim::kid::{self, presets};
 use iwbtg_sim::num::Real;
 
@@ -34,6 +35,8 @@ use iwbtg_sim::num::Real;
 ///   frame/gravity and the emitter's direction/speed (four draws on the shared `gm8` stream).
 /// - `autorun`: the same room with `autorun = 3`, so the kid runs right at 3 px/tick without
 ///   reading L/R from its second Step (#1792).
+/// - `frozen_a3`: the same room with the A3 profile and a scripted `freezer` whose Room Start
+///   sets the kid's `frozen`, so a contract can pin the A3 countdown (#1796).
 pub fn fixture(name: &str) -> Result<GameDef, String> {
     match name {
         "jump" => Ok(build("feel-jump", false, false, false, false)),
@@ -57,10 +60,11 @@ pub fn fixture(name: &str) -> Result<GameDef, String> {
         "sound_unknown_length" => Ok(sound_unknown_length()),
         "rng_effects" => Ok(build("feel-rng-effects", false, false, false, true)),
         "autorun" => Ok(autorun()),
+        "frozen_a3" => Ok(frozen_a3()),
         "lifecycle_retry" => Ok(lifecycle_retry()),
         "lifecycle_retry_globals" => Ok(with_saved_globals(lifecycle_retry())),
         other => Err(format!(
-            "no public fixture named {other:?} (known: jump, retry, retry_reordered, retry_moved_save, collision, sound_events, sound_unknown_length, rng_effects, autorun, lifecycle_retry, lifecycle_retry_globals)"
+            "no public fixture named {other:?} (known: jump, retry, retry_reordered, retry_moved_save, collision, sound_events, sound_unknown_length, rng_effects, autorun, frozen_a3, lifecycle_retry, lifecycle_retry_globals)"
         )),
     }
 }
@@ -174,6 +178,24 @@ fn with_saved_globals(mut def: GameDef) -> GameDef {
 pub const ROOM: &str = "room_0";
 
 fn build(id: &str, save: bool, overlap: bool, sound: bool, rng: bool) -> GameDef {
+    build_variant(id, KidFamily::A1, false, save, overlap, sound, rng)
+}
+
+/// The A3 room with a scripted `freezer`: its Room Start sets the kid's `frozen`, so the first
+/// Step is the countdown's one blocked tick and the next one moves (#1796, A3-017).
+fn frozen_a3() -> GameDef {
+    build_variant("feel-frozen-a3", KidFamily::A3, true, false, false, false, false)
+}
+
+fn build_variant(
+    id: &str,
+    family: KidFamily,
+    frozen: bool,
+    save: bool,
+    overlap: bool,
+    sound: bool,
+    rng: bool,
+) -> GameDef {
     let mut b = GameDefBuilder::new(id);
     let tile = b.sprite_rect((32, 32), (0, 0));
     let small = b.sprite_rect((16, 16), (8, 8));
@@ -202,6 +224,15 @@ fn build(id: &str, save: bool, overlap: bool, sound: bool, rng: bool) -> GameDef
         place(&mut b, room, block, 768.0, f64::from(j) * 32.0);
     }
     place(&mut b, room, start, 79.0, 544.0);
+
+    if frozen {
+        // Placed after the kid start so its Room Start sees the kid the start created; its
+        // script runs at Room Start, where the loader would add the event from the script's
+        // `room_start` function.
+        let freezer = kind(&mut b, "freezer", Builtin::Scripted, &[], small);
+        b.def_mut().kinds[freezer.0 as usize].script = Some(ScriptId(0));
+        place(&mut b, room, freezer, 0.0, 0.0);
+    }
 
     if save {
         let save = kind(
@@ -256,7 +287,7 @@ fn build(id: &str, save: bool, overlap: bool, sound: bool, rng: bool) -> GameDef
         place(&mut b, room, emitter, 200.0, 400.0);
     }
 
-    let mut physics = presets::defaults(KidFamily::A1);
+    let mut physics = presets::defaults(family);
     physics.sprites.idle = Some(kid_sprite);
     physics.sprites.running = Some(kid_sprite);
     physics.sprites.jump = Some(kid_sprite);
@@ -280,15 +311,28 @@ fn build(id: &str, save: bool, overlap: bool, sound: bool, rng: bool) -> GameDef
     assert!(bad.is_empty(), "feel fixture params: {bad:#?}");
 
     // The loader's event wiring: the kid's set comes from its physics profile, every other
-    // built-in's from `builtins::event_set`.
+    // built-in's from `builtins::event_set`. A scripted kind's events would come from its
+    // functions at load, so the freezer's Room Start is set here.
     for k in &mut b.def_mut().kinds {
         k.events = if k.base == Builtin::Kid {
             kid::event_set(&physics)
         } else {
             builtins::event_set(k.base, k)
         };
+        if k.base == Builtin::Scripted {
+            k.events = EventSet {
+                room_start: true,
+                ..EventSet::default()
+            };
+        }
     }
     let mut def = b.build().expect("feel fixture builds");
+    if frozen {
+        def.scripts = vec![ScriptDef {
+            name: "freezer.rhai".into(),
+            source: "fn room_start() {\n    for k in instances(\"kid\") { k.frozen = true; }\n}".into(),
+        }];
+    }
     if sound {
         def.sounds = vec![SoundDef {
             name: "track".into(),
