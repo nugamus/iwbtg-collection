@@ -39,6 +39,8 @@ pub struct State {
     /// The settings overlay's search text; `Some("")` opens it.
     pub settings: Option<String>,
     pub calibrate: bool,
+    /// The settings' HUD editor open over the overlay.
+    pub hud_editor: bool,
     pub results: Option<crate::results::Scenario>,
     pub pause: Option<crate::pause::Item>,
     pub loading: bool,

@@ -12,12 +12,12 @@ pub const RADIUS: f32 = 10.0;
 #[allow(dead_code, reason = "used by the headless scene audit (#1834)")]
 pub const MIN_TARGET: f32 = 24.0;
 
-/// Near-black ground behind everything.
-pub const GROUND: Color = Color::srgb_u8(0x0b, 0x0d, 0x14);
+/// The dark ground behind everything: lighter than the mockups' `#0b0d14` (the UI read too dark).
+pub const GROUND: Color = Color::srgb_u8(0x13, 0x16, 0x21);
 /// Main text.
 pub const INK: Color = Color::srgb_u8(0xf3, 0xf4, 0xf8);
 /// Labels and secondary text.
-pub const MUTED: Color = Color::srgb_u8(0xa2, 0xa8, 0xbc);
+pub const MUTED: Color = Color::srgb_u8(0xb0, 0xb6, 0xc9);
 /// Secondary text over art: the creator on a game panel (`#dfe2ec`, `Main.dc.html`).
 pub const ON_ART: Color = Color::srgb_u8(0xdf, 0xe2, 0xec);
 /// Text between ink and muted (deaths, small units).
@@ -43,8 +43,9 @@ pub const ON_RANKED: Color = Color::srgb_u8(0x0b, 0x1a, 0x2a);
 /// Text on the Unranked pill.
 pub const ON_AMBER: Color = Color::srgb_u8(0x2a, 0x1d, 0x05);
 
-/// Dark glass under controls over art: `rgba(12,14,22,.72)`, as [`dark`]`(.., 0.72)` (#713).
-pub const GLASS: Color = Color::srgba(12.0 / 255.0, 14.0 / 255.0, 22.0 / 255.0, 0.9392);
+/// Dark glass under controls over art: `rgba(22,25,37,.72)`, as [`dark`]`(.., 0.72)` (#713; a
+/// lighter slate than the mockups' `rgba(12,14,22)`).
+pub const GLASS: Color = Color::srgba(22.0 / 255.0, 25.0 / 255.0, 37.0 / 255.0, 0.9392);
 /// What white glass usually sits on: the blurred backdrop art under its dim (#692), measured from
 /// the screenshots (the demo art at the gameplay dim is about `#18204a`, the gallery art at the
 /// select dim `#110f21`). [`white`] picks its alphas against this.
@@ -67,9 +68,9 @@ pub const CHIP: Color = Color::srgba(1.0, 1.0, 1.0, 0.16);
 /// deliberate departure from the artboard for the user's batch review.
 pub const SWITCH: Color = Color::srgba(1.0, 1.0, 1.0, 0.14);
 
-/// A leaderboard row (`Leaderboard.dc.html`): `rgba(12,14,22,.62)`, as [`dark`]`(.., 0.62)` (#713).
+/// A leaderboard row (`Leaderboard.dc.html`, in the lighter slate): `rgba(22,25,37,.62)`, as [`dark`]`(.., 0.62)` (#713).
 #[allow(dead_code, reason = "other players' rows: the Global scope (#484)")]
-pub const ROW: Color = Color::srgba(12.0 / 255.0, 14.0 / 255.0, 22.0 / 255.0, 0.8811);
+pub const ROW: Color = Color::srgba(22.0 / 255.0, 25.0 / 255.0, 37.0 / 255.0, 0.8811);
 /// Your own leaderboard row: `rgba(255,255,255,.22)`, as [`white`]`(0.22)`. Kept at the
 /// artboard's value: it is a supplemental highlight, not the only cue (your row is wider, pops
 /// and carries your name and rank), and raising it to 3:1 would drop the `BEHIND` pace text on
@@ -107,12 +108,12 @@ pub const BUTTON_GLOW_BLUR: f32 = 8.0;
 /// (`rgba(14,16,24,.9)`, `.78`) and the warm right end (`rgba(40,14,22,.78)`). The alphas are
 /// the artboard's turned into Bevy's (`1 - (1 - a)^2.2`): Bevy blends in linear light, which
 /// would let the art through about twice as much (#627).
-pub const CARD: Color = Color::srgba(14.0 / 255.0, 16.0 / 255.0, 24.0 / 255.0, 0.994);
-pub const CARD_MID: Color = Color::srgba(14.0 / 255.0, 16.0 / 255.0, 24.0 / 255.0, 0.964);
+pub const CARD: Color = Color::srgba(24.0 / 255.0, 27.0 / 255.0, 40.0 / 255.0, 0.994);
+pub const CARD_MID: Color = Color::srgba(24.0 / 255.0, 27.0 / 255.0, 40.0 / 255.0, 0.964);
 pub const CARD_WARM: Color = Color::srgba(40.0 / 255.0, 14.0 / 255.0, 22.0 / 255.0, 0.964);
 /// The card's colour with no glass: for a shape that floats over other UI (a notice), where even
 /// `CARD`'s 0.6 % lets white text under it show (#664). Glass is for shapes over art.
-pub const CARD_SOLID: Color = Color::srgb_u8(14, 16, 24);
+pub const CARD_SOLID: Color = Color::srgb_u8(24, 27, 40);
 /// The card's avatar gradient, top left to bottom right (`hsl(352 62% 52%)`, `hsl(330 55% 30%)`).
 pub const AVATAR_FROM: Color = Color::hsl(352.0, 0.62, 0.52);
 pub const AVATAR_TO: Color = Color::hsl(330.0, 0.55, 0.30);
@@ -125,10 +126,11 @@ pub const ACCENT_LIGHT: Color = Color::srgb_u8(0xff, 0xb3, 0xbd);
 pub const NOTCH: Color = Color::srgba(8.0 / 255.0, 9.0 / 255.0, 14.0 / 255.0, 0.828);
 
 /// The mod select sheet (`ModSelect.dc.html`): the dim over game select (`rgba(5,6,10,.55)`), the
-/// sheet's glass from top (`rgba(14,16,24,.94)`) to bottom (`rgba(8,9,14,.99)`), as [`dark`].
-pub const SHEET_DIM: Color = Color::srgba(5.0 / 255.0, 6.0 / 255.0, 10.0 / 255.0, 0.8274);
-pub const SHEET_TOP: Color = Color::srgba(14.0 / 255.0, 16.0 / 255.0, 24.0 / 255.0, 0.9979);
-pub const SHEET_BOTTOM: Color = Color::srgba(8.0 / 255.0, 9.0 / 255.0, 14.0 / 255.0, 1.0);
+/// sheet's glass from top to bottom, as [`dark`]: lighter than the artboard's (`.55` dim,
+/// `rgba(14,16,24)` to `rgba(8,9,14)`), so the screen under it and the sheet read less black.
+pub const SHEET_DIM: Color = Color::srgba(5.0 / 255.0, 6.0 / 255.0, 10.0 / 255.0, 0.7207);
+pub const SHEET_TOP: Color = Color::srgba(26.0 / 255.0, 29.0 / 255.0, 43.0 / 255.0, 0.9979);
+pub const SHEET_BOTTOM: Color = Color::srgba(19.0 / 255.0, 21.0 / 255.0, 32.0 / 255.0, 1.0);
 /// The mod select columns' colours: Challenge red, Visual blue (the Ranked pill's), Practice amber.
 pub const MOD_CHALLENGE: Color = Color::srgb_u8(0xff, 0x60, 0x70);
 pub const MOD_VISUAL: Color = RANKED;
@@ -275,7 +277,7 @@ mod tests {
 
     #[test]
     fn tokens_match_the_mockup_hex() {
-        assert_eq!(GROUND.to_srgba().to_hex(), "#0B0D14");
+        assert_eq!(GROUND.to_srgba().to_hex(), "#131621");
         assert_eq!(ACCENT.to_srgba().to_hex(), "#FF3D55");
         assert_eq!(STAR_RAMP[5].1.to_srgba().to_hex(), "#FF6070");
         assert_eq!(HEAT.to_srgba().to_hex(), "#FF5E4D");
@@ -337,7 +339,7 @@ mod tests {
 
     #[test]
     fn dark_glass_holds_the_dark_alpha() {
-        for (token, a) in [(GLASS, 0.72), (ROW, 0.62), (SHEET_DIM, 0.55), (SHEET_TOP, 0.94)] {
+        for (token, a) in [(GLASS, 0.72), (ROW, 0.62), (SHEET_DIM, 0.44), (SHEET_TOP, 0.94)] {
             let want = dark(token, a).alpha();
             assert!(
                 (token.alpha() - want).abs() < 0.0005,

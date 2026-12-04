@@ -1,0 +1,17 @@
+# The window size field opens a dropdown over the rows below it: a tab per shape and the sizes
+# of the picked one. Escape closes the dropdown first, the settings stay open.
+scene = "settings.overlay"
+sizes = ["1920x1080"]
+steps = [
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "ArrowDown" },
+  { press = "Enter" },
+  { expect = { text = "16:9" } },
+  { expect = { text = "✓" } },
+  { press = "Escape" },
+  { expect = { no_text = "✓" } },
+  { expect = { text = "Language" } },
+]

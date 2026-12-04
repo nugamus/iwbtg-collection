@@ -29,7 +29,6 @@
 //! (docs/ARCHITECTURE.md, Pause menu).
 
 mod blur;
-mod options;
 mod page;
 
 use bevy::audio::AudioSink;
@@ -72,7 +71,7 @@ pub enum Item {
     RestartRun,
     /// Time Attack: an unranked practice run from here (m5 D13, #1655).
     Practice,
-    /// The Options view (`options.rs`, m5 D15).
+    /// Opens the settings overlay on the right, beside the page (`settings_screen`).
     Options,
     Quit,
 }
@@ -207,12 +206,6 @@ pub struct Menu {
     hold: Option<Hold>,
     /// The run is older than [`HOLD_AFTER_SECONDS`]: destructive items need a hold.
     long: bool,
-    /// The Options view shows in the run card's place (`options.rs`).
-    pub options: bool,
-    /// The Options view's focused row.
-    pub opt: options::Opt,
-    /// A change to an option asked for this frame, done by [`act`].
-    adjust: Option<options::Adjust>,
 }
 
 /// A destructive item waiting for its hold: what picked it and how long it has been held.
@@ -237,6 +230,12 @@ pub const HOLD_AFTER_SECONDS: f64 = 60.0;
 /// Whether the run screen is the pause menu.
 fn is_open(screen: Option<&State<RunScreen>>) -> bool {
     screen.is_some_and(|s| *s.get() == RunScreen::Paused)
+}
+
+/// Whether the settings overlay (opened by Options) is closed: the menu's keys and pointer wait
+/// while it is open.
+fn settings_closed(o: Option<&crate::settings_screen::Overlay>) -> bool {
+    !o.is_some_and(|o| o.open)
 }
 
 impl Menu {
@@ -272,8 +271,6 @@ impl Plugin for PausePlugin {
         crate::shell::run_resource(app, move |_| Menu { preview, ..default() });
         app.add_systems(FixedUpdate, count.run_if(in_state(RunScreen::Paused)))
             .add_observer(on_activate)
-            .add_observer(options::on_activate)
-            .add_observer(options::on_track_click)
             .add_systems(
                 Update,
                 (
@@ -281,23 +278,20 @@ impl Plugin for PausePlugin {
                     // the results.
                     keys.run_if(|s: Option<Res<State<RunScreen>>>| {
                         s.is_some_and(|s| matches!(s.get(), RunScreen::Playing | RunScreen::Paused))
-                    })
-                    // The settings overlay over it takes the keys first (#1929).
-                    .run_if(crate::settings_screen::closed),
+                    }),
                     mouse,
-                    options::hover,
                     hold,
                     act,
                     hold_audio,
                     publish,
                     draw.after(crate::screen::apply),
                     looks,
-                    options::looks,
                     blur::follow,
                 )
                     .chain()
                     .in_set(crate::shell::InRun),
-            );
+            )
+            .add_systems(PostUpdate, over_pause.before(bevy::ui::UiSystems::Prepare));
     }
 }
 
@@ -375,6 +369,7 @@ fn pad_command(bindings: &Bindings, input: PadInput) -> Option<PadCommand> {
 
 /// Escape or Start opens (`RunScreen::Paused`) and closes; while open the arrows (D-pad, stick)
 /// move and the pick keys (A) pick.
+#[allow(clippy::too_many_arguments, reason = "the menu's inputs and the settings overlay it opens")]
 fn keys(
     keys: Res<ButtonInput<KeyCode>>,
     collector: Option<Res<Collector>>,
@@ -382,7 +377,9 @@ fn keys(
     mut menu: ResMut<Menu>,
     screen: Res<State<RunScreen>>,
     mut next: ResMut<NextState<RunScreen>>,
+    mut overlay: Option<ResMut<crate::settings_screen::Overlay>>,
     mut pad_before: Local<[bool; PadInput::ALL.len()]>,
+    mut overlay_was_open: Local<bool>,
 ) {
     // The controller inputs that went down since the last frame (the collector holds the active
     // pad's state, read before the fixed clock).
@@ -417,9 +414,6 @@ fn keys(
         if let Some(item) = opened {
             menu.classic = classic;
             menu.hold = None;
-            menu.adjust = None;
-            menu.options = item == Item::Options;
-            menu.opt = options::Opt::default();
             menu.selected = if Item::list(classic).contains(&item) {
                 item
             } else {
@@ -433,11 +427,24 @@ fn keys(
         // The hold runs its course in `hold`; other input waits.
         return;
     }
-    let collector = collector.as_deref();
-    if menu.options {
-        options_input(&mut menu, &keys, collector, &pad_pressed);
+    // The settings overlay (Options) has the keys while it is open, and on the frame it closed:
+    // the Escape that closed it never also continues the run. It reads no controller, so B and
+    // Start close it here.
+    let overlay_open = !settings_closed(overlay.as_deref());
+    let was_open = std::mem::replace(&mut *overlay_was_open, overlay_open);
+    if overlay_open {
+        if pad_pressed.iter().any(|&p| p == PAUSE_PAD || p == PadInput::East)
+            && let Some(o) = overlay.as_deref_mut()
+        {
+            o.open = false;
+            crate::settings::flush();
+        }
         return;
     }
+    if was_open {
+        return;
+    }
+    let collector = collector.as_deref();
     if let Some(c) = collector {
         for &input in &pad_pressed {
             menu.pad = true;
@@ -505,66 +512,9 @@ fn run_seconds(game: &Game) -> f64 {
     game.sim.world().tick as f64 / rate
 }
 
-/// The Options view's keys and pad: Up and Down move, Left and Right step a slider or flip a
-/// switch, Enter (A) flips a switch, Escape (B) goes back to the items, Start closes the menu.
-fn options_input(
-    menu: &mut Menu,
-    keys: &ButtonInput<KeyCode>,
-    collector: Option<&Collector>,
-    pad_pressed: &[PadInput],
-) {
-    use options::Adjust;
-    for &input in pad_pressed {
-        menu.pad = true;
-        match input {
-            PAUSE_PAD => {
-                menu.options = false;
-                menu.picked = Some(Item::Continue);
-                return;
-            }
-            PadInput::East => {
-                menu.options = false;
-                return;
-            }
-            PadInput::South => menu.adjust = Some(Adjust::Step(menu.opt, 0)),
-            PadInput::DPadUp | PadInput::StickUp => menu.opt = menu.opt.step(-1),
-            PadInput::DPadDown | PadInput::StickDown => menu.opt = menu.opt.step(1),
-            PadInput::DPadLeft | PadInput::StickLeft => menu.adjust = Some(Adjust::Step(menu.opt, -1)),
-            PadInput::DPadRight | PadInput::StickRight => menu.adjust = Some(Adjust::Step(menu.opt, 1)),
-            _ => {}
-        }
-    }
-    for &key in keys.get_just_pressed() {
-        menu.pad = false;
-        let action = bound(collector, key);
-        match (key, action) {
-            (PAUSE_KEY | KeyCode::Backspace, _) => {
-                menu.options = false;
-                return;
-            }
-            (KeyCode::Enter | KeyCode::NumpadEnter | KeyCode::Space, _)
-            | (_, Some(Action::Jump | Action::Accept)) => {
-                menu.adjust = Some(Adjust::Step(menu.opt, 0));
-            }
-            (KeyCode::ArrowUp, _) | (_, Some(Action::Up)) => menu.opt = menu.opt.step(-1),
-            (KeyCode::ArrowDown, _) | (_, Some(Action::Down)) => menu.opt = menu.opt.step(1),
-            (KeyCode::ArrowLeft, _) | (_, Some(Action::Left)) => {
-                menu.adjust = Some(Adjust::Step(menu.opt, -1))
-            }
-            (KeyCode::ArrowRight, _) | (_, Some(Action::Right)) => {
-                menu.adjust = Some(Adjust::Step(menu.opt, 1))
-            }
-            _ => {}
-        }
-    }
-}
-
-/// Picks `item`, or starts its hold when it throws a long run away. Options opens its view.
+/// Picks `item`, or starts its hold when it throws a long run away.
 fn choose(menu: &mut Menu, item: Item, source: HoldSource, long: bool) {
-    if item == Item::Options {
-        menu.options = true;
-        menu.opt = options::Opt::default();
-    } else if item.destructive() && long {
+    if item.destructive() && long {
         menu.hold = Some(Hold {
             item,
             source,
@@ -612,10 +562,10 @@ fn mouse(
     rows: Query<(&Row, &Hovered)>,
     buttons: Option<Res<ButtonInput<MouseButton>>>,
     screen: Option<Res<State<RunScreen>>>,
+    overlay: Option<Res<crate::settings_screen::Overlay>>,
     mut menu: ResMut<Menu>,
 ) {
-    // The Options view has the pointer; the items still take clicks (`on_activate`).
-    if !is_open(screen.as_deref()) || menu.options {
+    if !is_open(screen.as_deref()) || !settings_closed(overlay.as_deref()) {
         return;
     }
     let pressed = buttons
@@ -646,20 +596,17 @@ fn on_activate(
     screen: Option<Res<State<RunScreen>>>,
     // Run-only: absent on game select, whose clicks this global observer also sees (#1467).
     menu: Option<ResMut<Menu>>,
+    overlay: Option<Res<crate::settings_screen::Overlay>>,
 ) {
     if let Some(mut menu) = menu
         && let Ok(row) = rows.get(activate.entity)
         && is_open(screen.as_deref())
+        && settings_closed(overlay.as_deref())
         && menu.hold.is_none()
     {
         menu.selected = row.0;
         menu.pad = false;
-        if row.0 == Item::Options {
-            if !menu.options {
-                menu.options = true;
-                menu.opt = options::Opt::default();
-            }
-        } else if !(row.0.destructive() && menu.long) {
+        if !(row.0.destructive() && menu.long) {
             // A long run's destructive item is held, not clicked (`mouse` starts that hold).
             menu.picked = Some(row.0);
         }
@@ -669,13 +616,21 @@ fn on_activate(
 /// Does what was picked. Every item closes the menu (back to `RunScreen::Playing`); the key edges
 /// collected while it was open are dropped, so a key pressed in the menu never reaches the game.
 fn act(world: &mut World) {
-    if let Some(adjust) = world.resource_mut::<Menu>().adjust.take() {
-        options::apply(world, adjust);
-    }
     let Some(item) = world.resource_mut::<Menu>().picked.take() else {
         return;
     };
-    world.resource_mut::<Menu>().options = false;
+    // Options keeps the menu open: the settings overlay opens on the right, over the page.
+    if item == Item::Options {
+        if let Some(mut o) = world.get_resource_mut::<crate::settings_screen::Overlay>() {
+            o.show_right();
+        }
+        // The Enter that picked Options is spent: the overlay's keys must not also take it
+        // (it would flip the first row's setting).
+        if let Some(mut keys) = world.get_resource_mut::<ButtonInput<KeyCode>>() {
+            keys.clear();
+        }
+        return;
+    }
     crate::shell::go(world, RunScreen::Playing);
     if let Some(mut c) = world.get_resource_mut::<Collector>() {
         c.take_frame();
@@ -810,12 +765,33 @@ struct Root {
     board: page::Board,
     pad: bool,
     selected_list: bool,
+    /// The language it was built in: a switch in the settings rebuilds it.
+    language: crate::settings::Language,
 }
 
 /// The camera the page draws on: UI only, over the HUD's (#1835). The page carries a
 /// `UiTargetCamera` to it, so it lays out at the window's size even when no HUD is present.
 #[derive(Component)]
 struct PauseCamera;
+
+/// A layer opened over the pause page (the settings overlay, its HUD editor and calibration): it
+/// draws on the page's camera, else the page would cover it.
+#[derive(Component, Default)]
+pub(crate) struct OverPause;
+
+/// Puts each new [`OverPause`] layer on the page's camera while one exists.
+fn over_pause(
+    layers: Query<Entity, Added<OverPause>>,
+    camera: Query<Entity, With<PauseCamera>>,
+    mut commands: Commands,
+) {
+    let Some(camera) = camera.iter().next() else {
+        return;
+    };
+    for e in &layers {
+        commands.entity(e).insert(UiTargetCamera(camera));
+    }
+}
 
 /// What the card shows, from the run (read once when the menu opens).
 /// The pause card's route line in Time Attack (#1656): the map's segments against the PB,
@@ -1062,6 +1038,28 @@ fn card(world: &mut World) -> page::Card {
             controls.push((g, locale::text(key).to_owned(), false));
         }
     }
+    // The key this game saves with (#1738): kaenbyou holds S, eat-the-lemon presses Z only, most
+    // take either; a touch or autosave needs no key.
+    {
+        use crate::save_hint::Touch;
+        let touch = crate::save_hint::ways(def).touch;
+        let (skip, shoot) = (glyph(Action::Skip), glyph(Action::Shoot));
+        let save = if touch.contains(&Touch::SkipHeld) {
+            skip.map(|g| (g, "pause_control_save_hold"))
+        } else if touch.contains(&Touch::Press) {
+            match (skip, shoot) {
+                (Some(s), Some(z)) => Some((format!("{s} / {z}"), "pause_control_save")),
+                (s, z) => s.or(z).map(|g| (g, "pause_control_save")),
+            }
+        } else if touch.contains(&Touch::ShootPress) {
+            shoot.map(|g| (g, "pause_control_save"))
+        } else {
+            None
+        };
+        if let Some((g, key)) = save {
+            controls.push((g, locale::text(key).to_owned(), false));
+        }
+    }
     for (i, label) in extras.iter().enumerate() {
         let Some(label) = label else {
             continue;
@@ -1169,10 +1167,10 @@ fn draw(world: &mut World) {
         .iter(world)
         .next()
         .map(|w| w.size());
-    let roots: Vec<(Entity, page::Board, bool, bool)> = world
+    let roots: Vec<(Entity, page::Board, bool, bool, crate::settings::Language)> = world
         .query::<(Entity, &Root)>()
         .iter(world)
-        .map(|(e, r)| (e, r.board, r.pad, r.selected_list))
+        .map(|(e, r)| (e, r.board, r.pad, r.selected_list, r.language))
         .collect();
     let Some(win) = window.filter(|w| w.x >= 1.0 && w.y >= 1.0) else {
         return;
@@ -1200,8 +1198,9 @@ fn draw(world: &mut World) {
         (m.pad, m.classic)
     };
     let mut current = false;
-    for (e, b, p, c) in roots {
-        if b == board && p == pad && c == classic {
+    let language = crate::locale::language();
+    for (e, b, p, c, l) in roots {
+        if b == board && p == pad && c == classic && l == language {
             current = true;
         } else {
             world.entity_mut(e).despawn();
@@ -1213,9 +1212,8 @@ fn draw(world: &mut World) {
     let card = card(world);
     let status = status(world);
     let fruit = world.resource::<Fruit>().0.clone();
-    let values = options::Values::read(world);
     let menu = world.resource::<Menu>();
-    let page = page::page(board, menu, &card, status, fruit, pad, values);
+    let page = page::page(board, menu, &card, status, fruit, pad);
     // The page's own camera (#1835): the HUD's camera is the default UI camera in a run, but the
     // page must lay out without a HUD too. Above the HUD's (order 10), below the notices (30).
     let camera = match world
@@ -1251,14 +1249,15 @@ fn draw(world: &mut World) {
             align_items: AlignItems::Center,
             ..default()
         },
-        // The game at half brightness behind the page's gradient (blurred under it: `blur`).
-        BackgroundColor(crate::ui::tokens::black(0.5)),
+        // The game a little darker behind the page's gradient (lightly blurred under it: `blur`).
+        BackgroundColor(crate::ui::tokens::black(0.25)),
         GlobalZIndex(20),
         UiTargetCamera(camera),
         Root {
             board,
             pad,
             selected_list: classic,
+            language,
         },
         crate::shell::RUN_ONLY,
         children![page],
@@ -1341,6 +1340,11 @@ fn looks(
         let want = Val::Percent(pct);
         if node.width != want {
             node.width = want;
+        }
+        // An empty fill is not drawn: its sheared edge would still show as a sliver.
+        let display = if pct > 0.0 { Display::Flex } else { Display::None };
+        if node.display != display {
+            node.display = display;
         }
     }
     if !menu.classic {
@@ -1844,80 +1848,47 @@ mod tests {
         );
     }
 
-    /// Options opens its view in place (#1654): the arrows move and step there, Escape goes back
-    /// to the items and the menu stays open; showing the view respawns nothing.
+    /// Options opens the settings overlay on the right and keeps the menu open; while the overlay
+    /// is open the menu takes no keys, and the Escape that closes it never continues the run.
     #[test]
-    fn options_opens_its_view_and_escape_goes_back() {
+    fn options_opens_the_settings_on_the_right_and_escape_closes_only_them() {
         use bevy::ecs::system::RunSystemOnce;
-        use bevy::window::{PrimaryWindow, WindowResolution};
-        use options::{Adjust, Opt};
+        use crate::settings_screen::Overlay;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
         let mut world = crate::view::test_world(&pkg);
         world.init_resource::<ButtonInput<KeyCode>>();
-        world.init_resource::<UiScale>();
         world.init_resource::<Menu>();
-        world.insert_resource(Fruit(Handle::default()));
-        world.spawn((
-            Window {
-                resolution: WindowResolution::new(1920, 1080),
-                ..default()
-            },
-            PrimaryWindow,
-        ));
+        world.init_resource::<Overlay>();
         on_screen(&mut world, RunScreen::Paused);
-        world.run_system_once(draw).unwrap();
-        let built = crate::ui::latency::node_set(&mut world);
         let mut system = IntoSystem::into_system(keys);
         system.initialize(&mut world);
-        let mut press = |world: &mut World, key: KeyCode| {
+        let mut press = |world: &mut World, key: Option<KeyCode>| {
             {
                 let mut input = world.resource_mut::<ButtonInput<KeyCode>>();
                 input.release_all();
                 input.clear();
-                input.press(key);
+                if let Some(key) = key {
+                    input.press(key);
+                }
             }
             system.run((), world).unwrap();
         };
         world.resource_mut::<Menu>().selected = Item::Options;
-        press(&mut world, KeyCode::Enter);
-        assert!(
-            world.resource::<Menu>().options,
-            "Enter on Options opens the view"
-        );
-        assert!(world.resource::<Menu>().picked.is_none(), "the menu stays open");
-        press(&mut world, KeyCode::ArrowDown);
-        assert_eq!(world.resource::<Menu>().opt, Opt::Sounds);
-        press(&mut world, KeyCode::ArrowRight);
-        assert_eq!(
-            world.resource::<Menu>().adjust,
-            Some(Adjust::Step(Opt::Sounds, 1))
-        );
-        world.resource_mut::<Menu>().adjust = None;
-        world.run_system_once(draw).unwrap();
-        world.run_system_once(options::looks).unwrap();
-        assert_eq!(
-            crate::ui::latency::node_set(&mut world),
-            built,
-            "the view shows in place"
-        );
-        let shown = |world: &mut World| {
-            world
-                .query_filtered::<&Node, With<options::Panel>>()
-                .single(world)
-                .unwrap()
-                .display
-        };
-        assert_eq!(shown(&mut world), Display::Flex);
-        press(&mut world, KeyCode::Escape);
-        assert!(!world.resource::<Menu>().options, "Escape goes back to the items");
-        assert!(
-            world.resource::<Menu>().picked.is_none(),
-            "and does not close the menu"
-        );
-        world.run_system_once(options::looks).unwrap();
-        assert_eq!(shown(&mut world), Display::None);
-        assert_eq!(screen(&world), RunScreen::Paused);
+        press(&mut world, Some(KeyCode::Enter));
+        world.run_system_once(act).unwrap();
+        let o = world.resource::<Overlay>();
+        assert!(o.open && o.right, "Enter on Options opens the settings on the right");
+        assert_eq!(screen(&world), RunScreen::Paused, "the menu stays open");
+        press(&mut world, Some(KeyCode::ArrowDown));
+        assert_eq!(world.resource::<Menu>().selected, Item::Options, "the menu takes no keys");
+        // The overlay's own keys close it on this Escape; the menu must not also continue.
+        world.resource_mut::<Overlay>().open = false;
+        press(&mut world, Some(KeyCode::Escape));
+        assert!(world.resource::<Menu>().picked.is_none(), "the closing Escape is the overlay's");
+        press(&mut world, None);
+        press(&mut world, Some(KeyCode::Escape));
+        assert_eq!(world.resource::<Menu>().picked, Some(Item::Continue), "the next one continues");
     }
 
     /// The route line reads the run's splits against the PB: green ahead, red behind, the stage

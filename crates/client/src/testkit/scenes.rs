@@ -77,6 +77,16 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_select_practice,
         ),
         (
+            "select.classic",
+            "testkit::scenes::select_classic",
+            build_select_classic,
+        ),
+        (
+            "settings.hud-editor",
+            "testkit::scenes::settings_hud_editor",
+            build_settings_hud_editor,
+        ),
+        (
             "select.mod-select",
             "testkit::scenes::select_mod_select",
             build_select_mod_select,
@@ -236,6 +246,8 @@ pub(crate) fn build_pause_continue() -> Scene {
     scene.app.add_plugins(PausePlugin {
         args: PauseArgs::default(),
     });
+    // Options opens the settings overlay over the page, as in the client.
+    crate::settings_screen::Registration::add(&mut scene.app, Default::default(), &Startup::default());
     scene
         .app
         .world_mut()
@@ -454,6 +466,30 @@ pub(crate) fn build_select_mod_select() -> Scene {
     select_scene("select.mod-select")
 }
 
+/// Game select in Classic (`select.classic`): one entry per game, its Classic numbers, Play.
+pub(crate) fn build_select_classic() -> Scene {
+    let mut scene = select_scene("select.classic");
+    scene
+        .app
+        .world_mut()
+        .insert_resource(crate::ui::mode::Mode::Classic);
+    scene
+}
+
+/// The HUD editor over the settings (`settings.hud-editor`): a run's columns around the options.
+pub(crate) fn build_settings_hud_editor() -> Scene {
+    let mut scene = build_settings_overlay();
+    scene.id = "settings.hud-editor";
+    if state("settings.hud-editor").hud_editor {
+        scene
+            .app
+            .world_mut()
+            .resource_mut::<crate::settings_screen::hud_editor::Editor>()
+            .open();
+    }
+    scene
+}
+
 fn select_scene(id: &'static str) -> Scene {
     let state = state(id);
     init();
@@ -589,7 +625,7 @@ pub(crate) fn build_overlay_debug() -> Scene {
 }
 
 /// Applies the manifest's declared overlaps for this scene (the one source of truth).
-fn checked(mut scene: Scene) -> Scene {
+pub(super) fn checked(mut scene: Scene) -> Scene {
     let text = include_str!("../../ui-scenes.toml");
     if let Ok(doc) = text.parse::<toml::Table>()
         && let Some(scenes) = doc.get("scenes").and_then(|v| v.as_array())
@@ -690,6 +726,16 @@ mod tests {
     #[test]
     fn select_practice() {
         checked(build_select_practice()).finish();
+    }
+
+    #[test]
+    fn select_classic() {
+        checked(build_select_classic()).finish();
+    }
+
+    #[test]
+    fn settings_hud_editor() {
+        checked(build_settings_hud_editor()).finish();
     }
 
     #[test]
