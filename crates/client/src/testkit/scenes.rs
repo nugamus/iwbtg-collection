@@ -119,8 +119,14 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
     ]
 }
 
-/// The main menu (`shell.menu`): the real menu over an empty library.
+/// The main menu (`shell.menu`): the real menu over an empty library, with the settings overlay
+/// its Settings button opens.
 pub(crate) fn build_shell_menu() -> Scene {
+    shell_menu(Default::default())
+}
+
+/// The menu scene with its settings overlay, opened at `settings` (closed when `None`).
+fn shell_menu(settings: crate::settings_screen::SettingsScreenArgs) -> Scene {
     init();
     let state = state("shell.menu");
     let mut scene = Scene::empty(WINDOW);
@@ -134,6 +140,7 @@ pub(crate) fn build_shell_menu() -> Scene {
         },
         crate::shell::menu::MenuPlugin { preview: state.menu },
     ));
+    crate::settings_screen::Registration::add(&mut scene.app, settings, &Startup::default());
     scene
 }
 
@@ -162,14 +169,13 @@ pub(crate) fn build_select_time_attack() -> Scene {
 
 /// The settings overlay (`settings.overlay`) over the real main menu host.
 pub(crate) fn build_settings_overlay() -> Scene {
-    let mut scene = build_shell_menu();
-    scene.id = "settings.overlay";
-    scene.min_nodes = 200;
     let args = crate::settings_screen::SettingsScreenArgs {
         settings_preview: state("settings.overlay").settings,
         ..default()
     };
-    crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
+    let mut scene = shell_menu(args);
+    scene.id = "settings.overlay";
+    scene.min_nodes = 200;
     scene
 }
 

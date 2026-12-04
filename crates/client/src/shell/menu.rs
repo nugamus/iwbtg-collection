@@ -4,16 +4,16 @@
 //!
 //! Three levels, after osu!'s button system in our look. **Initial:** the delicious fruit alone in
 //! the middle and "Press any key". Any key or a click opens **Top**: the fruit slides left and
-//! shrinks while the band of buttons opens to its right: Play, Browse, Replays, Settings, Exit.
-//! **Play** swaps the band for the modes: Back, Time Attack, Classic and Race (later). The mode is
+//! shrinks while the band of buttons opens to its right: Play, Settings, Exit.
+//! **Play** swaps the band for the modes: Back, Time Attack, Classic. The mode is
 //! picked here, once (docs/decisions/0006-product.md, Two ways to play each game); focusing a mode sets
 //! [`Mode`], so the toolbar and the accent follow, and choosing it opens that mode's screen.
 //! Hover or focus widens a button 1.5x and fills it with its own colour. Escape steps back a
 //! level; at the top it exits.
 //!
-//! What is not built yet stays visible and does nothing: Browse (#50), Replays and Settings (#53)
-//! open with their screens, Race is marked Later. Time Attack opens game select, Classic the
-//! shelf (m5 A4, `shelf.rs`).
+//! Every button does something: Settings opens the settings overlay, Time Attack opens game
+//! select, Classic the shelf (m5 A4, `shelf.rs`). Browse, Replays and Race come back with their
+//! screens (#50, C13, phase F).
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::input_focus::InputFocus;
@@ -82,9 +82,9 @@ pub enum Level {
     /// The fruit alone, "Press any key" (B6).
     #[default]
     Initial,
-    /// Play, Browse, Replays, Settings, Exit (B7).
+    /// Play, Settings, Exit (B7).
     Top,
-    /// Back, Time Attack, Classic, Race (A1, A2).
+    /// Back, Time Attack, Classic (A1, A2).
     Play,
 }
 
@@ -107,56 +107,41 @@ pub struct MainMenu {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Action {
     Play,
-    Browse,
-    Replays,
     Settings,
     Exit,
     Back,
     Mode(Mode),
-    Race,
 }
 
 impl Action {
     fn label(self) -> &'static str {
         match self {
             Action::Play => crate::locale::text("menu_play"),
-            Action::Browse => crate::locale::text("menu_browse"),
-            Action::Replays => crate::locale::text("menu_replays"),
             Action::Settings => crate::locale::text("menu_settings"),
             Action::Exit => crate::locale::text("menu_exit"),
             Action::Back => crate::locale::text("menu_back"),
             Action::Mode(m) => m.label(),
-            Action::Race => crate::locale::text("menu_race"),
         }
     }
 
     fn icon(self) -> Icon {
         match self {
             Action::Play => Icon::MenuPlay,
-            Action::Browse => Icon::MenuBrowse,
-            Action::Replays => Icon::MenuReplays,
             Action::Settings => Icon::MenuSettings,
             Action::Exit => Icon::MenuExit,
             Action::Back => Icon::MenuBack,
             Action::Mode(Mode::TimeAttack) => Icon::MenuTimeAttack,
             Action::Mode(Mode::Classic) => Icon::MenuClassic,
-            Action::Race => Icon::MenuRace,
         }
     }
 
-    /// The line under the label: what the mode is for, or that Race comes later.
+    /// The line under the label: what the mode is for.
     fn sub(self) -> Option<&'static str> {
         match self {
             Action::Mode(Mode::TimeAttack) => Some(crate::locale::text("menu_sub_time_attack")),
             Action::Mode(Mode::Classic) => Some(crate::locale::text("menu_sub_classic")),
-            Action::Race => Some(crate::locale::text("menu_later")),
             _ => None,
         }
-    }
-
-    /// Race is not built: it shows faded and takes no focus.
-    fn usable(self) -> bool {
-        self != Action::Race
     }
 
     /// The width at rest, and focused or hovered.
@@ -181,7 +166,6 @@ impl Action {
                 m.accent(),
             ),
             Action::Back => (tokens::white(0.08), tokens::white(0.18)),
-            Action::Race => (tokens::white(0.06), tokens::white(0.06)),
             _ => (tokens::white(0.1), tokens::white(0.18)),
         }
     }
@@ -200,18 +184,11 @@ impl Action {
 pub fn buttons(level: Level) -> &'static [Action] {
     match level {
         Level::Initial => &[],
-        Level::Top => &[
-            Action::Play,
-            Action::Browse,
-            Action::Replays,
-            Action::Settings,
-            Action::Exit,
-        ],
+        Level::Top => &[Action::Play, Action::Settings, Action::Exit],
         Level::Play => &[
             Action::Back,
             Action::Mode(Mode::TimeAttack),
             Action::Mode(Mode::Classic),
-            Action::Race,
         ],
     }
 }
@@ -698,11 +675,7 @@ fn row(level: Level, focus: usize, grow: bool) -> impl Bundle {
 
 fn band_button(index: usize, action: Action, focused: bool, grow: bool) -> impl Bundle {
     let (rest_w, focus_w) = action.widths();
-    let w = if focused && action.usable() {
-        focus_w
-    } else {
-        rest_w
-    };
+    let w = if focused { focus_w } else { rest_w };
     let width = if grow {
         Tween::<Width>::new(0.0, w, GROW_SECONDS, Ease::OutExpo)
     } else {
@@ -720,7 +693,6 @@ fn band_button(index: usize, action: Action, focused: bool, grow: bool) -> impl 
             ..default()
         },
         button_shape(action, focused),
-        UiOpacity(if action.usable() { 1.0 } else { 0.45 }),
         width,
         // The content is clipped to the box (a button growing from nothing), the shape is not:
         // its shear reaches past the box.
@@ -751,10 +723,9 @@ fn band_button(index: usize, action: Action, focused: bool, grow: bool) -> impl 
 
 fn button_shape(action: Action, focused: bool) -> Shape {
     let (rest, own) = action.fills();
-    let on = focused && action.usable();
-    let shape = Shape::fill(if on { own } else { rest });
+    let shape = Shape::fill(if focused { own } else { rest });
     match action.glow() {
-        Some(c) if on => shape.with_shadow(10.0, 30.0, tokens::over(c, 0.35, tokens::GROUND)),
+        Some(c) if focused => shape.with_shadow(10.0, 30.0, tokens::over(c, 0.35, tokens::GROUND)),
         _ => shape,
     }
 }
@@ -1088,8 +1059,8 @@ fn caption_for(level: Level, focus: usize, mode: Mode, facts: Facts) -> (&'stati
     }
 }
 
-/// The keys: any key leaves the initial level; Left and Right move the focus over the usable
-/// buttons, Enter or Space chooses, Escape steps back a level (at the top, exits).
+/// The keys: any key leaves the initial level; Left and Right move the focus over the buttons,
+/// Enter or Space chooses, Escape steps back a level (at the top, exits).
 #[allow(clippy::too_many_arguments, reason = "the screen's keys")]
 fn keys(
     keys: Res<ButtonInput<KeyCode>>,
@@ -1113,18 +1084,12 @@ fn keys(
     }
     let actions = buttons(menu.level);
     let step = |from: usize, by: isize| -> usize {
-        let n = actions.len() as isize;
-        let mut i = from as isize;
-        for _ in 0..n {
-            i += by;
-            if i < 0 || i >= n {
-                return from;
-            }
-            if actions[i as usize].usable() {
-                return i as usize;
-            }
+        let i = from as isize + by;
+        if i < 0 || i >= actions.len() as isize {
+            from
+        } else {
+            i as usize
         }
-        from
     };
     if keys.just_pressed(KeyCode::ArrowRight) {
         let f = step(menu.focus, 1);
@@ -1205,8 +1170,6 @@ fn choose(
                 }
             });
         }
-        // Their screens come with their groups (#50, replays); Race is phase 8.
-        Action::Browse | Action::Replays | Action::Race => {}
     }
 }
 
@@ -1225,21 +1188,17 @@ fn on_activate(
     let Some(action) = buttons(menu.level).get(button.0).copied() else {
         return;
     };
-    if !action.usable() {
-        return;
-    }
     choose(action, menu, mode.as_deref_mut(), &mut next, &mut commands);
 }
 
-/// Hovering a usable button focuses it.
+/// Hovering a button focuses it.
 fn hover(
     hovered: Query<(&BandButton, &Hovered), Changed<Hovered>>,
     mut menu: ResMut<MainMenu>,
     mut mode: Option<ResMut<Mode>>,
 ) {
     for (button, hovered) in &hovered {
-        let usable = buttons(menu.level).get(button.0).is_some_and(|a| a.usable());
-        if hovered.get() && usable && menu.focus != button.0 {
+        if hovered.get() && menu.focus != button.0 {
             menu.focus = button.0;
             if let (Some(Action::Mode(m)), Some(mode)) = (buttons(menu.level).get(button.0), mode.as_mut()) {
                 **mode = *m;
@@ -1287,7 +1246,7 @@ fn looks(menu: Res<MainMenu>, mut buttons_q: Query<(&BandButton, &mut Shape, &mu
             *shape = want;
         }
         let (rest, focus) = action.widths();
-        let w = if focused && action.usable() { focus } else { rest };
+        let w = if focused { focus } else { rest };
         if width.finished() || width.to > 0.0 {
             if width.finished() {
                 width.ease = Ease::OutQuint;
@@ -1429,7 +1388,8 @@ mod tests {
         );
     }
 
-    /// Focusing Classic picks Classic; Race takes no focus; choosing a mode opens its screen.
+    /// Focusing Classic picks Classic; choosing a mode opens its screen; the focus stops at the
+    /// last button.
     #[test]
     fn a_focused_mode_is_the_mode_and_choosing_it_opens_its_screen() {
         let mut app = app();
@@ -1441,7 +1401,7 @@ mod tests {
         assert_eq!(
             buttons(Level::Play)[menu(&app).focus],
             Action::Mode(Mode::Classic),
-            "Race is not built: the focus stays"
+            "the last button: the focus stays"
         );
         press(&mut app, KeyCode::Enter);
         assert_eq!(

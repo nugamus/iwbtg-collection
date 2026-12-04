@@ -57,6 +57,8 @@ pub struct Expect {
     pub no_text: Option<String>,
     /// The app screen state (`AppScreen` variant name).
     pub screen: Option<String>,
+    /// The app has asked to exit (`true`) or has not.
+    pub exit: Option<bool>,
 }
 
 pub fn parse_size(s: &str) -> Option<UVec2> {
@@ -145,6 +147,12 @@ fn step(scene: &mut Scene, step: &Step) -> Result<(), String> {
                 let got = screen_name(scene).unwrap_or_else(|| "(no AppScreen)".into());
                 if &got != want {
                     return Err(format!("screen is {got}, want {want}"));
+                }
+            }
+            if let Some(want) = e.exit {
+                let got = scene.app.should_exit().is_some();
+                if got != want {
+                    return Err(format!("exit is {got}, want {want}"));
                 }
             }
         }
