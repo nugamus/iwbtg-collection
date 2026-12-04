@@ -23,7 +23,7 @@ required = []
 "keyboard_check(ord('D'))" = "keyboard_check(extra2)"
 
 [unprobed]
-"running" = "the original player object's animation flag is not a package variable of the kid kind, so the probe reads no field"
+"running" = "the original's running flag picks the run sprite and marks a forced-run room; the port derives the sprite from the action and speed and models a forced run as the room's autorun, so the kid kind has no field to read (#1812)"
 
 [rooms]
 "room_14" = "room42"
