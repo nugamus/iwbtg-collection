@@ -701,7 +701,9 @@ fn band_button(index: usize, action: Action, focused: bool, grow: bool) -> impl 
         Button,
         Hovered::default(),
         Node {
-            width: Val::Px(w),
+            // Where its tween starts: a growing button's first frame is drawn before the tween
+            // first runs, and a full-width first frame made the new band flash (Play's flicker).
+            width: Val::Px(if grow { 0.0 } else { w }),
             height: Val::Px(BAND_H),
             flex_shrink: 0.0,
             ..default()

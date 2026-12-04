@@ -24,6 +24,10 @@ pub const MAX_NAME_CHARS: usize = 32;
 pub const MAX_BACKDROP_BLUR: u32 = 100;
 /// The backdrop blur a fresh file has, in percent (`ui::backdrop::DEFAULT_BLUR`).
 pub const DEFAULT_BACKDROP_BLUR: u32 = 60;
+/// The darkest the game's art may be dimmed around a run, in percent.
+pub const MAX_BACKGROUND_DIM: u32 = 90;
+/// The background dim a fresh file has, in percent (`ui::backdrop::dim::GAMEPLAY`).
+pub const DEFAULT_BACKGROUND_DIM: u32 = 45;
 
 /// The UI language (`language`, #196): the key of `crates/client/locales/<code>.toml`.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -89,6 +93,9 @@ pub struct Settings {
     pub ui_scale: u32,
     /// Backdrop blur in percent, 0 to [`MAX_BACKDROP_BLUR`] (`[` and `]`, later the settings slider).
     pub backdrop_blur: u32,
+    /// How dark the game's art is around a run, in percent, 0 to [`MAX_BACKGROUND_DIM`]
+    /// (`[display] background_dim`; the HUD editor's slider).
+    pub background_dim: u32,
     /// How fast the window draws (`[display] frame_limit`, #1664): the display's refresh (vsync,
     /// the default), a cap in frames per second, or none. Never the game's tick rate.
     pub frame_limit: FrameLimit,
@@ -97,7 +104,7 @@ pub struct Settings {
     /// Start the run again after every death (`[retry] auto`; `--auto-retry` overrides it for
     /// one run).
     pub auto_retry: bool,
-    /// Slow motion's speed in percent, one of `practice::SLOW_SPEEDS` (`[practice] slow_speed`,
+    /// Slow motion's speed in percent, `practice::is_slow_speed` (`[practice] slow_speed`,
     /// default 75; the mod select sheet's 75% / 50% pills write it, `--slow-speed` overrides it
     /// for one run, #904).
     pub slow_speed: u8,
@@ -207,10 +214,11 @@ impl Default for Settings {
             developer: None,
             ui_scale: 100,
             backdrop_blur: DEFAULT_BACKDROP_BLUR,
+            background_dim: DEFAULT_BACKGROUND_DIM,
             frame_limit: FrameLimit::Display,
             hud_show: HudShow::default(),
             auto_retry: false,
-            slow_speed: crate::practice::SLOW_SPEEDS[0],
+            slow_speed: crate::practice::SLOW_DEFAULT,
             results_heatmap: false,
             shake: true,
             flashes: true,
@@ -423,6 +431,12 @@ impl Settings {
                         "display.backdrop_blur {v} is outside 0 to {MAX_BACKDROP_BLUR}, using the default"
                     )),
                 },
+                ("background_dim", Value::Integer(v)) => match u32::try_from(*v) {
+                    Ok(v) if v <= MAX_BACKGROUND_DIM => self.background_dim = v,
+                    _ => w.push(format!(
+                        "display.background_dim {v} is outside 0 to {MAX_BACKGROUND_DIM}, using the default"
+                    )),
+                },
                 ("frame_limit", Value::String(t)) => match FrameLimit::parse(t) {
                     Some(l) => self.frame_limit = l,
                     None => w.push(format!(
@@ -437,7 +451,7 @@ impl Settings {
                 },
                 (
                     "fullscreen" | "exclusive" | "ratio" | "window" | "integer_scale" | "backdrop_blur"
-                    | "frame_limit",
+                    | "background_dim" | "frame_limit",
                     _,
                 ) => {
                     w.push(format!("display.{key} has the wrong type, using the default"));
@@ -493,14 +507,16 @@ impl Settings {
     }
 
     fn read_practice(&mut self, t: &Table, w: &mut Vec<String>) {
-        let speeds = crate::practice::SLOW_SPEEDS;
         for (key, value) in t {
             match (key.as_str(), value) {
                 ("slow_speed", Value::Integer(v)) => {
-                    match u8::try_from(*v).ok().filter(|v| speeds.contains(v)) {
+                    match u8::try_from(*v)
+                        .ok()
+                        .filter(|v| crate::practice::is_slow_speed(*v))
+                    {
                         Some(v) => self.slow_speed = v,
                         None => w.push(format!(
-                            "practice.slow_speed {v} is not 75 or 50, using the default"
+                            "practice.slow_speed {v} is not 50 to 95 in steps of 5, using the default"
                         )),
                     }
                 }
@@ -595,6 +611,7 @@ impl Settings {
         }
         display.insert("integer_scale".into(), self.integer_scale.into());
         display.insert("backdrop_blur".into(), i64::from(self.backdrop_blur).into());
+        display.insert("background_dim".into(), i64::from(self.background_dim).into());
         display.insert(
             "frame_limit".into(),
             match self.frame_limit {
@@ -1129,6 +1146,32 @@ frame_limit = \"fast\"
 ",
         );
         assert_eq!((s.frame_limit, w.len()), (FrameLimit::Display, 1));
+    }
+
+    #[test]
+    fn background_dim_reads_its_range_and_round_trips() {
+        let (s, w) = parse(
+            "[display]
+background_dim = 70
+",
+        );
+        assert_eq!((s.background_dim, w.len()), (70, 0));
+        let (s, w) = parse(
+            "[display]
+background_dim = 95
+",
+        );
+        assert_eq!(
+            (s.background_dim, w.len()),
+            (DEFAULT_BACKGROUND_DIM, 1),
+            "past the darkest"
+        );
+        let fresh = Settings::default();
+        assert_eq!(
+            fresh.background_dim as f32 / 100.0,
+            crate::ui::backdrop::dim::GAMEPLAY,
+            "a fresh file keeps the old dim"
+        );
     }
 
     #[test]
