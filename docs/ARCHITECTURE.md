@@ -130,8 +130,10 @@ credentials answer 404), `GET /catalog.json` and
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
 `GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
 by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
-never in the server process. A ranked online run's RNG seed comes from the server, not the client:
-the server issues it signed, single-use and bound to the account, the map and the time. A run
+never in the server process. A password needs 15 characters, or 8-14 when it is not in the
+committed breach list; 15 or more skips the check. A ranked online run's RNG seed comes from the
+server, not the client: the server issues it signed, single-use and bound to the account, the map
+and the time. A run
 carrying the client's own seed (an offline run) is held pending for review instead of ranking at
 once, and seed reuse is flagged only within one player's runs (#164, #790). A soft-deleted account
 keeps its username reserved, so nobody can pose as it, but clears its email address, so the same

@@ -42,6 +42,11 @@ device code (#55). Google and Discord sign-in is website only and never inside t
 - `GET`/`POST /auth/oidc/{provider}/password` sets an optional client password; "Skip for now"
   leaves none, and the account signs in with the device code.
 
+Passwords are Argon2id. A password needs 15 characters, or 8-14 when it is not in the committed
+breach list (`src/breached_passwords.txt`, the Probable-Wordlists v2 top 12,000); 15 or more is
+accepted without the check. A breach hit answers the same JSON `400` as the length rule and never
+echoes the password. The check is offline, so no third party receives the password or its hash.
+
 A first sign-in creates the account; a second provider with the same verified email creates a
 separate account (no automatic linking). Each provider is enabled only when its pair is set:
 `GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET`, plus

@@ -12,7 +12,7 @@ use sqlx::SqlitePool;
 
 use crate::support::{TempDir, hash_slot, hidden_csrf, pool, set_cookie};
 
-/// Exactly 15 characters: the documented floor without a breach list.
+/// Exactly 15 characters: accepted without the breach check.
 const PASSWORD: &str = "fifteen chars!!";
 
 /// Sends one request through a fresh router over `pool` and returns the raw pieces.
@@ -258,14 +258,28 @@ async fn blocked_usernames_are_rejected_on_register() {
 }
 
 #[tokio::test]
-async fn passwords_need_fifteen_characters_and_are_capped() {
+async fn passwords_of_eight_to_fourteen_are_accepted_unless_breached() {
     let (_dir, pool) = pool("passwords").await;
 
-    let (status, _) = register(&pool, "Fourteen", None, "fourteen chars").await;
-    assert_eq!(status, StatusCode::BAD_REQUEST);
+    // 8-14 characters and clean: accepted (#1475).
+    let (status, _) = register(&pool, "Clean", None, "clean-pass-42").await;
+    assert_eq!(status, StatusCode::CREATED, "a clean 8-14 password");
 
-    let (status, _) = register(&pool, "Fifteen", None, "fifteen chars!!").await;
-    assert_eq!(status, StatusCode::CREATED);
+    // A breach-list entry: the same JSON 400 shape as the length rule, never echoing the value.
+    let (status, body) = register(&pool, "Breached", None, "password123").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    assert_eq!(
+        body["error"],
+        "password is a known breached password; use 15 characters or more, or a different one"
+    );
+    assert!(!body["error"].as_str().expect("a message").contains("password123"));
+
+    // 15 or more skips the breach check entirely.
+    let (status, _) = register(&pool, "Long", None, "password123456789").await;
+    assert_eq!(status, StatusCode::CREATED, "15+ is unchanged");
+
+    let (status, _) = register(&pool, "Short", None, "seven77").await;
+    assert_eq!(status, StatusCode::BAD_REQUEST, "under 8 is refused");
 
     let (status, _) = register(&pool, "TooLong", None, &"x".repeat(1025)).await;
     assert_eq!(status, StatusCode::BAD_REQUEST);
