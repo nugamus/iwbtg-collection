@@ -126,6 +126,11 @@ impl Collector {
 
     /// A key went down.
     pub fn press(&mut self, key: u8) {
+        // Escape is the pause menu's key only (#758): it opens or closes the menu and never
+        // reaches the sim, as a raw key either.
+        if key == vk::ESCAPE {
+            return;
+        }
         self.down[usize::from(key)] = true;
         set_key(&mut self.key_pressed, key);
         self.last_key = key;
@@ -140,6 +145,9 @@ impl Collector {
 
     /// A key went up.
     pub fn release(&mut self, key: u8) {
+        if key == vk::ESCAPE {
+            return;
+        }
         self.down[usize::from(key)] = false;
         set_key(&mut self.key_released, key);
     }
