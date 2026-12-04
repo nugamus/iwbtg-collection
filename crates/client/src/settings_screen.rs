@@ -1746,8 +1746,13 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
             }
         }
         Kind::Select(value) => {
+            let rest = tokens::white(0.09);
             c.spawn((
-                crate::ui::widgets::sheared(38.0, 16.0, Shape::fill(tokens::white(0.09))),
+                Button,
+                Hovered::default(),
+                look(rest),
+                Hit::Row(i, None),
+                crate::ui::widgets::sheared(38.0, 16.0, Shape::fill(rest)),
                 children![
                     text(value, Type::barlow(15.0, 600), tokens::INK),
                     text("‹ ›", Type::barlow(15.0, 600), tokens::MUTED),
