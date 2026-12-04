@@ -633,6 +633,9 @@ pub struct MusicSync {
     length: f64,
     /// No checks before this tick.
     settle_until: f64,
+    /// A fresh voice is being started (a web restart): re-anchor when it appears, so the stall
+    /// spent skipping to the position is not read back as drift.
+    restarting: bool,
 }
 
 impl MusicSync {
@@ -646,6 +649,7 @@ impl MusicSync {
             paused: false,
             length,
             settle_until: tick + SETTLE_TICKS,
+            restarting: false,
         }
     }
 
@@ -669,16 +673,26 @@ impl MusicSync {
         self.settle_until = tick + SETTLE_TICKS;
     }
 
-    /// The tune plays again in a fresh voice from `tick`, at the loop position the caller gave
-    /// that voice: a new sink reports its position from zero, so later checks expect it there.
+    /// A fresh voice is about to play at the loop position the caller gave it (#1650).
     #[cfg_attr(
         not(all(target_arch = "wasm32", target_os = "unknown")),
         allow(dead_code, reason = "used by the browser build and a test")
     )]
-    fn restart(&mut self, tick: f64) {
+    fn restart(&mut self) {
+        self.restarting = true;
+    }
+
+    /// The fresh voice is here, reading `actual` seconds into the loop (a new sink reports from
+    /// zero): count the tune's position from here, so the stall before it started is not drift.
+    #[cfg_attr(
+        not(all(target_arch = "wasm32", target_os = "unknown")),
+        allow(dead_code, reason = "used by the browser build and a test")
+    )]
+    fn restarted(&mut self, tick: f64, actual: f64) {
         self.anchor_tick = tick;
-        self.anchor_pos = 0.0;
+        self.anchor_pos = actual;
         self.settle_until = tick + SETTLE_TICKS;
+        self.restarting = false;
     }
 
     /// The pitch changed: later time counts at the new speed.
@@ -930,7 +944,7 @@ fn follows_live_tick(viewer: Option<&crate::viewer::Viewer>) -> bool {
 }
 
 /// The settings a fresh voice needs to play a looping tune again at `to` seconds, keeping the
-/// volume and pitch the mixer last set, at `clock` times the game's speed, paused or not.
+/// volume and pitch the mixer last set, at `clock` times the game's speed.
 #[cfg_attr(
     not(all(target_arch = "wasm32", target_os = "unknown")),
     allow(dead_code, reason = "used by the browser build and a test")
@@ -941,13 +955,11 @@ fn restart_settings(
     default_volume: f32,
     clock: f32,
     to: f64,
-    paused: bool,
 ) -> PlaybackSettings {
     PlaybackSettings {
         mode: PlaybackMode::Loop,
         volume: Volume::Linear(mixer.voice_gain(voice.0, default_volume) * voice.1),
         speed: mixer.voice_speed(voice.0, 1.0) * clock,
-        paused,
         start_position: Some(Duration::from_secs_f64(to)),
         ..default()
     }
@@ -982,8 +994,8 @@ pub fn sync_music(
 ///
 /// A drifted tune restarts instead: removing the sink makes Bevy start the voice again with
 /// [`restart_settings`], whose `start_position` skips to the position while the source decodes,
-/// never waiting on the callback. The fresh sink reports its position from zero, so
-/// [`MusicSync::restart`] re-anchors it.
+/// never waiting on the callback. The fresh sink reports its position from zero, so the next
+/// check re-anchors [`MusicSync`] to it and the skip's stall does not read back as drift.
 #[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
 pub fn sync_music(
     mut commands: Commands,
@@ -1002,6 +1014,12 @@ pub fn sync_music(
     let clock = clock.map_or(1.0, |c| c.0 as f32);
     let def = game.sim.def();
     for (entity, sink, voice, mut settings, mut sync) in &mut tunes {
+        // The fresh voice shows up a frame later: anchor the sync to where it actually reads,
+        // which absorbs the time the skip spent decoding.
+        if sync.restarting {
+            sync.restarted(now_tick, sink.position().as_secs_f64());
+            continue;
+        }
         // A paused voice cannot drift; it is checked again once it plays.
         if sink.is_paused() {
             continue;
@@ -1010,8 +1028,8 @@ pub fn sync_music(
             continue;
         };
         let default_volume = start_volume(def, voice.0);
-        *settings = restart_settings(voice, &sounds.mixer, default_volume, clock, to, false);
-        sync.restart(now_tick);
+        *settings = restart_settings(voice, &sounds.mixer, default_volume, clock, to);
+        sync.restart();
         commands.entity(entity).remove::<AudioSink>();
         // The smoke check reads this line: a drifted tune was re-synced without a seek (#1650).
         info!("web music resync: restarting the tune at {to:.2}s");
@@ -1356,16 +1374,24 @@ mod tests {
         assert_eq!(m.correction(499.5, RATE, 0.0), None);
     }
 
-    /// A restarted tune plays from a fresh sink, which reports its position from zero; the sync
-    /// expects it there and leaves it to settle (#1650).
+    /// A restarted tune is re-anchored when its fresh sink appears, which reports its position
+    /// from zero; the decode stall before it started is not counted as drift (#1650).
     #[test]
-    fn a_restarted_tune_is_expected_from_zero() {
+    fn a_restarted_tune_is_re_anchored_to_its_fresh_sink() {
         let mut m = MusicSync::new(100.0, 2.0, 1.0, 10.0);
         assert!((m.expected(400.0, RATE) - 8.0).abs() < 1e-9);
-        m.restart(400.0);
-        assert!(m.expected(400.0, RATE).abs() < 1e-9);
-        assert_eq!(m.correction(401.0, RATE, 0.0), None, "settling after the restart");
-        assert!((m.expected(450.0, RATE) - 1.0).abs() < 1e-9);
+        m.restart();
+        assert!(m.restarting);
+        // The new sink shows up one tick later, a hair into the loop.
+        m.restarted(401.0, 0.01);
+        assert!(!m.restarting);
+        assert!((m.expected(401.0, RATE) - 0.01).abs() < 1e-9);
+        assert_eq!(
+            m.correction(402.0, RATE, 0.01),
+            None,
+            "settling after the restart"
+        );
+        assert!((m.expected(451.0, RATE) - 1.01).abs() < 1e-9);
     }
 
     /// The browser's restart keeps the voice's gain and pitch and starts it at the expected
@@ -1376,15 +1402,14 @@ mod tests {
         let target = SoundTarget::Builtin(SoundId(3));
         mixer.volume.insert(target, 0.5);
         mixer.speed.insert(target, 2.0);
-        let settings = restart_settings(&Voice(target, 0.8, true), &mixer, 1.0, 0.5, 3.5, false);
+        let settings = restart_settings(&Voice(target, 0.8, true), &mixer, 1.0, 0.5, 3.5);
         assert!(matches!(settings.mode, PlaybackMode::Loop));
         assert!((settings.volume.to_linear() - 0.4).abs() < 1e-6);
         assert!((settings.speed - 1.0).abs() < 1e-6);
         assert_eq!(settings.start_position, Some(Duration::from_secs_f64(3.5)));
-        assert!(!settings.paused);
         // Without a mixer volume, the package's own volume is the fallback.
         let other = SoundTarget::Builtin(SoundId(4));
-        let kept = restart_settings(&Voice(other, 1.0, true), &mixer, 0.6, 1.0, 2.0, false);
+        let kept = restart_settings(&Voice(other, 1.0, true), &mixer, 0.6, 1.0, 2.0);
         assert!((kept.volume.to_linear() - 0.6).abs() < 1e-6);
     }
 
