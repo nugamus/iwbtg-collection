@@ -1,5 +1,5 @@
 //! `iwbtg profile <pkg> --replay <file>`: the script budget, instance count and speed of a
-//! headless run (docs/decisions/0001-script-language.md, "Step budget"; #931).
+//! headless run (docs/format/script-host.md, Scripts; #931).
 //!
 //! Prints four lines:
 //!

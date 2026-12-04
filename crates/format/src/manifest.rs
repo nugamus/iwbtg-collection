@@ -35,10 +35,11 @@ pub const FORMAT_VERSION: u32 = 1;
 pub const DEFAULT_TICK_RATE: u32 = 50;
 
 /// Default script budget per tick when `[budget].ops_per_tick` is absent
-/// (docs/decisions/0001-script-language.md, Step budget).
+/// (docs/format/script-host.md, Scripts).
 pub const DEFAULT_OPS_PER_TICK: u64 = 1_000_000;
 
-/// Hard cap on `[budget].ops_per_tick` (docs/decisions/0001-script-language.md, Step budget).
+/// Hard cap on `[budget].ops_per_tick`; a server-safety limit, not a design cap
+/// (docs/format/script-host.md, Scripts).
 pub const MAX_OPS_PER_TICK: u64 = 2_000_000;
 
 /// The parsed `game.toml`.

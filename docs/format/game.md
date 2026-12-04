@@ -182,7 +182,7 @@ Field rules:
 | `[source].permission` | yes | `granted`, `community-assumed`, `pending` or `revoked`. A `revoked` package is never loaded, built or served. |
 | `[source].permission_date`, `permission_note` | no | Audit trail. |
 | `[source].release_date` | no | The original's release, a local date. Asset origin credit and the year ([game metadata](game-metadata.md#release-date)). |
-| `[budget].ops_per_tick` | no | Default 1,000,000, hard cap 2,000,000 ([0001](../decisions/0001-script-language.md#step-budget)). |
+| `[budget].ops_per_tick` | no | Default 1,000,000, hard cap 2,000,000 ([scripts](script-host.md#scripts)). |
 | `[timing]` | yes | `start` and `end` triggers, `stages` in order (each ends at its trigger), and the ranked rules `require_stages` and unordered `required`. See [Timing triggers](#timing-triggers). |
 | `[[maps]]` | no | `id`, `name`, optional `difficulty`, `category`, `version`, optional `start`, `end`, `stages`, `require_stages`, `required` that override `[timing]`, and optional `stripped_start` that overrides `[stripped].start`. See [Maps](#maps). |
 | `[stripped]` | no | Ranked (stripped) mode: `start` (room and globals), `cut` (rooms, kinds, instances), `cutscenes` and `dialogues`. See [Stripped mode](#stripped-mode). |
