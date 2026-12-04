@@ -84,6 +84,8 @@ const UPLOAD_BUDGET_BYTES: usize = 8 << 20;
 #[derive(Resource, Default)]
 struct Drawn {
     sprites: HashMap<InstId, (Entity, u64)>,
+    /// The black rectangles of the GAMEOVERs that fade them in.
+    overlays: HashMap<InstId, (Entity, u64)>,
     stamp: u64,
 }
 
@@ -1059,6 +1061,16 @@ fn limit_frames(cap: Res<Cap>, last: Local<Option<Instant>>) {
     }
 }
 
+/// The GAMEOVER overlay's size and transform: the whole view at `z`, just under the text (rely's
+/// Draw paints the black rectangle, then the sprite).
+fn overlay_place(view: ViewRect, room: Vec2, z: f32) -> (Vec2, Transform) {
+    let centre = view.centre(room);
+    let size = Vec2::new(view.w, view.h);
+    let transform = Transform::from_xyz(centre.x, centre.y, z.next_down())
+        .with_rotation(Quat::from_rotation_z(view.angle.to_radians()));
+    (size, transform)
+}
+
 /// Makes the entities match the sim's instances: spawn, move, frame, remove. Each one's z is its
 /// place in the sim's draw order among the room's tile layers (`order`, #789).
 #[allow(
@@ -1174,6 +1186,27 @@ fn sync_instances(
             }
         };
         drawn.sprites.insert(inst.id, (entity, stamp));
+        // The GAMEOVER's darkening: a black rectangle over the whole view at its depth, just
+        // under its text (rely's Draw draws the rectangle, then the sprite).
+        let overlay = iwbtg_sim::builtins::game_over::overlay_alpha(world, inst.id).get();
+        if overlay > 0.0 {
+            let (size, transform) = overlay_place(*view, room.0, z);
+            let color = Color::srgba(0.0, 0.0, 0.0, overlay as f32);
+            let entity = match drawn.overlays.get(&inst.id).map(|(entity, _)| *entity) {
+                Some(entity) => {
+                    if let Ok((mut sprite, mut t)) = query.get_mut(entity) {
+                        sprite.custom_size = Some(size);
+                        sprite.color = color;
+                        *t = transform;
+                    }
+                    entity
+                }
+                None => commands
+                    .spawn((Sprite::from_color(color, size), transform, RUN_ONLY))
+                    .id(),
+            };
+            drawn.overlays.insert(inst.id, (entity, stamp));
+        }
     }
     if let (Some(draw), Some(clock)) = (phases.as_deref_mut(), clock) {
         draw.sync += clock.elapsed().as_secs_f64();
@@ -1186,6 +1219,13 @@ fn sync_instances(
         }
         commands.entity(*entity).despawn();
         removed += 1;
+        false
+    });
+    drawn.overlays.retain(|_, (entity, seen)| {
+        if *seen == stamp {
+            return true;
+        }
+        commands.entity(*entity).despawn();
         false
     });
     if let (Some(draw), Some(clock)) = (phases.as_deref_mut(), clock) {
@@ -1414,6 +1454,23 @@ mod tests {
             ..v
         };
         assert_eq!(v.centre(room), Vec2::new(-700.0, -50.0));
+    }
+
+    /// The GAMEOVER overlay fills the view, turns with it and sits just under the text's z.
+    #[test]
+    fn the_game_over_overlay_covers_the_view_at_its_own_depth() {
+        let room = Vec2::new(2400.0, 608.0);
+        let (size, t) = overlay_place(view(100.0, 50.0), room, 5.0);
+        assert_eq!(size, Vec2::new(800.0, 608.0));
+        assert_eq!((t.translation.x, t.translation.y), (-700.0, -50.0));
+        assert_eq!(t.translation.z, 5.0f32.next_down());
+        assert!(t.translation.z < 5.0, "under the text");
+        let turned = ViewRect {
+            angle: 12.0,
+            ..view(0.0, 0.0)
+        };
+        let (_, t) = overlay_place(turned, room, 5.0);
+        assert_eq!(t.rotation, Quat::from_rotation_z(12f32.to_radians()));
     }
 
     fn view(x: f32, y: f32) -> ViewRect {

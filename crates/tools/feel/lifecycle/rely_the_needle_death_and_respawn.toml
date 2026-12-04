@@ -37,7 +37,7 @@ kid_count = 0
 death = 1
 room = "room_1"
 "instance_number(blood_emitter)" = { exact = 1.0 }
-"instance_number(game_over)" = { exact = 1.0 }
+"instance_number(@gameover)" = { exact = 1.0 }
 
 # Nothing brings the Kid back on its own.
 [[assert]]
