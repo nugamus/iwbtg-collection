@@ -366,7 +366,13 @@ fn place(
             (false, _) => (col * 0.84, col * 0.09),
         };
         let runs = if column.left { live.generation } else { 0 };
-        let want = Built(l.density, width.round() as u32, look.clone(), runs, crate::locale::language());
+        let want = Built(
+            l.density,
+            width.round() as u32,
+            look.clone(),
+            runs,
+            crate::locale::language(),
+        );
         if built == Some(&want) {
             continue;
         }

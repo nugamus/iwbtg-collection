@@ -188,7 +188,13 @@ impl Plugin for SelectPlugin {
                             mode.as_deref().copied().unwrap_or_default()
                         )],
                     ));
-                    footer::spawn(&mut commands, camera, mods, footer::player(stats.as_deref(), classic), classic);
+                    footer::spawn(
+                        &mut commands,
+                        camera,
+                        mods,
+                        footer::player(stats.as_deref(), classic),
+                        classic,
+                    );
                     mod_sheet::spawn(
                         &mut commands,
                         camera,
@@ -233,7 +239,12 @@ impl Plugin for SelectPlugin {
                         mod_sheet::follow,
                         mod_sheet::auto_retry,
                         records,
-                        (list::looks, list::hover, list::arc.after(crate::ui::motion::Motion)).chain(),
+                        (
+                            list::looks,
+                            list::hover,
+                            list::arc.after(crate::ui::motion::Motion),
+                        )
+                            .chain(),
                         list::arrange,
                         list::settle,
                         list::dim,
@@ -557,7 +568,13 @@ fn on_click(
             && let Some(info) = lib.games.get(game.0)
         {
             // Classic has no map rows: a click on the picked game plays it.
-            play(&mut commands, info.path.clone(), map_id(info, 0), PlayMode::Original, None);
+            play(
+                &mut commands,
+                info.path.clone(),
+                map_id(info, 0),
+                PlayMode::Original,
+                None,
+            );
         }
     } else if let Ok(map) = maps.get(click.entity) {
         let picked = Selection {

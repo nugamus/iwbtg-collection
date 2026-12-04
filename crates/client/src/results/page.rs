@@ -351,7 +351,10 @@ fn hero(c: &mut ChildSpawner, s: &Summary, d: &Dims, fruit: Option<Handle<Image>
                             caps: true,
                             ..Type::barlow(d.small, 700)
                         };
-                        c.spawn((text(locale::text("results_not_pb"), not, tokens::MUTED), TextLayout::no_wrap()));
+                        c.spawn((
+                            text(locale::text("results_not_pb"), not, tokens::MUTED),
+                            TextLayout::no_wrap(),
+                        ));
                     }
                     match s.placement() {
                         Some((place, color)) => {
@@ -371,7 +374,10 @@ fn hero(c: &mut ChildSpawner, s: &Summary, d: &Dims, fruit: Option<Handle<Image>
                                     TextLayout::no_wrap(),
                                 ))
                                 .insert(LineHeight::RelativeToFont(1.0));
-                                c.spawn((text(locale::text("results_local"), label, tokens::SOFT), TextLayout::no_wrap()));
+                                c.spawn((
+                                    text(locale::text("results_local"), label, tokens::SOFT),
+                                    TextLayout::no_wrap(),
+                                ));
                             });
                         }
                         None => {
@@ -623,14 +629,24 @@ fn splits(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
             row(d.row, true),
             Some(tokens::RULE_STRONG),
             None,
-            [label(locale::text("results_sum_of_best")), None, total(s.sum_of_best), None],
+            [
+                label(locale::text("results_sum_of_best")),
+                None,
+                total(s.sum_of_best),
+                None,
+            ],
         );
         table_row(
             c,
             row(d.row, false),
             None,
             None,
-            [label(locale::text("results_possible_time_save")), None, total(s.time_save()), None],
+            [
+                label(locale::text("results_possible_time_save")),
+                None,
+                total(s.time_save()),
+                None,
+            ],
         );
         c.spawn((
             Node {
@@ -820,7 +836,11 @@ fn timeline(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
                 TextLayout::no_wrap(),
             ));
             c.spawn((
-                text(&locale::format("results_timeline_span", &[("start", &"0:00"), ("end", &end)]), small, tokens::MUTED),
+                text(
+                    &locale::format("results_timeline_span", &[("start", &"0:00"), ("end", &end)]),
+                    small,
+                    tokens::MUTED,
+                ),
                 TextLayout::no_wrap(),
             ));
         });
@@ -994,12 +1014,20 @@ fn footer(c: &mut ChildSpawner, s: &Summary, d: &Dims, saved: bool) {
     })
     .with_children(|c| {
         c.spawn((
-            button_with(ButtonKind::Secondary, h, 22.0, label(locale::text("results_back"))),
+            button_with(
+                ButtonKind::Secondary,
+                h,
+                22.0,
+                label(locale::text("results_back")),
+            ),
             Action::Back,
         ));
         if s.has_where() {
             let below = format!("{}  ↓", locale::text("results_where_title"));
-            c.spawn((button_with(ButtonKind::Secondary, h, 20.0, label(&below)), Action::Below));
+            c.spawn((
+                button_with(ButtonKind::Secondary, h, 20.0, label(&below)),
+                Action::Below,
+            ));
         }
         c.spawn(Node {
             flex_grow: 1.0,
@@ -1013,11 +1041,19 @@ fn footer(c: &mut ChildSpawner, s: &Summary, d: &Dims, saved: bool) {
             },
             children![
                 (
-                    text(locale::text("results_retry"), Type::barlow(d.button_text, 700), tokens::INK),
+                    text(
+                        locale::text("results_retry"),
+                        Type::barlow(d.button_text, 700),
+                        tokens::INK
+                    ),
                     TextLayout::no_wrap()
                 ),
                 (
-                    text(&locale::format("results_hold_key", &[("key", &"R")]), Type::barlow(12.0, 600), tokens::INK.with_alpha(0.8)),
+                    text(
+                        &locale::format("results_hold_key", &[("key", &"R")]),
+                        Type::barlow(12.0, 600),
+                        tokens::INK.with_alpha(0.8)
+                    ),
                     TextLayout::no_wrap()
                 ),
             ],
@@ -1025,7 +1061,12 @@ fn footer(c: &mut ChildSpawner, s: &Summary, d: &Dims, saved: bool) {
         c.spawn((button_with(ButtonKind::Primary, h, 22.0, retry), Action::Retry));
         if s.replay.is_some() {
             c.spawn((
-                button_with(ButtonKind::Secondary, h, 20.0, label(locale::text("results_watch_replay"))),
+                button_with(
+                    ButtonKind::Secondary,
+                    h,
+                    20.0,
+                    label(locale::text("results_watch_replay")),
+                ),
                 Action::WatchReplay,
             ));
         } else {
@@ -1043,7 +1084,12 @@ fn footer(c: &mut ChildSpawner, s: &Summary, d: &Dims, saved: bool) {
         };
         c.spawn((Node::default(), slot, crate::ui::live::Live(saved)))
             .with_children(|c| save_button(c, slot, saved));
-        c.spawn(button_off(ButtonKind::Secondary, h, 20.0, label(locale::text("results_upload_replay"))));
+        c.spawn(button_off(
+            ButtonKind::Secondary,
+            h,
+            20.0,
+            label(locale::text("results_upload_replay")),
+        ));
     });
 }
 
@@ -1061,14 +1107,21 @@ pub struct SaveSlot {
 pub fn save_button(c: &mut ChildSpawner, slot: SaveSlot, saved: bool) {
     let label = (
         text(
-            locale::text(if saved { "results_replay_saved" } else { "results_save_replay" }),
+            locale::text(if saved {
+                "results_replay_saved"
+            } else {
+                "results_save_replay"
+            }),
             Type::barlow(slot.text, 600),
             tokens::INK,
         ),
         TextLayout::no_wrap(),
     );
     if slot.replay && !saved {
-        c.spawn((button_with(ButtonKind::Secondary, slot.height, 20.0, label), Action::SaveReplay));
+        c.spawn((
+            button_with(ButtonKind::Secondary, slot.height, 20.0, label),
+            Action::SaveReplay,
+        ));
     } else {
         c.spawn(button_off(ButtonKind::Secondary, slot.height, 20.0, label));
     }

@@ -13,7 +13,7 @@ use iwbtg_sim::draw::{Draw, SpriteDraw, TextDraw};
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::script::ScriptOutput;
 
-use crate::shell::{run_resource, RUN_ONLY};
+use crate::shell::{RUN_ONLY, run_resource};
 use crate::view::{Game, RoomSize, SimTick, Textures, place_sprite};
 
 /// Over the world band's instances (its top is 990), under the foreground layers (995) and the
@@ -41,10 +41,7 @@ impl crate::registration::ClientModule for Registration {
 impl Plugin for ScriptDrawPlugin {
     fn build(&self, app: &mut App) {
         run_resource(app, |_| Drawn::default());
-        app.add_systems(
-            FixedUpdate,
-            show.after(crate::view::tick).in_set(SimTick),
-        );
+        app.add_systems(FixedUpdate, show.after(crate::view::tick).in_set(SimTick));
     }
 }
 

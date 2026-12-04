@@ -7,7 +7,7 @@ use iwbtg_sim::def::physics::{
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{
     Builtin, ClassMask, EngineKind, GameDef, KidFamily, KindDef, KindId, PhysicsProfile, RoomDef, RoomId,
-    VarId, room::RoomRole,
+    SoundDef, SoundId, SoundKind, VarId, room::RoomRole,
 };
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::input::Action;
@@ -20,12 +20,26 @@ use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::rules::tick::ClockPolicy;
 use iwbtg_sim::save::SaveSlot;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
+use iwbtg_sim::sound::{self, DllMode};
 use iwbtg_sim::world::{Flow, InstId, KindState, SpawnInit};
 use iwbtg_sim::{Ctx, World};
 
+const BGM: SoundId = SoundId(0);
+const FX: SoundId = SoundId(1);
+const DEATH: SoundId = SoundId(2);
+
 fn r(v: f64) -> Real {
     Real::new(v)
+}
+
+fn sound(name: &str, kind: SoundKind) -> SoundDef {
+    SoundDef {
+        name: name.into(),
+        kind,
+        length_ticks: 100,
+        volume: Real::ONE,
+        pan: Real::ZERO,
+    }
 }
 
 struct Kinds {
@@ -39,6 +53,11 @@ struct Kinds {
 
 fn game(with_engine_kinds: bool, tweak: impl FnOnce(&mut PhysicsProfile)) -> (GameDef, Kinds) {
     let mut b = GameDefBuilder::new("wp5a-death");
+    b.def_mut().sounds = vec![
+        sound("bgm", SoundKind::Normal),
+        sound("fx", SoundKind::Normal),
+        sound("death", SoundKind::Multimedia),
+    ];
     let inert = |name: &str, classes: ClassMask, b: &mut GameDefBuilder| {
         let mut k = KindDef::new(name, Builtin::Inert);
         k.classes = classes;
@@ -270,12 +289,34 @@ fn the_select_special_case_is_a_profile_switch() {
 }
 
 #[test]
-fn death_that_stops_the_music_is_unsupported_until_wp10() {
+fn stop_music_stops_the_room_bgm_and_effects_before_the_death_sound() {
     with_kid(
         true,
-        |p| p.death.stop_music = true,
+        |p| {
+            p.death.stop_music = true;
+            p.sounds.death = Some(DEATH);
+        },
         |ctx, kid, _| {
-            assert!(api::kill(ctx, kid, KillCause::Script).is_err());
+            sound::play(ctx, BGM, true, 0).expect("bgm");
+            sound::play(ctx, FX, true, 0).expect("fx");
+            api::kill(ctx, kid, KillCause::Script).expect("kill");
+            let playing: Vec<SoundId> = ctx.w.sound.copies.iter().map(|c| c.sound).collect();
+            assert_eq!(playing, vec![DEATH], "stop_all ran before the sound step");
+        },
+    );
+}
+
+#[test]
+fn a_profile_without_stop_music_leaves_the_sounds_playing() {
+    with_kid(
+        true,
+        |p| p.sounds.death = Some(DEATH),
+        |ctx, kid, _| {
+            sound::play(ctx, BGM, true, 0).expect("bgm");
+            sound::play(ctx, FX, true, 0).expect("fx");
+            api::kill(ctx, kid, KillCause::Script).expect("kill");
+            let playing: Vec<SoundId> = ctx.w.sound.copies.iter().map(|c| c.sound).collect();
+            assert_eq!(playing, vec![BGM, FX, DEATH], "no stop-all without the setting");
         },
     );
 }

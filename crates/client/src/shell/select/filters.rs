@@ -180,10 +180,18 @@ pub fn matches(game: &GameInfo, cleared: bool, f: &Filters, lists: &Collections)
 fn group_of(field: Field, game: &GameInfo, cleared: bool) -> Option<String> {
     match field {
         Field::Creator => Some(creator(game).to_owned()),
-        Field::Cleared => Some(if cleared { crate::locale::text("filter_cleared") } else { crate::locale::text("field_not_cleared") }.to_owned()),
-        Field::Stars => {
-            Some(stars(game).map_or_else(|| crate::locale::text("field_no_rating").to_owned(), |s| format!("★ {}", s.floor() as i32)))
-        }
+        Field::Cleared => Some(
+            if cleared {
+                crate::locale::text("filter_cleared")
+            } else {
+                crate::locale::text("field_not_cleared")
+            }
+            .to_owned(),
+        ),
+        Field::Stars => Some(stars(game).map_or_else(
+            || crate::locale::text("field_no_rating").to_owned(),
+            |s| format!("★ {}", s.floor() as i32),
+        )),
         _ => None,
     }
 }
@@ -209,12 +217,7 @@ fn by(field: Field, a: (&GameInfo, bool), b: (&GameInfo, bool)) -> Ordering {
 /// The list's rows: the games that pass, grouped (a header before each group) and sorted
 /// within, ties by title and then by package order. A field that is not ready
 /// ([`Field::ready`]) groups and sorts like `Game` and `Title`.
-pub fn rows(
-    games: &[GameInfo],
-    records: &[Records],
-    f: &Filters,
-    lists: &Collections,
-) -> Vec<Row> {
+pub fn rows(games: &[GameInfo], records: &[Records], f: &Filters, lists: &Collections) -> Vec<Row> {
     let cleared = |i: usize| records.get(i).is_some_and(|r| r.cleared);
     let group = if f.group.ready(games) {
         f.group
