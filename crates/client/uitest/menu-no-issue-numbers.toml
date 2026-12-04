@@ -1,6 +1,5 @@
 # Player-facing text never shows issue numbers or placeholders.
 scene = "shell.menu"
-xfail = "the title shows 'Working title · logo slot (#201)'"
 steps = [
   { expect = { no_text = "(#" } },
 ]
