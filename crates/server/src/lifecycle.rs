@@ -62,7 +62,7 @@ pub async fn overlay(pool: &SqlitePool, catalog: &mut Value) {
             }
         };
     for entry in files {
-        let Some(id) = entry.get("id").and_then(Value::as_str) else {
+        let Some(id) = entry.get("id").and_then(Value::as_str).map(str::to_owned) else {
             continue;
         };
         if let Some(row) = rows.iter().find(|row| row.package_id == id) {
@@ -81,7 +81,9 @@ pub async fn overlay(pool: &SqlitePool, catalog: &mut Value) {
                 entry["fidelity"] = fidelity;
             }
         }
-        if let Some((_, description, reuse_locked)) = pages.iter().find(|(package_id, _, _)| package_id == id)
+        if let Some((_, description, reuse_locked)) = pages
+            .iter()
+            .find(|(package_id, _, _)| package_id.as_str() == id.as_str())
         {
             entry["description"] = json!(description);
             entry["reuse_locked"] = json!(*reuse_locked != 0);

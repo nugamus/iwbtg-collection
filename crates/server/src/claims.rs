@@ -159,7 +159,11 @@ pub(crate) async fn edit_page(
     if !auth::csrf_matches(&headers, &form.csrf) {
         return csrf_error();
     }
-    if !approved_claimant(&state.pool, &package_id, session.account_id).await? {
+    let approved = match approved_claimant(&state.pool, &package_id, session.account_id).await {
+        Ok(approved) => approved,
+        Err(response) => return response,
+    };
+    if !approved {
         return forbidden();
     }
     let description = form.description.trim();
@@ -204,7 +208,11 @@ pub(crate) async fn approve_version(
     if !auth::csrf_matches(&headers, &form.csrf) {
         return csrf_error();
     }
-    if !approved_claimant(&state.pool, &package_id, session.account_id).await? {
+    let approved = match approved_claimant(&state.pool, &package_id, session.account_id).await {
+        Ok(approved) => approved,
+        Err(response) => return response,
+    };
+    if !approved {
         return forbidden();
     }
     let Some(entry) = catalog_entry(&state, &package_id).await else {
@@ -248,7 +256,11 @@ pub(crate) async fn takedown(
     if !auth::csrf_matches(&headers, &form.csrf) {
         return csrf_error();
     }
-    if !approved_claimant(&state.pool, &package_id, session.account_id).await? {
+    let approved = match approved_claimant(&state.pool, &package_id, session.account_id).await {
+        Ok(approved) => approved,
+        Err(response) => return response,
+    };
+    if !approved {
         return forbidden();
     }
     let reason = form
