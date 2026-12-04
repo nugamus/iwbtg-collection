@@ -486,10 +486,15 @@ These stay in the kind until the shared script library (#797) can carry the diff
 | `save.saved_position` | `xy_base100`, `xy_base256`, `xy_text2dec`, `xy_previous`, `fixed_point`, `floor_nudge` | `xy_base100` | eat-the-lemon, kaenbyou, keep-celebrating-for-xia | - | keep |
 | `save.self_destroy_alarm` | real | - | - | little-runner | move |
 | `warp.clear_rising` | bool | false | eat-the-lemon, kaenbyou | - | keep/shared |
+| `warp.gate_absent` | kind | - | eat-the-lemon, kaenbyou | - | keep |
 | `warp.gate_bosses` | list of whole numbers, 0 to 15 | - | - | - | keep |
 | `warp.gate_closed` | `hide`, `destroy` | `hide` | keep-celebrating-for-xia | - | move |
 | `warp.gate_items` | list of whole numbers, 0 to 15 | - | - | - | keep |
 | `warp.gate_need` | whole number | all listed | - | - | keep |
+| `warp.label` | text | - | eat-the-lemon, kaenbyou | - | keep |
+| `warp.label_offset_x` | real | 16 | eat-the-lemon, kaenbyou | - | keep |
+| `warp.label_offset_y` | real | -20 | eat-the-lemon, kaenbyou | - | keep |
+| `warp.label_size` | real | 12 | eat-the-lemon, kaenbyou | - | keep |
 | `warp.on_collide` | bool | true | - | - | keep |
 | `warp.room_to` | room | required | - | - | keep |
 | `warp.screen_shift` | real | 0 | - | - | keep |

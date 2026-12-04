@@ -134,18 +134,19 @@ password; absent client credentials answer 404), `GET /catalog.json` and
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
 `GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
 by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
-never in the server process. A ranked online run's RNG seed comes from the server, not the client:
-the server issues it signed, single-use and bound to the account, the map and the time. A run
-carrying the client's own seed (an offline run) is held pending for review instead of ranking at
-once, and seed reuse is flagged only within one player's runs (#164, #790). A soft-deleted account
-keeps its username reserved, so nobody can pose as it, but clears its email address, so the same
-person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
+never in the server process. A password needs 15 characters, or 8-14 when it is not in the
+committed breach list; 15 or more skips the check. A ranked online run's RNG seed comes from the
+server, not the client: the server issues it signed, single-use and bound to the account, the map
+and the time. A run carrying the client's own seed (an offline run) is held pending for review
+instead of ranking at once, and seed reuse is flagged only within one player's runs (#164, #790).
+A soft-deleted account keeps its username reserved, so nobody can pose as it, but clears its email
+address, so the same person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
 Cloudflare Tunnel). Not built yet: board reads, server-issued ranked seeds and the client's
 networking.
 
 ## CLI (`iwbtg`)
 
-`pkg check|fmt|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
+`pkg check|fmt|collider bake|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
 `replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
 `script api-docs`, `assets index` (the content-hash asset index and its tags,
 [docs/format/assets.md](format/assets.md#tags)), `removals sign`, `dev-mode` (the resolved

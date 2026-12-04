@@ -810,7 +810,7 @@ mod tests {
         let options = iwbtg_sim::sim::SimOptions {
             start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: iwbtg_sim::sound::DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Original,
             map: Some("two".to_owned()),
         };

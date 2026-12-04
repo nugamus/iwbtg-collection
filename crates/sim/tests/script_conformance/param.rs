@@ -9,9 +9,9 @@ use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::room::{EngineHost, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::validate::{Severity, validate};
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::test_support::start_game_with;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
@@ -50,7 +50,7 @@ impl Game {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 
@@ -282,4 +282,51 @@ fn an_unknown_receiver_kind_is_a_warning() {
             .any(|i| i.severity == Severity::Warning && i.message.contains("checked when it runs")),
         "{issues:?}"
     );
+}
+
+/// #1644: `param` reads only values the package sets, never a built-in's documented default. A
+/// `block` kind with no `solid` param, placed without one, rejects the literal at load and the
+/// run-time lookup reports it as not set - the two layers give the same answer.
+#[test]
+fn a_builtin_default_is_not_a_param() {
+    let mut b = GameDefBuilder::new("param1644");
+    let room = b.room(RoomDef::new("room", 320, 240));
+    let kind = b.kind(KindDef::new("block", Builtin::Block));
+    b.start_room(room);
+    b.place(room, kind, 10.0, 20.0).expect("place");
+    let mut def = b.build().expect("def");
+    def.scripts.push(ScriptDef {
+        name: "scripts/param.rhai".into(),
+        source: "fn create() { this.res = param(\"solid\"); }".into(),
+    });
+    def.var_names.insert("res".into(), RES);
+    def.kinds[kind.0 as usize].script = Some(ScriptId(0));
+
+    // The object file and the placement leave `solid` unset, so the literal is a load error even
+    // though the built-in itself would default it to true.
+    let issues = validate(&def);
+    assert!(
+        issues
+            .iter()
+            .any(|i| i.severity == Severity::Error && i.message.contains("`solid` is not a parameter")),
+        "{issues:?}"
+    );
+
+    let rules = RunnerRules::default();
+    let scripts = ScriptRuntime::new(&def, &rules).expect("scripts compile");
+    let mut w = World::new(RoomId(0), 7);
+    let mut ctx = Ctx {
+        def: &def,
+        rules: &rules,
+        w: &mut w,
+        scripts: &scripts,
+        sound_model: Some(SoundModel::Stub),
+    };
+    // Spawning runs Create, so the run-time lookup gives the same answer as the load check.
+    let err = ctx
+        .spawn(kind, Real::new(10.0), Real::new(20.0), SpawnInit::default())
+        .expect_err("the built-in default is not a param");
+    let message = err.to_string();
+    assert!(message.contains("not set"), "{message}");
+    assert!(message.contains("solid"), "{message}");
 }

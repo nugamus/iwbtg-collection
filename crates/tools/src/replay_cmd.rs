@@ -36,7 +36,6 @@ use iwbtg_sim::input::{Action, InputFrame, parse_action_inputs};
 use iwbtg_sim::mods::ModSet;
 use iwbtg_sim::replay::{Replay, StartMode};
 use iwbtg_sim::room::StartPoint;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 
 use crate::trace_cmd::{ToolError, load_package, read_text};
@@ -104,7 +103,7 @@ pub fn main(args: &ReplayRunArgs) -> Result<(), ToolError> {
     let options = SimOptions {
         start,
         seed: input.seed,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode: input.mode,
         map: input.map,
     };
@@ -423,7 +422,7 @@ mod tests {
             let options = SimOptions {
                 start: room_start(&pkg, "title", 1).unwrap(),
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode,
                 map: None,
             };
@@ -434,7 +433,7 @@ mod tests {
             let options = SimOptions {
                 start: StartPoint::NewGame { difficulty: 0 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode,
                 map: None,
             };
@@ -516,7 +515,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: iwbtg_sim::stripped::PlayMode::Original,
             map: None,
         };
@@ -722,7 +721,7 @@ mod tests {
             let options = SimOptions {
                 start: StartPoint::NewGame { difficulty: 0 },
                 seed: input.seed,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: input.mode,
                 map: input.map,
             };
@@ -813,7 +812,7 @@ mod tests {
         let options = SimOptions {
             start: input.start(&def, 0).unwrap(),
             seed: input.seed,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: input.mode,
             map: input.map.clone(),
         };
@@ -889,7 +888,7 @@ time: {}
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: Some("main".into()),
         };
@@ -913,7 +912,7 @@ time: {}
         let options = |mode| SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode,
             map: None,
         };
@@ -943,7 +942,7 @@ time: {}
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: iwbtg_sim::stripped::PlayMode::Original,
             map: None,
         };

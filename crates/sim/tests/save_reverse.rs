@@ -10,9 +10,9 @@ use iwbtg_sim::def::{Builtin, ClassMask, EngineKind, GameDef, KindDef, KindId, R
 use iwbtg_sim::num::Real;
 use iwbtg_sim::restart::run_restart;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::save::{SavedPosition, load_into, save_now};
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, Flow, InstId, SpawnInit, Value, World};
 
 fn r(v: f64) -> Real {
@@ -71,7 +71,7 @@ fn ctx<'a>(g: &'a G, s: &'a mut Run) -> Ctx<'a> {
         rules: &s.rules,
         w: &mut s.w,
         scripts: &s.scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     }
 }
 

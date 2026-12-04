@@ -1,5 +1,5 @@
-//! The `iwbtg pkg check|fmt|hash|upgrade` commands and the package hashes `pkg pack` prints
-//! (docs/ARCHITECTURE.md). They live here, with the loader they report on, so the package
+//! The `iwbtg pkg check|fmt|collider|hash|upgrade` commands and the package hashes `pkg pack`
+//! prints (docs/ARCHITECTURE.md). They live here, with the loader they report on, so the package
 //! format and its commands change together (#1120); the `iwbtg` binary in `crates/tools` reads the
 //! package (folder or `.iwbz`, engine pack bundled) and passes it in with stdout.
 //!
@@ -14,8 +14,14 @@
 use std::io::{self, Write};
 use std::path::Path;
 
+use iwbtg_sim::def::{BitMask, IRect, MaskSet};
+use toml_edit::{Array, ArrayOfTables, DocumentMut, Item, Table};
+
+use crate::diag::Diagnostic;
 use crate::load::{LoadMode, load_report};
+use crate::masks::{Collider, ColliderSet, bits_to_hex_rows};
 use crate::physics::PhysicsStanding;
+use crate::sprites::{BakedCollider, load_sprite_at, parse_sidecar};
 use crate::{PackageFiles, Severity};
 
 fn mode(trace_mode: bool) -> LoadMode {
@@ -134,6 +140,180 @@ pub fn fmt(dir: &Path, files: &PackageFiles, check: bool, out: &mut impl Write) 
     Ok(!broken && !(check && !changed.is_empty()))
 }
 
+/// `iwbtg pkg collider bake <pkg> [--check]`: writes or refreshes the optional `[collider]` table
+/// of every `sprites/<id>.toml` from the sprite's PNG art. It samples with the loader's own
+/// `parse_sidecar`/`load_sprite_at`, so a bake is exactly the mask `pkg check` validates. With
+/// `check` nothing is written, a missing or stale table is listed and the result is `Ok(false)`.
+pub fn collider_bake(
+    dir: &Path,
+    files: &PackageFiles,
+    check: bool,
+    out: &mut impl Write,
+) -> io::Result<bool> {
+    let mut changed: Vec<(String, bool)> = Vec::new();
+    let mut broken = false;
+    for (path, bytes) in files.iter() {
+        let Some(stem) = path
+            .strip_prefix("sprites/")
+            .and_then(|p| p.strip_suffix(".toml"))
+        else {
+            continue;
+        };
+        if stem.contains('/') {
+            continue;
+        }
+        let Ok(text) = std::str::from_utf8(bytes) else {
+            writeln!(out, "{path}: not UTF-8")?;
+            broken = true;
+            continue;
+        };
+        match baked_text(stem, text, files) {
+            Ok(None) => {}
+            Ok(Some((new_text, had_table))) => {
+                if !check {
+                    let target = dir.join(path);
+                    std::fs::write(&target, new_text.as_bytes())
+                        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", target.display())))?;
+                }
+                changed.push((path.to_owned(), had_table));
+            }
+            Err(d) => {
+                writeln!(out, "{d}")?;
+                broken = true;
+            }
+        }
+    }
+    for (path, had_table) in &changed {
+        let verb = if !check {
+            "baked"
+        } else if *had_table {
+            "stale"
+        } else {
+            "missing"
+        };
+        writeln!(out, "{verb}: {path}")?;
+    }
+    if changed.is_empty() && !broken {
+        writeln!(out, "no changes")?;
+    } else if !changed.is_empty() {
+        let verb = if check { "stale or missing" } else { "baked" };
+        writeln!(out, "{} file(s) {verb}", changed.len())?;
+    }
+    Ok(!broken && !(check && !changed.is_empty()))
+}
+
+/// The sidecar text with a current `[collider]` table, or `None` when it already has one; the
+/// flag says whether the sidecar had a table at all (for the `--check` wording).
+fn baked_text(stem: &str, text: &str, files: &PackageFiles) -> Result<Option<(String, bool)>, Diagnostic> {
+    let path = format!("sprites/{stem}.toml");
+    let (sidecar, had_table) = match parse_sidecar(&path, text) {
+        Ok((sidecar, _)) => {
+            let had = sidecar.collider.is_some();
+            (sidecar, had)
+        }
+        // A structurally invalid table is still ours to refresh: retry without it, and report the
+        // original error only when the rest of the sidecar is broken too.
+        Err(first) => match strip_collider(text).and_then(|clean| parse_sidecar(&path, &clean).ok()) {
+            Some((sidecar, _)) => (sidecar, true),
+            None => return Err(first),
+        },
+    };
+    let png = files.get(&format!("sprites/{stem}.png")).unwrap_or(&[]);
+    let mut probe = sidecar.clone();
+    probe.collider = None;
+    let (def, masks) = load_sprite_at(&format!("sprites/{stem}"), png, &probe)?;
+    let per_frame = matches!(def.masks, MaskSet::PerFrame(_));
+    let baked = BakedCollider {
+        alpha_tolerance: sidecar.alpha_tolerance,
+        set: ColliderSet::from_masks(per_frame, &masks),
+    };
+    if sidecar.collider.as_ref() == Some(&baked) {
+        return Ok(None);
+    }
+    let mut doc: DocumentMut = text
+        .parse()
+        .map_err(|e: toml_edit::TomlError| Diagnostic::file_error(&path, e.to_string()))?;
+    doc.as_table_mut().remove("collider");
+    doc.as_table_mut()
+        .insert("collider", Item::Table(collider_table(&baked)));
+    let mut new_text = doc.to_string();
+    if !new_text.ends_with('\n') {
+        new_text.push('\n');
+    }
+    Ok(Some((new_text, had_table)))
+}
+
+/// The sidecar text without its `[collider]` table.
+fn strip_collider(text: &str) -> Option<String> {
+    let mut doc = text.parse::<DocumentMut>().ok()?;
+    doc.as_table_mut().remove("collider");
+    Some(doc.to_string())
+}
+
+/// The `[collider]` table: the shared keys, or one `frames` entry per frame.
+fn collider_table(baked: &BakedCollider) -> Table {
+    let mut table = Table::new();
+    table.insert(
+        "alpha_tolerance",
+        toml_edit::value(i64::from(baked.alpha_tolerance)),
+    );
+    match &baked.set {
+        ColliderSet::Shared(collider) => collider_entry(&mut table, collider),
+        ColliderSet::PerFrame(colliders) => {
+            let mut frames = ArrayOfTables::new();
+            for collider in colliders {
+                let mut entry = Table::new();
+                collider_entry(&mut entry, collider);
+                frames.push(entry);
+            }
+            table.insert("frames", Item::ArrayOfTables(frames));
+        }
+    }
+    table
+}
+
+/// One `none`/`rect`/`bits` entry in the order the format documents.
+fn collider_entry(table: &mut Table, collider: &Collider) {
+    let (shape, bbox, bits) = match collider {
+        Collider::None => ("none", None, None),
+        Collider::Rect { bbox } => ("rect", Some(*bbox), None),
+        Collider::Bits { bbox, bits } => ("bits", Some(*bbox), Some(bits)),
+    };
+    table.insert("shape", toml_edit::value(shape));
+    if let Some(bbox) = bbox {
+        table.insert("bbox", toml_edit::value(bbox_array(bbox)));
+    }
+    if let Some(bits) = bits {
+        table.insert("bits", toml_edit::value(hex_rows_array(bits)));
+    }
+}
+
+fn bbox_array(bbox: IRect) -> Array {
+    let mut array = Array::new();
+    for v in [bbox.left, bbox.top, bbox.right, bbox.bottom] {
+        array.push(v);
+    }
+    array
+}
+
+/// The canonical hex rows, one per line when there are several, so a bake reads and diffs row by
+/// row.
+fn hex_rows_array(bits: &BitMask) -> Array {
+    let rows = bits_to_hex_rows(bits);
+    let mut array = Array::new();
+    for row in &rows {
+        array.push(row.clone());
+    }
+    if rows.len() > 1 {
+        for value in array.iter_mut() {
+            value.decor_mut().set_prefix("\n  ");
+        }
+        array.set_trailing_comma(true);
+        array.set_trailing("\n");
+    }
+    array
+}
+
 // Writes scratch folders under `temp_dir`, which wasm32-wasip1 has not got (the CI wasip1 job).
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod fmt_tests {
@@ -182,6 +362,246 @@ mod fmt_tests {
         let dir = scratch("bad");
         std::fs::write(dir.join("rooms/a.toml"), "a = \n").unwrap();
         assert!(!fmt_main(&dir, false).unwrap());
+        std::fs::remove_dir_all(&dir).ok();
+    }
+}
+
+// Writes scratch folders under `temp_dir`, which wasm32-wasip1 has not got (the CI wasip1 job).
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod collider_tests {
+    use super::*;
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("iwbtg-bake-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sprites")).unwrap();
+        dir
+    }
+
+    /// Encodes RGBA pixels as a PNG.
+    fn png_rgba(w: u32, h: u32, px: &[u8]) -> Vec<u8> {
+        let mut out = Vec::new();
+        {
+            let mut enc = png::Encoder::new(&mut out, w, h);
+            enc.set_color(png::ColorType::Rgba);
+            enc.set_depth(png::BitDepth::Eight);
+            let mut wr = enc.write_header().unwrap();
+            wr.write_image_data(px).unwrap();
+        }
+        out
+    }
+
+    fn bake_main(dir: &Path, check: bool) -> io::Result<bool> {
+        let files = PackageFiles::load_dir(dir).unwrap();
+        collider_bake(dir, &files, check, &mut io::sink())
+    }
+
+    fn read(dir: &Path) -> String {
+        std::fs::read_to_string(dir.join("sprites/mark.toml")).unwrap()
+    }
+
+    fn write(dir: &Path, text: &str) {
+        std::fs::write(dir.join("sprites/mark.toml"), text).unwrap();
+    }
+
+    /// A fully opaque `w` x `h` PNG.
+    fn opaque(w: u32, h: u32) -> Vec<u8> {
+        png_rgba(w, h, &[255, 255, 255, 255].repeat((w * h) as usize))
+    }
+
+    /// A `w` x `h` grid with every pixel set.
+    fn full(w: u32, h: u32) -> BitMask {
+        let mut bits = BitMask::new(w, h).unwrap();
+        for y in 0..i64::from(h) {
+            for x in 0..i64::from(w) {
+                bits.set(x, y, true);
+            }
+        }
+        bits
+    }
+
+    #[test]
+    fn bake_writes_a_missing_table_and_a_second_run_finds_nothing() {
+        let dir = scratch("missing");
+        std::fs::write(dir.join("sprites/mark.png"), opaque(2, 2)).unwrap();
+        let sidecar = "frames = 1\nframe_size = [2, 2]\norigin = [0, 0]\ncollision = \"precise\"\n";
+        write(&dir, sidecar);
+        assert!(!bake_main(&dir, true).unwrap(), "check reports the missing table");
+        assert_eq!(read(&dir), sidecar, "check writes nothing");
+
+        assert!(bake_main(&dir, false).unwrap());
+        let text = read(&dir);
+        let (sidecar, _) = parse_sidecar("sprites/mark.toml", &text).unwrap();
+        let Some(baked) = sidecar.collider else {
+            panic!("no collider");
+        };
+        assert_eq!(baked.alpha_tolerance, 0);
+        assert_eq!(
+            baked.set,
+            ColliderSet::Shared(Collider::Bits {
+                bbox: IRect {
+                    left: 0,
+                    top: 0,
+                    right: 1,
+                    bottom: 1
+                },
+                bits: full(2, 2),
+            }),
+            "the table is the sampled mask"
+        );
+        assert_eq!(
+            crate::fmt::format_toml(&text).unwrap(),
+            text,
+            "the bake is already canonical"
+        );
+
+        assert!(bake_main(&dir, false).unwrap(), "idempotent: nothing left to do");
+        assert!(bake_main(&dir, true).unwrap(), "and check agrees");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn bake_refreshes_a_stale_table() {
+        let dir = scratch("stale");
+        std::fs::write(dir.join("sprites/mark.png"), opaque(2, 2)).unwrap();
+        let stale = "frames = 1\nframe_size = [2, 2]\norigin = [0, 0]\ncollision = \"precise\"\n\
+                     \n[collider]\nalpha_tolerance = 0\nshape = \"rect\"\nbbox = [0, 0, 0, 0]\n";
+        write(&dir, stale);
+        assert!(!bake_main(&dir, true).unwrap(), "check reports the stale table");
+        assert_eq!(read(&dir), stale, "check writes nothing");
+
+        assert!(bake_main(&dir, false).unwrap());
+        let text = read(&dir);
+        let (sidecar, _) = parse_sidecar("sprites/mark.toml", &text).unwrap();
+        assert!(matches!(
+            sidecar.collider.map(|b| b.set),
+            Some(ColliderSet::Shared(Collider::Bits { .. }))
+        ));
+        assert!(!text.contains("shape = \"rect\""), "the stale box is gone");
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    #[test]
+    fn bake_writes_one_entry_per_frame_and_replaces_an_invalid_table() {
+        let dir = scratch("frames");
+        // Two 2 x 1 frames: frame 0 has its left pixel, frame 1 its right pixel.
+        let px = [255u8, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255];
+        std::fs::write(dir.join("sprites/mark.png"), png_rgba(4, 1, &px)).unwrap();
+        let sidecar_text = "frames = 2\nframe_size = [2, 1]\norigin = [0, 0]\ncollision = \"precise\"\nseparate_masks = true\n";
+        write(&dir, sidecar_text);
+        assert!(bake_main(&dir, false).unwrap());
+        let text = read(&dir);
+        let (sidecar, _) = parse_sidecar("sprites/mark.toml", &text).unwrap();
+        let Some(baked) = sidecar.collider else {
+            panic!("no collider");
+        };
+        let ColliderSet::PerFrame(frames) = baked.set else {
+            panic!("not per frame: {baked:?}");
+        };
+        assert_eq!(frames.len(), 2);
+        assert_eq!(
+            frames[0],
+            Collider::Bits {
+                bbox: IRect {
+                    left: 0,
+                    top: 0,
+                    right: 0,
+                    bottom: 0
+                },
+                bits: full(1, 1),
+            }
+        );
+        assert_eq!(
+            frames[1].bbox(),
+            Some(IRect {
+                left: 1,
+                top: 0,
+                right: 1,
+                bottom: 0
+            })
+        );
+
+        // A table with the wrong frame count does not parse; the bake still replaces it.
+        write(
+            &dir,
+            &format!("{sidecar_text}\n[collider]\nalpha_tolerance = 0\nframes = [{{ shape = \"none\" }}]\n"),
+        );
+        assert!(bake_main(&dir, false).unwrap(), "an invalid bake is refreshed");
+        let (sidecar, _) = parse_sidecar("sprites/mark.toml", &read(&dir)).unwrap();
+        assert!(matches!(
+            sidecar.collider.map(|b| b.set),
+            Some(ColliderSet::PerFrame(frames)) if frames.len() == 2
+        ));
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Every authoring shape and the box/`separate_masks` variants bake a table the loader
+    /// accepts, which is what `pkg check` does for the sprite.
+    #[test]
+    fn a_baked_table_passes_the_loader_for_every_shape_and_box() {
+        let dir = scratch("shapes");
+        std::fs::write(dir.join("sprites/single.png"), opaque(2, 2)).unwrap();
+        let cases = [
+            ("precise", false),
+            ("rect", false),
+            ("disk", false),
+            ("diamond", false),
+            ("none", false),
+            ("precise", true),
+            ("rect", true),
+        ];
+        for (collision, manual) in cases {
+            let bbox = if manual { "bbox = [0, 0, 1, 1]\n" } else { "" };
+            let text = format!(
+                "frames = 1\nframe_size = [2, 2]\norigin = [0, 0]\ncollision = \"{collision}\"\n{bbox}"
+            );
+            std::fs::write(dir.join("sprites/single.toml"), &text).unwrap();
+            assert!(bake_main(&dir, false).unwrap(), "{collision} manual={manual}");
+            assert_loads(&dir, "single", collision, manual);
+        }
+
+        // Two frames, one mask shared and one per frame.
+        let two = [255u8, 255, 255, 255, 0, 0, 0, 0, 0, 0, 0, 0, 255, 255, 255, 255];
+        std::fs::write(dir.join("sprites/pair.png"), png_rgba(4, 1, &two)).unwrap();
+        for separate in ["", "separate_masks = true\n"] {
+            let text = format!(
+                "frames = 2\nframe_size = [2, 1]\norigin = [0, 0]\ncollision = \"precise\"\n{separate}"
+            );
+            std::fs::write(dir.join("sprites/pair.toml"), &text).unwrap();
+            assert!(bake_main(&dir, false).unwrap(), "separate={separate:?}");
+            assert_loads(&dir, "pair", "precise", false);
+        }
+        std::fs::remove_dir_all(&dir).ok();
+    }
+
+    fn assert_loads(dir: &Path, stem: &str, collision: &str, manual: bool) {
+        let path = format!("sprites/{stem}.toml");
+        let text = std::fs::read_to_string(dir.join(&path)).unwrap();
+        let (sidecar, _) = parse_sidecar(&path, &text).unwrap();
+        let png = std::fs::read(dir.join(format!("sprites/{stem}.png"))).unwrap();
+        assert!(
+            load_sprite_at(&format!("sprites/{stem}"), &png, &sidecar).is_ok(),
+            "{collision} manual={manual}: {}",
+            std::fs::read_to_string(dir.join(&path)).unwrap()
+        );
+    }
+
+    #[test]
+    fn a_degenerate_mask_bakes_the_explicit_none() {
+        let dir = scratch("none");
+        std::fs::write(dir.join("sprites/mark.png"), png_rgba(1, 1, &[0, 0, 0, 0])).unwrap();
+        write(
+            &dir,
+            "frames = 1\nframe_size = [1, 1]\norigin = [0, 0]\ncollision = \"precise\"\n",
+        );
+        assert!(bake_main(&dir, false).unwrap());
+        let text = read(&dir);
+        assert!(text.contains("shape = \"none\""), "{text}");
+        let (sidecar, _) = parse_sidecar("sprites/mark.toml", &text).unwrap();
+        assert_eq!(
+            sidecar.collider.map(|b| b.set),
+            Some(ColliderSet::Shared(Collider::None))
+        );
         std::fs::remove_dir_all(&dir).ok();
     }
 }

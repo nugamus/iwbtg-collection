@@ -3,7 +3,8 @@
 use super::*;
 
 /// `game.toml` keys that cannot change the sim (docs/format/versioning.md).
-const COSMETIC_MANIFEST_KEYS: [&str; 13] = [
+const COSMETIC_MANIFEST_KEYS: [&str; 14] = [
+    "previous_ids",
     "title",
     "version",
     "source_version",
@@ -76,6 +77,12 @@ pub fn gameplay_hash(files: &PackageFiles, manifest: &Manifest, def: &GameDef) -
                         }
                     }
                 }
+            }
+            // The `[collider]` table is derived from the PNG and validated against the sampled
+            // mask, which is hashed from `def.masks` below; adding the derived table moves
+            // nothing (#1181, #1216).
+            if path.starts_with("sprites/") || crate::engine_pack::sprite_sidecar(path).is_some() {
+                table.remove("collider");
             }
             hash_bytes(&mut h, path.as_bytes());
             canonical(&mut h, &toml::Value::Table(table));

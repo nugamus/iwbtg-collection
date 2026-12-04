@@ -6,6 +6,7 @@ Part of [format v0](v0.md); format 1 changes are in [v1](v1.md). Game-page metad
 #:schema ../../client/docs/format/schema/v1/game.schema.json
 format = 1                       # format major version (integer)
 id = "rely_the_needle"
+previous_ids = ["old_id"]        # optional; ids this package was published under before a rename (#1187)
 title = "I Wanna Rely The Needle"
 version = "1.0.0"                # version of our port (semver)
 source_version = "4.2"           # version of the original we ported
@@ -162,6 +163,7 @@ Field rules:
 |---|---|---|
 | `format` | yes | Format major version. The client reads every version up to its own. |
 | `id` | yes | Package id, snake_case. Stable forever; leaderboards key on it. |
+| `previous_ids` | no | Ids this package was published under before a rename, in the order the client tries them. The client keys the save file on `id`, so it finds a save written under one of these and moves it to `id` (#1187). Not part of the `gameplay_hash`. |
 | `title` | yes | Display title. |
 | `version` | yes | Semver of our port. For humans. |
 | `source_version` | no | Version of the original. |

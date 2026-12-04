@@ -359,7 +359,7 @@ mod tests {
             rules: &rules,
             w: &mut w,
             scripts: &scripts,
-            dll_mode: crate::sound::DllMode::Stub,
+            sound_model: Some(crate::rules::sound::SoundModel::Stub),
         };
         assert_eq!(ctx.halt(SimError::non_finite("hspeed")), Flow::Halt);
         assert_eq!(ctx.halt(SimError::overflow("tick")), Flow::Halt);

@@ -563,6 +563,12 @@ impl<'a> Loader<'a> {
         let (sprites, sprite_names) = self.sprites_in_order();
         let mut def = GameDef {
             id: self.m.id.get_ref().clone(),
+            previous_ids: self
+                .m
+                .previous_ids
+                .iter()
+                .map(|id| id.get_ref().clone())
+                .collect(),
             tick_rate: self.m.tick_rate(),
             max_ticks: *self.m.max_ticks.get_ref(),
             runner: *self.m.runner.get_ref(),

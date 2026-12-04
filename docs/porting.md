@@ -87,7 +87,9 @@ id is a load error with file, line and column.
    result. Then `uv run iwc engines` and `uv run iwc extract --games <id>`.
 2. **Convert** (research): `uv run iwc convert --game <slug>` writes `build/packages/<slug>/` and
    `build/reports/<slug>.md`. Copy the package to `games/<game>/package/` and commit it
-   untouched, so later diffs show the hand work.
+   untouched, so later diffs show the hand work. The converter writes no `[collider]` tables;
+   run `iwbtg pkg collider bake <game>/package` after the copy to bake them from the sprite art
+   (`--check` reports a missing or stale table).
 3. **Fix gaps at the source first.** A gap many games share is a converter fix or a new built-in.
    File it instead of hand-patching every package.
 4. **Fill the rest**: objects as built-in presets, unique behaviour as scripts
@@ -103,7 +105,10 @@ id is a load error with file, line and column.
    `crates/tools/feel/`. `IWBTG_RESEARCH=../research IWBTG_GAMES=../games cargo xtask test replay`
    must stay green, and `IWBTG_RESEARCH=../research IWBTG_GAMES=../games cargo xtask fidelity`
    runs those cases on the port itself. Fix the sim, the package or the converter, never the
-   trace.
+   trace. A recorder column the port does not store is named under `[unprobed]` with the reason,
+   never dropped silently: the animus `a-ad-nudge` trace records the player's `running` flag, and
+   the port picks the run sprite from the action and speed and models a forced run as the room's
+   `autorun`, so there is no kid field to probe (#1812).
 6. **Record a full clear** in our port (the owner or a tester). `iwbtg replay verify
    <game>/package <replay>` must print `verified`.
 7. **Playtest.** The owner plays both modes. Every difference they see is fixed or written in

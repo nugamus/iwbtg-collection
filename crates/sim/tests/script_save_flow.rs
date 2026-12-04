@@ -2,6 +2,7 @@
 //! three calls a Classic game's menu uses. A hand-built game with a menu room whose script calls
 //! them, run through the real tick pipeline.
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::sync::Arc;
 
 use iwbtg_sim::builtins;
@@ -16,7 +17,6 @@ use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::save::{SavePrecision, SaveSlot, SaveSlots};
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::{SimStatus, Value};
 use iwbtg_sim::{Sim, SimOptions};
@@ -106,7 +106,7 @@ fn sim(source: &str, start: StartPoint) -> Sim {
         SimOptions {
             start,
             seed: 1,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
             mode: PlayMode::Original,
             map: None,
         },

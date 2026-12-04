@@ -700,6 +700,7 @@ mod tests {
         GameInfo {
             path: "kaenbyou".into(),
             id: "kaenbyou".into(),
+            previous_ids: Vec::new(),
             title: "I wanna be the Kaenbyou".into(),
             creator: "Kira".into(),
             maps: vec![MapInfo {

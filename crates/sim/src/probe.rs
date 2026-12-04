@@ -940,7 +940,6 @@ mod tests {
     use crate::save::SaveSlot;
     use crate::script::ScriptRuntime;
     use crate::sim::SimOptions;
-    use crate::sound::DllMode;
     use crate::trace::FIXED_COLUMNS;
     use crate::world::World;
 
@@ -985,7 +984,7 @@ mod tests {
                     difficulty: 0,
                 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: crate::stripped::PlayMode::Original,
                 map: None,
             },

@@ -17,8 +17,8 @@ use iwbtg_sim::kid::actions::common::CommonAction;
 use iwbtg_sim::kid::{self, KidAction, KidState};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::test_support::tick;
 use iwbtg_sim::world::{Ctx, Flow, InstId, KindState, SpawnInit, World};
 
@@ -119,7 +119,7 @@ fn fx(profile: PhysicsProfile, source: &str, vars: &[&str], seed: u32) -> Fx {
             rules: &rules,
             w: &mut w,
             scripts: &scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         ctx.spawn(kid_kind, r(100.0), r(100.0), SpawnInit::default())
             .expect("kid spawns")
@@ -141,7 +141,7 @@ impl Fx {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 
@@ -421,7 +421,7 @@ fn leave_room() { room_goto("r2"); }
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let kid = c
         .spawn(kid_kind, r(100.0), r(100.0), SpawnInit::default())
