@@ -443,7 +443,12 @@ mod tests {
     /// raised (they carry no information) and that the value graphics do pass.
     #[test]
     fn decorative_lines_and_the_bar_are_pinned() {
-        for (name, token) in [("RULE", RULE), ("RULE_STRONG", RULE_STRONG), ("AXIS", AXIS), ("TRACK", TRACK)] {
+        for (name, token) in [
+            ("RULE", RULE),
+            ("RULE_STRONG", RULE_STRONG),
+            ("AXIS", AXIS),
+            ("TRACK", TRACK),
+        ] {
             assert!(
                 contrast(token, GROUND) < 3.0,
                 "{name} is documented as decorative; raise the doc if it changes"

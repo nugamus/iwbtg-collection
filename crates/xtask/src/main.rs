@@ -20,6 +20,8 @@
 //! - `repin`: after a deliberate change to hashed sim state, re-pins the hash vectors, the
 //!   determinism `FINAL_HASH` and the golden corpus, then runs them again.
 //! - `regen`: rewrites the generated files (feel contract list, format schemas, script API docs).
+//! - `fmt [--check]`: `cargo fmt --all` plus rustfmt on every `.rs` under `crates/*/src`, which
+//!   `cargo fmt` skips because `client_modules!` declares those modules from inside a macro.
 //!
 //! Standard library only; it shells out to cargo and git.
 
@@ -39,12 +41,13 @@ const FEEL_BASELINE: &str = "crates/tools/feel-baseline.txt";
 const DETERMINISM: &str = "crates/sim/tests/determinism.rs";
 const HASH_VECTORS: &str = "crates/sim/tests/hash_vectors.rs";
 
-const USAGE: &str = "usage: cargo xtask <test <sim|replay [--bless]|ui|shots [--bless]|wasm|all> | fidelity [--bless] | live [client args] | repin | regen>";
+const USAGE: &str = "usage: cargo xtask <test <sim|replay [--bless]|ui|shots [--bless]|wasm|all> | fidelity [--bless] | live [client args] | repin | regen | fmt [--check]>";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let root = workspace_root();
     let bless = args.iter().any(|a| a == "--bless");
+    let check = args.iter().any(|a| a == "--check");
     let result = match (args.first().map(String::as_str), args.get(1).map(String::as_str)) {
         (Some("test"), Some("sim")) => test_sim(&root),
         (Some("test"), Some("replay")) => test_replay(&root, bless),
@@ -56,6 +59,7 @@ fn main() -> ExitCode {
         (Some("live"), _) => live(&root, &args[1..]),
         (Some("repin"), _) => repin(&root),
         (Some("regen"), _) => regen(&root),
+        (Some("fmt"), _) => fmt_all(&root, check),
         _ => Err(USAGE.to_string()),
     };
     match result {
@@ -105,6 +109,55 @@ fn output(root: &Path, program: &str, args: &[&str], env: &[(&str, &str)]) -> Re
     let mut text = String::from_utf8_lossy(&out.stdout).into_owned();
     text.push_str(&String::from_utf8_lossy(&out.stderr));
     Ok((out.status.success(), text))
+}
+
+/// `cargo fmt --all`, plus rustfmt over every `.rs` under `crates/*/src`: the client declares its
+/// modules inside `client_modules!`, so `cargo fmt` never sees them and skips those files (#1972).
+fn fmt_all(root: &Path, check: bool) -> Result<(), String> {
+    let mut cargo = vec!["fmt", "--all"];
+    if check {
+        cargo.extend(["--", "--check"]);
+    }
+    run(root, "cargo", &cargo, &[])?;
+    let (ok, text) = output(
+        root,
+        "git",
+        &[
+            "ls-files",
+            "-z",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "crates/*/src/*.rs",
+        ],
+        &[],
+    )?;
+    if !ok {
+        return Err(format!("git ls-files failed:\n{text}"));
+    }
+    let mut bad = 0;
+    for file in text.split('\0').filter(|f| !f.is_empty()) {
+        let mut args = vec!["--edition", "2024", "--config", "skip_children=true"];
+        if check {
+            args.push("--check");
+        }
+        args.push(file);
+        let (ok, text) = output(root, "rustfmt", &args, &[])?;
+        if !ok {
+            if !check {
+                return Err(format!("rustfmt {file} failed:\n{text}"));
+            }
+            eprint!("{text}");
+            bad += 1;
+        }
+    }
+    if bad == 0 {
+        Ok(())
+    } else {
+        Err(format!(
+            "rustfmt: {bad} file(s) need formatting; run `cargo xtask fmt`"
+        ))
+    }
 }
 
 fn nextest(root: &Path, scope: &[&str]) -> Result<(), String> {

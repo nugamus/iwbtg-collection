@@ -6,14 +6,14 @@
 use bevy::prelude::*;
 
 use super::{Info, Standing, Tip};
+use crate::locale;
 use crate::pause::FRUIT;
+use crate::shell::shelf::{self, Facts};
 use crate::ui::fonts::Type;
+use crate::ui::mode::Mode;
 use crate::ui::shape::{Shape, Veil};
 use crate::ui::tokens;
-use crate::shell::shelf::{self, Facts};
-use crate::ui::mode::Mode;
 use crate::ui::widgets::{classic_pill, mod_pill, rich, text, unranked_pill};
-use crate::locale;
 
 /// The card's left and top on the artboard, and its width.
 pub const CARD_TOP: f32 = 170.0;
@@ -330,7 +330,10 @@ fn body(c: &mut ChildSpawner, info: &Info) {
 /// stays empty so the others keep their place.
 fn numbers(c: &mut ChildSpawner, info: &Info) {
     let pb = info.pb.clone().unwrap_or_else(|| "—".to_owned());
-    let pb_note = info.pb.is_none().then(|| locale::text("loading_no_clear_yet").to_owned());
+    let pb_note = info
+        .pb
+        .is_none()
+        .then(|| locale::text("loading_no_clear_yet").to_owned());
     let stages = info.stages.to_string();
     c.spawn(Node {
         display: Display::Grid,
@@ -458,7 +461,11 @@ fn loader(c: &mut ChildSpawner, fruit: Option<Handle<Image>>, back: bool, classi
             .with_children(|c| {
                 c.spawn(rich(vec![
                     (locale::text("loading_loading").to_owned(), bold, tokens::INK),
-                    (locale::text("loading_starts_itself").to_owned(), plain, tokens::SOFT),
+                    (
+                        locale::text("loading_starts_itself").to_owned(),
+                        plain,
+                        tokens::SOFT,
+                    ),
                 ]));
                 c.spawn(rich(vec![
                     ("Esc".to_owned(), bold, tokens::INK),
