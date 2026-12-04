@@ -413,6 +413,7 @@ pub fn encode_action_frame(r: &Replay) -> Vec<u8> {
             .collect(),
         trailer: r.trailer.clone(),
     };
+    #[allow(clippy::expect_used, reason = "encoding plain data into a Vec cannot fail")]
     postcard::to_allocvec(&file).expect("postcard encoding into a Vec is infallible")
 }
 

@@ -85,7 +85,8 @@ fn key_of(value: i64) -> Res<u8> {
 /// [`key_of`] for the float form (a GML number).
 #[allow(
     clippy::float_cmp,
-    reason = "a key is a whole virtual-key code; a fractional one is a bug"
+    clippy::cast_possible_truncation,
+    reason = "a key is a whole virtual-key code from 0 to 255; the range check is just above"
 )]
 fn float_key(value: f64) -> Res<u8> {
     if !value.is_finite() || value.fract() != 0.0 || !(0.0..=255.0).contains(&value) {
