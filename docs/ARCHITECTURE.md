@@ -132,7 +132,9 @@ code + PKCE, `state` and `nonce`; a first sign-in picks a player name and may se
 password; absent client credentials answer 404), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
-`GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
+`GET /u/{username}` (a public, read-only Time Attack profile: name, join date, games and maps
+cleared, each board's PB and deaths; deleted accounts are 404), `GET /removals.json`, and a
+Tailnet-only admin queue with TOTP. A submitted replay is verified
 by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
 never in the server process. A password needs 15 characters, or 8-14 when it is not in the
 committed breach list; 15 or more skips the check. A ranked online run's RNG seed comes from the

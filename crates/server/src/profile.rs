@@ -29,6 +29,7 @@ struct RunRow {
     package_id: String,
     map_id: String,
     mods: i64,
+    gameplay_hash: Vec<u8>,
     ticks: i64,
     deaths: i64,
 }
@@ -70,7 +71,7 @@ pub async fn page(State(state): State<AppState>, UrlPath(username): UrlPath<Stri
     };
 
     let runs: Result<Vec<RunRow>, sqlx::Error> = sqlx::query_as(
-        "SELECT r.package_id, r.map_id, r.mods, r.ticks, r.deaths
+        "SELECT r.package_id, r.map_id, r.mods, r.gameplay_hash, r.ticks, r.deaths
          FROM runs r
          JOIN accounts a ON a.id = r.account_id
          LEFT JOIN run_reviews rv ON rv.run_id = r.id
@@ -95,13 +96,19 @@ pub async fn page(State(state): State<AppState>, UrlPath(username): UrlPath<Stri
         }
     };
 
-    // The first run of each (game, map, mods) board is its PB: the query sorted time first.
+    // The first run of each (game, map, mods, gameplay hash) board is its PB: the query sorted
+    // time first. The key matches #57's board key.
     let mut boards: Vec<Board> = Vec::new();
-    let mut seen: BTreeMap<(String, String, i64), usize> = BTreeMap::new();
+    let mut seen: BTreeMap<(String, String, i64, Vec<u8>), usize> = BTreeMap::new();
     let mut total_deaths = 0u64;
     for run in runs {
         total_deaths = total_deaths.saturating_add(run.deaths.max(0) as u64);
-        let key = (run.package_id.clone(), run.map_id.clone(), run.mods);
+        let key = (
+            run.package_id.clone(),
+            run.map_id.clone(),
+            run.mods,
+            run.gameplay_hash,
+        );
         if seen.contains_key(&key) {
             continue;
         }

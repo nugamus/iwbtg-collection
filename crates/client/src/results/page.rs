@@ -429,7 +429,7 @@ fn hero(c: &mut ChildSpawner, s: &Summary, d: &Dims, fruit: Option<Handle<Image>
             flex_grow: 1.0,
             ..default()
         });
-        c.spawn(card::card(&s.card, d.card));
+        c.spawn(crate::profile::openable(card::card(&s.card, d.card)));
     });
 }
 
