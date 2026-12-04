@@ -14,8 +14,9 @@ use iwbtg_sim::kid::api::{self, KillCause};
 use iwbtg_sim::kid::{self, KidAction, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::{self, DllMode};
+use iwbtg_sim::sound;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, World};
 
 const JUMP: SoundId = SoundId(0);
@@ -105,7 +106,7 @@ fn with_kid<T>(with_sounds: bool, f: impl FnOnce(&mut Ctx, InstId, &Kinds) -> T)
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let kid = ctx
         .spawn(k.kid, r(100.0), r(100.0), SpawnInit::default())

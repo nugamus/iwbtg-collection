@@ -7,9 +7,9 @@ use iwbtg_sim::def::{Builtin, ClassMask, EngineKind, GameDef, KindDef, KindId, P
 use iwbtg_sim::kid::api::{self, KillCause};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::save::{self, SavedPosition};
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, World};
 
 fn r(v: f64) -> Real {
@@ -81,7 +81,7 @@ fn with_kids<T>(
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let a = ctx
         .spawn(k.kid, r(100.0), r(200.0), SpawnInit::default())

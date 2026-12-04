@@ -351,6 +351,11 @@ fn hero(c: &mut ChildSpawner, s: &Summary, d: &Dims, fruit: Option<Handle<Image>
                     ..default()
                 })
                 .with_children(|c| {
+                    // A run that is not a clear has no placement or PB chip: its skipped
+                    // content is named under the hero instead (#1938).
+                    if !s.is_clear() {
+                        return;
+                    }
                     if s.is_pb {
                         c.spawn(pb_chip(fruit.clone()));
                     } else {
@@ -1360,6 +1365,30 @@ mod tests {
             );
             world.entity_mut(root).despawn();
         }
+    }
+
+    /// #1938: a run that reached `end` with required content missing says so and names what it
+    /// skipped instead of showing a time.
+    #[test]
+    fn a_not_clear_names_what_it_skipped() {
+        let s = super::super::sample::summary(super::super::Scenario::NotClear, None);
+        assert!(!s.is_clear());
+        assert_eq!(s.hero().0, "Not a clear");
+        assert!(s.placement().is_none(), "no placement for a non-clear");
+        let mut world = World::new();
+        let look = Look {
+            size: Size::Wide,
+            fruit: None,
+            saved: false,
+            heatmap: false,
+        };
+        world.spawn(page(&s, &look));
+        let mut texts = world.query::<&Text>();
+        let all: Vec<String> = texts.iter(&world).map(|t| t.0.clone()).collect();
+        for want in ["Not a clear", "SKIPPED", "Stage 6, Boss"] {
+            assert!(all.iter().any(|t| t == want), "{want} missing from {all:?}");
+        }
+        assert!(!all.iter().any(|t| t == "NEW PB"), "not a PB");
     }
 
     #[test]

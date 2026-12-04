@@ -7,7 +7,7 @@ use iwbtg_sim::def::{Builtin, ClassMask, EngineKind, KindDef, RoomDef};
 use iwbtg_sim::input::InputFrame;
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::room::RoomOutput;
-use iwbtg_sim::sound::DllMode;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::{Sim, SimOptions, StartPoint};
 use std::sync::Arc;
 
@@ -23,7 +23,7 @@ fn sim() -> (Sim, RoomId) {
     let options = SimOptions {
         start: StartPoint::Room { room, difficulty: 0 },
         seed: 1,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
         mode: iwbtg_sim::stripped::PlayMode::Original,
         map: None,
     };

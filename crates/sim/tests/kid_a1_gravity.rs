@@ -8,8 +8,8 @@ use iwbtg_sim::kid::actions::common::CommonAction;
 use iwbtg_sim::kid::{self, KidAction, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, KindState, SpawnInit, World};
 
 #[test]
@@ -51,7 +51,7 @@ fn a_landing_zeroes_gravity_and_the_next_step_restores_it() {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let id = ctx
         .spawn(kid, Real::new(0.0), Real::new(0.0), SpawnInit::default())
@@ -109,7 +109,7 @@ fn a_room_profile_gives_its_gravity_while_that_room_is_current() {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let id = ctx
         .spawn(kid, Real::new(0.0), Real::new(0.0), SpawnInit::default())

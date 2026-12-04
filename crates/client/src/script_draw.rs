@@ -1,5 +1,5 @@
-//! What scripts draw (`draw(#{ text: ... })`, `draw(#{ sprite: ... })`, #1385): the client's half
-//! of the projection.
+//! What scripts and built-ins draw (`draw(#{ text: ... })`, `draw(#{ sprite: ... })`, #1385; a
+//! `warp` label): the client's half of the projection.
 //!
 //! The sim queues each tick's draw calls in its output and never stores them
 //! ([`iwbtg_sim::draw`]). This module shows the last tick's text and sprites in the room's own
@@ -9,6 +9,7 @@
 
 use bevy::prelude::*;
 use bevy::sprite::Anchor;
+use iwbtg_sim::builtins::BuiltinOutput;
 use iwbtg_sim::draw::{Draw, SpriteDraw, TextAlign, TextDraw};
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::script::ScriptOutput;
@@ -82,16 +83,7 @@ fn show(
     mut shown: Query<Shown<'static>>,
 ) {
     let pkg = pkg.as_deref().map(|p| &p.pkg);
-    let calls: Vec<&Draw> = game
-        .sim
-        .world()
-        .output
-        .iter()
-        .filter_map(|event| match event {
-            OutputEvent::Script(ScriptOutput::Draw(call)) => Some(call),
-            _ => None,
-        })
-        .collect();
+    let calls: Vec<&Draw> = game.sim.world().output.iter().filter_map(draw_call).collect();
 
     let mut next = 0;
     for (i, call) in calls.iter().enumerate() {
@@ -146,6 +138,16 @@ fn update_text(text: &mut Text2d, shown: &str) -> bool {
     }
     text.0 = shown.to_owned();
     true
+}
+
+/// The draw call an output event carries: a script's `draw(d)` or a built-in's label.
+fn draw_call(event: &OutputEvent) -> Option<&Draw> {
+    match event {
+        OutputEvent::Script(ScriptOutput::Draw(call)) | OutputEvent::Builtin(BuiltinOutput::Draw(call)) => {
+            Some(call)
+        }
+        _ => None,
+    }
 }
 
 /// Shows `call` at slot `at`, reusing the slot's text entity.
@@ -377,5 +379,16 @@ mod tests {
         assert!((c.green - 128.0 / 255.0).abs() < 1e-6);
         assert!((c.blue - 64.0 / 255.0).abs() < 1e-6);
         assert!((c.alpha - 0.5).abs() < 1e-6);
+    }
+
+    #[test]
+    fn a_script_draw_and_a_builtin_label_both_reach_the_renderer() {
+        let call = Draw::Text(text(10.0, 20.0));
+        let script = OutputEvent::Script(ScriptOutput::Draw(call.clone()));
+        let builtin = OutputEvent::Builtin(BuiltinOutput::Draw(call.clone()));
+        assert_eq!(draw_call(&script), Some(&call));
+        assert_eq!(draw_call(&builtin), Some(&call));
+        let other = OutputEvent::Script(ScriptOutput::Emit { name: "x".into() });
+        assert_eq!(draw_call(&other), None);
     }
 }
