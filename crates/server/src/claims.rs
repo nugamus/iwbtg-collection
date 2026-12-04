@@ -20,9 +20,9 @@ use serde_json::Value;
 use sqlx::SqlitePool;
 
 use crate::AppState;
-use crate::admin::escape_html;
 use crate::auth::{self, AuthError, Session};
 use crate::catalog;
+use crate::pages::{escape_html, html_page, page};
 use crate::rate_limit::ClientIp;
 
 /// The longest evidence note and description kept; anything longer is refused, not truncated.
@@ -57,7 +57,7 @@ pub(crate) async fn claim_page(
         return (StatusCode::NOT_FOUND, "no such game").into_response();
     }
     let token = auth::random_hex(32);
-    auth::html_page(
+    html_page(
         StatusCode::OK,
         render_claim(&package_id, None, &token),
         Some(auth::csrf_cookie(&token)),
@@ -138,7 +138,7 @@ pub(crate) async fn creator_page(
         Err(error) => return internal(error, "load the creator claims"),
     };
     let token = auth::random_hex(32);
-    auth::html_page(
+    html_page(
         StatusCode::OK,
         render_creator(&claims, &token),
         Some(auth::csrf_cookie(&token)),
@@ -375,7 +375,7 @@ fn render_claim(package_id: &str, error: Option<&str>, csrf: &str) -> String {
     let error = error
         .map(|error| format!("<p class=\"error\" role=\"alert\">{}</p>", escape_html(error)))
         .unwrap_or_default();
-    auth::page(
+    page(
         "Claim a game",
         &format!(
             "<h1>Claim {package}</h1>{error}\
@@ -446,5 +446,5 @@ fn render_creator(claims: &[ClaimRow], csrf: &str) -> String {
             approved_version = approved_version,
         ));
     }
-    auth::page("Your claims", &body)
+    page("Your claims", &body)
 }

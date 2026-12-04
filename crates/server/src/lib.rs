@@ -14,12 +14,14 @@ pub mod health;
 pub mod lifecycle;
 pub mod mail;
 pub mod oidc;
+pub mod pages;
 pub mod profile;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
 pub mod saves;
 pub mod submissions;
+pub mod takedown;
 pub mod upgrade;
 pub mod verify;
 
@@ -46,6 +48,8 @@ pub struct AppState {
     pub mailer: Arc<mail::Mailer>,
     /// Google/Discord sign-in; `None` leaves those routes answering 404 (#158).
     pub oidc: Option<Arc<oidc::OidcConfig>>,
+    /// Where creators ask for a takedown; `None` leaves the link off `GET /takedown` (#68).
+    pub takedown_contact: Option<String>,
 }
 
 /// The whole HTTP surface. Routes added later (accounts, submissions) go here, so the tests see
@@ -76,6 +80,7 @@ pub fn app_state_with_oidc(
         limiter: Arc::new(rate_limit::RateLimiter::new()),
         mailer: Arc::new(mailer),
         oidc: oidc.map(Arc::new),
+        takedown_contact: takedown::contact_from_env(),
     }
 }
 
@@ -93,6 +98,12 @@ pub fn app_with_oidc(
     mailer: mail::Mailer,
     oidc: Option<oidc::OidcConfig>,
 ) -> Router {
+    routes(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
+}
+
+/// The router for an already built state. Tests use it to set one field (the takedown contact)
+/// the environment would otherwise supply.
+pub fn routes(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/catalog.json", get(catalog::catalog))
@@ -127,6 +138,8 @@ pub fn app_with_oidc(
         // A public, read-only profile page (#60): Time Attack boards only.
         .route("/u/{username}", get(profile::page))
         .route("/removals.json", get(removal::removals))
+        // The published process a creator follows, beside the claims flow (#68, #74).
+        .route("/takedown", get(takedown::takedown))
         // Creator claims (#74): request one, then the approved claimant's page controls.
         .route(
             "/games/{package_id}/claim",
@@ -158,7 +171,7 @@ pub fn app_with_oidc(
                 .delete(saves::remove)
                 .layer(DefaultBodyLimit::max(saves::MAX_SAVE_BYTES)),
         )
-        .with_state(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
+        .with_state(state)
 }
 
 /// Liveness for healthchecks.io (docs/ARCHITECTURE.md, Logs and monitoring): unauthenticated, no IO.

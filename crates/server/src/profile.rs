@@ -99,11 +99,11 @@ pub async fn page(State(state): State<AppState>, UrlPath(username): UrlPath<Stri
         .map(|b| ((b.game.as_str(), b.map.as_str()), ()))
         .collect();
     let body = render(&account, &boards, &titles, games.len(), maps.len(), total_deaths);
-    crate::auth::html_page(StatusCode::OK, body, None)
+    crate::pages::html_page(StatusCode::OK, body, None)
 }
 
 fn not_found() -> Response {
-    crate::auth::html_page(
+    crate::pages::html_page(
         StatusCode::NOT_FOUND,
         "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
          <title>Profile not found</title></head><body><main><h1>Profile not found</h1>\

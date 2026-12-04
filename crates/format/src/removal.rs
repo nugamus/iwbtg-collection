@@ -20,7 +20,7 @@
 
 use std::fmt;
 
-use ed25519_dalek::{Signer, SigningKey};
+use ed25519_dalek::{Signature, Signer, SigningKey, VerifyingKey};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -102,6 +102,10 @@ pub enum Error {
     Unsorted,
     /// `signature` is not 128 lowercase hex characters.
     Signature,
+    /// The signature does not verify against the client's public key.
+    BadSignature,
+    /// `key_id` is not the one the client's embedded key belongs to.
+    UnknownKeyId,
 }
 
 impl fmt::Display for Error {
@@ -138,6 +142,8 @@ impl fmt::Display for Error {
             Self::Signature => {
                 write!(formatter, "signature is not 128 lowercase hex characters")
             }
+            Self::BadSignature => write!(formatter, "the signature does not verify"),
+            Self::UnknownKeyId => write!(formatter, "key_id is not one this client trusts"),
         }
     }
 }
@@ -189,6 +195,25 @@ pub fn validate(list: &SignedList) -> Result<(), Error> {
         return Err(Error::Signature);
     }
     Ok(())
+}
+
+/// Verifies the signature over [`signed_bytes`] with the client-embedded public key. A client
+/// calls this after [`parse`]; the server never does, it holds no key.
+pub fn verify(list: &SignedList, public_key: &[u8; 32]) -> Result<(), Error> {
+    let key = VerifyingKey::from_bytes(public_key).map_err(|_| Error::BadSignature)?;
+    let signature = hex::decode(&list.signature).map_err(|_| Error::Signature)?;
+    let signature = Signature::from_slice(&signature).map_err(|_| Error::Signature)?;
+    key.verify_strict(&signed_bytes(list), &signature)
+        .map_err(|_| Error::BadSignature)
+}
+
+/// [`verify`] for the key id a client embeds too: a signature from another key id is refused
+/// before it is checked, so a list for a key this build does not know deletes nothing.
+pub fn verify_known_key(list: &SignedList, key_id: &str, public_key: &[u8; 32]) -> Result<(), Error> {
+    if list.key_id != key_id {
+        return Err(Error::UnknownKeyId);
+    }
+    verify(list, public_key)
 }
 
 /// Sorts the entries, validates them, and signs the canonical text.
@@ -428,6 +453,46 @@ mod tests {
             .expect("the public key")
             .verify_strict(&canonical, &signature)
             .expect("the signature verifies");
+    }
+
+    #[test]
+    fn a_valid_signature_verifies() {
+        let mut input = unsigned(&entry("iwbtg.a", "takedown", "2026-11-20T00:00:00Z"));
+        let signed = sign(&seed(), &mut input).expect("sign");
+        let parsed = parse(signed.json.as_bytes()).expect("the parser accepts what we signed");
+        verify(&parsed, &signed.public_key).expect("the signer's key verifies the list");
+        verify_known_key(&parsed, "2026-11", &signed.public_key).expect("the embedded key id");
+    }
+
+    #[test]
+    fn a_changed_entry_does_not_verify() {
+        let mut input = unsigned(&entry("iwbtg.a", "takedown", "2026-11-20T00:00:00Z"));
+        let signed = sign(&seed(), &mut input).expect("sign");
+        let tampered =
+            parse(signed.json.replace("takedown", "moderation").as_bytes()).expect("still well formed");
+        assert_eq!(verify(&tampered, &signed.public_key), Err(Error::BadSignature));
+    }
+
+    #[test]
+    fn an_unknown_key_id_is_refused() {
+        let mut input = unsigned(&entry("iwbtg.a", "takedown", "2026-11-20T00:00:00Z"));
+        let signed = sign(&seed(), &mut input).expect("sign");
+        let parsed = parse(signed.json.as_bytes()).expect("the parser accepts what we signed");
+        assert_eq!(
+            verify_known_key(&parsed, "2027-01", &signed.public_key),
+            Err(Error::UnknownKeyId)
+        );
+    }
+
+    /// The one unsigned source at the repository root is what `iwbtg removals sign` reads, so it
+    /// must keep the shape and the field alphabets the signer validates.
+    #[test]
+    fn the_repository_list_parses() {
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../removals.json"))
+            .expect("removals.json at the repository root");
+        let list: UnsignedList = serde_json::from_str(&text).expect("the unsigned shape");
+        check_fields(list.version, &list.key_id, &list.generated_at, &list.removals)
+            .expect("the listed fields are valid");
     }
 
     #[test]
