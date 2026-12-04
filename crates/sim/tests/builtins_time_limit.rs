@@ -91,6 +91,30 @@ fn one_second_follows_the_clock_policy() {
 }
 
 #[test]
+fn kill_expires_the_kid_the_gravity_flag_names() {
+    // The original: `if global.grav = 0 then with(player) killPlayer else with(player2)`. Both
+    // kinds exist here so the choice is visible.
+    let mut g = timer_game(&[("seconds", real(0.0))]);
+    let player = spawn(&mut g, "kid", 0.0, 0.0);
+    let player2 = spawn(&mut g, "flipped_kid", 50.0, 0.0);
+    let t = spawn(&mut g, "timer", 100.0, 100.0);
+    second(&mut g, t);
+    assert!(!alive(&g, t), "the timer is gone");
+    assert!(!alive(&g, player), "gravity normal: the player dies");
+    assert!(alive(&g, player2), "player2 lives");
+
+    let mut g = timer_game(&[("seconds", real(0.0))]);
+    let player = spawn(&mut g, "kid", 0.0, 0.0);
+    let player2 = spawn(&mut g, "flipped_kid", 50.0, 0.0);
+    let t = spawn(&mut g, "timer", 100.0, 100.0);
+    g.w.engine.kid.grav = true;
+    second(&mut g, t);
+    assert!(!alive(&g, t), "the timer is gone");
+    assert!(alive(&g, player), "gravity flipped: the player lives");
+    assert!(!alive(&g, player2), "the flipped kid dies");
+}
+
+#[test]
 fn time_limit_params_are_checked() {
     let bad =
         |items: &[(&str, ParamValue)]| builtins::init_state(Builtin::TimeLimit, &params(items)).is_err();
