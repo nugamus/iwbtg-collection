@@ -1106,7 +1106,6 @@ mod tests {
     fn a_classic_room_start_clear_says_classic_not_from_a_save() {
         use iwbtg_sim::room::StartPoint;
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
         use iwbtg_sim::stripped::PlayMode;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
@@ -1118,7 +1117,7 @@ mod tests {
                     difficulty: 0,
                 },
                 seed: 1,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },

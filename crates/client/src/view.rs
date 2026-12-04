@@ -1545,7 +1545,7 @@ mod tests {
             let options = SimOptions {
                 start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: iwbtg_sim::stripped::PlayMode::Original,
                 map: None,
             };

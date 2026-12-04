@@ -320,7 +320,7 @@ fn a_builtin_default_is_not_a_param() {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     // Spawning runs Create, so the run-time lookup gives the same answer as the load check.
     let err = ctx
