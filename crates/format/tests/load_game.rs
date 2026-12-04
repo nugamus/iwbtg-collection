@@ -60,6 +60,74 @@ fn a_package_without_maps_has_one_main_map() {
     );
 }
 
+/// #1937: `require_stages` and the unordered `required` entries resolve into the map's chain.
+#[test]
+fn a_map_resolves_require_stages_and_required() {
+    let extra = r#"
+require_stages = true
+required = [
+  { trigger = "enter_room", room = "stage1" },
+  { trigger = "global", name = "bossitem", index = 1 },
+]
+"#;
+    let files = package(|f| set(f, "game.toml", manifest(ORDER, extra)));
+    let report = load_report(&files, STRICT);
+    assert!(report.ok(), "{}", render(&report));
+    let timing = &report.maps[0].timing;
+    assert!(timing.require_stages);
+    assert_eq!(
+        timing.required,
+        [
+            iwbtg_sim::timing::Requirement::EnterRoom(iwbtg_sim::def::RoomId(1)),
+            iwbtg_sim::timing::Requirement::Global {
+                name: "bossitem".to_owned(),
+                index: Some(1),
+            },
+        ]
+    );
+    // The stage keeps the package id `replay verify` reports when it is unreached.
+    assert_eq!(timing.stages[0].id, "s1");
+}
+
+/// #1937: a map overrides `[timing]`'s `required` and `require_stages`.
+#[test]
+fn a_map_requirement_list_overrides_timing() {
+    let extra = r#"
+require_stages = true
+required = [{ trigger = "enter_room", room = "stage1" }]
+
+[[maps]]
+id = "any"
+name = "Any%"
+
+[[maps]]
+id = "hub"
+name = "Hub"
+require_stages = false
+required = [{ trigger = "global", name = "flag" }]
+"#;
+    let files = package(|f| set(f, "game.toml", manifest(ORDER, extra)));
+    let report = load_report(&files, STRICT);
+    assert!(report.ok(), "{}", render(&report));
+    let any = &report.maps[0].timing;
+    assert!(any.require_stages, "map 0 inherits `[timing]`");
+    assert_eq!(
+        any.required,
+        [iwbtg_sim::timing::Requirement::EnterRoom(iwbtg_sim::def::RoomId(
+            1
+        ))]
+    );
+    let hub = &report.maps[1].timing;
+    assert!(!hub.require_stages);
+    assert_eq!(
+        hub.required,
+        [iwbtg_sim::timing::Requirement::Global {
+            name: "flag".to_owned(),
+            index: None,
+        }]
+    );
+}
+
 #[test]
 fn a_map_trigger_must_reach_a_room_that_exists() {
     let bad = TWO_MAPS.replace("room = \"title\"", "room = \"nowhere\"");

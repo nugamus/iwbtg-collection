@@ -35,7 +35,7 @@ use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::stripped::{
     DialogueRegion, RankedStart as SimRankedStart, Region, RegionCondition, StrippedDef,
 };
-use iwbtg_sim::timing::{TimingDef, TimingTrigger};
+use iwbtg_sim::timing::{Requirement, StageDef, TimingDef, TimingTrigger};
 use toml::Spanned;
 
 use crate::check::check;

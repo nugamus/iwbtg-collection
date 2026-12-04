@@ -705,11 +705,12 @@ pub(crate) fn stage_start(
     use iwbtg_sim::room::StartPoint;
     use iwbtg_sim::timing::TimingTrigger;
     let stages = &def.map_timing(map).stages;
-    match stage.checked_sub(1).and_then(|i| stages.get(i)) {
-        Some(TimingTrigger::EnterRoom(room)) => StartPoint::Room {
-            room: *room,
-            difficulty,
-        },
+    match stage
+        .checked_sub(1)
+        .and_then(|i| stages.get(i))
+        .map(|stage| stage.trigger)
+    {
+        Some(TimingTrigger::EnterRoom(room)) => StartPoint::Room { room, difficulty },
         _ => StartPoint::NewGame { difficulty },
     }
 }

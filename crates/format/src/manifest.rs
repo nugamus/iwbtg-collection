@@ -336,6 +336,14 @@ pub struct MapEntry {
     /// Stages in order; default `[timing].stages`. `[]` is a single-stage map.
     #[serde(default)]
     pub stages: Option<Vec<Stage>>,
+    /// Whether a ranked run must fire every stage before `end`; default
+    /// `[timing].require_stages`.
+    #[serde(default)]
+    pub require_stages: Option<bool>,
+    /// Unordered requirements a ranked run must each reach once before `end`; default
+    /// `[timing].required`.
+    #[serde(default)]
+    pub required: Option<Vec<Requirement>>,
     /// The map's ranked start point; keys it leaves out come from `[stripped].start`, globals
     /// merged by name.
     #[serde(default)]
@@ -404,6 +412,10 @@ pub struct MapView<'a> {
     pub end: &'a TriggerRef,
     /// Stages in order.
     pub stages: &'a [Stage],
+    /// Whether a ranked run must fire every stage before `end`.
+    pub require_stages: bool,
+    /// Unordered requirements a ranked run must each reach once before `end`.
+    pub required: &'a [Requirement],
 }
 
 /// The original GameMaker runner. One type with the sim, which selects rules by it
@@ -504,6 +516,14 @@ pub struct Timing {
     /// Stages in order; each ends at its trigger. May be absent for a single-stage game.
     #[serde(default)]
     pub stages: Vec<Stage>,
+    /// Whether a ranked run must fire every stage before `end` (docs/format/game.md, Timing
+    /// triggers). Default false, which keeps the old behaviour: `end` may fire early.
+    #[serde(default)]
+    pub require_stages: bool,
+    /// Unordered requirements a ranked run must each reach once before `end`, in any order
+    /// (docs/format/game.md, Timing triggers).
+    #[serde(default)]
+    pub required: Vec<Requirement>,
 }
 
 /// `{ trigger = "name" }`, or `{ trigger = "enter_room", room = "stage1_01" }`.
@@ -541,6 +561,34 @@ pub struct Stage {
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
     pub room: Option<Spanned<String>>,
+}
+
+/// The requirement trigger vocabulary (`iwbtg_sim::timing::Requirement`): content a ranked run
+/// must reach, in any order.
+pub const REQUIREMENT_TRIGGERS: [&str; 2] = ["enter_room", "global"];
+
+/// One unordered `required` entry (docs/format/game.md, Timing triggers):
+/// `{ trigger = "enter_room", room = "boss1" }` or
+/// `{ trigger = "global", name = "bossitem", index = 1 }`.
+#[derive(Debug, Clone, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Requirement {
+    /// A trigger name from the vocabulary (`enter_room` or `global`).
+    #[cfg_attr(feature = "schema", schemars(with = "String"))]
+    pub trigger: Spanned<String>,
+    /// The room, for `enter_room`.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    pub room: Option<Spanned<String>>,
+    /// The package global's name, for `global`.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    pub name: Option<Spanned<String>>,
+    /// The global's array index, for `global`; absent means the global itself.
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<u32>"))]
+    pub index: Option<Spanned<u32>>,
 }
 
 /// The `[timing]` trigger vocabulary (`iwbtg_sim::timing::TimingTrigger`).
@@ -1200,6 +1248,8 @@ impl Manifest {
                 start: &timing.start,
                 end: &timing.end,
                 stages: &timing.stages,
+                require_stages: timing.require_stages,
+                required: &timing.required,
             }];
         }
         self.maps
@@ -1213,6 +1263,8 @@ impl Manifest {
                 start: m.start.as_ref().unwrap_or(&timing.start),
                 end: m.end.as_ref().unwrap_or(&timing.end),
                 stages: m.stages.as_deref().unwrap_or(&timing.stages),
+                require_stages: m.require_stages.unwrap_or(timing.require_stages),
+                required: m.required.as_deref().unwrap_or(&timing.required),
             })
             .collect()
     }
@@ -1678,6 +1730,7 @@ impl Manifest {
         v.non_empty(&timing.start.trigger, "trigger name");
         v.non_empty(&timing.end.trigger, "trigger name");
         validate_stages(v, &timing.start, &timing.stages);
+        validate_requirements(v, &timing.required);
     }
 
     fn validate_maps(&self, v: &mut Validator<'_>) {
@@ -1708,6 +1761,10 @@ impl Manifest {
                 let start = map.start.as_ref().unwrap_or(&timing.start);
                 let stages = map.stages.as_deref().unwrap_or(&timing.stages);
                 validate_stages(v, start, stages);
+            }
+            // Requirements inherited from `[timing]` were checked there.
+            if let Some(required) = &map.required {
+                validate_requirements(v, required);
             }
         }
     }
@@ -2084,6 +2141,62 @@ fn validate_stages(v: &mut Validator<'_>, start_ref: &TriggerRef, stages: &[Stag
     }
 }
 
+/// A requirement names `enter_room` with a room, or `global` with a variable name and an
+/// optional index, and no other field.
+fn validate_requirements(v: &mut Validator<'_>, required: &[Requirement]) {
+    for requirement in required {
+        match requirement.trigger.get_ref().as_str() {
+            "enter_room" => {
+                match &requirement.room {
+                    Some(room) => {
+                        v.non_empty(room, "requirement room");
+                    }
+                    None => v.error(
+                        requirement.trigger.span(),
+                        "`enter_room` needs `room = \"<room id>\"`",
+                    ),
+                }
+                if let Some(name) = &requirement.name {
+                    v.error(name.span(), "`enter_room` takes no `name`");
+                }
+                if let Some(index) = &requirement.index {
+                    v.error(index.span(), "`enter_room` takes no `index`");
+                }
+            }
+            "global" => {
+                match &requirement.name {
+                    Some(name) => {
+                        if v.non_empty(name, "requirement global") && !is_var_name(name.get_ref()) {
+                            v.error(
+                                name.span(),
+                                format!(
+                                    "`{}` is not a variable name (letters, digits and `_`, not \
+                                     starting with a digit)",
+                                    name.get_ref()
+                                ),
+                            );
+                        }
+                    }
+                    None => v.error(
+                        requirement.trigger.span(),
+                        "`global` needs `name = \"<global name>\"`",
+                    ),
+                }
+                if let Some(room) = &requirement.room {
+                    v.error(room.span(), "`global` takes no `room`");
+                }
+            }
+            other => v.error(
+                requirement.trigger.span(),
+                format!(
+                    "requirement trigger `{other}` is not in the vocabulary ({})",
+                    REQUIREMENT_TRIGGERS.join(", ")
+                ),
+            ),
+        }
+    }
+}
+
 /// Collects diagnostics for one manifest.
 struct Validator<'a> {
     text: &'a str,
@@ -2425,6 +2538,62 @@ end = {{ trigger = \"run_end\" }}
 "
         ));
         assert!(run(&text, &[]).is_empty());
+    }
+
+    #[test]
+    fn requirement_triggers_are_checked() {
+        // `global` needs a global name.
+        let text = manifest(&format!(
+            "{TIMING}
+[[maps]]
+id = \"hub\"
+name = \"Hub\"
+required = [{{ trigger = \"global\" }}]
+"
+        ));
+        assert_one(
+            &run(&text, &[]),
+            line_of(&text, "required = ["),
+            "`global` needs `name",
+        );
+
+        // `enter_room` needs a room and refuses `name`; both errors are reported.
+        let text = manifest(&format!(
+            "{TIMING}
+[[maps]]
+id = \"hub\"
+name = \"Hub\"
+required = [{{ trigger = \"enter_room\", name = \"x\" }}]
+"
+        ));
+        let diags = run(&text, &[]);
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.message.contains("`enter_room` needs `room")),
+            "{diags:#?}"
+        );
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.message.contains("`enter_room` takes no `name`")),
+            "{diags:#?}"
+        );
+
+        // A trigger outside the requirement vocabulary is an error.
+        let text = manifest(&format!(
+            "{TIMING}
+[[maps]]
+id = \"hub\"
+name = \"Hub\"
+required = [{{ trigger = \"boss\" }}]
+"
+        ));
+        assert_one(
+            &run(&text, &[]),
+            line_of(&text, "required = ["),
+            "not in the vocabulary (enter_room, global)",
+        );
     }
 
     /// The `game.md` manifest example is the current format and names the revision this build

@@ -8,15 +8,46 @@ impl<'a> Loader<'a> {
         let t = self.m.timing.get_ref();
         let start = self.trigger(&t.start.trigger, t.start.room.as_ref());
         let end = self.trigger(&t.end.trigger, t.end.room.as_ref());
-        let mut stages = Vec::new();
-        for s in &t.stages {
-            stages.push(self.trigger(&s.trigger, s.room.as_ref()));
-        }
+        let stages = self.stages(&t.stages)?;
+        let required = self.requirements(&t.required)?;
         Some(TimingDef {
             start: start?,
             end: end?,
-            stages: stages.into_iter().collect::<Option<Vec<_>>>()?,
+            stages,
+            require_stages: t.require_stages,
+            required,
         })
+    }
+
+    /// Stages with their package ids. Every trigger resolves or the chain is left out.
+    fn stages(&mut self, stages: &[crate::manifest::Stage]) -> Option<Vec<StageDef>> {
+        stages
+            .iter()
+            .map(|s| {
+                self.trigger(&s.trigger, s.room.as_ref()).map(|trigger| StageDef {
+                    id: s.id.get_ref().clone(),
+                    trigger,
+                })
+            })
+            .collect()
+    }
+
+    /// The map's `required` entries, resolved. Every entry resolves or the chain is left out.
+    fn requirements(&mut self, required: &[crate::manifest::Requirement]) -> Option<Vec<Requirement>> {
+        required
+            .iter()
+            .map(|r| match (r.trigger.get_ref().as_str(), &r.room, &r.name) {
+                ("enter_room", Some(room), _) => self
+                    .room_ref(room.get_ref(), room.span())
+                    .map(Requirement::EnterRoom),
+                ("global", _, Some(name)) => Some(Requirement::Global {
+                    name: name.get_ref().clone(),
+                    index: r.index.as_ref().map(|i| *i.get_ref() as usize),
+                }),
+                // Validation reports the shape; a malformed entry leaves the chain out.
+                _ => None,
+            })
+            .collect()
     }
 
     /// Each map's chain. Keys a map leaves out reuse `[timing]`'s result, so their errors are
@@ -43,19 +74,26 @@ impl<'a> Loader<'a> {
                 None => base.map(|b| b.end),
             };
             let stages = match &map.stages {
-                Some(list) => {
-                    let all: Vec<_> = list
-                        .iter()
-                        .map(|s| self.trigger(&s.trigger, s.room.as_ref()))
-                        .collect();
-                    all.into_iter().collect::<Option<Vec<_>>>()
-                }
+                Some(list) => self.stages(list),
                 None => base.map(|b| b.stages.clone()),
             };
-            if let (Some(start), Some(end), Some(stages)) = (start, end, stages) {
+            let required = match &map.required {
+                Some(list) => self.requirements(list),
+                None => base.map(|b| b.required.clone()),
+            };
+            let require_stages = map.require_stages.or_else(|| base.map(|b| b.require_stages));
+            if let (Some(start), Some(end), Some(stages), Some(required), Some(require_stages)) =
+                (start, end, stages, required, require_stages)
+            {
                 out.push(MapTiming {
                     id: map.id.get_ref().clone(),
-                    timing: TimingDef { start, end, stages },
+                    timing: TimingDef {
+                        start,
+                        end,
+                        stages,
+                        require_stages,
+                        required,
+                    },
                 });
             }
         }
@@ -106,12 +144,18 @@ impl<'a> Loader<'a> {
             take(s.room.as_ref());
         }
         take(t.end.room.as_ref());
+        for r in &t.required {
+            take(r.room.as_ref());
+        }
         for map in &m.maps {
             take(map.start.as_ref().and_then(|t| t.room.as_ref()));
             for s in map.stages.iter().flatten() {
                 take(s.room.as_ref());
             }
             take(map.end.as_ref().and_then(|t| t.room.as_ref()));
+            for r in map.required.iter().flatten() {
+                take(r.room.as_ref());
+            }
         }
         for r in rooms {
             let Some(id) = self.room_ids.get(r.get_ref()) else {

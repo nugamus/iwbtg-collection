@@ -332,11 +332,11 @@ fn sections(def: &GameDef, map: Option<&str>) -> Vec<Section> {
         .stages
         .iter()
         .enumerate()
-        .map(|(i, trigger)| match trigger {
+        .map(|(i, stage)| match stage.trigger {
             TimingTrigger::EnterRoom(id) => (
-                crate::locale::format("practice_stage_room", &[("n", &(i + 2)), ("room", &room(*id))]),
+                crate::locale::format("practice_stage_room", &[("n", &(i + 2)), ("room", &room(id))]),
                 Some(StartPoint::Room {
-                    room: *id,
+                    room: id,
                     difficulty: 0,
                 }),
             ),
