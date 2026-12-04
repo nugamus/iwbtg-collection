@@ -565,7 +565,7 @@ pub fn closed(
     o: Option<Res<Overlay>>,
     about: Option<Res<about::About>>,
     profile: Option<Res<crate::profile::Profile>>,
-    room_check: Option<Res<crate::room_check::RoomCheck>>,
+    room_check: Option<Res<crate::room_check::Board>>,
 ) -> bool {
     !o.is_some_and(|o| o.open)
         && about::closed(about)

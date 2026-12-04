@@ -128,9 +128,23 @@ pub(crate) fn request(world: &mut World) {
 fn apply(world: &mut World) {
     let why = {
         let mut retry = world.resource_mut::<Retry>();
-        retry.deaths = None;
         retry.pending.take()
     };
+    restart(world, why);
+}
+
+/// Starts the run again at `start` instead of where it started (the room check's room jumps):
+/// no new package load, the same run, a new sim.
+pub(crate) fn restart_at(world: &mut World, start: iwbtg_sim::room::StartPoint) {
+    crate::view::set_run_start(world, start);
+    restart(world, Some(Why::Key));
+}
+
+fn restart(world: &mut World, why: Option<Why>) {
+    if let Some(mut retry) = world.get_resource_mut::<Retry>() {
+        retry.deaths = None;
+        retry.pending = None;
+    }
     // The ended run's replay is written while its sim is still there.
     crate::replays::reset(world);
     match crate::view::restart_run(world) {
