@@ -3,3 +3,6 @@
 //! tests are named `<file>::...`; run one file with `cargo test -p iwbtg-tools --test it <file>::`.
 //!
 //! A new test file goes into this list (`autotests = false` in Cargo.toml, so cargo won't find it alone).
+
+#[path = "assets.rs"]
+mod assets;

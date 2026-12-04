@@ -110,6 +110,10 @@ id is a load error with file, line and column.
    `PORT.md`.
 8. **Pack and commit**: `iwbtg pkg pack <game>/package -o <game>/<game>.iwbz`, in the same commit
    as the source change.
+9. **Tag the assets.** Run `iwbtg assets index <games dir>` to refresh `assets-index.toml`, then
+   give every entry the vocabulary tags that describe it ([asset tags](format/assets.md#tags)),
+   rerun the command (it keeps `tags`) and commit both. A tag missing from
+   `crates/tools/asset-tags.txt` is added there first ([CLI](ARCHITECTURE.md#cli-iwbtg)).
 
 ## Pull requests
 

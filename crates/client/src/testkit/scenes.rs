@@ -47,6 +47,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "testkit::scenes::settings_overlay",
             build_settings_overlay,
         ),
+        (
+            "settings.about",
+            "testkit::scenes::settings_about",
+            build_settings_about,
+        ),
         ("results.pb", "testkit::scenes::results_pb", build_results_pb),
         (
             "pause.continue",
@@ -253,6 +258,18 @@ pub(crate) fn build_settings_overlay() -> Scene {
     let mut scene = shell_menu(args);
     scene.id = "settings.overlay";
     scene.min_nodes = 200;
+    scene
+}
+
+/// The first-launch notice over the menu (`settings.about`, m5 B2, #73).
+pub(crate) fn build_settings_about() -> Scene {
+    let args = crate::settings_screen::SettingsScreenArgs {
+        about_preview: state("settings.about").about,
+        ..default()
+    };
+    let mut scene = shell_menu(args);
+    scene.id = "settings.about";
+    scene.min_nodes = 30;
     scene
 }
 
@@ -748,6 +765,11 @@ mod tests {
     #[test]
     fn settings_overlay() {
         checked(build_settings_overlay()).finish();
+    }
+
+    #[test]
+    fn settings_about() {
+        checked(build_settings_about()).finish();
     }
 
     #[test]

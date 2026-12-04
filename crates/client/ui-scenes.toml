@@ -124,6 +124,15 @@ covers = ["crates/client/src/script_error/*.rs"]
 test = "testkit::scenes::script_error_page"
 
 [[scenes]]
+id = "settings.about"
+state = { start = "menu", library = true, about = true }
+covers = [
+    "crates/client/src/settings_screen/about.rs",
+    "crates/client/src/settings_screen.rs",
+]
+test = "testkit::scenes::settings_about"
+
+[[scenes]]
 id = "settings.calibrate"
 state = { start = "menu", library = true, calibrate = true }
 covers = ["crates/client/src/settings_screen/calibrate.rs"]

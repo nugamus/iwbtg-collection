@@ -65,6 +65,9 @@ pub struct Settings {
     pub name: String,
     /// The UI language (`locale.rs`). A file without it reads as English (#196).
     pub language: Language,
+    /// The first-launch notice has been read (#73): the client shows it once, and Settings →
+    /// About shows it again. A file without it reads as not read.
+    pub notice_seen: bool,
     /// Start fullscreen.
     pub fullscreen: bool,
     /// Fullscreen takes the monitor's video mode (exclusive) instead of a borderless window.
@@ -201,6 +204,7 @@ impl Default for Settings {
         Self {
             name: String::new(),
             language: Language::En,
+            notice_seen: false,
             fullscreen: false,
             exclusive: false,
             ratio: None,
@@ -376,6 +380,8 @@ impl Settings {
                     None => warnings.push(format!("`language` `{code}` is not en or ja, using the default")),
                 },
                 ("language", _) => warnings.push("`language` must be a string".into()),
+                ("notice_seen", Value::Boolean(b)) => s.notice_seen = *b,
+                ("notice_seen", _) => warnings.push("`notice_seen` must be true or false".into()),
                 ("display", Value::Table(t)) => s.read_display(t, warnings),
                 ("audio", Value::Table(t)) => s.read_audio(t, warnings),
                 ("hud", Value::Table(t)) => s.read_hud(t, warnings),
@@ -646,6 +652,7 @@ impl Settings {
             root.insert("name".into(), self.name.clone().into());
         }
         root.insert("language".into(), self.language.code().into());
+        root.insert("notice_seen".into(), self.notice_seen.into());
         root.insert("display".into(), display.into());
         root.insert("audio".into(), audio.into());
         root.insert("hud".into(), hud.into());
@@ -858,6 +865,17 @@ mod tests {
         let (back, w) = parse(&s.to_toml());
         assert_eq!(back, s);
         assert!(w.is_empty(), "{w:?}");
+    }
+
+    #[test]
+    fn the_first_launch_notice_is_unseen_until_the_file_says_so() {
+        assert!(!parse("").0.notice_seen);
+        let (s, w) = parse("notice_seen = true\n");
+        assert!(s.notice_seen && w.is_empty(), "{w:?}");
+        let (s, w) = parse("notice_seen = \"yes\"\n");
+        assert!(!s.notice_seen);
+        assert_eq!(w.len(), 1, "{w:?}");
+        assert!(parse("").0.to_toml().contains("notice_seen = false"));
     }
 
     #[test]

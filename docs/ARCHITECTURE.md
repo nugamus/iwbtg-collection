@@ -78,7 +78,8 @@ still forces the F3 panel for one run.
 
 **Screens.** `AppScreen` state: `Select` (game select, Time Attack's or Classic's by `ui::mode::Mode`), `Menu`, `Shelf` (the old Classic covers, no longer entered),
 `Run`; `RunScreen` sub-state: `Loading`, `Playing`, `Paused`, `Results`, `Session`, `Error`.
-Settings, the mod and practice sheets, the updater dialog and the replay viewer are overlays.
+Settings, the mod and practice sheets, the updater dialog, the first-launch notice and the replay
+viewer are overlays.
 
 **Running the sim.** `view.rs` keeps the `Sim` as a non-Send resource and steps it in
 `FixedUpdate` at the room speed. `input.rs` turns keys, pads and the mouse into one `InputFrame`
@@ -128,8 +129,10 @@ board reads, and the client's networking.
 
 `pkg check|fmt|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
 `replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
-`script api-docs`, `removals sign`, `dev-mode` (the resolved developer mode and its source;
-the same `--dev` / `--no-dev` flags). `iwbtg <command> --help` documents each.
+`script api-docs`, `assets index` (the content-hash asset index and its tags,
+[docs/format/assets.md](format/assets.md#tags)), `removals sign`, `dev-mode` (the resolved
+developer mode and its source; the same `--dev` / `--no-dev` flags). `iwbtg <command> --help`
+documents each.
 
 ## Testing
 

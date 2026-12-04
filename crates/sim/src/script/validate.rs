@@ -111,6 +111,8 @@ pub const STATE_FNS: &[&str] = &[
     "load_game",
     "delete_save",
     "play_sound",
+    // It ends every copy of one sound (GML `sound_stop`, #1998).
+    "stop_sound",
     "play_music",
     "stop_music",
     // It ends every built-in sound copy (GML `sound_stop_all`, #1950).
