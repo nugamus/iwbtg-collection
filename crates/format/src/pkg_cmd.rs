@@ -16,7 +16,7 @@ use std::path::Path;
 
 use crate::load::{LoadMode, load_report};
 use crate::physics::PhysicsStanding;
-use crate::{PackageFiles, Severity};
+use crate::{Diagnostic, PackageFiles, Severity};
 
 fn mode(trace_mode: bool) -> LoadMode {
     if trace_mode {
@@ -29,19 +29,25 @@ fn mode(trace_mode: bool) -> LoadMode {
 }
 
 /// `iwbtg pkg check <pkg> [--trace-mode]`: writes each diagnostic and a summary; `Ok(false)` on
-/// any error.
-pub fn check(files: &PackageFiles, trace_mode: bool, out: &mut impl Write) -> io::Result<bool> {
+/// any error. `folder` is the package folder's basename, or `None` for an `.iwbz`.
+pub fn check(
+    files: &PackageFiles,
+    folder: Option<&str>,
+    trace_mode: bool,
+    out: &mut impl Write,
+) -> io::Result<bool> {
     let report = load_report(files, mode(trace_mode));
+    let folder_errors = folder_errors(files, folder);
     let mut errors = 0usize;
     let mut warnings = 0usize;
-    for d in &report.diagnostics {
+    for d in report.diagnostics.iter().chain(folder_errors.iter()) {
         match d.severity {
             Severity::Error => errors += 1,
             Severity::Warning => warnings += 1,
         }
         writeln!(out, "{d}")?;
     }
-    if report.ok() {
+    if report.ok() && folder_errors.is_empty() {
         if let Some(standing) = &report.physics {
             for line in physics_lines(standing) {
                 writeln!(out, "{line}")?;
@@ -59,7 +65,27 @@ pub fn check(files: &PackageFiles, trace_mode: bool, out: &mut impl Write) -> io
     } else {
         writeln!(out, "FAILED: {errors} errors, {warnings} warnings")?;
     }
-    Ok(report.ok())
+    Ok(report.ok() && folder_errors.is_empty())
+}
+
+/// The folder/id rule (#1797): a package folder must be named after its manifest `id`, because the
+/// runner looks packages up by id. `folder` is the folder's basename; `None` for an `.iwbz`, which
+/// has no folder name. A manifest that does not read already has its own errors.
+fn folder_errors(files: &PackageFiles, folder: Option<&str>) -> Vec<Diagnostic> {
+    let Some(folder) = folder else {
+        return Vec::new();
+    };
+    let Some((manifest, _)) = crate::check::load_manifest(files, &mut Vec::new()) else {
+        return Vec::new();
+    };
+    let id = manifest.id.get_ref();
+    if id == folder {
+        return Vec::new();
+    }
+    vec![Diagnostic::file_error(
+        crate::manifest::MANIFEST_PATH,
+        format!("id `{id}` must be the package folder name `{folder}`"),
+    )]
 }
 
 /// The `physics:` lines of `pkg check` (#802, #970): the pack name when the game's physics match
@@ -189,22 +215,23 @@ mod fmt_tests {
 /// The two hashes of a package, as lowercase hex: `(gameplay_hash, content_hash)`, and how its
 /// physics stands against its pack (docs/format/engine.md "Custom physics"), from the same load.
 /// The gameplay hash exists only for a package that loads without errors; those errors are
-/// returned instead.
+/// returned instead, together with the folder/id rule's error when `folder` is given (#1797).
 pub fn hashes(
     files: &PackageFiles,
+    folder: Option<&str>,
     trace_mode: bool,
 ) -> Result<(String, String, Option<PhysicsStanding>), Vec<String>> {
     let report = load_report(files, mode(trace_mode));
+    let mut errors: Vec<String> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.severity == Severity::Error)
+        .map(ToString::to_string)
+        .collect();
+    errors.extend(folder_errors(files, folder).iter().map(ToString::to_string));
     let gameplay = match report.gameplay_hash {
-        Some(h) if report.ok() => h,
-        _ => {
-            return Err(report
-                .diagnostics
-                .iter()
-                .filter(|d| d.severity == Severity::Error)
-                .map(ToString::to_string)
-                .collect());
-        }
+        Some(h) if report.ok() && errors.is_empty() => h,
+        _ => return Err(errors),
     };
     Ok((hex(&gameplay), hex(&files.content_hash()), report.physics))
 }
@@ -377,11 +404,11 @@ mod tests {
     #[test]
     fn a_comment_keeps_the_gameplay_hash_and_changes_the_content_hash() {
         let base = golden();
-        let (g0, c0, _) = hashes(&base, false).unwrap();
+        let (g0, c0, _) = hashes(&base, None, false).unwrap();
         let commented = edit(&base, "rooms/title.toml", |t| {
             format!("# a note for the next editor\n{t}")
         });
-        let (g1, c1, _) = hashes(&commented, false).unwrap();
+        let (g1, c1, _) = hashes(&commented, None, false).unwrap();
         assert_eq!(g0, g1, "a comment is not gameplay");
         assert_ne!(c0, c1, "but it is a different file");
     }
@@ -389,12 +416,12 @@ mod tests {
     #[test]
     fn music_keeps_the_gameplay_hash() {
         let base = golden();
-        let (g0, c0, _) = hashes(&base, false).unwrap();
+        let (g0, c0, _) = hashes(&base, None, false).unwrap();
         let mut with_music = base.clone();
         with_music
             .insert("music/theme.ogg", b"OggS not really audio".to_vec())
             .unwrap();
-        let (g1, c1, _) = hashes(&with_music, false).unwrap();
+        let (g1, c1, _) = hashes(&with_music, None, false).unwrap();
         assert_eq!(g0, g1);
         assert_ne!(c0, c1);
     }
@@ -402,9 +429,9 @@ mod tests {
     #[test]
     fn a_gameplay_change_changes_both_hashes() {
         let base = golden();
-        let (g0, c0, _) = hashes(&base, false).unwrap();
+        let (g0, c0, _) = hashes(&base, None, false).unwrap();
         let wider = edit(&base, "rooms/title.toml", |t| t.replace("800", "801"));
-        let (g1, c1, _) = hashes(&wider, false).unwrap();
+        let (g1, c1, _) = hashes(&wider, None, false).unwrap();
         assert_ne!(g0, g1, "the room size is gameplay");
         assert_ne!(c0, c1);
     }
@@ -428,9 +455,9 @@ mod tests {
     #[test]
     fn check_and_hash_print_the_same_gameplay_hash() {
         let base = golden();
-        let (gameplay, _, _) = hashes(&base, false).unwrap();
+        let (gameplay, _, _) = hashes(&base, None, false).unwrap();
         let mut out = Vec::new();
-        assert!(check(&base, false, &mut out).unwrap());
+        assert!(check(&base, None, false, &mut out).unwrap());
         let text = String::from_utf8(out).unwrap();
         assert!(
             text.contains(&format!(
@@ -456,14 +483,41 @@ mod tests {
             .to_owned()
         });
         let mut out = Vec::new();
-        assert!(!check(&broken, false, &mut out).unwrap());
+        assert!(!check(&broken, None, false, &mut out).unwrap());
         assert!(String::from_utf8(out).unwrap().contains("FAILED: "));
     }
 
     #[test]
     fn a_broken_package_has_no_hashes() {
         let broken = edit(&golden(), "rooms/title.toml", |_| "size = [0, 0]\n".to_owned());
-        assert!(hashes(&broken, false).is_err());
+        assert!(hashes(&broken, None, false).is_err());
+    }
+
+    /// #1797: a package folder must be named after its manifest `id`; an `.iwbz` has no folder
+    /// name, so `None` skips the rule.
+    #[test]
+    fn the_folder_name_must_be_the_manifest_id() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/valid/minimal");
+        let files = PackageFiles::load_dir(dir).unwrap();
+        assert!(hashes(&files, Some("minimal"), false).is_ok());
+        assert!(hashes(&files, None, false).is_ok());
+        assert!(check(&files, None, false, &mut Vec::new()).unwrap());
+
+        let mut out = Vec::new();
+        assert!(!check(&files, Some("renamed"), false, &mut out).unwrap());
+        let text = String::from_utf8(out).unwrap();
+        assert!(
+            text.contains("game.toml:1:1: error: id `minimal` must be the package folder name `renamed`"),
+            "{text}"
+        );
+        assert!(text.contains("FAILED: 1 errors, 0 warnings"), "{text}");
+
+        let errors = hashes(&files, Some("renamed"), false).unwrap_err();
+        assert_eq!(errors.len(), 1);
+        assert!(
+            errors[0].contains("`minimal`") && errors[0].contains("`renamed`"),
+            "{errors:?}"
+        );
     }
 
     #[test]

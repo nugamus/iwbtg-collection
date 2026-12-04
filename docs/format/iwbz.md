@@ -4,7 +4,7 @@ Part of [format v0](v0.md). Decided in [content](../content.md#package-file): a 
 
 ## What is in it
 
-An `.iwbz` is a zip of one built package: the files of the [package layout](v0.md#package-layout) at their package paths (`game.toml`, `rooms/stage1_01.toml`, `engine/a1/sprites/kid.png`), with the engine pack already bundled ([engine.md](engine.md#bundling)). It is named `<id>.iwbz` after the `id` in `game.toml`.
+An `.iwbz` is a zip of one built package: the files of the [package layout](v0.md#package-layout) at their package paths (`game.toml`, `rooms/stage1_01.toml`, `engine/a1/sprites/kid.png`), with the engine pack already bundled ([engine.md](engine.md#bundling)). It is named `<id>.iwbz` after the `id` in `game.toml`. Unlike a package folder, an archive carries no folder name, so the folder-name rule ([validation](validation.md)) does not apply to it.
 
 The `content_hash` ([versioning](versioning.md)) of an unpacked `.iwbz` is the `content_hash` of the package folder it was packed from. The hash is over the files, not the zip bytes.
 

@@ -413,9 +413,12 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             import::main(&trace, &pkg, research.as_deref().map(Path::new), &cases, force)?;
             Ok(true)
         }
-        Command::Pkg(PkgCommand::Check { pkg, trace_mode }) => pkg_cmd(&pkg, |files, out| {
-            iwbtg_format::pkg_cmd::check(files, trace_mode, out)
-        }),
+        Command::Pkg(PkgCommand::Check { pkg, trace_mode }) => {
+            let folder = pack_cmd::folder_name(&pkg);
+            pkg_cmd(&pkg, |files, out| {
+                iwbtg_format::pkg_cmd::check(files, folder.as_deref(), trace_mode, out)
+            })
+        }
         Command::Pkg(PkgCommand::Fmt { pkg, check }) => pkg_cmd(&pkg, |files, out| {
             iwbtg_format::pkg_cmd::fmt(&pkg, files, check, out)
         }),

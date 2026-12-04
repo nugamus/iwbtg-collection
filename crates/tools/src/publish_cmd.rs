@@ -22,7 +22,8 @@ use crate::trace_cmd::{ToolError, load_package};
 /// A package with errors prints them, writes nothing and returns `Ok(false)` (exit 1).
 pub fn publish_main(dir: &Path, catalog_dir: &Path, trace_mode: bool) -> Result<bool, ToolError> {
     let files = load_package(dir)?;
-    let (gameplay, content, physics) = match pkg_cmd::hashes(&files, trace_mode) {
+    let folder = crate::pack_cmd::folder_name(dir);
+    let (gameplay, content, physics) = match pkg_cmd::hashes(&files, folder.as_deref(), trace_mode) {
         Ok(hashes) => hashes,
         Err(errors) => {
             for error in &errors {
@@ -352,7 +353,7 @@ mod tests {
     #[test]
     fn a_differing_room_profile_is_custom_physics() {
         let root = scratch("custom-physics");
-        assert!(publish_main(&fixture("stripped"), &root, false).unwrap());
+        assert!(publish_main(&named("stripped", "custom-physics-pkg"), &root, false).unwrap());
         assert_eq!(catalog(&root)["files"][0]["custom_physics"], true);
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -361,7 +362,7 @@ mod tests {
     #[test]
     fn publishing_writes_the_packages_tags() {
         let root = scratch("tags");
-        assert!(publish_main(&fixture("stripped"), &root, false).unwrap());
+        assert!(publish_main(&named("stripped", "tags-pkg"), &root, false).unwrap());
         assert_eq!(catalog(&root)["files"][0]["tags"], json!(["adventure"]));
         let _ = std::fs::remove_dir_all(&root);
     }
@@ -410,6 +411,33 @@ mod tests {
         }
     }
 
+    /// A copy of `valid/<name>` in the scratch folder `scratch_name`, itself named after the
+    /// fixture's manifest `id` (#1797).
+    fn named(name: &str, scratch_name: &str) -> std::path::PathBuf {
+        let from = fixture(name);
+        let text = std::fs::read_to_string(from.join("game.toml")).unwrap();
+        let id = toml::from_str::<toml::Table>(&text).unwrap()["id"]
+            .as_str()
+            .unwrap()
+            .to_owned();
+        let dir = scratch(scratch_name).join(id);
+        copy_dir(&from, &dir);
+        dir
+    }
+
+    /// #1797: a folder not named after the manifest `id` is refused before anything is published.
+    #[test]
+    fn a_misnamed_folder_publishes_nothing() {
+        let root = scratch("misnamed");
+        let pkg_root = scratch("misnamed-pkg");
+        let dir = pkg_root.join("renamed");
+        copy_dir(&fixture("stripped"), &dir);
+        assert!(!publish_main(&dir, &root, false).unwrap());
+        assert!(!root.join("catalog.json").exists());
+        assert!(!root.join("files").exists());
+        let _ = std::fs::remove_dir_all(&pkg_root);
+    }
+
     #[test]
     fn a_package_with_a_stored_clear_replay_stores_its_class() {
         use iwbtg_sim::input::InputFrame;
@@ -417,7 +445,8 @@ mod tests {
         use iwbtg_sim::replay::{Header, MAGIC, REPLAY_FORMAT, Replay, StartMode, Trailer};
         use iwbtg_sim::stripped::PlayMode;
 
-        let pkg = scratch("class-pkg");
+        let pkg_root = scratch("class-pkg");
+        let pkg = pkg_root.join("demo_clear");
         copy_dir(
             &Path::new(env!("CARGO_MANIFEST_DIR")).join("../client/tests/fixtures/clear.pkg"),
             &pkg,
@@ -456,7 +485,7 @@ mod tests {
         assert!(matches!(class, "light" | "heavy" | "extreme"), "{class}");
         assert!(entry["performance"]["peak_instances"].is_u64());
         assert!(entry["performance"]["tick_budget"].as_u64().unwrap() > 0);
-        let _ = std::fs::remove_dir_all(&pkg);
+        let _ = std::fs::remove_dir_all(&pkg_root);
         let _ = std::fs::remove_dir_all(&root);
     }
 

@@ -96,7 +96,9 @@ def synthetic_package(web_dir, count, size):
 
     Returns the archive's path; it is regenerated on each run so the content is reproducible."""
     work = pathlib.Path(tempfile.mkdtemp(prefix='iwbtg-startup-pkg-'))
-    folder = work / 'synthetic.pkg'
+    # A package folder must be named after its manifest id (#1797); the audio fixture's is
+    # `demo_audio`.
+    folder = work / 'demo_audio'
     copy_tree(ROOT / 'crates/client/tests/fixtures/audio.pkg', folder)
     sprites = folder / 'sprites'
     sprites.mkdir(parents=True, exist_ok=True)

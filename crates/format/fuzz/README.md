@@ -26,6 +26,8 @@ Nightly and a Linux or macOS host are needed for libFuzzer; the scheduled job
 (`.github/workflows/fuzz.yml`) runs the same command on Linux.
 
 `corpus/<target>/` is the seed corpus and is committed. The `iwbz` seeds are the packed valid
-fixtures: `cargo run -p iwbtg-tools -- pkg pack crates/format/tests/valid/<fixture> -o
-fuzz/corpus/iwbz/<fixture>.iwbz`. libFuzzer adds generated inputs to it: commit one only when it
-reaches new code, and prune the rest. A crash lands in `artifacts/<target>/`, which is gitignored.
+fixtures, each copied into a folder named after its manifest `id` first (a package folder must be
+named after its id, #1797): `cp -r crates/format/tests/valid/full /tmp/full_example && cargo run
+-p iwbtg-tools -- pkg pack /tmp/full_example -o fuzz/corpus/iwbz/full.iwbz`. libFuzzer adds
+generated inputs to it: commit one only when it reaches new code, and prune the rest. A crash
+lands in `artifacts/<target>/`, which is gitignored.

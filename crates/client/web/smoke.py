@@ -71,10 +71,22 @@ def chrome_path(explicit=None):
 
 def pack(package_dir, out):
     """Packs `package_dir` and prints/returns the gameplay hash native `pkg pack` reports."""
-    proc = subprocess.run(
-        ['cargo', 'run', '-q', '-p', 'iwbtg-tools', '--locked', '--', 'pkg', 'pack',
-         str(package_dir), '-o', str(out)],
-        cwd=ROOT, capture_output=True, text=True, timeout=600)
+    # A package folder must be named after its manifest id (#1797), and the committed fixtures
+    # are not, so pack a copy named after the id (`demo_clear`, `demo_audio`).
+    text = (package_dir / 'game.toml').read_text(encoding='utf-8')
+    match = re.search(r'^id\s*=\s*"([^"]+)"', text, re.MULTILINE)
+    if not match:
+        raise SystemExit(f'no id in {package_dir / "game.toml"}')
+    work = pathlib.Path(tempfile.mkdtemp(prefix='iwbtg-smoke-pkg-'))
+    folder = work / match.group(1)
+    shutil.copytree(package_dir, folder)
+    try:
+        proc = subprocess.run(
+            ['cargo', 'run', '-q', '-p', 'iwbtg-tools', '--locked', '--', 'pkg', 'pack',
+             str(folder), '-o', str(out)],
+            cwd=ROOT, capture_output=True, text=True, timeout=600)
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
     if proc.returncode != 0:
         raise SystemExit(f'pkg pack failed:\n{proc.stdout}{proc.stderr}')
     match = PACK_HASH.search(proc.stdout)
