@@ -134,7 +134,7 @@ networking.
 
 ## CLI (`iwbtg`)
 
-`pkg check|fmt|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
+`pkg check|fmt|collider bake|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
 `replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
 `script api-docs`, `assets index` (the content-hash asset index and its tags,
 [docs/format/assets.md](format/assets.md#tags)), `removals sign`, `dev-mode` (the resolved
