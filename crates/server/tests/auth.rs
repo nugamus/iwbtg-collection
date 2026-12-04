@@ -5,41 +5,20 @@ use std::time::Duration;
 
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
+use iwbtg_server::db;
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use sqlx::SqlitePool;
-use tower::ServiceExt;
 
-use iwbtg_server::db;
-
-use crate::support::{TempDir, hash_slot};
+use crate::support::{TempDir, hash_slot, hidden_csrf, pool, set_cookie};
 
 /// Exactly 15 characters: the documented floor without a breach list.
 const PASSWORD: &str = "fifteen chars!!";
 
-/// A real migrated file database: registration writes rows, so the in-memory schema-less pool
-/// the other tests use is not enough.
-async fn pool(tag: &str) -> (TempDir, SqlitePool) {
-    let dir = TempDir::new(tag);
-    let path = dir.path().join("iwbtg.db");
-    let pool = db::connect(&path).await.expect("open and migrate the database");
-    (dir, pool)
-}
-
-/// Sends one request through the real router and returns the raw pieces.
+/// Sends one request through a fresh router over `pool` and returns the raw pieces.
 async fn send(pool: &SqlitePool, request: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
     let _hash_slot = hash_slot().await;
-    let response = iwbtg_server::app(pool.clone(), None)
-        .oneshot(request)
-        .await
-        .expect("router must answer");
-    let status = response.status();
-    let headers = response.headers().clone();
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
-        .await
-        .expect("read the body")
-        .to_vec();
-    (status, headers, bytes)
+    crate::support::send(&iwbtg_server::app(pool.clone(), None), request).await
 }
 
 async fn json_post(pool: &SqlitePool, uri: &str, body: Value) -> (StatusCode, HeaderMap, Value) {
@@ -80,26 +59,6 @@ async fn form_post(
     }
     let (status, headers, bytes) = send(pool, request.body(Body::from(body)).unwrap()).await;
     (status, headers, String::from_utf8(bytes).expect("HTML"))
-}
-
-/// The value of one `Set-Cookie` header, without its attributes.
-fn set_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
-    headers
-        .get_all(header::SET_COOKIE)
-        .iter()
-        .filter_map(|value| value.to_str().ok())
-        .find_map(|value| {
-            let (key, rest) = value.split_once('=')?;
-            (key == name).then(|| rest.split(';').next().unwrap_or_default().to_owned())
-        })
-}
-
-/// The hidden CSRF field the form page rendered.
-fn hidden_csrf(html: &str) -> String {
-    let marker = "name=\"csrf\" value=\"";
-    let start = html.find(marker).expect("a csrf field") + marker.len();
-    let rest = &html[start..];
-    rest[..rest.find('"').expect("the closing quote")].to_owned()
 }
 
 async fn register(
@@ -638,14 +597,7 @@ async fn a_form_error_re_renders_the_form_with_the_message() {
 /// Sends a request through an existing router, so limiter state survives across requests.
 async fn shared(router: &axum::Router, request: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
     let _hash_slot = hash_slot().await;
-    let response = router.clone().oneshot(request).await.expect("router must answer");
-    let status = response.status();
-    let headers = response.headers().clone();
-    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
-        .await
-        .expect("read the body")
-        .to_vec();
-    (status, headers, bytes)
+    crate::support::send(router, request).await
 }
 
 async fn shared_status(router: &axum::Router, request: Request<Body>) -> (StatusCode, HeaderMap) {

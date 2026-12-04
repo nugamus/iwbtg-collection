@@ -11,6 +11,25 @@ database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`.
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).
 - Missing: the verification worker and board reads (see ARCHITECTURE.md, Server).
 
+## Sign-in
+
+The native client signs in with `POST /auth/register` and `POST /auth/login` (JSON), or with the
+device code (#55). Google and Discord sign-in is website only and never inside the client:
+
+- `GET /auth/oidc/{provider}` (`google` or `discord`) redirects to the provider with a `state`, a
+  `nonce` and a PKCE S256 challenge.
+- `GET /auth/oidc/{provider}/callback` consumes the state, exchanges the code and verifies the ID
+  token; an existing identity signs in, a new one continues to the name page.
+- `GET`/`POST /auth/oidc/{provider}/name` picks the player name (3–15 characters).
+- `GET`/`POST /auth/oidc/{provider}/password` sets an optional client password; "Skip for now"
+  leaves none, and the account signs in with the device code.
+
+A first sign-in creates the account; a second provider with the same verified email creates a
+separate account (no automatic linking). Each provider is enabled only when its pair is set:
+`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID`/`DISCORD_CLIENT_SECRET`, plus
+`IWBTG_PUBLIC_URL` for the callback origin. Otherwise the routes answer 404. The OAuth apps and
+the registered callback (`/auth/oidc/{provider}/callback`) live in `/srv/iwbtg/server.env` (#110).
+
 ## Bans
 
 The review queue's `Ban` action sets `accounts.banned_at` (UTC ISO-8601) and deletes the account's
