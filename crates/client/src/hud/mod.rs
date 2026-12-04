@@ -145,7 +145,7 @@ struct GameShadow;
 /// What the panels were built for, so they are rebuilt only when it changes: density, width,
 /// run info's look and the leaderboard's runs (`Live::generation`).
 #[derive(Component, PartialEq, Clone)]
-struct Built(Density, u32, run_info::Look, u32);
+struct Built(Density, u32, run_info::Look, u32, crate::settings::Language);
 
 pub struct HudPlugin;
 
@@ -337,13 +337,10 @@ fn place(
         }
         set(&mut node, l.game);
     }
-    // Notices go in the leaderboard's column, never over the game.
-    let area = (l.left.width() > 0.0).then(|| Rect {
-        min: l.left.min / px,
-        max: l.left.max / px,
-    });
-    if notices.0 != area {
-        notices.0 = area;
+    // Notices wait while the run is played and show at the top right when paused
+    // (`ui::notice`): no area of the HUD's.
+    if notices.0.is_some() {
+        notices.0 = None;
     }
     for (entity, column, mut node, mut visibility, built) in &mut columns {
         let shown = if hud.0.shown {
@@ -369,7 +366,7 @@ fn place(
             (false, _) => (col * 0.84, col * 0.09),
         };
         let runs = if column.left { live.generation } else { 0 };
-        let want = Built(l.density, width.round() as u32, look.clone(), runs);
+        let want = Built(l.density, width.round() as u32, look.clone(), runs, crate::locale::language());
         if built == Some(&want) {
             continue;
         }

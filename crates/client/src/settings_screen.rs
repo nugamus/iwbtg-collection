@@ -14,12 +14,10 @@
 //! updater): the channel, and Updates with the running build, the last check and a button that
 //! checks now, or shows the update dialog when a build is ready.
 //!
-//! What a row changes takes effect at once where the client can (display mode, ratio, window
-//! size, integer scale, backdrop blur, UI scale, the HUD elements); the language, the volumes and
-//! the run's own settings (auto-retry, slow motion, death map, shake and flashes) apply to the next
-//! start or the next run, and the row says so. Sections whose screens are not built yet (Online,
-//! Streaming, the key bindings and the audio calibration) are left out or say where they are
-//! tracked.
+//! What a row changes takes effect at once where the client can (display mode, window size,
+//! frame limit, the HUD elements, screen shake and full-screen flashes); the language and the
+//! volumes apply to the next start, and the row says so. Sections whose screens are not built yet
+//! (Online, Streaming and the audio calibration) are left out or say where they are tracked.
 
 mod calibrate;
 pub(crate) mod hud_editor;
@@ -46,16 +44,14 @@ pub enum Section {
     General,
     Graphics,
     Audio,
-    Input,
     Gameplay,
 }
 
 impl Section {
-    pub const ALL: [Section; 5] = [
+    pub const ALL: [Section; 4] = [
         Section::General,
         Section::Graphics,
         Section::Audio,
-        Section::Input,
         Section::Gameplay,
     ];
 
@@ -64,7 +60,6 @@ impl Section {
             Section::General => "set_general",
             Section::Graphics => "set_graphics",
             Section::Audio => "set_audio",
-            Section::Input => "set_input",
             Section::Gameplay => "set_gameplay",
         })
     }
@@ -74,7 +69,6 @@ impl Section {
             Section::General => Icon::SetGeneral,
             Section::Graphics => Icon::SetGraphics,
             Section::Audio => Icon::SetAudio,
-            Section::Input => Icon::SetInput,
             Section::Gameplay => Icon::SetGameplay,
         }
     }
@@ -96,8 +90,6 @@ pub enum Id {
     Music,
     Sounds,
     AudioOffset,
-    /// The `i`th row of the Input section: a global binding (see [`binding_target`]).
-    Binding(u8),
     HudElements,
     Shake,
     Flashes,
@@ -118,12 +110,11 @@ pub enum Kind {
     /// The current value between a back and a forward arrow: Left and Right, or a click on an
     /// arrow, step through the choices (Frame limit).
     Stepper(String),
-    /// A value and the list it can pick from (`WindowSize`): a button that opens the options.
+    /// A value and the list it can pick from (`WindowSize`), shown in the row: the options are
+    /// grouped (by shape) and one group shows at a time, the one holding `active`.
     Menu {
         options: Vec<String>,
         picked: usize,
-        /// The list is showing, with `active` under the keyboard.
-        open: bool,
         active: usize,
     },
     /// A value and a button that is not built yet.
@@ -132,11 +123,6 @@ pub enum Kind {
     Action {
         value: String,
         button: String,
-    },
-    /// A global input binding's keys; Enter or a click listens for the next key (#1932).
-    Binding {
-        keys: Vec<String>,
-        listening: bool,
     },
 }
 
@@ -151,7 +137,9 @@ pub struct Row {
 }
 
 impl Id {
-    pub const ALL: [Id; 16] = [
+    /// The rows, in order. The UI scale and the backdrop blur are in the HUD editor, where
+    /// their effect shows around a run (`hud_editor.rs`).
+    pub const ALL: [Id; 14] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
@@ -159,8 +147,6 @@ impl Id {
         Id::Display,
         Id::WindowSize,
         Id::FrameLimit,
-        Id::BackdropBlur,
-        Id::UiScale,
         Id::Master,
         Id::Music,
         Id::Sounds,
@@ -173,11 +159,8 @@ impl Id {
     fn section(self) -> Section {
         match self {
             Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates => Section::General,
-            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => {
-                Section::Graphics
-            }
+            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => Section::Graphics,
             Id::Master | Id::Music | Id::Sounds | Id::AudioOffset => Section::Audio,
-            Id::Binding(_) => Section::Input,
             Id::HudElements | Id::Shake | Id::Flashes => Section::Gameplay,
         }
     }
@@ -198,15 +181,14 @@ impl Id {
             Id::Music => ("set_music", "set_volume_desc"),
             Id::Sounds => ("set_sounds", "set_volume_desc"),
             Id::AudioOffset => ("set_audio_offset", "set_audio_offset_desc"),
-            Id::Binding(i) => (binding_target(i).label(), ""),
             Id::HudElements => ("set_hud_elements", "set_hud_elements_desc"),
             Id::Shake => ("set_shake", "set_shake_desc"),
             Id::Flashes => ("set_flashes", "set_flashes_desc"),
         }
     }
 
-    /// The row as the settings and the bindings read now.
-    pub fn row(self, s: &settings::Settings, bindings: &crate::bindings::Bindings) -> Row {
+    /// The row as the settings read now.
+    pub fn row(self, s: &settings::Settings) -> Row {
         let pct = |v: u32, max: u32| (v as f32 / max.max(1) as f32, format!("{v}%"));
         let names = |keys: &[&str]| {
             keys.iter()
@@ -242,12 +224,13 @@ impl Id {
             },
             Id::WindowSize => {
                 let sizes = window_sizes(s);
-                let picked = s.window.unwrap_or(crate::screen::DEFAULT_WINDOW);
+                let picked = s
+                    .window
+                    .unwrap_or(crate::screen::DEFAULT_WINDOW);
                 let picked = sizes.iter().position(|p| *p == picked).unwrap_or(0);
                 Kind::Menu {
                     options: sizes.iter().map(|&(w, h)| size_label(w, h)).collect(),
                     picked,
-                    open: false,
                     active: picked,
                 }
             }
@@ -277,18 +260,6 @@ impl Id {
                 value: format!("+{} ms", s.audio_offset_ms),
                 button: locale::text("calibrate_open").to_owned(),
             },
-            Id::Binding(i) => {
-                let (keys, pads) = binding_target(i).inputs(bindings);
-                let mut keys = keys;
-                keys.extend(
-                    pads.into_iter()
-                        .map(|p| locale::format("controls_pad", &[("pad", &p)])),
-                );
-                Kind::Binding {
-                    keys,
-                    listening: false,
-                }
-            }
             Id::HudElements => {
                 let mut show = s.hud_show;
                 let on = HUD_NAMES
@@ -370,43 +341,13 @@ fn frame_label(l: settings::FrameLimit) -> String {
     }
 }
 
-/// The Input section's rows: every global binding the settings screen can rebind.
-const BINDING_ROWS: u8 = (crate::controls::GAME_ACTIONS.len() + crate::bindings::ClientKey::ALL.len()) as u8;
-
-/// The binding behind Input row `i`: a game action first, then a client key.
-fn binding_target(i: u8) -> crate::controls::Target {
-    let i = i as usize;
-    match crate::controls::GAME_ACTIONS.get(i) {
-        Some(action) => crate::controls::Target::Action(*action),
-        None => crate::controls::Target::Client(
-            crate::bindings::ClientKey::ALL[i - crate::controls::GAME_ACTIONS.len()],
-        ),
-    }
-}
-
-/// The id of the row that shows `target`, when it has one.
-fn binding_row(target: crate::controls::Target) -> Option<Id> {
-    (0..BINDING_ROWS)
-        .find(|i| binding_target(*i) == target)
-        .map(Id::Binding)
-}
-
 /// The rows that match `query` (every word in the label or the description; all with none).
 pub fn rows(s: &settings::Settings, query: &str) -> Vec<Row> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
-    let mut warnings = Vec::new();
-    let config = crate::bindings::Config::from_table(&s.bindings, &mut warnings);
-    let bindings = crate::bindings::Bindings::from_config(&config).unwrap_or_default();
-    let ids = Section::ALL.into_iter().flat_map(|section| match section {
-        Section::Input => (0..BINDING_ROWS).map(Id::Binding).collect(),
-        _ => Id::ALL
-            .iter()
-            .copied()
-            .filter(|id| id.section() == section)
-            .collect(),
-    });
-    ids.filter(|id| id.available())
-        .map(|id| id.row(s, &bindings))
+    Id::ALL
+        .iter()
+        .filter(|id| id.available())
+        .map(|id| id.row(s))
         .filter(|r| {
             let hay = format!("{} {} {}", r.label, r.desc, r.section.title()).to_lowercase();
             words.iter().all(|w| hay.contains(w))
@@ -445,9 +386,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
                 .iter()
                 .position(|p| *p == s.window.unwrap_or(crate::screen::DEFAULT_WINDOW))
                 .unwrap_or(0);
-            let i = chip.unwrap_or_else(|| {
-                (at as i32 + if step < 0 { -1 } else { 1 }).rem_euclid(sizes.len() as i32) as usize
-            });
+            let i = chip.unwrap_or_else(|| (at as i32 + if step < 0 { -1 } else { 1 }).rem_euclid(sizes.len() as i32) as usize);
             s.window = sizes.get(i).copied();
         }
         Id::FrameLimit => {
@@ -473,7 +412,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::HudElements => {}
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::Binding(_) | Id::Updates => {}
+        Id::ProfileName | Id::AudioOffset | Id::Updates => {}
     }
     s
 }
@@ -493,7 +432,7 @@ pub struct Overlay {
     pending: Option<(Id, i32, Option<usize>)>,
     /// A section to jump to.
     jump: Option<Section>,
-    /// The row whose value menu is open, and the option the keyboard is on.
+    /// The row whose other group of options is showing (a click on its tab), and an option in it.
     menu: Option<usize>,
     menu_at: usize,
     /// A slider drag this frame: the setting and where the pointer is on its track (0..1).
@@ -505,10 +444,6 @@ pub struct Overlay {
     pub right: bool,
     /// The focus moved under the pointer: it is not scrolled into view.
     hovered: bool,
-    /// The binding row waiting for the next key, and whether its activation frame is current yet.
-    listen: Option<(crate::controls::Target, bool)>,
-    /// The last binding refused (a double binding, say), and why, shown on its row.
-    bind_error: Option<(crate::controls::Target, String)>,
 }
 
 impl Overlay {
@@ -527,8 +462,6 @@ impl Overlay {
         self.query.clear();
         self.menu = None;
         self.frac = None;
-        self.listen = None;
-        self.bind_error = None;
     }
 
     /// Opens it on the right side of the window (the pause menu's Options).
@@ -605,23 +538,14 @@ impl crate::registration::ClientModule for Registration {
             .add_observer(on_gear)
             .add_systems(
                 Update,
-                (
-                    keys,
-                    hover_focus,
-                    wheel,
-                    slide,
-                    act,
-                    draw,
-                    settings_looks,
-                    save_later,
-                )
+                (keys, hover_focus, wheel, slide, act, draw, settings_looks, ease_scroll, save_later)
                     .chain()
                     .run_if(|o: Res<Overlay>| o.open || o.is_changed())
                     .run_if(calibrate::closed)
                     .run_if(hud_editor::closed)
                     .before(calibrate::Systems),
             )
-            .add_systems(Update, flush_on_exit);
+            .add_systems(Update, (flush_on_exit, hold_focus));
         calibrate::plugin(app, args.calibrate_preview);
         hud_editor::plugin(app);
     }
@@ -633,27 +557,28 @@ impl crate::registration::ClientModule for Registration {
 enum Hit {
     Row(usize, Option<usize>),
     Slider(usize),
-    /// The button that opens row `i`'s value menu.
-    Menu(usize),
-    /// Option `j` of row `i`'s open menu.
+    /// Option `j` of row `i`'s grouped options (or the tab that shows its group).
     MenuPick(usize, usize),
     /// A stepper's back (-1) or forward (+1) arrow on row `i`.
     Step(usize, i32),
-    /// Binding row `i`'s keys: a click starts listening for the next key.
-    Listen(usize),
     Section(Section),
     Close,
 }
 
-fn on_activate(activate: On<Activate>, hits: Query<&Hit>, overlay: Option<ResMut<Overlay>>) {
+fn on_activate(
+    activate: On<Activate>,
+    hits: Query<&Hit>,
+    tabs: Query<(), With<MenuTab>>,
+    overlay: Option<ResMut<Overlay>>,
+) {
     let (Some(mut overlay), Ok(hit)) = (overlay, hits.get(activate.entity)) else {
         return;
     };
     if !overlay.open {
         return;
     }
-    // Any other control closes an open value menu.
-    if !matches!(hit, Hit::Menu(_) | Hit::MenuPick(..)) {
+    // Any other control shows the picked option's group again.
+    if !matches!(hit, Hit::MenuPick(..)) {
         overlay.menu = None;
     }
     match *hit {
@@ -673,13 +598,6 @@ fn on_activate(activate: On<Activate>, hits: Query<&Hit>, overlay: Option<ResMut
                 overlay.pending = Some((r.id, by, None));
             }
         }
-        Hit::Listen(i) => {
-            if let Some(Id::Binding(b)) = rows(&settings::get(), &overlay.query).get(i).map(|r| r.id) {
-                overlay.focus = i;
-                overlay.bind_error = None;
-                overlay.listen = Some((binding_target(b), true));
-            }
-        }
         Hit::Section(s) => overlay.jump = Some(s),
         Hit::Close => {
             overlay.open = false;
@@ -687,16 +605,11 @@ fn on_activate(activate: On<Activate>, hits: Query<&Hit>, overlay: Option<ResMut
         }
         // The track: `slide` reads the pointer; an Activate adds nothing.
         Hit::Slider(_) => {}
-        Hit::Menu(i) => {
+        // A tab shows its group; nothing changes until a size is picked.
+        Hit::MenuPick(i, option) if tabs.contains(activate.entity) => {
             overlay.focus = i;
-            overlay.menu = if overlay.menu == Some(i) { None } else { Some(i) };
-            overlay.menu_at = rows(&settings::get(), &overlay.query)
-                .get(i)
-                .and_then(|r| match &r.kind {
-                    Kind::Menu { picked, .. } => Some(*picked),
-                    _ => None,
-                })
-                .unwrap_or(0);
+            overlay.menu = Some(i);
+            overlay.menu_at = option;
         }
         Hit::MenuPick(i, option) => {
             let rows = rows(&settings::get(), &overlay.query);
@@ -711,7 +624,7 @@ fn on_activate(activate: On<Activate>, hits: Query<&Hit>, overlay: Option<ResMut
 
 /// Keys while it is open; typing goes to the search.
 fn keys(
-    keys: Res<ButtonInput<KeyCode>>,
+    mut keys: ResMut<ButtonInput<KeyCode>>,
     mut typed: MessageReader<KeyboardInput>,
     mut overlay: ResMut<Overlay>,
 ) {
@@ -721,35 +634,12 @@ fn keys(
     }
     let shown = rows(&settings::get(), &overlay.query);
     let n = shown.len();
-    // An open value menu takes the keys first.
-    if let Some(menu) = overlay.menu {
-        let shown = rows(&settings::get(), &overlay.query);
-        let (id, count) = shown.get(menu).map_or((Id::WindowSize, 0), |r| match &r.kind {
-            Kind::Menu { options, .. } => (r.id, options.len()),
-            _ => (r.id, 0),
-        });
-        if keys.just_pressed(KeyCode::Escape) {
-            overlay.menu = None;
-        } else if count > 0 {
-            if keys.just_pressed(KeyCode::ArrowDown) {
-                overlay.menu_at = (overlay.menu_at + 1) % count;
-            }
-            if keys.just_pressed(KeyCode::ArrowUp) {
-                overlay.menu_at = (overlay.menu_at + count - 1) % count;
-            }
-            if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space]) {
-                let at = overlay.menu_at.min(count - 1);
-                overlay.pending = Some((id, 0, Some(at)));
-                overlay.menu = None;
-            }
-        }
-        typed.clear();
-        return;
-    }
     if keys.just_pressed(KeyCode::Escape) {
         if overlay.query.is_empty() {
             overlay.open = false;
             settings::flush();
+            // The press closed the top layer; no screen under it acts on the same press (#1929).
+            keys.clear_just_pressed(KeyCode::Escape);
         } else {
             overlay.query.clear();
             overlay.focus = 0;
@@ -811,10 +701,11 @@ fn keys(
                     overlay.pending = Some((row.id, step, None));
                 }
             }
-            Kind::Menu { picked, .. } => {
-                if pick {
-                    overlay.menu = Some(overlay.focus);
-                    overlay.menu_at = *picked;
+            // Left and Right step through the sizes in the order they show (tab by tab).
+            Kind::Menu { options, picked, .. } => {
+                if step != 0 {
+                    overlay.pending = Some((row.id, step, Some(size_step(options, *picked, step))));
+                    overlay.menu = None;
                 }
             }
             Kind::Action { .. } => {
@@ -864,7 +755,7 @@ fn keys(
 fn wheel(
     mut wheel: MessageReader<MouseWheel>,
     overlay: Res<Overlay>,
-    mut lists: Query<&mut ScrollPosition, With<List>>,
+    mut lists: Query<(&mut List, &ComputedNode)>,
 ) {
     let dy: f32 = wheel
         .read()
@@ -876,8 +767,71 @@ fn wheel(
     if !overlay.open || dy == 0.0 {
         return;
     }
-    for mut pos in &mut lists {
-        pos.y = (pos.y - dy * 60.0).max(0.0);
+    for (mut list, node) in &mut lists {
+        list.target = (list.target - dy * 60.0).clamp(0.0, max_scroll(node));
+    }
+}
+
+/// How far the rows can scroll, logical px: to the last row and no further.
+fn max_scroll(node: &ComputedNode) -> f32 {
+    // Not laid out yet (a headless test): no end known.
+    if node.size().y <= 0.0 {
+        return f32::MAX;
+    }
+    ((node.content_size().y - node.size().y) * node.inverse_scale_factor()).max(0.0)
+}
+
+/// The list's scroll eases to its target (`motion::PANEL`-quick, framerate independent), as a
+/// wheel step glides rather than jumps.
+fn ease_scroll(
+    time: Res<Time<Real>>,
+    reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
+    mut lists: Query<(&mut List, &ComputedNode, &mut ScrollPosition)>,
+) {
+    let k = if reduced.is_some_and(|r| r.0) {
+        1.0
+    } else {
+        1.0 - (-time.delta_secs() * 18.0).exp()
+    };
+    for (mut list, node, mut pos) in &mut lists {
+        let max = max_scroll(node);
+        if list.target > max {
+            list.bypass_change_detection().target = max;
+        }
+        let to = list.target;
+        if (pos.y - to).abs() < 0.5 {
+            if (pos.y - to).abs() > f32::EPSILON {
+                pos.y = to;
+            }
+        } else {
+            pos.y += (to - pos.y) * k;
+        }
+    }
+}
+
+/// While the overlay is open it has the keyboard: the screen under it (game select's search
+/// field) loses its text focus, and gets it back when the overlay closes.
+fn hold_focus(
+    overlay: Res<Overlay>,
+    focus: Option<ResMut<bevy::input_focus::InputFocus>>,
+    exists: Query<()>,
+    mut held: Local<Option<Option<Entity>>>,
+) {
+    let Some(mut focus) = focus else {
+        return;
+    };
+    if overlay.open {
+        if held.is_none() {
+            *held = Some(focus.get());
+        }
+        if focus.get().is_some() {
+            focus.clear();
+        }
+    } else if let Some(was) = held.take()
+        && let Some(e) = was
+        && exists.contains(e)
+    {
+        focus.set(e, bevy::input_focus::FocusCause::Navigated);
     }
 }
 
@@ -1001,6 +955,12 @@ pub fn change_fraction(mut s: settings::Settings, id: Id, f: f32) -> settings::S
 /// Sets what a setting changes in the running client.
 fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
     match id {
+        // Live: the strings switch and the screen on show is built again in the new language.
+        Id::Language => {
+            if crate::locale::switch(s.language) {
+                crate::shell::relocalize(world);
+            }
+        }
         Id::Display | Id::WindowSize => {
             if let Some(mut screen) = world.get_resource_mut::<crate::screen::Screen>() {
                 screen.set(s);
@@ -1064,8 +1024,12 @@ struct Frame {
 /// The overlay's root and its scrolling list.
 #[derive(Component)]
 struct Root(Frame);
-#[derive(Component)]
-struct List;
+/// The rows' scrolling box and where its scroll is easing to (`ease_scroll`): the wheel and the
+/// keys move the target, never past the end of the rows.
+#[derive(Component, Default)]
+struct List {
+    target: f32,
+}
 /// A row's node, for scrolling it into view and rebuilding its content.
 #[derive(Component)]
 struct RowNode(usize);
@@ -1099,17 +1063,11 @@ const STRIP_ICON: Color = Color::srgb_u8(0xa3, 0xa9, 0xbe);
 /// The rows as shown now: the settings, and the updater under the Updates row.
 fn shown_rows(world: &World, query: &str, menu: Option<usize>, menu_at: usize) -> Vec<Row> {
     let mut shown = rows(&settings::get(), query);
-    // The open value menu shows its options in its own row.
+    // A row showing another group of its options (its tab was clicked).
     if let Some(i) = menu
         && let Some(row) = shown.get_mut(i)
-        && let Kind::Menu {
-            open,
-            active,
-            options,
-            ..
-        } = &mut row.kind
+        && let Kind::Menu { active, options, .. } = &mut row.kind
     {
-        *open = true;
         *active = menu_at.min(options.len().saturating_sub(1));
     }
     // The Updates row reads the updater, which `rows` cannot see.
@@ -1165,16 +1123,17 @@ fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>, mut reve
         right,
     };
     let current = roots.iter().any(|(_, f)| *f == frame);
+    // Opening (no tree yet) slides the drawer in; a rebuild while open (a search) does not.
+    let opening = roots.is_empty()
+        && !world
+            .get_resource::<crate::ui::motion::ReducedMotion>()
+            .is_some_and(|r| r.0);
     if !current {
-        let keep_scroll = world
-            .query_filtered::<&ScrollPosition, With<List>>()
-            .iter(world)
-            .next()
-            .map(|p| p.y);
+        let keep_scroll = world.query::<&List>().iter(world).next().map(|l| l.target);
         for (e, _) in roots {
             world.entity_mut(e).despawn();
         }
-        build(world, frame, &shown, keep_scroll);
+        build(world, frame, &shown, keep_scroll, opening);
         *revealed = None;
     }
     // Each row's content follows its data; an unchanged row is left alone.
@@ -1232,9 +1191,9 @@ fn slide_in_place(world: &mut World, e: Entity, row: &Row) -> bool {
     let Kind::Slider(f, value) = &row.kind else {
         return false;
     };
-    let same_row = world.get::<crate::ui::live::Live<Row>>(e).is_some_and(|l| {
-        matches!(l.0.kind, Kind::Slider(..)) && l.0.label == row.label && l.0.desc == row.desc
-    });
+    let same_row = world
+        .get::<crate::ui::live::Live<Row>>(e)
+        .is_some_and(|l| matches!(l.0.kind, Kind::Slider(..)) && l.0.label == row.label && l.0.desc == row.desc);
     if !same_row {
         return false;
     }
@@ -1272,7 +1231,7 @@ fn hover_focus(
     rows: Query<(&RowNode, &Hovered)>,
     mut overlay: ResMut<Overlay>,
 ) {
-    if moved.read().count() == 0 || !overlay.open || overlay.menu.is_some() {
+    if moved.read().count() == 0 || !overlay.open {
         return;
     }
     if let Some((r, _)) = rows.iter().find(|(_, h)| h.get())
@@ -1285,7 +1244,7 @@ fn hover_focus(
 }
 
 /// Builds the overlay's tree; the rows' content is filled in by `draw`.
-fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32>) {
+fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32>, slide: bool) {
     let (query, accent, right) = (frame.query.clone(), frame.accent, frame.right);
     let sections: Vec<(usize, Row)> = shown.iter().cloned().enumerate().collect();
     let found = shown.len();
@@ -1315,13 +1274,39 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
                     ..default()
                 },
                 // Over the pause page only a light dim: the run's card stays readable beside it.
-                BackgroundColor(tokens::dark(
-                    Color::srgb_u8(5, 6, 10),
-                    if right { 0.25 } else { 0.4 },
-                )),
+                BackgroundColor(tokens::dark(Color::srgb_u8(5, 6, 10), if right { 0.25 } else { 0.4 })),
             ));
-            strip(c, accent, right);
-            panel(c, &sections, found, &query, accent, keep_scroll, right);
+            // The drawer: the strip and the panel, sliding in from their edge on opening
+            // (`motion::SCREEN`, OutQuint), as osu!'s settings do.
+            let from = if !slide {
+                0.0
+            } else if right {
+                STRIP + PANEL
+            } else {
+                -(STRIP + PANEL)
+            };
+            c.spawn((
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(0.0),
+                    top: Val::Px(0.0),
+                    width: Val::Percent(100.0),
+                    height: Val::Percent(100.0),
+                    ..default()
+                },
+                Pickable::IGNORE,
+                UiTransform::from_translation(Val2::px(from, 0.0)),
+                crate::ui::motion::Tween::<crate::ui::motion::OffsetX>::new(
+                    from,
+                    0.0,
+                    tokens::motion::SCREEN,
+                    crate::ui::motion::Ease::OutQuint,
+                ),
+            ))
+            .with_children(|c| {
+                strip(c, accent, right);
+                panel(c, &sections, found, &query, accent, keep_scroll, right);
+            });
         })),
     ));
 }
@@ -1494,7 +1479,9 @@ fn panel(
         ));
         // The rows, by section.
         let mut list = c.spawn((
-            List,
+            List {
+                target: keep_scroll.unwrap_or(0.0),
+            },
             Node {
                 flex_grow: 1.0,
                 flex_direction: FlexDirection::Column,
@@ -1531,7 +1518,7 @@ fn panel(
                         c.spawn(text(row.section.title(), Type::barlow(20.0, 700), tokens::INK));
                     });
                 }
-                row_node(c, *i, row, !query.is_empty(), accent);
+                row_node(c, *i, row);
             }
             if shown.is_empty() {
                 c.spawn(text(
@@ -1547,8 +1534,93 @@ fn panel(
 /// Whether a row lays its choices out under its label (more than three choices, or an open size
 /// menu).
 fn wide(row: &Row) -> bool {
-    matches!(&row.kind, Kind::Chips { options, .. } if options.len() > 3)
-        || matches!(&row.kind, Kind::Menu { open: true, .. })
+    matches!(&row.kind, Kind::Chips { options, .. } if options.len() > 3) || matches!(row.kind, Kind::Menu { .. })
+}
+
+/// The size `by` steps from option `at`, in the order the sizes show (tab by tab, each largest
+/// first); it stops at either end.
+fn size_step(options: &[String], at: usize, by: i32) -> usize {
+    let order: Vec<usize> = size_groups(options).into_iter().flat_map(|g| g.1.into_iter().map(|(j, _)| j)).collect();
+    let k = order.iter().position(|j| *j == at).unwrap_or(0) as i32;
+    order.get((k + by).clamp(0, order.len() as i32 - 1) as usize).copied().unwrap_or(at)
+}
+
+/// A tab of the size row (a click shows the tab's sizes).
+#[derive(Component)]
+struct MenuTab;
+
+/// The monitor drawn to its shape, 150 px wide, with the window `now` inside it to scale and its
+/// size and shape under the stand.
+fn monitor(now: Option<(u32, u32)>, accent: Color) -> impl Bundle {
+    let (mw, mh) = crate::screen::monitor_size().unwrap_or((1920, 1080));
+    let (mw, mh) = (mw.max(1) as f32, mh.max(1) as f32);
+    const W: f32 = 150.0;
+    let h = (W * mh / mw).clamp(42.0, 112.0);
+    let (ww, wh) = now.map_or((W, h), |(w, hh)| ((w as f32 / mw * W).min(W - 6.0), (hh as f32 / mh * h).min(h - 6.0)));
+    let caption = now.map(|(w, h)| match crate::screen::aspect_name(w, h) {
+        Some(name) => format!("{} · {name}", size_label(w, h)),
+        None => size_label(w, h),
+    });
+    let upright = |fill: Color, radius: f32| Shape {
+        shear: 0.0,
+        radius,
+        ..Shape::fill(fill)
+    };
+    (
+        Node {
+            flex_direction: FlexDirection::Column,
+            align_items: AlignItems::Center,
+            flex_shrink: 0.0,
+            margin: UiRect::right(Val::Px(12.0)),
+            ..default()
+        },
+        Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
+            c.spawn((
+                Node {
+                    width: Val::Px(W),
+                    height: Val::Px(h),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                upright(tokens::black(0.32), 6.0).with_ring(2.0, tokens::white(0.24)),
+                children![(
+                    Node {
+                        width: Val::Px(ww.max(4.0)),
+                        height: Val::Px(wh.max(4.0)),
+                        ..default()
+                    },
+                    upright(tokens::over(accent, 0.4, PANEL_FILL), 3.0).with_ring(1.5, accent),
+                )],
+            ));
+            c.spawn((
+                Node {
+                    width: Val::Px(22.0),
+                    height: Val::Px(9.0),
+                    ..default()
+                },
+                upright(tokens::white(0.2), 0.0),
+            ));
+            c.spawn((
+                Node {
+                    width: Val::Px(54.0),
+                    height: Val::Px(4.0),
+                    margin: UiRect::bottom(Val::Px(6.0)),
+                    ..default()
+                },
+                upright(tokens::white(0.2), 2.0),
+            ));
+            if let Some(caption) = caption {
+                c.spawn(text(&caption, Type::barlow(13.0, 600), tokens::SOFT));
+            }
+        })),
+    )
+}
+
+/// `"W × H"` as numbers.
+fn size_of(label: &str) -> Option<(u32, u32)> {
+    let (w, h) = label.split_once(" × ")?;
+    Some((w.parse().ok()?, h.parse().ok()?))
 }
 
 /// The size menu's options grouped by shape, in the menu's order: (`16:9`, [(index, label)]).
@@ -1576,22 +1648,18 @@ fn size_groups(options: &[String]) -> Vec<(String, Vec<(usize, String)>)> {
 /// A row's box: its size never depends on the focus. The focus fills it and rings it from
 /// outside (an outline, not a border), so no row moves when the focus does. The row itself is
 /// not a control: only the control inside it takes clicks (#1831).
-fn row_node(c: &mut ChildSpawner, i: usize, row: &Row, hit: bool, accent: Color) {
+fn row_node(c: &mut ChildSpawner, i: usize, row: &Row) {
     let wide = wide(row);
-    let rest = if hit {
-        tokens::over(accent, 0.12, ROW_FILL)
-    } else {
-        ROW_FILL
-    };
+    let rest = ROW_FILL;
     c.spawn((
         RowNode(i),
         Hovered::default(),
         Spot::Row(i, None),
+        crate::ui::focus::Focused(false),
         crate::ui::focus::FocusFill {
             rest,
-            focus: tokens::white(0.1),
+            focus: tokens::white(0.085),
         },
-        crate::ui::focus::ring(2.0, tokens::white(0.5)),
         Node {
             min_height: Val::Px(62.0),
             padding: UiRect::axes(Val::Px(16.0), Val::Px(10.0)),
@@ -1618,6 +1686,26 @@ fn row_node(c: &mut ChildSpawner, i: usize, row: &Row, hit: bool, accent: Color)
 
 /// A row's content: its label, its description and its control, built from the row's data.
 fn row_content(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color) {
+    // The focus mark: an accent bar on the row's left edge (no ring round the whole row).
+    c.spawn((
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(0.0),
+            top: Val::Px(12.0),
+            bottom: Val::Px(12.0),
+            width: Val::Px(3.0),
+            border_radius: BorderRadius::all(Val::Px(2.0)),
+            ..default()
+        },
+        BackgroundColor(Color::NONE),
+        Spot::Row(i, None),
+        crate::ui::focus::Focused(false),
+        crate::ui::focus::FocusFill {
+            rest: Color::NONE,
+            focus: accent,
+        },
+        Pickable::IGNORE,
+    ));
     c.spawn(Node {
         flex_direction: FlexDirection::Column,
         row_gap: Val::Px(3.0),
@@ -1706,7 +1794,7 @@ fn option_button(hit: Hit, label: &str, fill: Color, lit: bool) -> impl Bundle +
 }
 
 fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool) {
-    let column = matches!(&row.kind, Kind::Menu { open: true, .. });
+    let column = false;
     let mut box_ = c.spawn(Node {
         flex_direction: if column {
             FlexDirection::Column
@@ -1843,124 +1931,110 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                     justify_content: JustifyContent::FlexEnd,
                     ..default()
                 },
-                children![(
-                    text(value, Type::barlow(15.0, 600), tokens::INK),
-                    SliderPart::Value(id)
-                )],
+                children![(text(value, Type::barlow(15.0, 600), tokens::INK), SliderPart::Value(id))],
             ));
         }
-        Kind::Menu {
-            options,
-            picked,
-            open,
-            active,
-        } => {
-            // A field with the size and a chevron; open, it lists the sizes that fit the monitor
-            // under it, grouped by shape (16:9, 21:9, 32:9, 4:3), the largest first.
-            let rest = tokens::white(0.1);
-            let label = options.get(*picked).map_or("", String::as_str).to_owned();
-            c.spawn((
-                Button,
-                Hovered::default(),
-                look(rest),
-                Hit::Menu(i),
-                Spot::Row(i, None),
-                crate::ui::focus::shape_ring(2.0, tokens::white(0.6)),
-                Node {
-                    height: Val::Px(36.0),
-                    min_width: Val::Px(170.0),
-                    padding: UiRect::horizontal(Val::Px(14.0)),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::SpaceBetween,
-                    column_gap: Val::Px(12.0),
-                    align_self: AlignSelf::FlexStart,
-                    ..default()
-                },
-                Shape {
-                    shear: 0.0,
-                    radius: 8.0,
-                    ..Shape::fill(rest)
-                },
-                children![
-                    text(&label, Type::barlow(15.0, 600), tokens::INK),
-                    text(
-                        if *open { "▴" } else { "▾" },
-                        Type::barlow(15.0, 600),
-                        tokens::SOFT
-                    ),
-                ],
-            ));
-            if *open {
-                let groups = size_groups(options);
-                let (active, picked) = (*active, *picked);
+        Kind::Menu { options, picked, active } => {
+            // No dropdown: the row shows the monitor with the window drawn to scale, a tab per
+            // shape (16:9, 21:9, 32:9, 4:3) and the sizes of the shown shape, largest first. A
+            // click on a size applies it; a tab only shows its sizes.
+            let groups = size_groups(options);
+            let (picked, active) = (*picked, *active);
+            let tab = groups
+                .iter()
+                .position(|(_, e)| e.iter().any(|(j, _)| *j == active))
+                .unwrap_or(0);
+            let home = groups
+                .iter()
+                .position(|(_, e)| e.iter().any(|(j, _)| *j == picked))
+                .unwrap_or(0);
+            let now = options.get(picked).and_then(|l| size_of(l));
+            c.spawn(monitor(now, accent));
+            c.spawn(Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                flex_grow: 1.0,
+                flex_basis: Val::Px(0.0),
+                min_width: Val::Px(0.0),
+                ..default()
+            })
+            .with_children(|c| {
+                // The shapes: a segmented strip; the picked size's shape carries an accent dot.
                 c.spawn((
                     Node {
-                        flex_direction: FlexDirection::Column,
-                        row_gap: Val::Px(10.0),
-                        padding: UiRect::all(Val::Px(12.0)),
-                        width: Val::Percent(100.0),
+                        column_gap: Val::Px(2.0),
+                        padding: UiRect::all(Val::Px(3.0)),
                         ..default()
                     },
                     Shape {
                         shear: 0.0,
-                        radius: 10.0,
-                        ..Shape::fill(tokens::white(0.05))
+                        radius: 9.0,
+                        ..Shape::fill(tokens::black(0.22))
                     },
-                    Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-                        for (name, entries) in groups {
-                            c.spawn(Node {
+                ))
+                .with_children(|c| {
+                    for (g, (name, entries)) in groups.iter().enumerate() {
+                        let on = g == tab;
+                        let fill = if on { tokens::white(0.13) } else { Color::NONE };
+                        let name = name.clone();
+                        c.spawn((
+                            Button,
+                            Hovered::default(),
+                            look(fill),
+                            Hit::MenuPick(i, entries[0].0),
+                            MenuTab,
+                            Node {
+                                flex_grow: 1.0,
+                                height: Val::Px(28.0),
                                 align_items: AlignItems::Center,
-                                column_gap: Val::Px(8.0),
-                                row_gap: Val::Px(6.0),
-                                flex_wrap: FlexWrap::Wrap,
+                                justify_content: JustifyContent::Center,
+                                column_gap: Val::Px(6.0),
                                 ..default()
-                            })
-                            .with_children(|c| {
-                                c.spawn((
-                                    Node {
-                                        width: Val::Px(52.0),
-                                        flex_shrink: 0.0,
-                                        ..default()
-                                    },
-                                    children![text(&name, Type::barlow(13.0, 700), tokens::SOFT)],
-                                ));
-                                for (j, label) in entries {
-                                    let lit = j == active;
-                                    let fill = if j == picked {
-                                        tokens::over(accent, 0.3, PANEL_FILL)
-                                    } else if lit {
-                                        tokens::white(0.16)
-                                    } else {
-                                        tokens::white(0.08)
-                                    };
+                            },
+                            Shape {
+                                shear: 0.0,
+                                radius: 7.0,
+                                ..Shape::fill(fill)
+                            },
+                            Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
+                                c.spawn(text(&name, Type::barlow(13.0, 700), if on { tokens::INK } else { tokens::MUTED }));
+                                if g == home {
                                     c.spawn((
-                                        Button,
-                                        Hovered::default(),
-                                        look(fill),
-                                        Hit::MenuPick(i, j),
                                         Node {
-                                            height: Val::Px(30.0),
-                                            padding: UiRect::horizontal(Val::Px(12.0)),
-                                            align_items: AlignItems::Center,
+                                            width: Val::Px(6.0),
+                                            height: Val::Px(6.0),
                                             ..default()
                                         },
                                         Shape {
                                             shear: 0.0,
-                                            radius: 6.0,
-                                            ..if lit {
-                                                Shape::fill(fill).with_ring(2.0, tokens::white(0.6))
-                                            } else {
-                                                Shape::fill(fill)
-                                            }
+                                            radius: 3.0,
+                                            ..Shape::fill(accent)
                                         },
-                                        children![text(&label, Type::barlow(14.0, 600), tokens::INK)],
                                     ));
                                 }
-                            });
-                        }
-                    })),
-                ));
-            }
+                            })),
+                        ));
+                    }
+                });
+                // The shown shape's sizes.
+                c.spawn(Node {
+                    flex_wrap: FlexWrap::Wrap,
+                    column_gap: Val::Px(6.0),
+                    row_gap: Val::Px(6.0),
+                    ..default()
+                })
+                .with_children(|c| {
+                    for (j, label) in &groups[tab].1 {
+                        let lit = *j == picked;
+                        let fill = if lit {
+                            tokens::over(accent, 0.26, PANEL_FILL)
+                        } else {
+                            tokens::white(0.07)
+                        };
+                        c.spawn(option_button(Hit::MenuPick(i, *j), label, fill, lit));
+                    }
+                });
+            });
         }
         Kind::Stepper(value) => {
             let arrow = |by: i32, glyph: &'static str| {
@@ -2038,8 +2112,7 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
 /// (nothing to measure yet).
 fn scroll_into_view(world: &mut World) -> bool {
     let focus = world.resource::<Overlay>().focus;
-    let mut list =
-        world.query_filtered::<(&ComputedNode, &UiGlobalTransform, &mut ScrollPosition), With<List>>();
+    let mut list = world.query::<(&ComputedNode, &UiGlobalTransform, &mut List)>();
     let Some((list_node, list_at, _)) = list.iter(world).next() else {
         return false;
     };
@@ -2070,8 +2143,9 @@ fn scroll_into_view(world: &mut World) -> bool {
     } else {
         return true;
     };
-    if let Some((_, _, mut pos)) = list.iter_mut(world).next() {
-        pos.y = (pos.y + delta * scale).max(0.0);
+    if let Some((node, _, mut l)) = list.iter_mut(world).next() {
+        let max = max_scroll(node);
+        l.target = (l.target + delta * scale).clamp(0.0, max);
     }
     true
 }
@@ -2133,9 +2207,9 @@ mod tests {
     fn the_search_keeps_matching_rows() {
         let s = settings::Settings::default();
         assert_eq!(rows(&s, "").len(), Id::ALL.len());
-        let scale = rows(&s, "scale");
-        assert!(scale.iter().any(|r| r.id == Id::UiScale));
-        assert!(scale.iter().all(|r| r.id != Id::Master));
+        let hud = rows(&s, "blurred");
+        assert!(hud.iter().any(|r| r.id == Id::HudElements), "the HUD row names the blur it holds");
+        assert!(hud.iter().all(|r| r.id != Id::Master));
         assert!(rows(&s, "zzzz").is_empty());
         let updates = rows(&s, "update");
         assert!(
@@ -2172,6 +2246,10 @@ mod tests {
         assert_eq!(s.update_channel, UpdateChannel::Releases);
         let s = change(s, Id::UpdateChannel, 1, None);
         assert_eq!(s.update_channel, UpdateChannel::MainBuilds, "Enter steps round");
+        let s = change(s, Id::Shake, 0, None);
+        assert!(!s.shake(), "the Shake row turns shake off");
+        let s = change(s, Id::Flashes, 0, None);
+        assert!(!s.flashes(), "the Flashes row turns flashes off");
         assert_eq!(
             change(s.clone(), Id::Updates, 0, None),
             s,
@@ -2201,9 +2279,10 @@ mod tests {
     fn the_wheel_scrolls_and_stays() {
         use bevy::input::mouse::MouseScrollUnit;
         let mut app = open_app();
+        // Where the list is easing to (`ease_scroll` glides there).
         let scroll = |app: &mut App| {
-            let mut q = app.world_mut().query_filtered::<&ScrollPosition, With<List>>();
-            q.iter(app.world()).next().unwrap().y
+            let mut q = app.world_mut().query::<&List>();
+            q.iter(app.world()).next().unwrap().target
         };
         app.world_mut().write_message(MouseWheel {
             unit: MouseScrollUnit::Line,
@@ -2287,14 +2366,11 @@ mod tests {
         );
         let row = before[1].1;
         assert_eq!(
-            app.world().get::<Outline>(row).unwrap().color,
-            tokens::white(0.5),
-            "the ring shows"
+            app.world().get::<BackgroundColor>(row).unwrap().0,
+            tokens::white(0.085),
+            "the focused row is lit"
         );
-        assert_eq!(
-            app.world().get::<Outline>(before[0].1).unwrap().color,
-            Color::NONE
-        );
+        assert_eq!(app.world().get::<BackgroundColor>(before[0].1).unwrap().0, ROW_FILL);
     }
 
     #[test]
@@ -2343,10 +2419,7 @@ mod tests {
     fn the_window_menu_picks_a_size() {
         let d = settings::Settings::default();
         let sizes = window_sizes(&d);
-        assert!(
-            sizes.contains(&crate::screen::DEFAULT_WINDOW),
-            "the current size stays listed"
-        );
+        assert!(sizes.contains(&crate::screen::DEFAULT_WINDOW), "the current size stays listed");
         assert!(
             sizes.windows(2).all(|w| w[0].0 * w[0].1 >= w[1].0 * w[1].1),
             "largest first: {sizes:?}"
@@ -2356,18 +2429,44 @@ mod tests {
         // Left/Right keep cycling when no option is picked.
         let s = change(s, Id::WindowSize, 1, None);
         assert_eq!(s.window, Some(sizes[3]));
-        let groups = size_groups(
-            &window_sizes(&s)
-                .iter()
-                .map(|&(w, h)| size_label(w, h))
-                .collect::<Vec<_>>(),
-        );
+        let groups = size_groups(&window_sizes(&s).iter().map(|&(w, h)| size_label(w, h)).collect::<Vec<_>>());
         let names: Vec<&str> = groups.iter().map(|g| g.0.as_str()).collect();
-        assert_eq!(
-            &names[..4],
-            ["16:9", "21:9", "32:9", "4:3"],
-            "grouped by shape: {names:?}"
-        );
+        assert_eq!(&names[..4], ["16:9", "21:9", "32:9", "4:3"], "grouped by shape: {names:?}");
+    }
+
+    /// Left and Right walk the sizes in the order they show: through a shape's tab, then on into
+    /// the next tab; they stop at either end.
+    #[test]
+    fn the_size_keys_walk_the_tabs_in_order() {
+        let options: Vec<String> = [(2560, 1440), (2560, 1080), (1920, 1080), (1024, 768), (1280, 720)]
+            .iter()
+            .map(|&(w, h)| size_label(w, h))
+            .collect();
+        // Shown: 16:9 is 0, 2, 4; then 21:9 is 1; then 4:3 is 3.
+        assert_eq!(size_step(&options, 0, 1), 2);
+        assert_eq!(size_step(&options, 4, 1), 1, "on into the next tab");
+        assert_eq!(size_step(&options, 1, -1), 4, "back into the last tab's end");
+        assert_eq!(size_step(&options, 3, 1), 3, "stops at the end");
+        assert_eq!(size_step(&options, 0, -1), 0, "and at the start");
+    }
+
+    /// While the overlay is open the screen under it has no text focus (game select's search
+    /// would take the typing too); it gets it back on closing.
+    #[test]
+    fn the_overlay_holds_the_text_focus() {
+        use bevy::input_focus::{FocusCause, InputFocus};
+        let mut app = App::new();
+        app.insert_resource(Overlay::default())
+            .init_resource::<InputFocus>()
+            .add_systems(Update, hold_focus);
+        let field = app.world_mut().spawn_empty().id();
+        app.world_mut().resource_mut::<InputFocus>().set(field, FocusCause::Navigated);
+        app.world_mut().resource_mut::<Overlay>().show();
+        app.update();
+        assert_eq!(app.world().resource::<InputFocus>().get(), None);
+        app.world_mut().resource_mut::<Overlay>().open = false;
+        app.update();
+        assert_eq!(app.world().resource::<InputFocus>().get(), Some(field));
     }
 
     /// A pointer fraction on a slider sets the value it points at (#1831).
@@ -2388,25 +2487,62 @@ mod tests {
         assert_eq!(s.ui_scale, *r.end());
     }
 
-    /// Enter on the WindowSize row opens its menu, and Escape closes it first (#1831).
+    /// The WindowSize row has no dropdown: Left picks the size before it, and Escape
+    /// closes the overlay (#1831).
     #[test]
-    fn the_window_menu_opens_and_closes_from_the_keyboard() {
+    fn the_size_row_steps_from_the_keyboard() {
+        // Settings in memory, no file.
+        crate::testkit::init();
         let mut app = open_app();
         let shown = rows(&settings::get(), "");
         let at = shown
             .iter()
             .position(|r| r.id == Id::WindowSize)
             .expect("the WindowSize row");
+        let Kind::Menu { options, picked, .. } = &shown[at].kind else {
+            panic!("the WindowSize row is a menu");
+        };
+        let want = size_of(&options[size_step(options, *picked, -1)]);
         app.world_mut().resource_mut::<Overlay>().focus = at;
         app.update();
-        press(&mut app, KeyCode::Enter);
-        assert_eq!(app.world().resource::<Overlay>().menu, Some(at));
+        press(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(settings::get().window, want);
         press(&mut app, KeyCode::Escape);
-        assert_eq!(app.world().resource::<Overlay>().menu, None);
+        assert!(!app.world().resource::<Overlay>().open);
+    }
+
+    /// #1929: Escape closes one layer per press. The stack is the pause menu, the settings
+    /// overlay Options opens over it (the window size row, which has no dropdown layer of its
+    /// own, focused); the overlay closes, then the pause menu, and no lower layer acts on the
+    /// same press.
+    #[test]
+    fn escape_closes_only_the_top_layer() {
+        use crate::shell::RunScreen;
+        let mut scene = crate::testkit::scenes::build_pause_continue();
+        let at = rows(&settings::get(), "")
+            .iter()
+            .position(|r| r.id == Id::WindowSize)
+            .expect("the WindowSize row");
+        {
+            let mut o = scene.app.world_mut().resource_mut::<Overlay>();
+            o.show_right();
+            o.focus = at;
+        }
+        scene.update();
+        let screen =
+            |scene: &mut crate::testkit::Scene| *scene.app.world().resource::<State<RunScreen>>().get();
+        assert_eq!(screen(&mut scene), RunScreen::Paused);
+
+        scene.press(KeyCode::Escape);
         assert!(
-            app.world().resource::<Overlay>().open,
-            "Escape closes the menu first"
+            !scene.app.world().resource::<Overlay>().open,
+            "the overlay closed"
         );
+        assert_eq!(screen(&mut scene), RunScreen::Paused, "pause stays");
+
+        scene.press(KeyCode::Escape);
+        scene.update();
+        assert_eq!(screen(&mut scene), RunScreen::Playing, "pause closed");
     }
 
     /// Twenty drag frames change the value in memory and write nothing; the release writes once.

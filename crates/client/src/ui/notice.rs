@@ -1,7 +1,9 @@
 //! Notices: a short message in a corner of the window, out of the game, that fades after a few
-//! seconds (docs/ARCHITECTURE.md; m5 `D2_Notifications`, `D3_NoticesInRun`). Outside a
-//! run a notice drops in under the toolbar's bell, top right; in a run it slides in at the bottom
-//! of the leaderboard's column (`Area`), never over the game. Each kind has its tone and icon, and
+//! seconds (docs/ARCHITECTURE.md; m5 `D2_Notifications`). A notice slides in at the top right,
+//! under the toolbar's bell when there is one; a page that covers the window can give it an
+//! `Area` of its own. While a run is being played no notice shows: it waits for the pause menu,
+//! the results or the menus (as osu! holds its toasts during gameplay), so a notice never covers
+//! the leaderboard or the timer. Each kind has its tone and icon, and
 //! every notice also goes into the bell's list (`notifications.rs`). Anything can post one with [`post`], from any
 //! thread and before the app exists (settings load before it), so a module that has no `World`
 //! at hand (storage) still reaches the player.
@@ -21,7 +23,7 @@ use bevy::ui::UiTargetCamera;
 use super::fonts::Type;
 use super::icons::{Icon, icon};
 use super::motion::{Ease, OffsetX, OffsetY, Opacity, Tween};
-use super::shape::{Band, Shape, Side, UiOpacity};
+use super::shape::{Shape, UiOpacity};
 use super::tokens;
 use super::widgets::text;
 use crate::locale;
@@ -180,8 +182,7 @@ const MAX_WIDTH: f32 = 340.0;
 /// the margins (`hud::layout::MIN_LEFT - 2 * MARGIN`), or it reaches over the game at 16:9
 /// and 4:3 too (#668).
 pub const MIN_WIDTH: f32 = 180.0;
-/// Room left and right of a card for its shear, UI px (a card up to 120 px tall). Its drop
-/// shadow fades out in the stack's margin.
+/// Room left and right of a card, UI px: its drop shadow fades out in it.
 const SHEAR_ROOM: f32 = 12.0;
 /// Its distance from the corner of its area, UI px.
 pub const MARGIN: f32 = 12.0;
@@ -232,14 +233,18 @@ pub(super) fn plugin(app: &mut App) {
         .add_systems(Update, (place, show, age).chain());
 }
 
-/// Drains the queue into notices.
+/// Drains the queue into notices (not while a run is being played: they wait).
 fn show(
+    run: Option<Res<State<crate::shell::RunScreen>>>,
     mut commands: Commands,
     mut shown: ResMut<Shown>,
     stack: Query<Entity, With<Stack>>,
     list: Option<ResMut<super::notifications::Notifications>>,
     area: Res<Area>,
 ) {
+    if run.is_some_and(|r| *r.get() == crate::shell::RunScreen::Playing) {
+        return;
+    }
     let posted = match QUEUE.lock() {
         Ok(mut q) if !q.is_empty() => std::mem::take(&mut *q),
         _ => return,
@@ -249,8 +254,8 @@ fn show(
         None => spawn_stack(&mut commands),
     };
     let mut list = list;
-    // Under the bell the newest drops in from above; in a run's column it slides in from the left.
-    let from_above = area.0.is_none();
+    // At the top right the newest slides in from the right edge; in a page's area, from the left.
+    let from_right = area.0.is_none();
     for (kind, message) in posted {
         if shown.admit(kind) {
             if let Some(list) = list.as_deref_mut() {
@@ -260,7 +265,7 @@ fn show(
                     at: crate::stats::now_seconds(),
                 });
             }
-            let id = commands.spawn(notice(kind, &message, from_above)).id();
+            let id = commands.spawn(notice(kind, &message, from_right)).id();
             commands.entity(stack).add_child(id);
         }
     }
@@ -314,40 +319,39 @@ pub fn clip(message: &str) -> String {
     }
 }
 
-/// The notice: a sheared dark card with an accent band on the left, a capital heading in the
-/// accent colour and the message under it in soft ink, wrapped to the stack's width (the leaderboard column's in a game). It slides
-/// in from the left and fades in (OutQuint, `tokens::motion::AMBIENT`).
-fn notice(kind: Kind, message: &str, from_above: bool) -> impl Bundle + use<> {
+/// The notice (osu!'s toasts): an upright dark card, the kind's icon on a tinted tile, a capital
+/// heading in the kind's colour and the message under it in soft ink, wrapped to the stack's
+/// width (the leaderboard column's in a game); a thin bar along its bottom runs down while it
+/// holds. It slides in from its edge and fades in (OutQuint).
+fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
     let tone = kind.tone();
-    let (dx, dy, seconds) = if from_above {
-        (0.0, -24.0, tokens::motion::AMBIENT)
+    let (dx, dy, seconds) = if from_right {
+        (MAX_WIDTH * 0.6, 0.0, 0.5)
     } else {
         (-24.0, 0.0, tokens::motion::AMBIENT)
     };
+    let upright = |fill: Color, radius: f32| Shape {
+        shear: 0.0,
+        radius,
+        ..Shape::fill(fill)
+    };
     (
         Node {
-            flex_direction: FlexDirection::Column,
-            row_gap: Val::Px(4.0),
+            column_gap: Val::Px(12.0),
+            align_items: AlignItems::FlexStart,
             padding: UiRect {
-                left: Val::Px(22.0),
-                right: Val::Px(14.0),
-                top: Val::Px(10.0),
-                bottom: Val::Px(11.0),
+                left: Val::Px(12.0),
+                right: Val::Px(16.0),
+                top: Val::Px(12.0),
+                bottom: Val::Px(16.0),
             },
-            // The shear moves the bottom corners left and the top ones right by 0.1 of the
-            // height: room for them inside the stack, so the card stays out of the game.
             margin: UiRect::horizontal(Val::Px(SHEAR_ROOM)),
             ..default()
         },
         // Solid, not the card's glass: a notice can float over other UI text (#664).
-        Shape::fill(tokens::CARD_SOLID)
-            .with_band(Band {
-                side: Side::Left,
-                width: 4.0,
-                color: tone,
-                fade_to: 0.0,
-            })
-            .with_shadow(12.0, 30.0, tokens::black(0.5)),
+        upright(tokens::CARD_SOLID, 10.0)
+            .with_ring(1.0, tokens::white(0.07))
+            .with_shadow(10.0, 28.0, tokens::black(0.5)),
         UiTransform::default(),
         UiOpacity(0.0),
         Tween::<Opacity>::new(0.0, 1.0, seconds, Ease::OutQuint),
@@ -361,34 +365,51 @@ fn notice(kind: Kind, message: &str, from_above: bool) -> impl Bundle + use<> {
         children![
             (
                 Node {
+                    width: Val::Px(34.0),
+                    height: Val::Px(34.0),
+                    flex_shrink: 0.0,
                     align_items: AlignItems::Center,
-                    column_gap: Val::Px(8.0),
+                    justify_content: JustifyContent::Center,
                     ..default()
                 },
-                children![icon(kind.icon(), 16.0, tone), text(kind.heading(), HEADING, tone)],
-            ),
-            (
-                text(
-                    &clip(&kind.body(message)),
-                    Type::barlow(14.0, 500),
-                    tokens::ROW_NAME
-                ),
-                TextLayout::linebreak(LineBreak::WordOrCharacter),
+                upright(tone.with_alpha(0.16), 8.0),
+                children![icon(kind.icon(), 18.0, tone)],
             ),
             (
                 Node {
+                    flex_direction: FlexDirection::Column,
+                    row_gap: Val::Px(3.0),
+                    flex_grow: 1.0,
+                    min_width: Val::Px(0.0),
+                    ..default()
+                },
+                children![
+                    text(kind.heading(), HEADING, tone),
+                    (
+                        text(&clip(&kind.body(message)), Type::barlow(14.0, 500), tokens::ROW_NAME),
+                        TextLayout::linebreak(LineBreak::WordOrCharacter),
+                    ),
+                ],
+            ),
+            (
+                Node {
+                    position_type: PositionType::Absolute,
+                    left: Val::Px(12.0),
+                    right: Val::Px(12.0),
+                    bottom: Val::Px(6.0),
                     height: Val::Px(2.0),
                     border_radius: BorderRadius::all(Val::Px(1.0)),
                     ..default()
                 },
-                BackgroundColor(tokens::white(0.1)),
+                BackgroundColor(tokens::white(0.08)),
                 children![(
                     Node {
                         width: Val::Percent(100.0),
                         height: Val::Percent(100.0),
+                        border_radius: BorderRadius::all(Val::Px(1.0)),
                         ..default()
                     },
-                    BackgroundColor(tokens::white(0.4)),
+                    BackgroundColor(tone.with_alpha(0.7)),
                     TimeLeft,
                 )],
             ),
@@ -450,9 +471,10 @@ fn age(
     }
 }
 
-/// Keeps the stack in the bottom left of its [`Area`].
+/// Keeps the stack in the bottom left of its [`Area`], else at the top right of the window.
 fn place(
     area: Res<Area>,
+    toolbar: Query<(), With<super::toolbar::Toolbar>>,
     ui_scale: Res<UiScale>,
     window: Query<&Window, With<bevy::window::PrimaryWindow>>,
     mut stack: Query<&mut Node, With<Stack>>,
@@ -471,11 +493,11 @@ fn place(
             Val::Px(size.y - r.max.y + MARGIN),
             Val::Px((r.width() - 2.0 * MARGIN).clamp(MIN_WIDTH, MAX_WIDTH)),
         ),
-        // Outside a run: under the toolbar's bell, top right.
+        // Top right: under the toolbar's bell when the toolbar shows.
         None => (
             Val::Auto,
             Val::Px(MARGIN),
-            Val::Px(super::toolbar::HEIGHT + MARGIN),
+            Val::Px(if toolbar.is_empty() { MARGIN } else { super::toolbar::HEIGHT + MARGIN }),
             Val::Auto,
             Val::Px(MAX_WIDTH.min(size.x - 2.0 * MARGIN).max(MIN_WIDTH)),
         ),

@@ -951,9 +951,15 @@ pub struct Shake {
 
 impl Shake {
     /// Takes a tick's `shake` calls and counts the running one down. A stronger new shake wins.
-    pub fn tick(&mut self, output: &[OutputEvent]) {
+    /// With `show` off (`[accessibility] shake`, #106), a new shake is ignored and one already
+    /// running stops at once.
+    pub fn tick(&mut self, output: &[OutputEvent], show: bool) {
         self.tick = self.tick.wrapping_add(1);
         self.ticks = self.ticks.saturating_sub(1);
+        if !show {
+            self.ticks = 0;
+            return;
+        }
         for e in output {
             if let OutputEvent::Script(ScriptOutput::Shake { ticks, strength }) = e {
                 let strength = strength.get() as f32;
@@ -1291,15 +1297,43 @@ mod tests {
     fn a_shake_runs_its_ticks_and_then_stops() {
         let mut s = Shake::default();
         assert_eq!(s.offset(), Vec2::ZERO);
-        s.tick(&[OutputEvent::Script(ScriptOutput::Shake {
-            ticks: 2,
-            strength: Real::new(4.0),
-        })]);
+        s.tick(
+            &[OutputEvent::Script(ScriptOutput::Shake {
+                ticks: 2,
+                strength: Real::new(4.0),
+            })],
+            true,
+        );
         assert!(s.offset().length() <= 4.0 * 2f32.sqrt());
         assert_ne!(s.offset(), Vec2::ZERO);
-        s.tick(&[]);
-        s.tick(&[]);
+        s.tick(&[], true);
+        s.tick(&[], true);
         assert_eq!(s.offset(), Vec2::ZERO);
+    }
+
+    /// With `[accessibility] shake` off, a script `shake` moves nothing, and flipping it off
+    /// stops a shake already running (#106).
+    #[test]
+    fn a_shake_is_ignored_when_the_setting_is_off() {
+        let mut s = Shake::default();
+        s.tick(
+            &[OutputEvent::Script(ScriptOutput::Shake {
+                ticks: 2,
+                strength: Real::new(4.0),
+            })],
+            false,
+        );
+        assert_eq!(s.offset(), Vec2::ZERO, "off ignores a new shake");
+        s.tick(
+            &[OutputEvent::Script(ScriptOutput::Shake {
+                ticks: 2,
+                strength: Real::new(4.0),
+            })],
+            true,
+        );
+        assert_ne!(s.offset(), Vec2::ZERO, "on shakes");
+        s.tick(&[], false);
+        assert_eq!(s.offset(), Vec2::ZERO, "off stops a running shake");
     }
 
     /// Two runs of one package clone the same sound handles: the OGG bytes are copied once when

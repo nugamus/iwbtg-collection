@@ -24,9 +24,14 @@ pub(super) fn plugin(app: &mut App) {
             run::<Height>,
             run::<TopPercent>,
             run::<Opacity>,
-        ),
+        )
+            .in_set(Motion),
     );
 }
+
+/// The tweens' systems: a system that adds to what a tween wrote runs after them.
+#[derive(SystemSet, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Motion;
 
 /// When on, tweens jump to their end: no slides, fades or pops.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]

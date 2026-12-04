@@ -765,6 +765,8 @@ struct Root {
     board: page::Board,
     pad: bool,
     selected_list: bool,
+    /// The language it was built in: a switch in the settings rebuilds it.
+    language: crate::settings::Language,
 }
 
 /// The camera the page draws on: UI only, over the HUD's (#1835). The page carries a
@@ -1165,10 +1167,10 @@ fn draw(world: &mut World) {
         .iter(world)
         .next()
         .map(|w| w.size());
-    let roots: Vec<(Entity, page::Board, bool, bool)> = world
+    let roots: Vec<(Entity, page::Board, bool, bool, crate::settings::Language)> = world
         .query::<(Entity, &Root)>()
         .iter(world)
-        .map(|(e, r)| (e, r.board, r.pad, r.selected_list))
+        .map(|(e, r)| (e, r.board, r.pad, r.selected_list, r.language))
         .collect();
     let Some(win) = window.filter(|w| w.x >= 1.0 && w.y >= 1.0) else {
         return;
@@ -1188,7 +1190,8 @@ fn draw(world: &mut World) {
     }
     let board = page::Board::for_window(win);
     let scale = board.scale(win);
-    if (world.resource::<UiScale>().0 - scale).abs() > 1e-4 {
+    // The HUD editor lays out at the HUD's own scale while it is open.
+    if !crate::settings_screen::hud_editor::is_open(world) && (world.resource::<UiScale>().0 - scale).abs() > 1e-4 {
         world.resource_mut::<UiScale>().0 = scale;
     }
     let (pad, classic) = {
@@ -1196,8 +1199,9 @@ fn draw(world: &mut World) {
         (m.pad, m.classic)
     };
     let mut current = false;
-    for (e, b, p, c) in roots {
-        if b == board && p == pad && c == classic {
+    let language = crate::locale::language();
+    for (e, b, p, c, l) in roots {
+        if b == board && p == pad && c == classic && l == language {
             current = true;
         } else {
             world.entity_mut(e).despawn();
@@ -1254,6 +1258,7 @@ fn draw(world: &mut World) {
             board,
             pad,
             selected_list: classic,
+            language,
         },
         crate::shell::RUN_ONLY,
         children![page],

@@ -258,7 +258,8 @@ fn spawn(commands: &mut Commands, camera: Option<Entity>, def: &GameDef, map: Op
                 padding: UiRect::all(Val::Px(30.0)),
                 ..default()
             },
-            Shape::fill(tokens::GLASS),
+            // Solid: the game list under the dim must not show through the card.
+            Shape::fill(tokens::CARD_SOLID).with_shadow(16.0, 48.0, tokens::black(0.55)),
         ))
         .with_children(|panel| {
             panel.spawn(text(

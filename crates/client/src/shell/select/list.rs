@@ -1,7 +1,9 @@
 //! The game select list (#149, `Main.dc.html`, right side): a sheared panel per game with its
 //! own key art, and under the selected game a panel per map. The selected game and map slide
-//! 25 px left; the list scrolls to keep the selection in view and dims while you work on the
-//! left side ([`ListDim`], set by #148's left side).
+//! 25 px left and glow in the mode's accent; the list scrolls to keep the selection in the
+//! middle and dims while you work on the left side ([`ListDim`], set by #148's left side). Like
+//! osu!'s carousel the list is round: a panel further from its middle sits further right
+//! ([`arc`]).
 //!
 //! The search, group, sort and filters (#150, `filters.rs`) decide the rows ([`Shown`]). Each
 //! game's panel and maps sit in a row placed by hand ([`place`]), not by flex layout, so a new
@@ -34,6 +36,9 @@ pub(in crate::shell) const FROM_RIGHT: f32 = 860.0;
 const MAP_INDENT: f32 = 30.0;
 /// The selected game and map slide this far left.
 pub const SLIDE: f32 = 25.0;
+/// The radius of the circle the list curves on, in half list heights (osu!'s carousel: 3). A
+/// panel at the list's top or bottom edge sits `(3 - sqrt(8))` half heights, about 17%, right.
+const CIRCLE: f32 = 3.0;
 /// The first panel's top (under the toolbar, m5 A3).
 pub const TOP: f32 = 150.0 + super::UNDER_TOOLBAR;
 /// The list keeps the selection centred between [`TOP`] and the footer bar's top
@@ -169,10 +174,79 @@ pub(super) struct Column;
 #[derive(Component)]
 pub(super) struct Frame;
 
+/// Each game's map rows under it when picked: none in Classic, which plays the whole game.
+pub(super) fn map_counts(lib: &Library, classic: bool) -> Vec<usize> {
+    lib.games.iter().map(|g| if classic { 0 } else { g.maps.len() }).collect()
+}
+
+/// How lit a panel is by the pointer, 0 to 1: it rises fast and falls slowly (osu!'s panels:
+/// 100 ms in, a second out); and the flash of a game just picked, which fades out (osu!'s
+/// activation flash).
+#[derive(Component, Default)]
+pub(super) struct HoverLight(f32, f32);
+
+/// The pointer lights the panel under it: a game panel's veil thins, a map panel's glass
+/// brightens.
+#[allow(clippy::type_complexity, reason = "the panels' parts")]
+pub(super) fn hover(
+    time: Res<Time>,
+    reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
+    sel: Res<Selection>,
+    mut games: Query<(&GamePanel, &bevy::picking::hover::Hovered, &mut HoverLight, &mut Shape), Without<MapPanel>>,
+    mut maps: Query<(&MapPanel, &bevy::picking::hover::Hovered, &mut HoverLight, &mut Shape), Without<GamePanel>>,
+) {
+    let dt = time.delta_secs();
+    let still = reduced.is_some_and(|r| r.0);
+    let ease = |h: &mut HoverLight, on: bool| -> bool {
+        let to = if on { 1.0 } else { 0.0 };
+        let rate = if on { 30.0 } else { 3.5 };
+        let next = if still { to } else { h.0 + (to - h.0) * (1.0 - (-dt * rate).exp()) };
+        let next = if (next - to).abs() < 0.01 { to } else { next };
+        let moved = (next - h.0).abs() > f32::EPSILON;
+        h.0 = next;
+        moved
+    };
+    for (p, hovered, mut light, mut shape) in &mut games {
+        let picked = p.0 == sel.game;
+        if sel.is_changed() && picked && !still {
+            light.1 = 1.0;
+        }
+        let flash = if light.1 > 0.0 {
+            let next = light.1 * (-dt * 4.0).exp();
+            light.1 = if next < 0.01 || !picked { 0.0 } else { next };
+            true
+        } else {
+            false
+        };
+        if ease(&mut light, hovered.get()) || sel.is_changed() || flash {
+            let want = Some(veil_lit(picked, light.0.max(light.1)));
+            if shape.veil != want {
+                shape.veil = want;
+            }
+        }
+    }
+    for (p, hovered, mut light, mut shape) in &mut maps {
+        if ease(&mut light, hovered.get()) || sel.is_changed() {
+            let on = p.0 == sel.game && p.1 == sel.map;
+            let base = if on { tokens::white(0.26) } else { tokens::dark(tokens::CARD_SOLID, 0.82) };
+            let want = tokens::over(Color::WHITE, 0.1 * light.0, base);
+            if shape.fill != want {
+                shape.fill = want;
+            }
+        }
+    }
+}
+
 /// The veil over a game panel's art: a little darker on the left, where the title is; light
 /// enough that the art shows across the whole bar.
 fn veil(selected: bool) -> Veil {
-    let ink = |a: f32| Color::srgba(8.0 / 255.0, 9.0 / 255.0, 14.0 / 255.0, a);
+    veil_lit(selected, 0.0)
+}
+
+/// [`veil`], thinned by the pointer's light (0 to 1).
+fn veil_lit(selected: bool, light: f32) -> Veil {
+    let k = 1.0 - 0.45 * light;
+    let ink = |a: f32| Color::srgba(8.0 / 255.0, 9.0 / 255.0, 14.0 / 255.0, a * k);
     if selected {
         Veil::across(ink(0.6), ink(0.2), ink(0.0), 0.45)
     } else {
@@ -180,22 +254,30 @@ fn veil(selected: bool) -> Veil {
     }
 }
 
-fn game_shape(art: Option<Handle<Image>>, selected: bool) -> Shape {
+fn game_shape(art: Option<Handle<Image>>, selected: bool, accent: Color) -> Shape {
     let shape = match art {
         Some(art) => Shape::fill(tokens::GROUND).with_image(art),
         None => Shape::fill(tokens::GROUND),
     };
-    style_game(shape.with_veil(veil(selected)), selected)
+    style_game(shape.with_veil(veil(selected)), selected, accent)
 }
 
-/// The selected game's white outline and deeper shadow.
-fn style_game(mut shape: Shape, selected: bool) -> Shape {
+/// The selected game's look (osu!'s selected panel): an accent edge, an accent bar down its left
+/// side and a soft accent glow under it; the others a plain dark shadow.
+fn style_game(mut shape: Shape, selected: bool, accent: Color) -> Shape {
     shape.veil = Some(veil(selected));
     shape.ring = None;
+    shape.band = None;
     if selected {
         shape
-            .with_ring(2.0, Color::srgba(1.0, 1.0, 1.0, 0.55))
-            .with_shadow(10.0, 30.0, tokens::black(0.5))
+            .with_ring(2.0, accent.with_alpha(0.85))
+            .with_band(Band {
+                side: Side::Left,
+                width: 6.0,
+                color: accent,
+                fade_to: 0.0,
+            })
+            .with_shadow(0.0, 28.0, accent.with_alpha(0.38))
     } else {
         shape.with_shadow(4.0, 12.0, tokens::black(0.25))
     }
@@ -232,11 +314,11 @@ fn upright(fill: Color, radius: f32) -> Shape {
 fn dot(color: Color) -> impl Bundle {
     (
         Node {
-            width: Val::Px(10.0),
-            height: Val::Px(10.0),
+            width: Val::Px(8.0),
+            height: Val::Px(8.0),
             ..default()
         },
-        upright(color, 3.0).with_ring(2.0, tokens::black(0.35)),
+        upright(color, 4.0).with_ring(1.5, tokens::black(0.35)),
     )
 }
 
@@ -272,8 +354,9 @@ fn row_node() -> Node {
 
 /// Spawns the list for `lib` with `sel` picked and `shown` rows; its parts take their selected
 /// look in `looks` and their places in `arrange`.
-pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Selection, shown: &Shown) {
-    let maps: Vec<usize> = lib.games.iter().map(|g| g.maps.len()).collect();
+pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Selection, shown: &Shown, classic: bool) {
+    let maps = map_counts(lib, classic);
+    let accent = if classic { tokens::CLASSIC } else { tokens::ACCENT };
     let placed = place(&shown.rows, &maps, sel);
     let column = commands
         .spawn((
@@ -302,8 +385,9 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
                 top: FADE,
                 bottom: FADE_BOTTOM,
             },
-            UiOpacity(1.0),
-            Tween::<Opacity>::at_rest(1.0, tokens::motion::PANEL, Ease::OutQuint),
+            // The list fades in as the screen opens (osu!'s carousel panels fade in, OutQuint).
+            UiOpacity(0.0),
+            Tween::<Opacity>::new(0.0, 1.0, tokens::motion::SCREEN, Ease::OutQuint),
             Frame,
             UiTargetCamera(camera),
             DespawnOnExit(super::AppScreen::Select),
@@ -336,14 +420,21 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             ))
             .id();
         commands.entity(column).add_child(group);
-        let dots: Vec<Color> = game.maps.iter().map(|m| stars_color(m.stars)).collect();
+        // A dot per map; Classic plays the whole game, so none.
+        let dots: Vec<Color> = if classic {
+            Vec::new()
+        } else {
+            game.maps.iter().map(|m| stars_color(m.stars)).collect()
+        };
         let fruit = lib.fruit[g]
             .clone()
             .unwrap_or_else(|| lib.placeholder_fruit.clone());
         let game_panel = commands
             .spawn((
-                panel(WIDTH, GAME_HEIGHT, game_shape(lib.art[g].clone(), false)),
+                panel(WIDTH, GAME_HEIGHT, game_shape(lib.art[g].clone(), false, accent)),
                 GamePanel(g),
+                bevy::picking::hover::Hovered::default(),
+                HoverLight::default(),
                 UiTransform::default(),
                 Tween::<OffsetX>::at_rest(0.0, tokens::motion::SELECT, Ease::OutQuint),
                 children![
@@ -358,16 +449,27 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
                         },
                         children![
                             ellipsis_text(&game.title, Type::barlow(23.0, 700), tokens::INK),
-                            text(&game.creator, Type::barlow(14.0, 400), tokens::ON_ART),
+                            // The creator, then a dot per map in its star colour (osu!'s
+                            // difficulty spread under a set's title).
+                            (
+                                Node {
+                                    column_gap: Val::Px(12.0),
+                                    align_items: AlignItems::Center,
+                                    ..default()
+                                },
+                                children![
+                                    text(&game.creator, Type::barlow(14.0, 400), tokens::ON_ART),
+                                    (
+                                        Node {
+                                            column_gap: Val::Px(4.0),
+                                            align_items: AlignItems::Center,
+                                            ..default()
+                                        },
+                                        Children::spawn(SpawnIter(dots.into_iter().map(dot))),
+                                    ),
+                                ],
+                            ),
                         ],
-                    ),
-                    (
-                        Node {
-                            column_gap: Val::Px(5.0),
-                            align_items: AlignItems::Center,
-                            ..default()
-                        },
-                        Children::spawn(SpawnIter(dots.into_iter().map(dot))),
                     ),
                 ],
             ))
@@ -409,6 +511,10 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             ))
             .id();
         commands.entity(group).add_children(&[game_panel, maps]);
+        // Classic plays the whole game: no map rows.
+        if classic {
+            continue;
+        }
         for (m, map) in game.maps.iter().enumerate() {
             let pb = records.pbs.get(m).cloned().flatten();
             let (pb_text, pb_color) = match pb {
@@ -432,6 +538,8 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
                 .spawn((
                     node,
                     MapPanel(g, m),
+                    bevy::picking::hover::Hovered::default(),
+                    HoverLight::default(),
                     UiTransform::default(),
                     Tween::<OffsetX>::at_rest(0.0, tokens::motion::SELECT, Ease::OutQuint),
                     children![
@@ -543,6 +651,7 @@ type MapParts<'a> = (&'a MapPanel, &'a mut Shape, &'a mut Tween<OffsetX>);
 /// with a white outline and opens its maps, the map slides and brightens.
 pub(super) fn looks(
     sel: Res<Selection>,
+    mode: Option<Res<crate::ui::mode::Mode>>,
     mut games: Query<GameParts, Without<MapPanel>>,
     mut maps: Query<MapParts, Without<GamePanel>>,
     mut holders: Query<(&Maps, &mut Node)>,
@@ -551,9 +660,10 @@ pub(super) fn looks(
     if !sel.is_changed() {
         return;
     }
+    let accent = crate::ui::mode::accent(mode.as_deref());
     for (p, mut shape, mut tween) in &mut games {
         let on = p.0 == sel.game;
-        *shape = style_game(shape.clone(), on);
+        *shape = style_game(shape.clone(), on, accent);
         tween.retarget(if on { -SLIDE } else { 0.0 });
     }
     for (p, mut shape, mut tween) in &mut maps {
@@ -621,6 +731,7 @@ pub(super) fn arrange(
     shown: Res<Shown>,
     sel: Res<Selection>,
     lib: Res<Library>,
+    mode: Option<Res<crate::ui::mode::Mode>>,
     mut games: Query<RowParts, (Without<HeaderRow>, Without<Column>)>,
     mut headers: Query<HeaderParts, (Without<GameRow>, Without<Column>)>,
     mut column: Query<(Entity, &mut Tween<OffsetY>), With<Column>>,
@@ -628,7 +739,7 @@ pub(super) fn arrange(
     if !shown.is_changed() && !sel.is_changed() {
         return;
     }
-    let maps: Vec<usize> = lib.games.iter().map(|g| g.maps.len()).collect();
+    let maps = map_counts(&lib, super::is_classic(mode.as_deref()));
     let placed = place(&shown.rows, &maps, *sel);
     let mut at: HashMap<&Row, f32> = HashMap::new();
     for (row, y) in shown.rows.iter().zip(&placed.ys) {
@@ -702,6 +813,37 @@ pub(super) fn settle(
     }
 }
 
+/// Curves the list (osu!'s `Carousel.offsetX`): each panel sits right of where its tween puts
+/// it by how far its centre is from the middle of the list, on a circle of [`CIRCLE`] half
+/// heights. Runs after the tweens, every frame, so scrolling and sliding rows follow the curve.
+#[allow(clippy::type_complexity, reason = "game and map panels alike")]
+pub(super) fn arc(
+    frame: Query<(&ComputedNode, &UiGlobalTransform), With<Frame>>,
+    mut panels: Query<(&UiGlobalTransform, &Tween<OffsetX>, &mut UiTransform), Or<(With<GamePanel>, With<MapPanel>)>>,
+) {
+    let Ok((list, at)) = frame.single() else {
+        return;
+    };
+    let half = list.size().y / 2.0;
+    if half <= 0.0 {
+        return;
+    }
+    for (panel, slide, mut transform) in &mut panels {
+        let x = curve((panel.translation.y - at.translation.y) / half) * half * list.inverse_scale_factor();
+        let want = Val::Px(slide.value() + x);
+        if transform.translation.x != want {
+            transform.translation.x = want;
+        }
+    }
+}
+
+/// The curve's offset at `d` half heights from the middle, in half heights: 0 in the middle,
+/// growing faster toward the edges.
+fn curve(d: f32) -> f32 {
+    let d = d.abs().min(CIRCLE);
+    CIRCLE - (CIRCLE * CIRCLE - d * d).sqrt()
+}
+
 /// The list dims while [`ListDim`] is on.
 pub(super) fn dim(state: Res<ListDim>, mut frame: Query<&mut Tween<Opacity>, With<Frame>>) {
     if !state.is_changed() {
@@ -755,6 +897,14 @@ mod tests {
 
     fn all(n: usize) -> Vec<Row> {
         (0..n).map(Row::Game).collect()
+    }
+
+    #[test]
+    fn the_list_curves_away_from_its_middle() {
+        assert_eq!(curve(0.0), 0.0);
+        assert!((curve(1.0) - (3.0 - 8f32.sqrt())).abs() < 1e-6, "osu!'s edge offset");
+        assert_eq!(curve(-0.5), curve(0.5), "the same above and below");
+        assert!(curve(0.5) < curve(1.0) / 2.0, "flat near the middle, steeper at the edges");
     }
 
     #[test]

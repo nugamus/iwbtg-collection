@@ -77,6 +77,16 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_select_practice,
         ),
         (
+            "select.classic",
+            "testkit::scenes::select_classic",
+            build_select_classic,
+        ),
+        (
+            "settings.hud-editor",
+            "testkit::scenes::settings_hud_editor",
+            build_settings_hud_editor,
+        ),
+        (
             "select.mod-select",
             "testkit::scenes::select_mod_select",
             build_select_mod_select,
@@ -258,6 +268,50 @@ pub(crate) fn build_pause_continue() -> Scene {
     scene
 }
 
+/// The layer stack of #1929: a paused Classic run under the settings overlay with its value menu
+/// (the resolution list) open. Not a shot scene: the player cannot open Settings inside a run;
+/// the test presses Escape three times to prove each press closes one layer.
+pub(crate) fn build_layers_escape() -> Scene {
+    let mut scene = run_scene("layers.escape", 80);
+    scene.app.add_plugins(PausePlugin {
+        args: PauseArgs::default(),
+    });
+    crate::settings_screen::Registration::add(
+        &mut scene.app,
+        crate::settings_screen::SettingsScreenArgs::default(),
+        &Startup::default(),
+    );
+    // The settings overlay draws on the default UI camera; a run has one only with the HUD.
+    scene
+        .app
+        .world_mut()
+        .spawn((Camera2d, bevy::ui::IsDefaultUiCamera));
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<AppScreen>>()
+        .set(AppScreen::Run);
+    scene.update();
+    {
+        let mut menu = scene.app.world_mut().resource_mut::<Menu>();
+        menu.classic = true;
+        menu.selected = crate::pause::Item::Continue;
+    }
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<RunScreen>>()
+        .set(RunScreen::Paused);
+    scene.update();
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<crate::settings_screen::Overlay>()
+        .show();
+    scene.update();
+    scene
+}
+
 /// The loading card (`loading.card`) of the `clear.pkg` run.
 pub(crate) fn build_loading_card() -> Scene {
     let mut scene = run_scene("loading.card", 40);
@@ -410,6 +464,30 @@ pub(crate) fn build_select_practice() -> Scene {
 /// Game select with the mod select sheet open (`select.mod-select`).
 pub(crate) fn build_select_mod_select() -> Scene {
     select_scene("select.mod-select")
+}
+
+/// Game select in Classic (`select.classic`): one entry per game, its Classic numbers, Play.
+pub(crate) fn build_select_classic() -> Scene {
+    let mut scene = select_scene("select.classic");
+    scene
+        .app
+        .world_mut()
+        .insert_resource(crate::ui::mode::Mode::Classic);
+    scene
+}
+
+/// The HUD editor over the settings (`settings.hud-editor`): a run's columns around the options.
+pub(crate) fn build_settings_hud_editor() -> Scene {
+    let mut scene = build_settings_overlay();
+    scene.id = "settings.hud-editor";
+    if state("settings.hud-editor").hud_editor {
+        scene
+            .app
+            .world_mut()
+            .resource_mut::<crate::settings_screen::hud_editor::Editor>()
+            .open();
+    }
+    scene
 }
 
 fn select_scene(id: &'static str) -> Scene {
@@ -648,6 +726,16 @@ mod tests {
     #[test]
     fn select_practice() {
         checked(build_select_practice()).finish();
+    }
+
+    #[test]
+    fn select_classic() {
+        checked(build_select_classic()).finish();
+    }
+
+    #[test]
+    fn settings_hud_editor() {
+        checked(build_settings_hud_editor()).finish();
     }
 
     #[test]

@@ -1,0 +1,10 @@
+# The window size row shows its sizes in place (no dropdown): the monitor with the window drawn
+# to scale, a tab per shape and the shown shape's sizes. Nothing in it overlaps or leaves the
+# panel, at any size.
+scene = "settings.overlay"
+sizes = ["1920x1080", "800x608"]
+steps = [
+  { expect = { text = "16:9" } },
+  { expect = { text = "800 × 608" } },
+  { audit = true },
+]
