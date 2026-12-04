@@ -19,8 +19,8 @@ use super::library::Library;
 use crate::ui::fonts::Type;
 use crate::ui::tokens;
 use crate::ui::widgets::{
-    ButtonKind, Chip, ControlValue, SEARCH_HEIGHT, SearchField, button_with, chip, chip_off,
-    control, control_off, menu_panel, search_field, text,
+    ButtonKind, Chip, ControlValue, SEARCH_HEIGHT, SearchField, button_with, chip, chip_off, control,
+    control_off, menu_panel, search_field, text,
 };
 
 /// The controls' top and right edge, and their width (`Main.dc.html`: x 1040 to 1880 at 1920
@@ -40,6 +40,8 @@ pub(super) enum Control {
     Collections,
     Cleared,
     Uncleared,
+    /// Cleared in Time Attack (#1901).
+    Ranked,
 }
 
 /// The holder of a dropdown control and, while open, its menu.
@@ -81,12 +83,15 @@ fn value(control: Control, f: &Filters) -> String {
     match control {
         Control::Group => f.group.label().to_owned(),
         Control::Sort => format!("{} ▾", f.sort.label()),
-        Control::Creator => format!("{} ▾", f.creator.as_deref().unwrap_or(crate::locale::text("filter_any"))),
-        Control::Collections => f
-            .collection
-            .as_ref()
-            .map_or_else(|| crate::locale::text("filter_collections").to_owned(), |p| format!("{} ▾", p.label())),
-        Control::Cleared | Control::Uncleared => String::new(),
+        Control::Creator => format!(
+            "{} ▾",
+            f.creator.as_deref().unwrap_or(crate::locale::text("filter_any"))
+        ),
+        Control::Collections => f.collection.as_ref().map_or_else(
+            || crate::locale::text("filter_collections").to_owned(),
+            |p| format!("{} ▾", p.label()),
+        ),
+        Control::Cleared | Control::Uncleared | Control::Ranked => String::new(),
     }
 }
 
@@ -159,15 +164,31 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, f: &
                 children![
                     dropdown(Control::Group, crate::locale::text("filter_group")),
                     dropdown(Control::Sort, crate::locale::text("filter_sort")),
-                    (chip(crate::locale::text("filter_cleared"), f.clears == Clears::Cleared), Control::Cleared),
                     (
-                        chip(crate::locale::text("filter_uncleared"), f.clears == Clears::Uncleared),
+                        chip(crate::locale::text("filter_cleared"), f.clears == Clears::Cleared),
+                        Control::Cleared
+                    ),
+                    (
+                        chip(
+                            crate::locale::text("filter_uncleared"),
+                            f.clears == Clears::Uncleared
+                        ),
                         Control::Uncleared
                     ),
+                    (
+                        chip(crate::locale::text("filter_ranked"), f.clears == Clears::Ranked),
+                        Control::Ranked
+                    ),
                     // Status and Year: #805.
-                    control_off(crate::locale::text("filter_status"), crate::locale::text("filter_any_open")),
+                    control_off(
+                        crate::locale::text("filter_status"),
+                        crate::locale::text("filter_any_open")
+                    ),
                     dropdown(Control::Creator, crate::locale::text("filter_creator")),
-                    control_off(crate::locale::text("filter_year"), crate::locale::text("filter_any_open")),
+                    control_off(
+                        crate::locale::text("filter_year"),
+                        crate::locale::text("filter_any_open")
+                    ),
                 ],
             ),
         ],
@@ -199,7 +220,9 @@ fn options(
         Control::Creator => std::iter::once(None)
             .chain(filters::creators(&lib.games).into_iter().map(Some))
             .map(|c| {
-                let label = c.clone().unwrap_or_else(|| crate::locale::text("filter_any").to_owned());
+                let label = c
+                    .clone()
+                    .unwrap_or_else(|| crate::locale::text("filter_any").to_owned());
                 let on = f.creator == c;
                 (label, Pick::Creator(c), on, true)
             })
@@ -225,12 +248,22 @@ fn options(
             }
             // The picked named collection can be managed from its own menu (#1495).
             if let Some(collections::Pick::Named(name)) = &f.collection {
-                out.push((crate::locale::format("filter_rename", &[("name", &name)]), Pick::Rename(name.clone()), false, true));
-                out.push((crate::locale::format("filter_delete", &[("name", &name)]), Pick::Delete(name.clone()), false, true));
+                out.push((
+                    crate::locale::format("filter_rename", &[("name", &name)]),
+                    Pick::Rename(name.clone()),
+                    false,
+                    true,
+                ));
+                out.push((
+                    crate::locale::format("filter_delete", &[("name", &name)]),
+                    Pick::Delete(name.clone()),
+                    false,
+                    true,
+                ));
             }
             out
         }
-        Control::Cleared | Control::Uncleared => Vec::new(),
+        Control::Cleared | Control::Uncleared | Control::Ranked => Vec::new(),
     }
 }
 
@@ -269,6 +302,7 @@ pub(super) fn on_activate(
         match control {
             Control::Cleared => f.clears = f.clears.toggle(Clears::Cleared),
             Control::Uncleared => f.clears = f.clears.toggle(Clears::Uncleared),
+            Control::Ranked => f.clears = f.clears.toggle(Clears::Ranked),
             _ => {
                 let open = dropdowns
                     .get(parent.parent())
@@ -404,6 +438,7 @@ pub(super) fn labels(
         match (control, chip) {
             (Control::Cleared, Some(mut chip)) => chip.on = f.clears == Clears::Cleared,
             (Control::Uncleared, Some(mut chip)) => chip.on = f.clears == Clears::Uncleared,
+            (Control::Ranked, Some(mut chip)) => chip.on = f.clears == Clears::Ranked,
             _ => {
                 let want = value(control, &f);
                 for part in children.iter_descendants(entity) {
@@ -460,13 +495,11 @@ mod tests {
         let labels: Vec<&str> = menu.iter().map(|(label, ..)| label.as_str()).collect();
         assert_eq!(labels, ["Any", "★ Favorites", "Warmups"]);
         assert!(menu[0].2, "Any is picked by default");
+        assert_eq!(menu[1].1, Pick::Collection(Some(collections::Pick::Favorites)));
         assert_eq!(
-            menu[1].1,
-            Pick::Collection(Some(collections::Pick::Favorites))
+            menu[2].1,
+            Pick::Collection(Some(collections::Pick::Named("Warmups".into())))
         );
-        assert_eq!(menu[2].1, Pick::Collection(Some(
-            collections::Pick::Named("Warmups".into())
-        )));
 
         // While a named collection is the pick, its menu can rename or delete it (#1495).
         let picked = Filters {
@@ -477,7 +510,13 @@ mod tests {
         let labels: Vec<&str> = menu.iter().map(|(label, ..)| label.as_str()).collect();
         assert_eq!(
             labels,
-            ["Any", "★ Favorites", "Warmups", "Rename \"Warmups\"", "Delete \"Warmups\""]
+            [
+                "Any",
+                "★ Favorites",
+                "Warmups",
+                "Rename \"Warmups\"",
+                "Delete \"Warmups\""
+            ]
         );
         assert_eq!(menu[3].1, Pick::Rename("Warmups".into()));
         assert_eq!(menu[4].1, Pick::Delete("Warmups".into()));

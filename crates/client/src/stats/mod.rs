@@ -21,8 +21,8 @@ use iwbtg_sim::stripped::PlayMode;
 
 #[allow(unused_imports, reason = "the screens read these (#494, #496, #151)")]
 pub use book::{
-    Board, Book, DEATH_LOG_RUNS, DeathLog, DeathMark, Furthest, GameMode, MapStats, ModeStats, Recorded,
-    Run, SessionSummary, TOP_RUNS, Totals, board_key, map_key, mode_key,
+    Board, Book, DEATH_LOG_RUNS, DeathLog, DeathMark, Furthest, GameMode, MapStats, ModeStats, Recorded, Run,
+    SessionSummary, TOP_RUNS, Totals, board_key, map_key, mode_key,
 };
 use track::{Event, Observation, Spot, Tracker};
 
@@ -182,8 +182,7 @@ pub struct Stats {
 impl Stats {
     /// The stats kept in `store` (`None`: this session keeps nothing).
     pub(crate) fn open(store: Option<Store>) -> Stats {
-        let (book, recovery) =
-            store.as_ref().map_or_else(|| (Book::default(), None), load);
+        let (book, recovery) = store.as_ref().map_or_else(|| (Book::default(), None), load);
         let mut stats = Stats {
             book,
             session: Session::default(),
@@ -402,10 +401,7 @@ impl Stats {
                     let mode = map.mode_mut(cur.ranked);
                     mode.deaths = mode.deaths.saturating_add(u64::from(n));
                     cur.session.deaths = cur.session.deaths.saturating_add(u64::from(n));
-                    let room = cur
-                        .kid_room
-                        .and_then(|r| cur.rooms.get(r as usize))
-                        .cloned();
+                    let room = cur.kid_room.and_then(|r| cur.rooms.get(r as usize)).cloned();
                     for _ in 0..n {
                         cur.session.death_log.push(SessionDeath {
                             tick: cur.session.ticks,
@@ -426,6 +422,11 @@ impl Stats {
                     segment_deaths,
                     death_log,
                 } => {
+                    // The run that first clears the map keeps its deaths (#1901); a later
+                    // clear never overwrites them.
+                    if map.clears == 0 {
+                        map.deaths_to_clear = Some(deaths);
+                    }
                     map.clears = map.clears.saturating_add(1);
                     let mode = map.mode_mut(cur.ranked);
                     mode.finishes = mode.finishes.saturating_add(1);
@@ -632,9 +633,7 @@ impl crate::registration::ClientModule for Registration {
         _args: crate::registration::NoArgs,
         _startup: &crate::registration::Startup,
     ) {
-        app.add_plugins(StatsPlugin {
-            keep: true,
-        });
+        app.add_plugins(StatsPlugin { keep: true });
     }
 }
 
@@ -693,13 +692,10 @@ fn observation(sim: &iwbtg_sim::sim::Sim, menu: Option<&crate::pause::Menu>) -> 
             .saturating_add(menu.map_or(0, |m| m.paused_ticks())),
         kid,
         room: world.room.0,
-        save: world.save.as_ref().map(|s| {
-            (
-                s.room.0,
-                s.x.get().round() as i32,
-                s.y.get().round() as i32,
-            )
-        }),
+        save: world
+            .save
+            .as_ref()
+            .map(|s| (s.room.0, s.x.get().round() as i32, s.y.get().round() as i32)),
     }
 }
 
@@ -724,12 +720,7 @@ fn watch(
         practice.is_some_and(|p| p.0),
     );
     let replay = replays.as_deref().and_then(|r| r.current_name());
-    stats.observe(
-        &game.sim,
-        menu.as_deref(),
-        fixed.timestep().as_secs_f64(),
-        replay,
-    );
+    stats.observe(&game.sim, menu.as_deref(), fixed.timestep().as_secs_f64(), replay);
 }
 
 /// Writes unsaved deaths and play time every [`FLUSH_SECONDS`].
@@ -836,14 +827,26 @@ mod tests {
         let (_, run) = play_demo_clear(&mut world, [0, 0]);
         assert_eq!(run.segment_deaths.len(), 3, "two stages and the end");
         assert_eq!(run.splits.len(), 3, "{:?}", run.splits);
-        assert!(run.splits[0] <= 1, "the RunStart stage is at the start: {:?}", run.splits);
-        assert!(run.splits[1] > run.splits[0], "the goal split is later: {:?}", run.splits);
+        assert!(
+            run.splits[0] <= 1,
+            "the RunStart stage is at the start: {:?}",
+            run.splits
+        );
+        assert!(
+            run.splits[1] > run.splits[0],
+            "the goal split is later: {:?}",
+            run.splits
+        );
         assert_eq!(run.splits[2], run.ticks, "the clear ends the run");
         let id = map_key(&base.id, "two");
         let stats = world.resource::<Stats>();
         let cur = stats.current.as_ref().unwrap();
         assert_eq!(
-            stats.book.map(&id).unwrap().boards[&cur.board].pb().unwrap().segment_deaths.len(),
+            stats.book.map(&id).unwrap().boards[&cur.board]
+                .pb()
+                .unwrap()
+                .segment_deaths
+                .len(),
             3
         );
     }
@@ -894,11 +897,7 @@ mod tests {
         world.insert_resource(Time::<Fixed>::from_hz(50.0));
         world.insert_resource(Stats::open(None));
         let mut schedule = Schedule::default();
-        schedule.add_systems((
-            seed.before(SimTick),
-            step.in_set(SimTick),
-            watch.after(SimTick),
-        ));
+        schedule.add_systems((seed.before(SimTick), step.in_set(SimTick), watch.after(SimTick)));
         let id = map_key(&pkg.def.id, "main");
         schedule.run(&mut world);
         assert_eq!(world.non_send::<Game>().sim.world().tick, 1);
@@ -908,10 +907,7 @@ mod tests {
             "the first tick counts"
         );
         schedule.run(&mut world);
-        assert_eq!(
-            world.resource::<Stats>().book.map(&id).unwrap().played_ticks,
-            2
-        );
+        assert_eq!(world.resource::<Stats>().book.map(&id).unwrap().played_ticks, 2);
     }
 
     #[test]
@@ -1080,7 +1076,10 @@ mod tests {
         world.insert_resource(Stats::open(None));
         world.run_system_once(seed).unwrap();
         {
-            let open = world.resource::<Stats>().open_session().expect("the run's session");
+            let open = world
+                .resource::<Stats>()
+                .open_session()
+                .expect("the run's session");
             assert!(!open.ranked);
             assert_eq!(open.rooms.len(), 1, "the start room: {:?}", open.rooms);
             assert!(open.rooms[0].new, "never entered before");
@@ -1097,7 +1096,9 @@ mod tests {
             world.non_send_mut::<Game>().sim.step(suicide);
             world.run_system_once(watch).unwrap();
         }
-        let start_room = world.resource::<Stats>().open_session().unwrap().rooms[0].room.clone();
+        let start_room = world.resource::<Stats>().open_session().unwrap().rooms[0]
+            .room
+            .clone();
         let restart = InputFrame {
             held: Action::Restart.bit(),
             pressed: Action::Restart.bit(),
@@ -1116,14 +1117,21 @@ mod tests {
         let n = stats.session.deaths;
         assert!(n >= 1);
         assert_eq!(s.deaths, n);
-        assert_eq!(s.deaths_by_room()[0].0, start_room.as_str(), "the first death's room");
+        assert_eq!(
+            s.deaths_by_room()[0].0,
+            start_room.as_str(),
+            "the first death's room"
+        );
         assert_eq!(
             s.deaths_by_room().iter().map(|(_, d)| u64::from(*d)).sum::<u64>(),
             n
         );
         assert!(s.finished);
         assert!(s.rooms.len() >= 2, "{:?}", s.rooms);
-        assert_eq!(s.new_rooms(), s.rooms.iter().map(|r| &r.room).collect::<BTreeSet<_>>().len());
+        assert_eq!(
+            s.new_rooms(),
+            s.rooms.iter().map(|r| &r.room).collect::<BTreeSet<_>>().len()
+        );
         assert!(s.ticks > 0 && s.seconds > 0.0);
         let classic = stats.book.game_mode(&pkg.def.id, false);
         assert_eq!((classic.deaths, classic.finishes), (n, 1));
@@ -1131,7 +1139,11 @@ mod tests {
         assert!(classic.furthest.is_some() && classic.finished_at.is_some());
         let last = classic.last_session.expect("the session that ended");
         assert_eq!(last.deaths, n);
-        assert_eq!(stats.book.game_mode(&pkg.def.id, true), GameMode::default(), "no Time Attack");
+        assert_eq!(
+            stats.book.game_mode(&pkg.def.id, true),
+            GameMode::default(),
+            "no Time Attack"
+        );
     }
 
     /// Leaving a finished run forgets its clear and its record: a new run's first observation
@@ -1160,7 +1172,10 @@ mod tests {
         // finished run's one clear.
         world.run_system_once(watch).unwrap();
         let stats = world.resource::<Stats>();
-        assert!(stats.last.is_none() && stats.cleared.is_none(), "no clear on the first tick");
+        assert!(
+            stats.last.is_none() && stats.cleared.is_none(),
+            "no clear on the first tick"
+        );
         assert_eq!(
             stats.book.map(&map_key(&pkg.def.id, "main")).unwrap().clears,
             1,
@@ -1213,6 +1228,12 @@ mod tests {
         }
         let (_, run) = play_demo_clear(&mut world, [0, 0]);
         assert_eq!(run.deaths, world.resource::<Stats>().session.deaths as u32);
+        let id = map_key(&pkg.def.id, "main");
+        // #1901: the first clear keeps the deaths it took, in memory and in the file.
+        assert_eq!(
+            world.resource::<Stats>().book.map(&id).unwrap().deaths_to_clear,
+            Some(run.deaths)
+        );
         // Every counted death is logged (the demo also counts the R after the suicide), each
         // with a spot and in the segment its count went to.
         let marks = run.death_marks();
@@ -1229,11 +1250,21 @@ mod tests {
         let (room, x, y) = first.spot.unwrap();
         assert_eq!(room, start_room);
         assert!((x - kid_x).abs() <= 1 && (y - kid_y).abs() <= 1, "{first:?}");
+        // A later, deathless clear does not replace the first clear's deaths.
+        let first_deaths = run.deaths;
+        crate::view::restart_run(&mut world).unwrap();
+        reset(&mut world);
+        let (_, second) = play_demo_clear(&mut world, [0, 0]);
+        assert_eq!(second.deaths, 0);
+        assert_eq!(
+            world.resource::<Stats>().book.map(&id).unwrap().deaths_to_clear,
+            Some(first_deaths)
+        );
         let board = world.resource::<Stats>().current.as_ref().unwrap().board.clone();
         let again = Stats::open(Some(store));
-        let id = map_key(&pkg.def.id, "main");
         let pb = again.book.map(&id).unwrap().boards[&board].pb().unwrap();
-        assert_eq!(pb.death_log, run.death_log);
+        assert_eq!(pb.death_log, second.death_log);
+        assert_eq!(again.book.map(&id).unwrap().deaths_to_clear, Some(first_deaths));
     }
 
     /// The clear demo (#589): two scripted clears give two clear lines, the first a first
@@ -1329,8 +1360,7 @@ mod tests {
     /// the unreadable file; the backup is retried and only then is the empty book saved.
     #[test]
     fn a_failed_backup_never_replaces_the_unreadable_file() {
-        let dir = std::env::temp_dir()
-            .join(format!("iwbtg-stats-test-{}-broken-full", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("iwbtg-stats-test-{}-broken-full", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let store = Store::at(dir.clone());
         store.write_text(FILE, "version = \"x\"").unwrap();
@@ -1353,10 +1383,7 @@ mod tests {
             store.read_text(BROKEN).unwrap().as_deref(),
             Some("version = \"x\"")
         );
-        let written = store
-            .read_text(FILE)
-            .unwrap()
-            .expect("the empty book is written");
+        let written = store.read_text(FILE).unwrap().expect("the empty book is written");
         assert!(Book::parse(&written).unwrap().maps.is_empty());
     }
 
