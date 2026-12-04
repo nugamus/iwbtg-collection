@@ -44,6 +44,11 @@ and never inside the client (m5 boards W1–W4):
 - `GET`/`POST /auth/oidc/{provider}/password` sets an optional client password; "Skip for now"
   leaves none, and the account signs in with the device code.
 
+Passwords are Argon2id. A password needs 15 characters, or 8-14 when it is not in the committed
+breach list (`src/breached_passwords.txt`, the Probable-Wordlists v2 top 12,000); 15 or more is
+accepted without the check. A breach hit answers the same JSON `400` as the length rule and never
+echoes the password. The check is offline, so no third party receives the password or its hash.
+
 A first sign-in creates the account: the name page picks the player name and the password page
 sets an optional client password, so the account can sign in with `POST /auth/login` or the device
 code. A second provider with the same verified email creates a separate account (no automatic
