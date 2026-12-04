@@ -207,10 +207,11 @@ fn alarm(n) {
         if exists(s) { destroy(s); }
         let all = instances("mover");
         if all.len() > 3 { destroy(all[0]); }
-        // Instance queries (#1388): the group's count, the nearest instance and a room-file
-        // name lookup. All are read-only; the zero keeps the run unchanged.
+        // Instance queries (#1388): the group's count, the nearest and farthest instance and a
+        // room-file name lookup. All are read-only; the zero keeps the run unchanged.
         if count("mover") * 0.0 > 0.0 { this.hp = 0.0; }
         if nearest("mover", this.x, this.y) == () { this.hp = this.hp + 0.0; }
+        if furthest("mover", this.x, this.y) == () { this.hp = this.hp + 0.0; }
         if find("nobody") == () { this.hp = this.hp + 0.0; }
         play_sound("blip");
         this.set_alarm(0, 20 + irandom_range(0.0, 15.0));
