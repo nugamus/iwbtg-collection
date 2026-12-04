@@ -123,11 +123,13 @@ volumes do in a run is not in these numbers.
 
 ## Server (`crates/server`)
 
-axum + SQLite (WAL, migrations in `crates/server/migrations/`). Routes: accounts (Argon2id,
-sessions with sign-out and expiry cleanup, CSRF, rate limits, password reset by mail), Google and
-Discord sign-in for the website only (`GET /auth/oidc/{provider}`, its `.../callback`,
-`.../name` and `.../password`; authorization code + PKCE, `state` and `nonce`; absent client
-credentials answer 404), `GET /catalog.json` and
+axum + SQLite (WAL, migrations in `crates/server/migrations/`). Routes: accounts (username and
+password; the native client signs in with `POST /auth/login` or the device-code flow and keeps
+the refresh token in the OS keyring; Argon2id, sessions with sign-out and expiry cleanup, CSRF,
+rate limits, password reset by mail), Google and Discord sign-in for the website only
+(`GET /auth/oidc/{provider}`, its `.../callback`, `.../name` and `.../password`; authorization
+code + PKCE, `state` and `nonce`; a first sign-in picks a player name and may set a client
+password; absent client credentials answer 404), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
 `GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
