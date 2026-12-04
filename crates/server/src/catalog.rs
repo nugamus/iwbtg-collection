@@ -46,11 +46,21 @@ pub const FILE_CACHE: &str = "public, max-age=31536000, immutable";
 pub const CATALOG_CACHE: &str = "public, max-age=60";
 
 /// `GET /catalog.json` (docs/ARCHITECTURE.md, Game downloads).
+///
+/// The file is the package half. The server half (`port_status`, `fidelity`) is joined in by
+/// game `id` here, never written back: a republish replaces the whole file (#62).
 pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCode> {
     let dir = state.catalog_dir.as_ref().ok_or(StatusCode::NOT_FOUND)?;
     let bytes = fs::read(dir.join(CATALOG_FILE))
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
+    // A catalog this build cannot parse is served verbatim, exactly as before the overlay: a
+    // newer writer must not make the download page disappear.
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return Ok(cached("application/json", CATALOG_CACHE, bytes));
+    };
+    crate::lifecycle::overlay(&state.pool, &mut value).await;
+    let bytes = serde_json::to_vec(&value).unwrap_or(bytes);
     Ok(cached("application/json", CATALOG_CACHE, bytes))
 }
 

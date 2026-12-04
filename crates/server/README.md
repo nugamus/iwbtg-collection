@@ -11,6 +11,25 @@ database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`.
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).
 - Missing: board reads (see ARCHITECTURE.md, Server).
 
+## Port lifecycle
+
+A game has at most one server-owned status, `beta`, `ranked` or `loved`, stored in
+`port_status` with the fidelity proof (`state` proven/unproven, `trace_cases`,
+`verified_clears`, `checked_at`) and the admin and time that set it. `/catalog.json` joins the
+status and fidelity into the package half by game `id` at request time; the file on disk never
+holds them, so a republish cannot erase them, and a game with no row has neither field. Set it
+on the admin listener with `POST /status/{package_id}` (or the queue page's form, which posts
+`/status`), TOTP-gated like the review actions.
+
+At startup the server compares each catalog package's declared `engine_rev` with the game's last
+SAFE revision. Above it, an `iwbtg-server upgrade` child re-runs every `verified` run stored for
+that game and writes one `upgrade_verdicts` row: `safe`, `not-safe` (with the differing runs and
+fields), `unproven` (no verified run) or `failed` (the child crashed or timed out; retried). Only
+SAFE advances the revision. A NOT SAFE report appears under Engine upgrade reports in the admin
+queue and is mailed to the admin accounts when `SMTP_URL`/`MAIL_FROM` are set. Nothing exists
+above `engine_rev` 0 yet, so the trigger is inert until a second revision ships. Board
+carry-over is #930.
+
 ## Replay verification
 
 `POST /submissions` queues a `verify_jobs` row; the worker started by `serve` runs each job as

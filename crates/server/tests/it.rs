@@ -43,3 +43,6 @@ mod submissions;
 
 #[path = "verify.rs"]
 mod verify;
+
+#[path = "lifecycle.rs"]
+mod lifecycle;
