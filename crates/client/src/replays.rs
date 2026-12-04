@@ -293,8 +293,7 @@ impl Recorder {
                                 // On the web a full quota is the common cause: make room by
                                 // removing eligible older replays, then retry once per removal.
                                 if self.prune {
-                                    recover_quota(&store, &rec.name, &bytes)
-                                        .map_err(|q| format!("{e}; {q}"))
+                                    recover_quota(&store, &rec.name, &bytes).map_err(|q| format!("{e}; {q}"))
                                 } else {
                                     Err(e)
                                 }
@@ -304,12 +303,7 @@ impl Recorder {
                             Ok(()) => {
                                 rec.unsaved = false;
                                 rec.stored = true;
-                                printed = Some((
-                                    rec.name.clone(),
-                                    rec.inputs.len(),
-                                    bytes.len(),
-                                    final_hash,
-                                ));
+                                printed = Some((rec.name.clone(), rec.inputs.len(), bytes.len(), final_hash));
                             }
                             Err(e) => storage::warn(&format!("replay not saved: {e}")),
                         }
@@ -435,11 +429,7 @@ fn recover_quota(store: &Store, name: &str, bytes: &[u8]) -> Result<(), String> 
         }
         gone.push(candidate);
         if store.write(name, bytes).is_ok() {
-            let kept: Vec<&str> = names
-                .iter()
-                .copied()
-                .filter(|n| !gone.contains(n))
-                .collect();
+            let kept: Vec<&str> = names.iter().copied().filter(|n| !gone.contains(n)).collect();
             let mut index = kept.join("\n");
             if !index.is_empty() {
                 index.push('\n');
@@ -499,9 +489,7 @@ impl crate::registration::ClientModule for Registration {
         _args: crate::registration::NoArgs,
         _startup: &crate::registration::Startup,
     ) {
-        app.add_plugins(ReplaysPlugin {
-            keep: true,
-        });
+        app.add_plugins(ReplaysPlugin { keep: true });
     }
 }
 
@@ -516,9 +504,7 @@ impl Plugin for ReplaysPlugin {
             let mut recorder = Recorder::new(store, hash, mods);
             // Practice and Save states runs are never recorded: a restored state breaks an
             // input-only replay (`docs/ARCHITECTURE.md`).
-            let practice = w
-                .get_resource::<crate::practice::Practice>()
-                .is_some_and(|p| p.0);
+            let practice = w.get_resource::<crate::practice::Practice>().is_some_and(|p| p.0);
             if practice || mods.contains(iwbtg_sim::mods::Mod::SaveStates) {
                 recorder.skip = true;
             }
@@ -764,7 +750,10 @@ mod tests {
         play(&mut sim, &mut rec, 3);
         let name = rec.current_name().unwrap().to_owned();
         rec.finish(&sim);
-        assert!(store.read(&name).unwrap().is_some(), "the replay bytes are stored");
+        assert!(
+            store.read(&name).unwrap().is_some(),
+            "the replay bytes are stored"
+        );
         assert!(store.read_text(INDEX).is_err(), "the index operation failed");
 
         // Storage recovers: the next flush retries the index although the run has finished and
@@ -926,10 +915,7 @@ mod tests {
     #[test]
     fn quota_recovery_evicts_the_oldest_unprotected_replay() {
         let pkg = demo();
-        let root = std::env::temp_dir().join(format!(
-            "iwbtg-replays-test-{}-quota",
-            std::process::id()
-        ));
+        let root = std::env::temp_dir().join(format!("iwbtg-replays-test-{}-quota", std::process::id()));
         let (store, names) = three_runs(&root, &pkg);
         assert_eq!(store.read_text(INDEX).unwrap().unwrap().lines().count(), 3);
 
@@ -964,10 +950,7 @@ mod tests {
     #[test]
     fn quota_recovery_without_safe_evictions_keeps_every_replay() {
         let pkg = demo();
-        let root = std::env::temp_dir().join(format!(
-            "iwbtg-replays-test-{}-quota-none",
-            std::process::id()
-        ));
+        let root = std::env::temp_dir().join(format!("iwbtg-replays-test-{}-quota-none", std::process::id()));
         let (store, names) = three_runs(&root, &pkg);
         store.write_text(crate::stats::FILE, "not = [toml").unwrap();
         let before = store.read_text(INDEX).unwrap().unwrap();

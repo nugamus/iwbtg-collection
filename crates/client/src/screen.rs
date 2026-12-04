@@ -67,10 +67,15 @@ pub const WINDOWS: [(u32, u32); 17] = [
 /// (the game's own 800 x 608).
 pub fn aspect_name(w: u32, h: u32) -> Option<&'static str> {
     let r = w as f32 / h.max(1) as f32;
-    [("16:9", 16.0 / 9.0), ("21:9", 2.37), ("32:9", 32.0 / 9.0), ("4:3", 4.0 / 3.0)]
-        .into_iter()
-        .find(|(_, a)| (r - a).abs() < 0.03)
-        .map(|(n, _)| n)
+    [
+        ("16:9", 16.0 / 9.0),
+        ("21:9", 2.37),
+        ("32:9", 32.0 / 9.0),
+        ("4:3", 4.0 / 3.0),
+    ]
+    .into_iter()
+    .find(|(_, a)| (r - a).abs() < 0.03)
+    .map(|(n, _)| n)
 }
 
 /// The primary monitor's size in physical px, once the window knows it (0 before).
@@ -280,7 +285,10 @@ impl Plugin for ScreenPlugin {
 /// Fullscreen or windowed, on every screen: the menus too, not only during a run (UI audit S5).
 fn apply_mode(screen: Res<Screen>, mut window: Single<&mut Window, With<PrimaryWindow>>) {
     let mode = if screen.fullscreen && screen.exclusive {
-        WindowMode::Fullscreen(MonitorSelection::Current, bevy::window::VideoModeSelection::Current)
+        WindowMode::Fullscreen(
+            MonitorSelection::Current,
+            bevy::window::VideoModeSelection::Current,
+        )
     } else if screen.fullscreen {
         WindowMode::BorderlessFullscreen(MonitorSelection::Current)
     } else {
@@ -572,7 +580,10 @@ mod tests {
         };
         let mut s = saved.clone();
         none.apply(&mut s).unwrap();
-        assert_eq!(s.ratio, None, "a saved ratio goes back to the monitor's own shape");
+        assert_eq!(
+            s.ratio, None,
+            "a saved ratio goes back to the monitor's own shape"
+        );
         assert_eq!(s.window, saved.window, "no flag keeps the rest");
         let some = ScreenArgs {
             fullscreen: true,

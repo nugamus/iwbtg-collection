@@ -475,8 +475,7 @@ pub(crate) fn still(
         let Some((handle, size)) = image(cache, files, images, &bg.image) else {
             continue;
         };
-        for (sprite, at, scale) in
-            background_sprites(bg, &handle, size, room, (0.0, 0.0, room.x, room.y), 0)
+        for (sprite, at, scale) in background_sprites(bg, &handle, size, room, (0.0, 0.0, room.x, room.y), 0)
         {
             let t = corner(room, at, background_z(bg, n)).with_scale(scale.extend(1.0));
             out.push((sprite, t));
@@ -511,11 +510,7 @@ pub fn scroll_backgrounds(
     }
     let tick = game.sim.world().tick;
     let moved = shown.view != Some(*view);
-    let scrolls = shown
-        .art
-        .backgrounds
-        .iter()
-        .any(|bg| bg.speed != (0.0, 0.0));
+    let scrolls = shown.art.backgrounds.iter().any(|bg| bg.speed != (0.0, 0.0));
     if !moved && (!scrolls || tick == shown.placed_tick) {
         return;
     }
@@ -717,18 +712,12 @@ mod tests {
         // An offset not aligned with the room: the partial copy first, then the repeat past
         // the room's edge.
         let s = axis(0.0, 1216.0, 64.0, 64.0, 20.0, true);
-        assert_eq!(
-            (s[0].at, s[0].len, s[0].from, s[0].to),
-            (0.0, 20.0, 44.0, 64.0)
-        );
+        assert_eq!((s[0].at, s[0].len, s[0].from, s[0].to), (0.0, 20.0, 44.0, 64.0));
         assert_eq!((s[1].at, s[1].len), (20.0, 1196.0));
         assert!(s[1].repeat);
         // A view that starts below the room: the partial copy begins at the view, not at 0.
         let s = axis(700.0, 1216.0, 64.0, 64.0, 20.0, true);
-        assert_eq!(
-            (s[0].at, s[0].len, s[0].from, s[0].to),
-            (700.0, 24.0, 40.0, 64.0)
-        );
+        assert_eq!((s[0].at, s[0].len, s[0].from, s[0].to), (700.0, 24.0, 40.0, 64.0));
         assert_eq!((s[1].at, s[1].len), (724.0, 492.0));
         assert!(s[1].repeat);
     }

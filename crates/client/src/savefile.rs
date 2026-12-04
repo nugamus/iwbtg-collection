@@ -77,7 +77,10 @@ struct SaveFile {
 #[derive(Serialize, Deserialize)]
 struct SaveFileV2 {
     /// [`VERSION_SAVE_SLOT`], consumed to reach the fields after it.
-    #[allow(dead_code, reason = "the version byte is consumed by the encoding, not read here")]
+    #[allow(
+        dead_code,
+        reason = "the version byte is consumed by the encoding, not read here"
+    )]
     version: u8,
     /// The package that wrote the save.
     package: String,
@@ -94,7 +97,10 @@ struct SaveFileV2 {
 #[derive(Serialize, Deserialize)]
 struct SaveFileV1 {
     /// [`VERSION_NAMED_ROOM`], consumed to reach the fields after it.
-    #[allow(dead_code, reason = "the version byte is consumed by the encoding, not read here")]
+    #[allow(
+        dead_code,
+        reason = "the version byte is consumed by the encoding, not read here"
+    )]
     version: u8,
     /// `RoomDef::name`.
     room: String,
@@ -126,11 +132,7 @@ impl crate::registration::ClientModule for Registration {
         Ok(())
     }
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        _args: SaveArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, _args: SaveArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(SavePlugin);
     }
 }
@@ -170,9 +172,7 @@ pub fn has_save(game_id: &str) -> bool {
 
 /// [`has_save`] with a store, so tests can exercise it without this machine's data folder.
 fn has_save_in(store: &Store, game_id: &str) -> bool {
-    store
-        .read(&name_for(game_id))
-        .is_ok_and(|bytes| bytes.is_some())
+    store.read(&name_for(game_id)).is_ok_and(|bytes| bytes.is_some())
 }
 
 /// Reads a save. `Ok(None)` is nothing saved.
@@ -205,15 +205,15 @@ fn decode(bytes: &[u8], def: &GameDef, place: &str) -> Result<SaveSlot, String> 
             migrate(place, def, file.room, file.slot)
         }
         VERSION_CHECKPOINT_V2 => {
-            let (package, engine_rev, checkpoint) = decode_checkpoint_v2(bytes)
-                .map_err(|e| not_a_save(place, def, bytes, &e))?;
+            let (package, engine_rev, checkpoint) =
+                decode_checkpoint_v2(bytes).map_err(|e| not_a_save(place, def, bytes, &e))?;
             check_provenance(&package, engine_rev, def, place)?;
             // The upgrade reads a format 2 payload as one with no saved globals (#1775).
             resolve(place, checkpoint.to_slot(def))
         }
         VERSION_CHECKPOINT_V1 => {
-            let (package, engine_rev, checkpoint) = decode_checkpoint_v1(bytes)
-                .map_err(|e| not_a_save(place, def, bytes, &e))?;
+            let (package, engine_rev, checkpoint) =
+                decode_checkpoint_v1(bytes).map_err(|e| not_a_save(place, def, bytes, &e))?;
             check_provenance(&package, engine_rev, def, place)?;
             // `Checkpoint::decode` reads a format 1 payload as one with no flags (#1384).
             resolve(place, checkpoint.to_slot(def))
@@ -262,20 +262,15 @@ fn decode_checkpoint_v2(bytes: &[u8]) -> Result<(String, u16, Checkpoint), Strin
     }
     let (package, rest) = postcard::take_from_bytes::<String>(rest).map_err(|e| e.to_string())?;
     let (engine_rev, rest) = postcard::take_from_bytes::<u16>(rest).map_err(|e| e.to_string())?;
-    let (checkpoint, rest) = postcard::take_from_bytes::<iwbtg_sim::save::CheckpointV2>(rest)
-        .map_err(|e| e.to_string())?;
+    let (checkpoint, rest) =
+        postcard::take_from_bytes::<iwbtg_sim::save::CheckpointV2>(rest).map_err(|e| e.to_string())?;
     if !rest.is_empty() {
         return Err(format!("{} trailing bytes", rest.len()));
     }
     Ok((package, engine_rev, checkpoint.upgrade()))
 }
 
-fn check_provenance(
-    package: &str,
-    engine_rev: u16,
-    def: &GameDef,
-    place: &str,
-) -> Result<(), String> {
+fn check_provenance(package: &str, engine_rev: u16, def: &GameDef, place: &str) -> Result<(), String> {
     if package != def.id {
         return Err(format!(
             "{place}: the save belongs to package `{package}`, not `{}`",
@@ -302,7 +297,8 @@ fn migrate(place: &str, def: &GameDef, room: String, mut slot: SaveSlot) -> Resu
     };
     let index = u32::try_from(at).map_err(|_| format!("{place}: too many rooms"))?;
     slot.precision = SavePrecision::of_model(def.physics_in(RoomId(index)).save.position.model());
-    let checkpoint = Checkpoint::from_parts(def, RoomKey(room), &slot).map_err(|e| format!("{place}: {e}"))?;
+    let checkpoint =
+        Checkpoint::from_parts(def, RoomKey(room), &slot).map_err(|e| format!("{place}: {e}"))?;
     resolve(place, checkpoint.to_slot(def))
 }
 
@@ -315,16 +311,13 @@ fn resolve(place: &str, slot: Result<SaveSlot, CheckpointError>) -> Result<SaveS
 /// a newer envelope from being mistaken for one.
 fn raw_slot(def: &GameDef, bytes: &[u8]) -> bool {
     // The shared exact decode: a raw slot with bytes after it is not a raw slot (#1325).
-    SaveSlot::decode(bytes).is_ok_and(|slot| {
-        usize::try_from(slot.room.0).is_ok_and(|room| room < def.rooms.len())
-    })
+    SaveSlot::decode(bytes)
+        .is_ok_and(|slot| usize::try_from(slot.room.0).is_ok_and(|room| room < def.rooms.len()))
 }
 
 fn not_a_save(place: &str, def: &GameDef, bytes: &[u8], e: &str) -> String {
     if raw_slot(def, bytes) {
-        format!(
-            "{place}: an older build's save (a raw save slot); this build reads version {VERSION}"
-        )
+        format!("{place}: an older build's save (a raw save slot); this build reads version {VERSION}")
     } else {
         format!("{place}: not a save file ({e})")
     }
@@ -332,13 +325,9 @@ fn not_a_save(place: &str, def: &GameDef, bytes: &[u8], e: &str) -> String {
 
 fn unknown_version(place: &str, def: &GameDef, bytes: &[u8], version: u8) -> String {
     if raw_slot(def, bytes) {
-        format!(
-            "{place}: an older build's save (a raw save slot); this build reads version {VERSION}"
-        )
+        format!("{place}: an older build's save (a raw save slot); this build reads version {VERSION}")
     } else {
-        format!(
-            "{place}: not a save file (format version {version}, this build reads {VERSION})"
-        )
+        format!("{place}: not a save file (format version {version}, this build reads {VERSION})")
     }
 }
 
@@ -456,18 +445,11 @@ impl Default for Written {
 }
 
 /// Writes the file when the sim's slot changes; a deleted slot (a new game) deletes the file.
-fn persist(
-    game: NonSend<Game>,
-    viewer: Option<Res<crate::viewer::Viewer>>,
-    mut written: ResMut<Written>,
-) {
+fn persist(game: NonSend<Game>, viewer: Option<Res<crate::viewer::Viewer>>, mut written: ResMut<Written>) {
     // While the replay viewer shows, `game.sim` is the replayed run, not this one (#42): its
     // re-simulated save slots must not reach the player's save file. The live sim comes back
     // unchanged, so the tracked slot still matches after the viewer closes.
-    if viewer
-        .as_deref()
-        .is_some_and(crate::viewer::Viewer::is_open)
-    {
+    if viewer.as_deref().is_some_and(crate::viewer::Viewer::is_open) {
         return;
     }
     // A Time Attack run is ranked however it was picked: the save file is the Classic game's, so
@@ -803,7 +785,11 @@ mod tests {
         // The write side refuses it too, so this build never writes a save it cannot read.
         let mut in_boot = slot();
         in_boot.room = RoomId(0);
-        assert!(write(&store, NAME, &def, &in_boot).unwrap_err().contains("not gameplay"));
+        assert!(
+            write(&store, NAME, &def, &in_boot)
+                .unwrap_err()
+                .contains("not gameplay")
+        );
     }
 
     /// #1019: a save names its room, so a package update that reorders or inserts rooms keeps
@@ -918,7 +904,11 @@ mod tests {
             slot: slot(),
         };
         store.write(NAME, &postcard::to_stdvec(&old).unwrap()).unwrap();
-        assert!(read(&store, NAME, &def).unwrap_err().contains("is not in this version"));
+        assert!(
+            read(&store, NAME, &def)
+                .unwrap_err()
+                .contains("is not in this version")
+        );
     }
 
     /// The #1019 envelope (version 2) migrates to the shared checkpoint, and its stored room
@@ -966,9 +956,7 @@ mod tests {
                 engine_rev: def.engine_rev,
                 checkpoint,
             };
-            store
-                .write(&name, &postcard::to_stdvec(&file).unwrap())
-                .unwrap();
+            store.write(&name, &postcard::to_stdvec(&file).unwrap()).unwrap();
             assert!(matches!(
                 start_from(&store, &def),
                 StartPoint::NewGame { difficulty: 0 }
@@ -992,9 +980,7 @@ mod tests {
             engine_rev: def.engine_rev,
             checkpoint,
         };
-        store
-            .write(&name, &postcard::to_stdvec(&file).unwrap())
-            .unwrap();
+        store.write(&name, &postcard::to_stdvec(&file).unwrap()).unwrap();
         assert!(matches!(
             start_from(&store, &def),
             StartPoint::NewGame { difficulty: 0 }
@@ -1206,11 +1192,7 @@ mod tests {
         // The game's own New game drops the old slot (the same reset the warp uses). The fixture
         // saves again at the new game's first spawn, so the file is replaced with that slot; a
         // game that saves nothing new leaves no file at all. Either way the old save is gone.
-        let new_game = Sim::new(
-            Arc::clone(&def),
-            options(StartPoint::NewGame { difficulty: 0 }),
-        )
-        .unwrap();
+        let new_game = Sim::new(Arc::clone(&def), options(StartPoint::NewGame { difficulty: 0 })).unwrap();
         assert_ne!(
             new_game.world().save,
             Some(slot.clone()),
@@ -1327,8 +1309,7 @@ mod tests {
                 started: true,
             })
             .add_systems(Update, (crate::viewer::drive, persist));
-        app.world_mut()
-            .insert_non_send(crate::view::Game { sim: live });
+        app.world_mut().insert_non_send(crate::view::Game { sim: live });
         crate::viewer::open_for_test(app.world_mut(), &store, &name);
         assert!(app.world().resource::<crate::viewer::Viewer>().is_open());
 
@@ -1340,7 +1321,10 @@ mod tests {
             .seek_for_test(before_save);
         app.update();
         assert_eq!(
-            app.world().resource::<crate::viewer::Viewer>().progress_for_test().0,
+            app.world()
+                .resource::<crate::viewer::Viewer>()
+                .progress_for_test()
+                .0,
             before_save
         );
         assert_eq!(
@@ -1362,7 +1346,10 @@ mod tests {
 
         // Closing puts the run's own sim back, unchanged.
         crate::viewer::close_for_test(app.world_mut());
-        assert_eq!(app.world().non_send::<Game>().sim.world().save, Some(saved.clone()));
+        assert_eq!(
+            app.world().non_send::<Game>().sim.world().save,
+            Some(saved.clone())
+        );
 
         // And persist works again: a different tracked slot makes it rewrite the file.
         let mut other = saved.clone();

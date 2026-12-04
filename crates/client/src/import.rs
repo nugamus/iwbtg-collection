@@ -40,9 +40,7 @@ impl crate::registration::ClientModule for Registration {
         _args: crate::registration::NoArgs,
         _startup: &crate::registration::Startup,
     ) {
-        app.add_plugins(ImportPlugin {
-            keep: true,
-        });
+        app.add_plugins(ImportPlugin { keep: true });
     }
 }
 
@@ -141,11 +139,7 @@ fn track_hover(mut drops: MessageReader<FileDragAndDrop>, mut hovering: ResMut<H
 }
 
 /// Shows the drop card over whatever is on screen while a file is held over the window.
-fn draw_hover(
-    mut commands: Commands,
-    hovering: Res<Hovering>,
-    shown: Query<Entity, With<DropOverlay>>,
-) {
+fn draw_hover(mut commands: Commands, hovering: Res<Hovering>, shown: Query<Entity, With<DropOverlay>>) {
     if !hovering.0 {
         for entity in &shown {
             commands.entity(entity).despawn();
@@ -355,9 +349,10 @@ mod tests {
         app.update();
         assert_eq!(cards(&mut app), 1, "a held file says what a drop does");
 
-        app.world_mut().write_message(FileDragAndDrop::HoveredFileCanceled {
-            window: Entity::PLACEHOLDER,
-        });
+        app.world_mut()
+            .write_message(FileDragAndDrop::HoveredFileCanceled {
+                window: Entity::PLACEHOLDER,
+            });
         app.update();
         assert_eq!(cards(&mut app), 0, "leaving the window takes it away");
     }
@@ -381,7 +376,10 @@ mod tests {
         let paths = library_packages(&store);
         assert_eq!(paths, vec![dir.join("library/demo.iwbz")], "only .iwbz files");
         assert!(is_library_in(&store, &paths[0]));
-        assert!(!is_library_in(&store, &dir.join("demo.iwbz")), "not the library's copy");
+        assert!(
+            !is_library_in(&store, &dir.join("demo.iwbz")),
+            "not the library's copy"
+        );
 
         store.remove(&library_name("demo")).unwrap();
         assert!(library_packages(&store).is_empty(), "removed: no longer listed");

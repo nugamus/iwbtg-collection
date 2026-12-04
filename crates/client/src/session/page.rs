@@ -192,11 +192,7 @@ impl Summary {
             saves: log.saves.iter().map(|s| (at(s.tick), s.room.clone())).collect(),
             start: hhmm(log.started_at),
             end: hhmm(now),
-            card: card::Card::from_book(
-                &crate::stats::Book::default(),
-                "",
-                card::COLLECTION_GAMES,
-            ),
+            card: card::Card::from_book(&crate::stats::Book::default(), "", card::COLLECTION_GAMES),
             route: None,
         }
     }
@@ -239,9 +235,15 @@ fn header(c: &mut ChildSpawner, s: &Summary) {
         ..default()
     })
     .with_children(|c| {
-        c.spawn((text(&s.title, Type::barlow(26.0, 700), tokens::INK), TextLayout::no_wrap()));
+        c.spawn((
+            text(&s.title, Type::barlow(26.0, 700), tokens::INK),
+            TextLayout::no_wrap(),
+        ));
         c.spawn(classic_pill());
-        c.spawn((text(&s.when, Type::barlow(15.0, 400), tokens::MUTED), TextLayout::no_wrap()));
+        c.spawn((
+            text(&s.when, Type::barlow(15.0, 400), tokens::MUTED),
+            TextLayout::no_wrap(),
+        ));
     });
 }
 
@@ -262,7 +264,12 @@ fn hero(c: &mut ChildSpawner, s: &Summary, fruit: Option<Handle<Image>>) {
             ..default()
         })
         .with_children(|c| {
-            c.spawn(text_leading(&s.hero, Type::condensed(150.0, 700), tokens::INK, 0.9));
+            c.spawn(text_leading(
+                &s.hero,
+                Type::condensed(150.0, 700),
+                tokens::INK,
+                0.9,
+            ));
             if s.finished {
                 c.spawn((
                     crate::ui::widgets::sheared(
@@ -313,7 +320,10 @@ fn hero(c: &mut ChildSpawner, s: &Summary, fruit: Option<Handle<Image>>) {
                 })
                 .with_children(|c| {
                     c.spawn(text(k, Type::LABEL, tokens::MUTED));
-                    c.spawn((text(v, Type::barlow(30.0, 600), tokens::INK), TextLayout::no_wrap()));
+                    c.spawn((
+                        text(v, Type::barlow(30.0, 600), tokens::INK),
+                        TextLayout::no_wrap(),
+                    ));
                     c.spawn((
                         text(
                             d,
@@ -408,13 +418,13 @@ fn details(c: &mut ChildSpawner, s: &Summary) {
                     children![crate::ui::route::route_line(route, 860.0)],
                 ));
             }
-            c.spawn(text(
-                locale::text("session_most_deaths"),
-                CAPS,
-                tokens::MUTED,
-            ));
+            c.spawn(text(locale::text("session_most_deaths"), CAPS, tokens::MUTED));
             if s.rooms.is_empty() {
-                c.spawn(text(locale::text("pause_no_deaths"), Type::barlow(16.0, 400), tokens::MUTED));
+                c.spawn(text(
+                    locale::text("pause_no_deaths"),
+                    Type::barlow(16.0, 400),
+                    tokens::MUTED,
+                ));
             }
             let max = s.rooms.first().map_or(1, |r| r.1.max(1));
             for (i, (name, n)) in s.rooms.iter().enumerate() {
@@ -440,7 +450,11 @@ fn details(c: &mut ChildSpawner, s: &Summary) {
                     ..default()
                 })
                 .with_children(|c| {
-                    c.spawn(crate::ui::widgets::ellipsis_text(name, Type::barlow(16.0, 400), ink));
+                    c.spawn(crate::ui::widgets::ellipsis_text(
+                        name,
+                        Type::barlow(16.0, 400),
+                        ink,
+                    ));
                     c.spawn((
                         Node {
                             height: Val::Px(10.0),
@@ -463,7 +477,11 @@ fn details(c: &mut ChildSpawner, s: &Summary) {
                             justify_content: JustifyContent::FlexEnd,
                             ..default()
                         },
-                        children![text(&card::grouped(u64::from(*n)), Type::barlow(16.0, 600), tokens::INK)],
+                        children![text(
+                            &card::grouped(u64::from(*n)),
+                            Type::barlow(16.0, 600),
+                            tokens::INK
+                        )],
                     ));
                 });
             }
@@ -475,11 +493,7 @@ fn details(c: &mut ChildSpawner, s: &Summary) {
             ..default()
         })
         .with_children(|c| {
-            c.spawn(text(
-                locale::text("session_timeline"),
-                CAPS,
-                tokens::MUTED,
-            ));
+            c.spawn(text(locale::text("session_timeline"), CAPS, tokens::MUTED));
             c.spawn(Node {
                 height: Val::Px(90.0),
                 ..default()
@@ -536,7 +550,10 @@ fn details(c: &mut ChildSpawner, s: &Summary) {
                             UiTransform::from_rotation(Rot2::degrees(45.0)),
                         ));
                         if i >= skip {
-                            c.spawn((text(room, Type::barlow(12.0, 400), tokens::SOFT), TextLayout::no_wrap()));
+                            c.spawn((
+                                text(room, Type::barlow(12.0, 400), tokens::SOFT),
+                                TextLayout::no_wrap(),
+                            ));
                         }
                     });
                 }
@@ -616,7 +633,11 @@ fn footer(c: &mut ChildSpawner, s: &Summary) {
                     },
                     children![
                         text("‹", Type::barlow(20.0, 600), tokens::INK),
-                        text(locale::text("pause_back_to_shelf"), Type::barlow(17.0, 600), tokens::INK),
+                        text(
+                            locale::text("pause_back_to_shelf"),
+                            Type::barlow(17.0, 600),
+                            tokens::INK
+                        ),
                     ],
                 ),
             ),

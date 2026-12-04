@@ -129,7 +129,9 @@ pub fn follow(world: &mut World) {
     {
         let blur = blur_texels(ui, dpi).min(filter::MAX_BLUR);
         // Only when it changed: a write marks the material for upload.
-        if materials.get(&material).is_some_and(|m| (m.blur() - blur).abs() > 1e-3)
+        if materials
+            .get(&material)
+            .is_some_and(|m| (m.blur() - blur).abs() > 1e-3)
             && let Some(mut m) = materials.get_mut(&material)
         {
             m.set_blur(blur);
@@ -185,7 +187,10 @@ fn open(world: &mut World, size: UVec2, transform: Transform, projection: Projec
 
 fn close(world: &mut World, capture: Entity) {
     world.entity_mut(capture).despawn();
-    let pictures: Vec<Entity> = world.query_filtered::<Entity, With<Picture>>().iter(world).collect();
+    let pictures: Vec<Entity> = world
+        .query_filtered::<Entity, With<Picture>>()
+        .iter(world)
+        .collect();
     for p in pictures {
         world.entity_mut(p).despawn();
     }
@@ -232,11 +237,20 @@ mod tests {
             PrimaryWindow,
         ));
         let game = world
-            .spawn((Camera::default(), Transform::from_xyz(400.0, 300.0, 0.0), Projection::from(OrthographicProjection::default_2d()), GameCamera))
+            .spawn((
+                Camera::default(),
+                Transform::from_xyz(400.0, 300.0, 0.0),
+                Projection::from(OrthographicProjection::default_2d()),
+                GameCamera,
+            ))
             .id();
         world.insert_resource(State::new(RunScreen::Playing));
         follow(&mut world);
-        assert_eq!(world.query::<&Capture>().iter(&world).count(), 0, "nothing while playing");
+        assert_eq!(
+            world.query::<&Capture>().iter(&world).count(),
+            0,
+            "nothing while playing"
+        );
 
         world.insert_resource(State::new(RunScreen::Paused));
         follow(&mut world);
@@ -245,23 +259,42 @@ mod tests {
             .single(&world)
             .map(|(e, t, p)| (e, *t, p.clone()))
             .unwrap();
-        assert_eq!(at.translation, Vec3::new(400.0, 300.0, 0.0), "it sees what the game sees");
-        let Projection::Orthographic(o) = p else { panic!("orthographic") };
+        assert_eq!(
+            at.translation,
+            Vec3::new(400.0, 300.0, 0.0),
+            "it sees what the game sees"
+        );
+        let Projection::Orthographic(o) = p else {
+            panic!("orthographic")
+        };
         assert_eq!(o.scale, DOWN, "at half the size");
-        assert!(!world.get::<Camera>(game).unwrap().is_active, "the game camera rests");
-        let node = world.query_filtered::<&Node, With<Picture>>().single(&world).unwrap();
+        assert!(
+            !world.get::<Camera>(game).unwrap().is_active,
+            "the game camera rests"
+        );
+        let node = world
+            .query_filtered::<&Node, With<Picture>>()
+            .single(&world)
+            .unwrap();
         // 240 physical px at DPI 1 and UI scale .5 are 480 page px.
         assert_eq!((node.left, node.width), (Val::Px(480.0), Val::Px(2880.0)));
         let RenderTarget::Image(target) = world.get::<RenderTarget>(capture).unwrap() else {
             panic!("an image target")
         };
-        let size = world.resource::<Assets<Image>>().get(&target.handle).unwrap().size();
+        let size = world
+            .resource::<Assets<Image>>()
+            .get(&target.handle)
+            .unwrap()
+            .size();
         assert_eq!(size, UVec2::new(720, 540));
 
         world.insert_resource(State::new(RunScreen::Playing));
         follow(&mut world);
         assert_eq!(world.query::<&Capture>().iter(&world).count(), 0);
         assert_eq!(world.query::<&Picture>().iter(&world).count(), 0);
-        assert!(world.get::<Camera>(game).unwrap().is_active, "the game camera is back");
+        assert!(
+            world.get::<Camera>(game).unwrap().is_active,
+            "the game camera is back"
+        );
     }
 }

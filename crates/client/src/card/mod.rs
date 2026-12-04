@@ -320,8 +320,16 @@ pub fn card(card: &Card, variant: Variant) -> impl Bundle + use<> {
             width: Val::Px(d.size.x),
             height: Val::Px(d.size.y),
             // The footer's card is one row: who, then the collection beside it.
-            flex_direction: if footer { FlexDirection::Row } else { FlexDirection::Column },
-            align_items: if footer { AlignItems::Center } else { AlignItems::Stretch },
+            flex_direction: if footer {
+                FlexDirection::Row
+            } else {
+                FlexDirection::Column
+            },
+            align_items: if footer {
+                AlignItems::Center
+            } else {
+                AlignItems::Stretch
+            },
             column_gap: Val::Px(d.gap),
             padding: UiRect {
                 top: Val::Px(d.pad[0]),
