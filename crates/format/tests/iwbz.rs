@@ -1,12 +1,12 @@
 //! The `.iwbz` container (docs/format/iwbz.md, #36): packing round-trips, and the reader refuses
 //! hostile archives: path traversal, files the format does not allow, links and zip bombs.
 
-use std::io::Write;
+use std::io::{Cursor, Write};
 use std::path::Path;
 
 use iwbtg_format::PackageFiles;
 use iwbtg_format::iwbz::{
-    IwbzError, MAX_FILES, MAX_PACKAGE_BYTES, check_entry, pack, unpack, unpack_selected,
+    Archive, IwbzError, MAX_FILES, MAX_PACKAGE_BYTES, check_entry, pack, unpack, unpack_selected,
 };
 
 fn demo() -> PackageFiles {
@@ -41,6 +41,43 @@ fn a_selected_read_returns_only_the_kept_files() {
             .count()
     );
     assert!(unpack_selected(&packed, |_| false).unwrap().is_empty());
+}
+
+/// A full open through the seek reader gives [`unpack`]'s result and refuses what it refuses,
+/// including a folder entry, a damaged CRC and a missing `game.toml` (#1629).
+#[test]
+fn a_seek_reader_reads_all_like_unpack() {
+    let read_all = |bytes: &[u8]| Archive::open(Cursor::new(bytes)).and_then(|mut a| a.read_all());
+
+    let files = demo();
+    let packed = pack(&files).unwrap();
+    assert_eq!(read_all(&packed).unwrap(), unpack(&packed).unwrap());
+
+    let with_folder = zip(
+        &[
+            manifest(),
+            raw("rooms/", b""),
+            deflated("rooms/a.toml", &b"size = [800, 608]\n".repeat(50)),
+        ],
+        None,
+    );
+    assert_eq!(read_all(&with_folder).unwrap(), unpack(&with_folder).unwrap());
+
+    let mut broken = deflated("rooms/bad.toml", &b"size = [800, 608]\n".repeat(64));
+    broken.crc ^= 1;
+    let damaged = zip(&[manifest(), broken], None);
+    assert_eq!(
+        read_all(&damaged).unwrap_err().to_string(),
+        unpack(&damaged).unwrap_err().to_string(),
+        "a damaged entry fails the same way"
+    );
+    for cut in [0, 10, packed.len() - 1] {
+        let short = &packed[..cut];
+        assert_eq!(read_all(short).is_ok(), unpack(short).is_ok(), "cut at {cut}");
+    }
+
+    let no_manifest = zip(&[raw("rooms/a.toml", b"")], None);
+    assert_eq!(read_all(&no_manifest), Err(IwbzError::NoManifest));
 }
 
 /// A preview must not inflate an entry it does not name, so damaged payload elsewhere is not
