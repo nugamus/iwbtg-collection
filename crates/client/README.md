@@ -8,6 +8,9 @@ The Bevy 0.20 game client, native and wasm. Library plus a thin binary (`src/mai
   `input.rs` and `bindings.rs`, `settings.rs`, `storage.rs`.
 - Run: `cargo run -p iwbtg-client -- --mute <package or .iwbz>` (the ported games are in the
   private games repo; `tests/fixtures/` holds test packages).
+- Ghost: `src/ghost/` re-simulates the selected stored replay (PB or cached board #1) beside the
+  live run and draws it only; the card is `src/hud/ghost_card.rs`. The `hud.ghost` scene and its
+  `uitest/hud-ghost*.toml` scenarios cover it.
 - Tests: `cargo xtask test ui` (headless, includes `uitest/*.toml` scenarios), `cargo xtask test
   shots` (rendered, goldens in `uitest/goldens/`), `cargo xtask test wasm`, `cargo xtask live`
   (feature `dev`: Bevy Remote Protocol). The harness is `src/testkit/`.

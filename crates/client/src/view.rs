@@ -32,15 +32,15 @@ pub(crate) struct Game {
 /// The package's compiled scripts, prepared once at run start and reused by a quick retry
 /// (#1093B). `PreparedScripts` is `!Send` (its Rhai ASTs are `Rc`), so it lives beside `Game` as
 /// a non-send resource, never in the `Send + Sync` `RunStart`.
-struct Prepared(PreparedScripts);
+pub(crate) struct Prepared(pub(crate) PreparedScripts);
 
 /// How the run started, so a retry can start it again the same way.
 #[derive(Resource)]
-struct RunStart {
-    def: Arc<iwbtg_sim::def::GameDef>,
-    options: SimOptions,
+pub(crate) struct RunStart {
+    pub(crate) def: Arc<iwbtg_sim::def::GameDef>,
+    pub(crate) options: SimOptions,
     /// Every run draws a new random seed (`replays::fresh_seed`).
-    fresh_seed: bool,
+    pub(crate) fresh_seed: bool,
 }
 
 /// The Bevy image of each sprite strip, by `SpriteId`, with the strip size. It starts as `None`s
@@ -1027,12 +1027,12 @@ pub(crate) fn test_world(pkg: &Package) -> World {
     test_world_in(pkg, iwbtg_sim::stripped::PlayMode::Original)
 }
 
-/// The `RunConfig` a run needs, for a headless scene that builds a run without `ViewPlugin`
-/// (testkit, #1834).
+/// The `RunConfig` a headless scene needs when it builds a run without `ViewPlugin` (testkit,
+/// #1834): `ranked` is Time Attack, else Classic.
 #[cfg(test)]
-pub(crate) fn insert_test_run_config(world: &mut World) {
+pub(crate) fn insert_test_run_config_in(world: &mut World, ranked: bool) {
     world.insert_resource(RunConfig {
-        ranked: false,
+        ranked,
         fresh_seed: false,
         interpolate: true,
     });

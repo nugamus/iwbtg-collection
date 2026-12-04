@@ -8,6 +8,7 @@
 //! show (`[hud.show]`, `--hud-show`, `--hud-hide`) are saved in the settings file; the HUD always
 //! starts shown.
 
+mod ghost_card;
 pub mod layout;
 pub mod leaderboard;
 pub mod run_info;
@@ -145,7 +146,7 @@ struct GameShadow;
 /// What the panels were built for, so they are rebuilt only when it changes: density, width,
 /// run info's look and the leaderboard's runs (`Live::generation`).
 #[derive(Component, PartialEq, Clone)]
-struct Built(Density, u32, run_info::Look, u32, crate::settings::Language);
+struct Built(Density, u32, run_info::Look, u32, crate::settings::Language, u32);
 
 pub struct HudPlugin;
 
@@ -180,6 +181,7 @@ impl Plugin for HudPlugin {
                 place.after(crate::screen::apply),
                 run_info::show,
                 session_panel::update,
+                ghost_card::show,
                 leaderboard::animate,
             )
                 .chain()
@@ -297,6 +299,7 @@ fn place(
     mut columns: Query<ColumnParts, Without<GameShadow>>,
     mut shadow: Query<&mut Node, With<GameShadow>>,
     mut notices: ResMut<notice::Area>,
+    ghost: Option<Res<crate::ghost::GhostState>>,
 ) {
     if suspended.0 {
         for (_, _, _, mut visibility, _) in &mut columns {
@@ -366,12 +369,14 @@ fn place(
             (false, _) => (col * 0.84, col * 0.09),
         };
         let runs = if column.left { live.generation } else { 0 };
+        let ghost_revision = ghost.as_ref().map_or(0, |g| g.revision);
         let want = Built(
             l.density,
             width.round() as u32,
             look.clone(),
             runs,
             crate::locale::language(),
+            ghost_revision,
         );
         if built == Some(&want) {
             continue;
@@ -383,7 +388,12 @@ fn place(
         } else {
             UiRect::left(Val::Px(gap))
         };
-        let wrap = Node { margin, ..default() };
+        let wrap = Node {
+            margin,
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(12.0),
+            ..default()
+        };
         if look.classic {
             // A Classic run: only the game and its art, and the session panel when it is on.
             // `ClassicRun.dc.html`: 22 px in and 206 px wide in the 249 px column.
@@ -397,8 +407,28 @@ fn place(
             continue;
         }
         if column.left {
-            if look.show.leaderboard {
-                e.with_child((wrap, children![leaderboard::build(width, l.density, &live)]));
+            // The ghost card sits above the leaderboard and is independent of it (m5 I1, #64);
+            // Small windows hide it.
+            let card = ghost
+                .as_deref()
+                .filter(|g| g.active && !small)
+                .map(|g| ghost_card::build(width, l.density, g));
+            let board = look
+                .show
+                .leaderboard
+                .then(|| leaderboard::build(width, l.density, &live));
+            if card.is_some() || board.is_some() {
+                e.with_child((
+                    wrap,
+                    Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
+                        if let Some(card) = card {
+                            c.spawn(card);
+                        }
+                        if let Some(board) = board {
+                            c.spawn(board);
+                        }
+                    })),
+                ));
             }
         } else {
             e.with_child((wrap, children![run_info::build(width, l.density, look.clone())]));

@@ -69,6 +69,7 @@ client_modules! {
     results,
     session,
     viewer,
+    ghost,
     stats,
     replays,
     import,
