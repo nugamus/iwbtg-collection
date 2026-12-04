@@ -54,6 +54,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
         ),
         ("results.pb", "testkit::scenes::results_pb", build_results_pb),
         (
+            "results.not-clear",
+            "testkit::scenes::results_not_clear",
+            build_results_not_clear,
+        ),
+        (
             "pause.continue",
             "testkit::scenes::pause_continue",
             build_pause_continue,
@@ -429,6 +434,21 @@ pub(crate) fn build_results_pb() -> Scene {
         .app
         .add_plugins(crate::results::ResultsPlugin(crate::results::ResultsArgs {
             results_preview: state("results.pb").results,
+            ..default()
+        }));
+    enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
+
+/// The results page on a run that reached `end` with required content missing
+/// (`results.not-clear`, #1938).
+pub(crate) fn build_results_not_clear() -> Scene {
+    let mut scene = run_scene("results.not-clear", 100);
+    scene.expect_run_screen = Some(RunScreen::Results);
+    scene
+        .app
+        .add_plugins(crate::results::ResultsPlugin(crate::results::ResultsArgs {
+            results_preview: state("results.not-clear").results,
             ..default()
         }));
     enter_run(&mut scene, RunScreen::Playing);
@@ -816,6 +836,11 @@ mod tests {
     #[test]
     fn results_pb() {
         checked(build_results_pb()).finish();
+    }
+
+    #[test]
+    fn results_not_clear() {
+        checked(build_results_not_clear()).finish();
     }
 
     #[test]

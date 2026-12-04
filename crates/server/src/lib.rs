@@ -6,16 +6,20 @@
 
 pub mod admin;
 pub mod auth;
+pub mod boards;
 pub mod catalog;
 pub mod db;
 pub mod health;
+pub mod lifecycle;
 pub mod mail;
 pub mod oidc;
 pub mod profile;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
+pub mod saves;
 pub mod submissions;
+pub mod upgrade;
 pub mod verify;
 
 use std::path::PathBuf;
@@ -117,6 +121,9 @@ pub fn app_with_oidc(
         // A public, read-only profile page (#60): Time Attack boards only.
         .route("/u/{username}", get(profile::page))
         .route("/removals.json", get(removal::removals))
+        // Ranked reads (#57): one board, and the map's boards across gameplay hashes.
+        .route("/boards/{package_id}/{map_id}", get(boards::board))
+        .route("/boards/{package_id}/{map_id}/versions", get(boards::versions))
         // The per-route cap applies before the handler: an over-limit body never reaches the
         // decoder (#162; docs/ARCHITECTURE.md, Replays).
         .route(
@@ -124,6 +131,15 @@ pub fn app_with_oidc(
             post(submissions::submit).layer(DefaultBodyLimit::max(submissions::MAX_REPLAY_BYTES)),
         )
         .route("/replays/{run_id}", get(replays::download))
+        // Cloud saves for Classic runs (#61). The cap applies before the handler, so an
+        // over-limit body never reaches the database.
+        .route(
+            "/saves/{package_id}",
+            get(saves::download)
+                .put(saves::upload)
+                .delete(saves::remove)
+                .layer(DefaultBodyLimit::max(saves::MAX_SAVE_BYTES)),
+        )
         .with_state(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
 }
 

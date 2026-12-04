@@ -370,11 +370,11 @@ mod tests {
     fn lines_have_the_three_prefixes() {
         let s = ReplaySummary {
             ticks: 12,
-            deaths: 4,
             splits: vec![Split { index: 0, tick: 1 }, Split { index: 1, tick: 12 }],
             missing_required: Vec::new(),
             ranked_ticks: 8,
             frozen_ticks: 3,
+            deaths: 0,
             hash: [0xab; 32],
             mode: PlayMode::Stripped,
             map: "hard".into(),
@@ -523,6 +523,7 @@ mod tests {
         let (def, frames) = suicide_kid();
         let plain = run_def(def.clone(), &frames, options.clone(), ModSet::NONE).unwrap();
         assert_eq!(plain.ticks, 200, "without Sudden Death the run goes on");
+        assert_eq!(plain.deaths, 1, "the suicide death is counted");
         let sd = ModSet::parse("SD").unwrap();
         let err = run_def(def.clone(), &frames, options.clone(), sd)
             .unwrap_err()

@@ -9,8 +9,7 @@
 //! or banned account is not served; an unknown or deleted name answers 404.
 //!
 //! Classic is local-only and never uploaded (`crates/client/src/stats/mod.rs`), so this page is
-//! Time Attack only. The board read is the one #57 will generalize; its key and visibility are
-//! kept in step with [`crate::replays`].
+//! Time Attack only. The board key and visibility come from [`crate::boards::player_runs`].
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -22,17 +21,6 @@ use iwbtg_sim::mods::ModSet;
 use sqlx::FromRow;
 
 use crate::AppState;
-
-/// One run as the page reads it.
-#[derive(FromRow)]
-struct RunRow {
-    package_id: String,
-    map_id: String,
-    mods: i64,
-    gameplay_hash: Vec<u8>,
-    ticks: i64,
-    deaths: i64,
-}
 
 /// One board: the player's best run on it.
 struct Board {
@@ -70,25 +58,7 @@ pub async fn page(State(state): State<AppState>, UrlPath(username): UrlPath<Stri
         }
     };
 
-    let runs: Result<Vec<RunRow>, sqlx::Error> = sqlx::query_as(
-        "SELECT r.package_id, r.map_id, r.mods, r.gameplay_hash, r.ticks, r.deaths
-         FROM runs r
-         JOIN accounts a ON a.id = r.account_id
-         LEFT JOIN run_reviews rv ON rv.run_id = r.id
-         WHERE r.account_id = ?1
-           AND a.deleted_at IS NULL
-           AND a.banned_at IS NULL
-           AND r.status = 'verified'
-           AND r.ticks IS NOT NULL
-           AND r.deaths IS NOT NULL
-           AND COALESCE(rv.state, 'pending') != 'quarantined'
-         ORDER BY r.package_id, r.map_id, r.mods, r.gameplay_hash,
-                  r.ticks ASC, r.submitted_at ASC, r.id ASC",
-    )
-    .bind(account.id)
-    .fetch_all(&state.pool)
-    .await;
-    let runs = match runs {
+    let runs = match crate::boards::player_runs(&state.pool, account.id).await {
         Ok(runs) => runs,
         Err(error) => {
             tracing::error!(%error, account = account.id, "cannot read the profile's runs");

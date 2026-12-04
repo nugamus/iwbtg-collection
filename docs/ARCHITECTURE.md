@@ -106,6 +106,13 @@ mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
 saves (the template's three numbered slots per game), stats, replays, collections and imported
 packages each have their own file.
 
+A signed-in library client keeps a Classic save on the account through
+`GET`/`PUT`/`DELETE /saves/{package_id}`: it pulls before the game's own menu reads
+`saves/<game id>.save`, and syncs on leaving the run. `saves/sync.json` records the SHA-256 the
+two sides shared at the last sync; a conflict uploads the local save and keeps the remote bytes at
+`saves/<id>.save.conflict`, never overwriting the local save. The client half waits on its
+sign-in (#59); the routes are in the server today (#61).
+
 The settings file is written once per edit, never per frame: a change updates memory
 (`settings::set_memory`), and the file is written when a slider is released, after 250 ms without a
 change, on close and on exit (`settings::flush`). `settings::update` writes at once for keys and
@@ -132,9 +139,14 @@ code + PKCE, `state` and `nonce`; a first sign-in picks a player name and may se
 password; absent client credentials answer 404), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
+`GET`/`PUT`/`DELETE /saves/{package_id}` (cloud saves for Classic: one opaque save per account
+and package, 64 KiB cap, 404 for a package the account has none for, an idempotent delete),
 `GET /u/{username}` (a public, read-only Time Attack profile: name, join date, games and maps
-cleared, each board's PB and deaths; deleted accounts are 404), `GET /removals.json`, and a
-Tailnet-only admin queue with TOTP. A submitted replay is verified
+cleared, each board's PB and deaths; deleted accounts are 404), `GET /removals.json`, a
+Tailnet-only admin queue with TOTP, and the ranked reads
+`GET /boards/{package_id}/{map_id}` (`sort=time|deaths`, one board per mod set and gameplay
+hash, the current one or a legacy one) and `GET /boards/{package_id}/{map_id}/versions`. A
+submitted replay is verified
 by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
 never in the server process. A password needs 15 characters, or 8-14 when it is not in the
 committed breach list; 15 or more skips the check. A ranked online run's RNG seed comes from the
@@ -143,8 +155,28 @@ and the time. A run carrying the client's own seed (an offline run) is held pend
 instead of ranking at once, and seed reuse is flagged only within one player's runs (#164, #790).
 A soft-deleted account keeps its username reserved, so nobody can pose as it, but clears its email
 address, so the same person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
-Cloudflare Tunnel). Not built yet: board reads, server-issued ranked seeds and the client's
+Cloudflare Tunnel). Not built yet: server-issued ranked seeds and the client's
 networking.
+
+### Port lifecycle
+
+Every game has at most one server-owned status, `beta`, `ranked` or `loved`
+(`port_status` in `/catalog.json`). It is never package data: `iwbtg pkg publish` writes only the
+package half, and the server joins its half (status and the `fidelity` proof: `state`,
+`trace_cases`, `verified_clears`, `checked_at`) into the answer by game `id` at request time. The
+file on disk is never written, so a republish cannot erase them, and a game with no row has
+neither field (absent is unknown). A moderator sets the status on the admin listener
+(`POST /status/{package_id}`, TOTP-gated); the account and time are recorded with it.
+
+When a catalog package declares an engine revision above the game's last SAFE revision, a
+startup scan re-runs every stored verified run of that game against the new revision. The
+simulation runs in an `iwbtg-server upgrade` child (the same isolation as replay verification)
+and stores one `upgrade_verdicts` row: `safe` (at least one verified run, all reproduced) marks
+the revision tested, `not-safe` records every differing run and field, `unproven` means there is
+no verified run, and `failed` (a child that crashed or timed out) retries on the next scan. Only
+SAFE advances the game's revision; a NOT SAFE report is listed in the admin queue and mailed to
+the admin accounts until creator claims (#74). The trigger is inert while only `engine_rev` 0
+exists. Board carry-over is #930; the rest of the server half of the catalog is #1632.
 
 ## CLI (`iwbtg`)
 

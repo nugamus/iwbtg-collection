@@ -70,6 +70,8 @@ pub enum Scenario {
     Pb,
     /// `Results169Slower`, `Results43Slower`: slower than the PB.
     Slower,
+    /// A ranked run that reached `end` with required content missing (#1938): not a clear.
+    NotClear,
 }
 
 /// The results' command-line flags (main.rs flattens each module's group, #530).
@@ -208,6 +210,8 @@ pub struct Summary {
     pub death_log: Vec<Death>,
     /// The board's PB, for Watch your PB (m5 I2, #1576).
     pub pb: Option<PbWatch>,
+    /// Required content the run skipped; empty for a clear (#1938).
+    pub missing: Vec<String>,
 }
 
 /// The board's PB, for the Watch your PB button (m5 I2, #1576): the PB's time and deaths for
@@ -297,7 +301,32 @@ impl Summary {
                 })
                 .collect(),
             pb: pb_watch,
+            missing: Vec::new(),
         }
+    }
+
+    /// A ranked run that reached `end` with required content missing: not a clear, so it shows
+    /// what it skipped instead of a time and was not recorded on `board` (#1938).
+    pub fn failed(about: About, run: &Run, board: &Board, card: Card, missing: Vec<String>) -> Summary {
+        // Nothing was added to the board: no PB, no gold and no placement. The PB is the one
+        // that stands, for the splits and Watch your PB.
+        let rec = Recorded {
+            pb_before: board.pb().map(|r| r.ticks),
+            pb_splits_before: Vec::new(),
+            is_pb: false,
+            gold: vec![false; run.splits.len()],
+            place: None,
+            sum_of_best_before: board.sum_of_best(),
+            sum_of_best: None,
+        };
+        let mut summary = Summary::new(about, run, &rec, board, card, None);
+        summary.missing = missing;
+        summary
+    }
+
+    /// Whether the run reached `end` with everything it required: false is "not a clear".
+    pub fn is_clear(&self) -> bool {
+        self.missing.is_empty()
     }
 
     /// The PB's own time and deaths for stage `i`, the Watch your PB button's second line.
@@ -401,8 +430,12 @@ impl Summary {
         })
     }
 
-    /// The final time as the hero shows it: `38:12` and `.46`.
+    /// The final time as the hero shows it: `38:12` and `.46`; `Not a clear` for a run that
+    /// skipped required content (#1938).
     pub fn hero(&self) -> (String, String) {
+        if !self.is_clear() {
+            return (locale::text("results_not_clear").to_owned(), String::new());
+        }
         let full = fmt_ticks(self.ticks, self.about.rate);
         match full.rfind('.') {
             Some(dot) => (full[..dot].to_owned(), full[dot..].to_owned()),
@@ -410,8 +443,12 @@ impl Summary {
         }
     }
 
-    /// `Cleared 3 Nov 2026, 21:14` in the player's time zone, like the leaderboard's dates.
+    /// `Cleared 3 Nov 2026, 21:14` in the player's time zone, like the leaderboard's dates;
+    /// `Not a clear` when the run skipped required content.
     pub fn cleared(&self) -> String {
+        if !self.is_clear() {
+            return locale::text("results_not_clear").to_owned();
+        }
         self.cleared_at(leaderboard::local_offset(self.finished_at))
     }
 
@@ -430,16 +467,26 @@ impl Summary {
     }
 
     /// The placement beside the time: `#1` in white for a PB, else in the soft colour; `None`
-    /// for an unranked run (the Unranked pill instead).
+    /// for an unranked run (the Unranked pill instead) or one that is not a clear.
     pub fn placement(&self) -> Option<(String, Color)> {
-        self.about.ranked.then(|| {
+        let ranked = self.about.ranked && self.is_clear();
+        ranked.then(|| {
             let color = if self.is_pb { tokens::INK } else { tokens::SOFT };
             (format!("#{}", self.place), color)
         })
     }
 
-    /// The rank change under the time: the local placement (ranked only) and the PB.
+    /// The rank change under the time: the local placement (ranked only) and the PB; or the
+    /// content the run skipped when it is not a clear (#1938).
     pub fn changes(&self) -> Vec<Change> {
+        if !self.is_clear() {
+            return vec![Change {
+                label: locale::text("results_skipped"),
+                value: self.missing.join(", "),
+                note: locale::text("results_skipped_note").to_owned(),
+                color: tokens::BEHIND,
+            }];
+        }
         let t = |ticks| fmt_ticks(ticks, self.about.rate);
         let delta = |d: i64| leaderboard::fmt_delta(d, self.about.rate);
         let mut out = Vec::new();
@@ -763,7 +810,7 @@ fn open(
     if game.sim.options().mode == PlayMode::Original {
         return;
     }
-    let (Some(cleared), Some(rec)) = (&stats.cleared, &stats.last) else {
+    let Some(cleared) = &stats.cleared else {
         return;
     };
     if results.seen.as_ref() == Some(cleared) {
@@ -820,7 +867,14 @@ fn open(
             !original,
         )
     };
-    let summary = Summary::new(about, run, rec, board, card, pb_splits(board).as_deref());
+    let summary = if cleared.missing.is_empty() {
+        let Some(rec) = &stats.last else {
+            return;
+        };
+        Summary::new(about, run, rec, board, card, pb_splits(board).as_deref())
+    } else {
+        Summary::failed(about, run, board, card, cleared.missing.clone())
+    };
     show_summary(&mut results, summary);
     next.set(RunScreen::Results);
 }
