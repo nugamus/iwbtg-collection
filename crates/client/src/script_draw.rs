@@ -79,7 +79,7 @@ fn show(
     mut commands: Commands,
     mut shown: Query<Shown<'static>>,
 ) {
-    let calls: Vec<&Draw> = game.sim.world().output.iter().filter_map(drawn).collect();
+    let calls: Vec<&Draw> = game.sim.world().output.iter().filter_map(draw_call).collect();
 
     let mut next = 0;
     for (i, call) in calls.iter().enumerate() {
@@ -114,7 +114,7 @@ fn show(
 }
 
 /// The draw call an output event carries: a script's `draw(d)` or a built-in's label.
-fn drawn(event: &OutputEvent) -> Option<&Draw> {
+fn draw_call(event: &OutputEvent) -> Option<&Draw> {
     match event {
         OutputEvent::Script(ScriptOutput::Draw(call)) | OutputEvent::Builtin(BuiltinOutput::Draw(call)) => {
             Some(call)
@@ -336,9 +336,9 @@ mod tests {
         let call = Draw::Text(text(10.0, 20.0));
         let script = OutputEvent::Script(ScriptOutput::Draw(call.clone()));
         let builtin = OutputEvent::Builtin(BuiltinOutput::Draw(call.clone()));
-        assert_eq!(drawn(&script), Some(&call));
-        assert_eq!(drawn(&builtin), Some(&call));
+        assert_eq!(draw_call(&script), Some(&call));
+        assert_eq!(draw_call(&builtin), Some(&call));
         let other = OutputEvent::Script(ScriptOutput::Emit { name: "x".into() });
-        assert_eq!(drawn(&other), None);
+        assert_eq!(draw_call(&other), None);
     }
 }
