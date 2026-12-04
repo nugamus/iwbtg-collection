@@ -175,7 +175,7 @@ fn press(action: Action) -> InputFrame {
         held: 0,
         pressed: action.bit(),
         released: 0,
-            ..InputFrame::EMPTY
+        ..InputFrame::EMPTY
     }
 }
 
@@ -184,7 +184,7 @@ fn release(action: Action) -> InputFrame {
         held: 0,
         pressed: 0,
         released: action.bit(),
-            ..InputFrame::EMPTY
+        ..InputFrame::EMPTY
     }
 }
 

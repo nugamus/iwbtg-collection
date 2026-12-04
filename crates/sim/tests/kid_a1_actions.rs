@@ -179,7 +179,7 @@ fn input(ctx: &mut Ctx, held: &[Action], pressed: &[Action], released: &[Action]
         held: bits(held),
         pressed: bits(pressed),
         released: bits(released),
-            ..InputFrame::EMPTY
+        ..InputFrame::EMPTY
     });
 }
 
@@ -373,7 +373,7 @@ fn walk_direct_latch_sees_a_tap_but_sampled_does_not() {
             held: 0,
             pressed: Action::Right.bit(),
             released: Action::Right.bit(),
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         });
     };
     with_kid(

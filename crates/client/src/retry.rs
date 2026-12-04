@@ -193,7 +193,7 @@ mod tests {
             held: Action::Suicide.bit(),
             pressed: Action::Suicide.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         world.run_system_once(watch).unwrap();
         let mut ticks = 0;

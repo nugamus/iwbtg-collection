@@ -869,7 +869,7 @@ mod tests {
             held: Action::Suicide.bit(),
             pressed: Action::Suicide.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         let mut ticks = 0;
         while world.resource::<Stats>().session.deaths == 0 {
@@ -931,7 +931,7 @@ mod tests {
             held: Action::Suicide.bit(),
             pressed: Action::Suicide.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         world.run_system_once(watch).unwrap();
         let mut ticks = 0;
@@ -1089,7 +1089,7 @@ mod tests {
             held: Action::Suicide.bit(),
             pressed: Action::Suicide.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         for _ in 0..100 {
             if world.resource::<Stats>().session.deaths > 0 {
@@ -1105,7 +1105,7 @@ mod tests {
             held: Action::Restart.bit(),
             pressed: Action::Restart.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         for frame in [restart, InputFrame::default()] {
             world.non_send_mut::<Game>().sim.step(frame);
@@ -1211,7 +1211,7 @@ mod tests {
             held: Action::Suicide.bit(),
             pressed: Action::Suicide.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         let mut ticks = 0;
         while world.resource::<Stats>().session.deaths == 0 {
@@ -1225,7 +1225,7 @@ mod tests {
             held: Action::Restart.bit(),
             pressed: Action::Restart.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         for frame in [restart, InputFrame::default()] {
             world.non_send_mut::<Game>().sim.step(frame);

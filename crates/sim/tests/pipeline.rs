@@ -56,7 +56,7 @@ fn one_tick_runs_every_phase_in_the_recorded_order() {
         held: r,
         pressed: r,
         released: 0,
-            ..InputFrame::EMPTY
+        ..InputFrame::EMPTY
     });
     let expected = format!(
         "bA bB t0A a0A khrestartA kprestartA khrestartB kprestartB sA sB pA iA k{}A eA eB dA dB nA ",
@@ -380,7 +380,7 @@ fn key_events_held_then_press_then_release_in_bit_order() {
         held: l | j,
         pressed: j,
         released: s,
-            ..InputFrame::EMPTY
+        ..InputFrame::EMPTY
     });
     let log = fx.log();
     assert!(
@@ -412,7 +412,7 @@ fn direct_read_latch_follows_the_rule() {
             held: 0,
             pressed: right,
             released: right,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         });
         fx.idle(2);
         assert_eq!(fx.log(), want, "{latch:?}");

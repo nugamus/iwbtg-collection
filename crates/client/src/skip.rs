@@ -82,7 +82,7 @@ pub fn run_skip(
             held: frame.held,
             pressed: 0,
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
     }
     out
@@ -174,7 +174,7 @@ mod tests {
         held: Action::Right.bit(),
         pressed: 0,
         released: 0,
-            ..InputFrame::EMPTY
+        ..InputFrame::EMPTY
     };
 
     /// Plays to a shot: 20 ticks of nothing, then shoot.
@@ -187,7 +187,7 @@ mod tests {
             held: Action::Shoot.bit(),
             pressed: Action::Shoot.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         sim.step(shoot);
         frames.push(shoot);
@@ -207,7 +207,7 @@ mod tests {
             held: Action::Right.bit(),
             pressed: Action::Right.bit(),
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         };
         let out = run_skip(&mut skipped, first, 10_000, |_, f, _| frames.push(f));
         assert!(out.ticks > 1, "{out:?}");
@@ -335,7 +335,7 @@ mod tests {
         held: Action::Right.bit(),
         pressed: 0,
         released: 0,
-            ..InputFrame::EMPTY
+        ..InputFrame::EMPTY
     };
 
     /// #1018: a skip feeds the stats every simulated tick, so the same frames give the same

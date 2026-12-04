@@ -1035,7 +1035,7 @@ mod blood_emitter {
                     held: bit,
                     pressed: bit,
                     released: 0,
-                                    ..InputFrame::EMPTY
+                    ..InputFrame::EMPTY
                 }
             } else {
                 InputFrame::EMPTY
@@ -1118,7 +1118,7 @@ mod blood_emitter {
             held: bit,
             pressed: bit,
             released: 0,
-                    ..InputFrame::EMPTY
+            ..InputFrame::EMPTY
         });
         assert!(!fx.w.exists(id), "Restart destroys it");
         assert!(fx.w.particles.systems[0].destroyed);

@@ -111,6 +111,6 @@ pub(crate) fn input(ctx: &mut Ctx, held: &[Action], pressed: &[Action], released
         held: bits(held),
         pressed: bits(pressed),
         released: bits(released),
-            ..InputFrame::EMPTY
+        ..InputFrame::EMPTY
     });
 }

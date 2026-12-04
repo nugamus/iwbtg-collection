@@ -45,6 +45,16 @@ fn step() {
         + (if input.held("jump") { 1.0 } else { 0.0 }) * 0.0
         + (if input.pressed("jump") { 1.0 } else { 0.0 }) * 0.0
         + (if input.released("jump") { 1.0 } else { 0.0 }) * 0.0;
+    // Raw input and the package's key bindings (#1954): reads, times 0 as above, and a clear
+    // that leaves the default (no script binding) in place, so the run and its hash do not change.
+    this.phase = this.phase
+        + input.mouse_x() * 0.0 + input.mouse_y() * 0.0 + input.last_key() * 0.0
+        + (if input.any_key_pressed() { 1.0 } else { 0.0 }) * 0.0
+        + (if input.mouse_held("left") { 1.0 } else { 0.0 }) * 0.0
+        + (if input.mouse_pressed("right") { 1.0 } else { 0.0 }) * 0.0
+        + (if input.mouse_released("left") { 1.0 } else { 0.0 }) * 0.0
+        + input.binding("jump") * 0.0;
+    input.bind("jump", 0.0);
     // The game's own save (#100): the read runs every tick. The menu's guarded Continue/New game
     // calls live in `api_save_menu` below, which this corpus never calls (a real load would
     // restart the course); `script_save_flow.rs` runs all three.

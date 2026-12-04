@@ -31,7 +31,7 @@ fn user(n) {
     else if n == 12 { this.res = if input.mouse_pressed("left") { 1.0 } else { 0.0 }; }
     else if n == 13 { this.res = if input.mouse_released("right") { 1.0 } else { 0.0 }; }
     else if n == 14 { this.res = if input.mouse_held("left") { 1.0 } else { 0.0 }; }
-    else if n == 15 { this.res = if input.mouse_pressed("bad") { 1.0 } else { 0.0 }; }
+    else if n == 15 { let bad = "ba" + "d"; this.res = if input.mouse_pressed(bad) { 1.0 } else { 0.0 }; }
 }
 "#;
 
