@@ -48,17 +48,28 @@ pub const FILE_CACHE: &str = "public, max-age=31536000, immutable";
 pub const CATALOG_CACHE: &str = "public, max-age=60";
 
 /// `GET /catalog.json` (docs/ARCHITECTURE.md, Game downloads).
+///
+/// The file is the package half. The server half — `port_status` and `fidelity` (#62), and the
+/// claimed creator's `description` and `reuse_locked` (#74) — is joined in by game `id` here,
+/// never written back: a republish replaces the whole file.
 pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCode> {
     let dir = state.catalog_dir.as_ref().ok_or(StatusCode::NOT_FOUND)?;
     let bytes = fs::read(dir.join(CATALOG_FILE))
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
     let removed = removed_ids(dir).await?;
-    if removed.is_empty() {
-        return Ok(cached("application/json", CATALOG_CACHE, bytes));
-    }
-    let mut catalog: Value = serde_json::from_slice(&bytes).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
-    if let Some(files) = catalog.get_mut("files").and_then(Value::as_array_mut) {
+    // A catalog this build cannot parse is served verbatim, exactly as before the overlay: a
+    // newer writer must not make the download page disappear. With a removal list it cannot be
+    // filtered, so it is a broken publish (503) instead of a way to keep serving a taken-down game.
+    let Ok(mut value) = serde_json::from_slice::<serde_json::Value>(&bytes) else {
+        return if removed.is_empty() {
+            Ok(cached("application/json", CATALOG_CACHE, bytes))
+        } else {
+            Err(StatusCode::SERVICE_UNAVAILABLE)
+        };
+    };
+    crate::lifecycle::overlay(&state.pool, &mut value).await;
+    if let Some(files) = value.get_mut("files").and_then(Value::as_array_mut) {
         files.retain(|entry| {
             entry
                 .get("id")
@@ -66,8 +77,20 @@ pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCo
                 .is_none_or(|id| !removed.iter().any(|removed| removed.as_str() == id))
         });
     }
-    let bytes = serde_json::to_vec(&catalog).map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
+    let bytes = serde_json::to_vec(&value).unwrap_or(bytes);
     Ok(cached("application/json", CATALOG_CACHE, bytes))
+}
+
+/// The catalog's entry for `package_id`, if the folder holds a catalog that names it (#74).
+pub(crate) async fn entry(dir: &Path, package_id: &str) -> Option<Value> {
+    let text = fs::read_to_string(dir.join(CATALOG_FILE)).await.ok()?;
+    let catalog: Value = serde_json::from_str(&text).ok()?;
+    catalog
+        .get("files")?
+        .as_array()?
+        .iter()
+        .find(|entry| entry.get("id").and_then(Value::as_str) == Some(package_id))
+        .cloned()
 }
 
 /// `GET /files/<sha256>[.<ext>]` (docs/ARCHITECTURE.md, Game downloads).

@@ -26,6 +26,11 @@ impl Mode {
     /// Both modes, left to right as the toolbar and the main menu show them.
     pub const ALL: [Mode; 2] = [Mode::TimeAttack, Mode::Classic];
 
+    /// The mode a `ranked` board belongs to (Time Attack) or not (Classic).
+    pub fn from_ranked(ranked: bool) -> Mode {
+        if ranked { Mode::TimeAttack } else { Mode::Classic }
+    }
+
     /// The mode's accent: cherry or violet.
     pub fn accent(self) -> Color {
         match self {

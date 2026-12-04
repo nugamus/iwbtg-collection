@@ -14,6 +14,38 @@ use iwbtg_sim::world::{Ctx, InstId};
 use crate::kid_a2_a3_support::*;
 
 #[test]
+fn the_countdown_blocks_one_walk_and_clears_frozen() {
+    with_kid(
+        KidFamily::A3,
+        |_| {},
+        |ctx, kid, _| {
+            input(ctx, &[Action::Right], &[Action::Right], &[]);
+            kstate(ctx, kid).frozen = true;
+            common(ctx, kid, CommonAction::Walk);
+            assert_eq!(hv(ctx, kid).0, 0.0, "the set flag blocks the walk's h");
+            assert!(
+                !kstate(ctx, kid).frozen,
+                "the countdown clears it in the same Step"
+            );
+        },
+    );
+    with_kid(
+        KidFamily::A1,
+        |_| {},
+        |ctx, kid, _| {
+            input(ctx, &[Action::Right], &[Action::Right], &[]);
+            kstate(ctx, kid).frozen = true;
+            common(ctx, kid, CommonAction::Walk);
+            assert_eq!(hv(ctx, kid).0, 0.0);
+            assert!(
+                kstate(ctx, kid).frozen,
+                "A1 keeps the flag until a script clears it"
+            );
+        },
+    );
+}
+
+#[test]
 fn a3_walking_ignores_vines() {
     with_kid(
         KidFamily::A3,

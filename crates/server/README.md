@@ -6,11 +6,40 @@ database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`, taked
 `IWBTG_TAKEDOWN_CONTACT` (unset, `GET /takedown` leaves the link out).
 
 - Entry: `src/main.rs` (config, listeners), `src/lib.rs` (router), one module per area (`auth`,
-  `admin`, `boards`, `catalog`, `submissions`, `verify`, `replays`, `removal`, `takedown`,
-  `pages`, `rate_limit`, `mail`, `health`).
+  `admin`, `boards`, `catalog`, `claims`, `lifecycle`, `submissions`, `verify`, `replays`, `saves`,
+  `profile`, `removal`, `takedown`, `pages`, `rate_limit`, `mail`, `health`).
 - Migrations: `migrations/` (run at startup). Deployment: `deploy/` (`docker compose up -d --build`
   in that folder; secrets only in `/srv/iwbtg/*.env`).
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).
+
+## Port lifecycle
+
+A game has at most one server-owned status, `beta`, `ranked` or `loved`, stored in
+`port_status` with the fidelity proof (`state` proven/unproven, `trace_cases`,
+`verified_clears`, `checked_at`) and the admin and time that set it. `/catalog.json` joins the
+status and fidelity into the package half by game `id` at request time; the file on disk never
+holds them, so a republish cannot erase them, and a game with no row has neither field. Set it
+on the admin listener with `POST /status/{package_id}` (or the queue page's form, which posts
+`/status`), TOTP-gated like the review actions.
+
+At startup the server compares each catalog package's declared `engine_rev` with the game's last
+SAFE revision. Above it, an `iwbtg-server upgrade` child re-runs every `verified` run stored for
+that game and writes one `upgrade_verdicts` row: `safe`, `not-safe` (with the differing runs and
+fields), `unproven` (no verified run) or `failed` (the child crashed or timed out; retried). Only
+SAFE advances the revision. A NOT SAFE report appears under Engine upgrade reports in the admin
+queue and is mailed to the admin accounts when `SMTP_URL`/`MAIL_FROM` are set. Nothing exists
+above `engine_rev` 0 yet, so the trigger is inert until a second revision ships. Board
+carry-over is #930.
+
+## Profiles
+
+`GET /u/{username}` serves a public, read-only profile of one account (m5 C16): the name, join
+date, the games and maps it has cleared, each board's personal best and death count, and the deaths
+of all its verified runs. Classic is local-only and never uploaded, so the page is Time Attack
+only. It counts a run exactly as `GET /replays/{id}` serves one: `verified` with both `ticks` and
+`deaths` set, and not quarantined. A deleted or banned account is 404. The page never reads the
+email and issues no session.
+
 
 ## Replay verification
 
@@ -29,6 +58,28 @@ single-use and bound to the account, the map and the time, and a submission rank
 seed it issued. A run carrying the client's own seed (an offline run) stays `pending` for review
 instead of ranking at once. Seed reuse is flagged only within one player's runs (#164). #790
 decided this policy; the issue route and the intake check are not built yet.
+
+## Cloud saves
+
+`GET`/`PUT`/`DELETE /saves/{package_id}` store a signed-in player's Classic save for one package
+(#61). The bytes are the client's own `saves/<game id>.save` file, capped at 64 KiB on `PUT` and
+never decoded. Each route needs a `Session` and is scoped to its account, so an unknown package
+and another account's package both answer `404`; a `DELETE` is idempotent (`204`). Requests are
+limited per `CF-Connecting-IP`; `X-Forwarded-For` is never read.
+
+## Privacy, export and deletion
+
+`GET /privacy` is public: it says what the server stores (player name, optional email, Argon2id
+password hash, 30-day sessions, linked Google/Discord subjects, submitted runs with their replay
+bytes) and that `/account` is where to export or delete. `GET /account` (a `Session`) shows the
+name, email, an export link and a CSRF-protected delete form. `GET /account/export` returns the
+caller's account, identities, sessions and run metadata as an `account-export.json` attachment
+with `Cache-Control: no-store`; replay blobs, `token_hash` and `password_hash` never leave the
+server. `POST /account/delete` (a `Session` plus the CSRF pair) sets `deleted_at`, clears the email
+and removes the account's `sessions`, `admin_sessions`, `password_credentials`, `identities` and
+`password_resets` rows. The `accounts` row and its `runs` stay: the username is reserved and the
+boards keep their entries, while the freed email can register a new account; a deleted account
+cannot sign in.
 
 ## Sign-in
 
@@ -70,6 +121,29 @@ Unbanning is a support action, run by hand on the database:
 ```sql
 UPDATE accounts SET banned_at = NULL WHERE id = ?;
 ```
+
+## Creator claims
+
+A signed-in account asks to be recognized as a game's creator with
+`GET`/`POST /games/{package_id}/claim` (an evidence note: the original game page or another
+contact). Only an id in `IWBTG_CATALOG_DIR/catalog.json` is accepted; an unknown id is 404, a
+second claim by the same account is 409 and empty evidence is 400. A moderator approves or rejects
+the claim from the admin queue (TOTP + CSRF), which is the "verified creator" check; there is no
+email verification. One claim per account and package, and at most one approved claim per package.
+
+`GET /creator` lists the signed-in account's claims. The approved claimant gets, for that game:
+
+- `POST /creator/{package_id}` — the description (plain text, at most 4,000 characters) and the
+  `reuse_locked` asset-reuse opt-out.
+- `POST /creator/{package_id}/approve-version` — records the catalog's current `version` as
+  acknowledged. It neither hides nor gates a download.
+- `POST /creator/{package_id}/takedown` — queues a request (optional reason) and mails it to
+  `IWBTG_ADMIN_EMAILS` (comma-separated) when `SMTP_URL`/`MAIL_FROM` are configured.
+
+Every write records the account and the time. The description and `reuse_locked` are the server
+half of `/catalog.json`: they are joined from `game_pages` when the catalog is served and never
+written to the file on disk. Anyone other than the approved claimant gets 403, including a
+pending claimant. The signed removal list stays `GET /removals.json`.
 
 ## Admin access
 

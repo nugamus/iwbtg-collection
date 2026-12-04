@@ -236,6 +236,10 @@ pub(crate) struct Shell {
 
 impl Shell {
     /// Leaving a run goes back to the select screen (else it exits).
+    pub(crate) fn trace_mode(&self) -> bool {
+        self.trace_mode
+    }
+
     pub(crate) fn goes_back(&self) -> bool {
         self.library.is_some()
     }

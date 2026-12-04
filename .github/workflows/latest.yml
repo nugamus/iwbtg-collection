@@ -213,6 +213,13 @@ jobs:
               --target "$HEAD_SHA" --prerelease --latest=false \
               --title "IWBTG Collection — build ${RUN_NUMBER} (${HEAD_SHA:0:7})" --notes-file notes.md
           fi
+          # A publish that dropped an asset, or was not a prerelease, must fail here (#195).
+          gh release view "$tag" --json isPrerelease,assets --jq '
+            (.isPrerelease == true) and
+            ([.assets[].name] |
+              (index("IWBTG-Collection-windows-x64.zip") != null) and
+              (index("sha256.txt") != null) and
+              (index("build.json") != null))' | grep -qx true
       - name: Keep the newest per-commit releases
         env:
           GH_TOKEN: ${{ github.token }}
@@ -302,3 +309,9 @@ jobs:
           fi
           gh release upload latest \
             out/IWBTG-Collection-windows-x64.zip out/sha256.txt out/build.json --clobber
+          # The rolling release the client updates from must carry the zip and both manifests.
+          gh release view latest --json assets --jq '
+            [.assets[].name] |
+              (index("IWBTG-Collection-windows-x64.zip") != null) and
+              (index("sha256.txt") != null) and
+              (index("build.json") != null)' | grep -qx true

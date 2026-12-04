@@ -123,6 +123,10 @@ pub fn app(state: AppState, config: AdminConfig) -> Router {
         .route("/", get(queue_page))
         .route("/unlock", post(unlock))
         .route("/review/{run_id}", post(review))
+        .route("/claim/{package_id}/approve", post(approve_claim))
+        .route("/claim/{package_id}/reject", post(reject_claim))
+        .route("/status", post(status_form))
+        .route("/status/{package_id}", post(status_path))
         .with_state(state)
         .layer(Extension(config))
 }
@@ -147,17 +151,28 @@ async fn queue_page(
         Ok(false) => return totp_form(StatusCode::OK, None),
         Err(err) => return internal(err, "check the admin session"),
     }
-    match load_queue(&state.pool).await {
-        Ok(rows) => {
-            let token = random_hex(32);
-            html_page(
-                StatusCode::OK,
-                render_queue(&rows, &token),
-                Some(csrf_cookie(&token)),
-            )
-        }
-        Err(err) => internal(err, "load the review queue"),
-    }
+    let rows = match load_queue(&state.pool).await {
+        Ok(rows) => rows,
+        Err(err) => return internal(err, "load the review queue"),
+    };
+    let reports = match load_reports(&state.pool).await {
+        Ok(reports) => reports,
+        Err(err) => return internal(err, "load the fidelity reports"),
+    };
+    let claims = match load_claims(&state.pool).await {
+        Ok(claims) => claims,
+        Err(err) => return internal(err, "load the creator claims"),
+    };
+    let takedowns = match load_takedowns(&state.pool).await {
+        Ok(takedowns) => takedowns,
+        Err(err) => return internal(err, "load the takedown requests"),
+    };
+    let token = random_hex(32);
+    html_page(
+        StatusCode::OK,
+        render_queue(&rows, &reports, &claims, &takedowns, &token),
+        Some(csrf_cookie(&token)),
+    )
 }
 
 /// `POST /unlock`: the TOTP code, on top of the signed-in admin account.
@@ -283,9 +298,89 @@ async fn review(
     Redirect::to("/").into_response()
 }
 
+/// `POST /claim/{package_id}/approve|reject`: the moderator's decision on one pending claim.
+///
+/// The form carries the claiming account, because several accounts may ask for the same game;
+/// the partial unique index keeps at most one approved row.
+async fn decide_claim(
+    state: AppState,
+    config: AdminConfig,
+    headers: HeaderMap,
+    package_id: String,
+    session: Result<Session, auth::AuthError>,
+    form: ClaimDecisionForm,
+    state_value: &'static str,
+) -> Response {
+    let Ok(session) = session else {
+        return Redirect::to("/login").into_response();
+    };
+    if !config.allows(session.account_id) {
+        return (StatusCode::FORBIDDEN, "this account is not an administrator").into_response();
+    }
+    match admin_session_valid(&state.pool, &headers, session.account_id).await {
+        Ok(true) => {}
+        Ok(false) => return Redirect::to("/").into_response(),
+        Err(err) => return internal(err, "check the admin session"),
+    }
+    if !csrf_matches(&headers, &form.csrf) {
+        return (StatusCode::FORBIDDEN, "Your form expired. Please try again.").into_response();
+    }
+    let result = sqlx::query(
+        "UPDATE creator_claims
+         SET state = ?3, decided_by = ?4, decided_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+         WHERE package_id = ?1 AND account_id = ?2 AND state = 'pending'",
+    )
+    .bind(&package_id)
+    .bind(form.account_id)
+    .bind(state_value)
+    .bind(session.account_id)
+    .execute(&state.pool)
+    .await;
+    match result {
+        Ok(done) if done.rows_affected() == 0 => {
+            (StatusCode::NOT_FOUND, "no pending claim for that account").into_response()
+        }
+        Ok(_) => Redirect::to("/").into_response(),
+        Err(err) if matches!(&err, sqlx::Error::Database(db) if db.is_unique_violation()) => (
+            StatusCode::CONFLICT,
+            "another claim for this game is already approved",
+        )
+            .into_response(),
+        Err(err) => internal(err, "decide the claim"),
+    }
+}
+
+async fn approve_claim(
+    State(state): State<AppState>,
+    Extension(config): Extension<AdminConfig>,
+    headers: HeaderMap,
+    UrlPath(package_id): UrlPath<String>,
+    session: Result<Session, auth::AuthError>,
+    Form(form): Form<ClaimDecisionForm>,
+) -> Response {
+    decide_claim(state, config, headers, package_id, session, form, "approved").await
+}
+
+async fn reject_claim(
+    State(state): State<AppState>,
+    Extension(config): Extension<AdminConfig>,
+    headers: HeaderMap,
+    UrlPath(package_id): UrlPath<String>,
+    session: Result<Session, auth::AuthError>,
+    Form(form): Form<ClaimDecisionForm>,
+) -> Response {
+    decide_claim(state, config, headers, package_id, session, form, "rejected").await
+}
+
 #[derive(Deserialize)]
 struct UnlockForm {
     code: String,
+    csrf: String,
+}
+
+#[derive(Deserialize)]
+struct ClaimDecisionForm {
+    account_id: i64,
     csrf: String,
 }
 
@@ -294,6 +389,146 @@ struct ReviewForm {
     action: String,
     note: Option<String>,
     csrf: String,
+}
+
+#[derive(Deserialize)]
+struct StatusForm {
+    /// The form on the queue page carries the id; the path route names it instead.
+    package_id: Option<String>,
+    status: String,
+    /// Empty or missing means no fidelity proof (the catalog leaves the field absent).
+    fidelity_state: Option<String>,
+    trace_cases: Option<String>,
+    verified_clears: Option<String>,
+    csrf: String,
+}
+
+/// `POST /status/{package_id}`: set one game's status and fidelity proof (#62).
+async fn status_path(
+    State(state): State<AppState>,
+    Extension(config): Extension<AdminConfig>,
+    headers: HeaderMap,
+    UrlPath(package_id): UrlPath<String>,
+    session: Result<Session, auth::AuthError>,
+    Form(form): Form<StatusForm>,
+) -> Response {
+    apply_status(state, config, headers, session, package_id, form).await
+}
+
+/// `POST /status`: the same action from the queue page's form, which carries the id.
+async fn status_form(
+    State(state): State<AppState>,
+    Extension(config): Extension<AdminConfig>,
+    headers: HeaderMap,
+    session: Result<Session, auth::AuthError>,
+    Form(form): Form<StatusForm>,
+) -> Response {
+    let Some(package_id) = form.package_id.clone().filter(|id| !id.trim().is_empty()) else {
+        return (StatusCode::BAD_REQUEST, "a package id is required").into_response();
+    };
+    apply_status(state, config, headers, session, package_id, form).await
+}
+
+/// The status is per game and server-owned; setting it never touches a run. The account and the
+/// moment are recorded with it.
+async fn apply_status(
+    state: AppState,
+    config: AdminConfig,
+    headers: HeaderMap,
+    session: Result<Session, auth::AuthError>,
+    package_id: String,
+    form: StatusForm,
+) -> Response {
+    let Ok(session) = session else {
+        return Redirect::to("/login").into_response();
+    };
+    if !config.allows(session.account_id) {
+        return (StatusCode::FORBIDDEN, "this account is not an administrator").into_response();
+    }
+    match admin_session_valid(&state.pool, &headers, session.account_id).await {
+        Ok(true) => {}
+        Ok(false) => return Redirect::to("/").into_response(),
+        Err(err) => return internal(err, "check the admin session"),
+    }
+    if !csrf_matches(&headers, &form.csrf) {
+        return (StatusCode::FORBIDDEN, "Your form expired. Please try again.").into_response();
+    }
+    if !crate::lifecycle::STATUSES.contains(&form.status.as_str()) {
+        return (
+            StatusCode::BAD_REQUEST,
+            format!("unknown status {:?}", form.status),
+        )
+            .into_response();
+    }
+    let fidelity_state = form
+        .fidelity_state
+        .as_deref()
+        .map(str::trim)
+        .filter(|state| !state.is_empty());
+    if let Some(state) = fidelity_state
+        && !crate::lifecycle::FIDELITY_STATES.contains(&state)
+    {
+        return (
+            StatusCode::BAD_REQUEST,
+            format!("unknown fidelity state {state:?}"),
+        )
+            .into_response();
+    }
+    let trace_cases = match count(&form.trace_cases) {
+        Ok(count) => count,
+        Err(value) => {
+            return (StatusCode::BAD_REQUEST, format!("invalid trace_cases {value:?}")).into_response();
+        }
+    };
+    let verified_clears = match count(&form.verified_clears) {
+        Ok(count) => count,
+        Err(value) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                format!("invalid verified_clears {value:?}"),
+            )
+                .into_response();
+        }
+    };
+    // Ranked is public: it needs the fidelity proof the lifecycle names (#2055).
+    if form.status == "ranked" {
+        if fidelity_state != Some("proven") {
+            return (StatusCode::BAD_REQUEST, "Ranked needs a proven fidelity record").into_response();
+        }
+        if verified_clears.unwrap_or(0) < 1 {
+            return (
+                StatusCode::BAD_REQUEST,
+                "Ranked needs at least one verified clear",
+            )
+                .into_response();
+        }
+    }
+    let fidelity = fidelity_state.map(|state| (state, trace_cases, verified_clears));
+    if let Err(err) = crate::lifecycle::set(
+        &state.pool,
+        &package_id,
+        &form.status,
+        fidelity,
+        session.account_id,
+    )
+    .await
+    {
+        return internal(err, "store the port status");
+    }
+    Redirect::to("/").into_response()
+}
+
+/// A non-negative count form field: `None` when empty, an error for anything else.
+fn count(value: &Option<String>) -> Result<Option<i64>, String> {
+    match value.as_deref().map(str::trim) {
+        None | Some("") => Ok(None),
+        Some(text) => text
+            .parse::<i64>()
+            .ok()
+            .filter(|count| *count >= 0)
+            .map(Some)
+            .ok_or_else(|| text.to_owned()),
+    }
 }
 
 /// One queue entry: a flagged run or a board's leading verified run.
@@ -341,6 +576,77 @@ async fn load_queue(pool: &SqlitePool) -> Result<Vec<QueueRow>, sqlx::Error> {
          LIMIT ?2",
     )
     .bind(TOP_RUNS_PER_BOARD)
+    .bind(QUEUE_LIMIT)
+    .fetch_all(pool)
+    .await
+}
+
+/// One pending creator claim (#74).
+#[derive(sqlx::FromRow)]
+struct ClaimQueueRow {
+    package_id: String,
+    account_id: i64,
+    username: String,
+    evidence: String,
+    requested_at: String,
+}
+
+/// Pending claims, newest first; the moderator approves or rejects each one.
+async fn load_claims(pool: &SqlitePool) -> Result<Vec<ClaimQueueRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT c.package_id, c.account_id, a.username, c.evidence, c.requested_at
+         FROM creator_claims c
+         JOIN accounts a ON a.id = c.account_id
+         WHERE c.state = 'pending' AND a.banned_at IS NULL
+         ORDER BY c.requested_at DESC, c.package_id, c.account_id
+         LIMIT ?1",
+    )
+    .bind(QUEUE_LIMIT)
+    .fetch_all(pool)
+    .await
+}
+
+/// One queued takedown request (#74 queues it; #68 publishes the signed removal list).
+#[derive(sqlx::FromRow)]
+struct TakedownRow {
+    package_id: String,
+    username: String,
+    reason: Option<String>,
+    requested_at: String,
+    state: String,
+}
+
+async fn load_takedowns(pool: &SqlitePool) -> Result<Vec<TakedownRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT t.package_id, a.username, t.reason, t.requested_at, t.state
+         FROM takedown_requests t
+         JOIN accounts a ON a.id = t.account_id
+         ORDER BY t.requested_at DESC, t.package_id
+         LIMIT ?1",
+    )
+    .bind(QUEUE_LIMIT)
+    .fetch_all(pool)
+    .await
+}
+
+/// One NOT SAFE engine-upgrade report (#62).
+#[derive(sqlx::FromRow)]
+struct ReportRow {
+    package_id: String,
+    from_revision: i64,
+    to_revision: i64,
+    differences: Option<String>,
+}
+
+/// The engine-upgrade reports that need a human: a revision whose stored runs no longer reproduce.
+async fn load_reports(pool: &SqlitePool) -> Result<Vec<ReportRow>, sqlx::Error> {
+    sqlx::query_as(
+        "SELECT package_id, from_revision, to_revision, differences
+         FROM upgrade_verdicts
+         WHERE verdict = 'not-safe'
+         ORDER BY checked_at DESC, id DESC
+         LIMIT ?1",
+    )
     .bind(QUEUE_LIMIT)
     .fetch_all(pool)
     .await
@@ -414,7 +720,13 @@ fn render_unlock(error: Option<&str>, csrf: &str) -> String {
     )
 }
 
-fn render_queue(rows: &[QueueRow], csrf: &str) -> String {
+fn render_queue(
+    rows: &[QueueRow],
+    reports: &[ReportRow],
+    claims: &[ClaimQueueRow],
+    takedowns: &[TakedownRow],
+    csrf: &str,
+) -> String {
     let mut body = String::from("<h1>Review queue</h1>");
     if rows.is_empty() {
         body.push_str("<p>Nothing is waiting for review.</p>");
@@ -463,6 +775,104 @@ fn render_queue(rows: &[QueueRow], csrf: &str) -> String {
         }
         body.push_str("</tbody></table>");
     }
+    body.push_str("<h2>Creator claims</h2>");
+    if claims.is_empty() {
+        body.push_str("<p>No claim is waiting.</p>");
+    } else {
+        body.push_str(
+            "<table><thead><tr><th>Game</th><th>Account</th><th>Evidence</th>\
+                       <th>Requested</th><th>Decision</th></tr></thead><tbody>",
+        );
+        for claim in claims {
+            body.push_str(&format!(
+                "<tr><td>{package}</td><td>{account} (#{id})</td><td>{evidence}</td>\
+                 <td>{requested}</td><td>\
+                 <form method=\"post\" action=\"/claim/{package}/approve\">\
+                 <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+                 <input type=\"hidden\" name=\"account_id\" value=\"{id}\">\
+                 <button type=\"submit\">Approve</button></form>\
+                 <form method=\"post\" action=\"/claim/{package}/reject\">\
+                 <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+                 <input type=\"hidden\" name=\"account_id\" value=\"{id}\">\
+                 <button type=\"submit\">Reject</button></form></td></tr>",
+                package = escape_html(&claim.package_id),
+                account = escape_html(&claim.username),
+                id = claim.account_id,
+                evidence = escape_html(&claim.evidence),
+                requested = escape_html(&claim.requested_at),
+                csrf = csrf,
+            ));
+        }
+        body.push_str("</tbody></table>");
+    }
+
+    body.push_str("<h2>Takedown requests</h2>");
+    if takedowns.is_empty() {
+        body.push_str("<p>No takedown has been requested.</p>");
+    } else {
+        body.push_str(
+            "<table><thead><tr><th>Game</th><th>Requester</th><th>Reason</th>\
+                       <th>Requested</th><th>State</th></tr></thead><tbody>",
+        );
+        for takedown in takedowns {
+            let reason = takedown
+                .reason
+                .as_deref()
+                .map(escape_html)
+                .unwrap_or_else(|| "<span class=\"hint\">no reason given</span>".to_owned());
+            body.push_str(&format!(
+                "<tr><td>{package}</td><td>{account}</td><td>{reason}</td>\
+                 <td>{requested}</td><td>{state}</td></tr>",
+                package = escape_html(&takedown.package_id),
+                account = escape_html(&takedown.username),
+                reason = reason,
+                requested = escape_html(&takedown.requested_at),
+                state = escape_html(&takedown.state),
+            ));
+        }
+        body.push_str("</tbody></table>");
+    }
+
+    body.push_str("<h2>Engine upgrade reports</h2>");
+    if reports.is_empty() {
+        body.push_str("<p>No game failed an engine revision check.</p>");
+    } else {
+        body.push_str(
+            "<table><thead><tr><th>Game</th><th>Revisions</th><th>Differences</th></tr></thead><tbody>",
+        );
+        for report in reports {
+            body.push_str(&format!(
+                "<tr><td>{package}</td><td>{from} to {to}</td><td>{differences}</td></tr>",
+                package = escape_html(&report.package_id),
+                from = report.from_revision,
+                to = report.to_revision,
+                differences = report.differences.as_deref().map(escape_html).unwrap_or_default(),
+            ));
+        }
+        body.push_str("</tbody></table>");
+    }
+    body.push_str(
+        "<h2>Set a game's status</h2>\
+         <form method=\"post\" action=\"/status\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"",
+    );
+    body.push_str(csrf);
+    body.push_str(
+        "\">\
+         <label>Package id <input name=\"package_id\" required></label>\
+         <label>Status <select name=\"status\">\
+         <option value=\"beta\">Beta</option>\
+         <option value=\"ranked\">Ranked</option>\
+         <option value=\"loved\">Loved</option></select></label>\
+         <label>Fidelity <select name=\"fidelity_state\">\
+         <option value=\"\">unknown</option>\
+         <option value=\"proven\">proven</option>\
+         <option value=\"unproven\">unproven</option></select></label>\
+         <label>Trace cases <input name=\"trace_cases\" inputmode=\"numeric\" size=\"4\"></label>\
+         <label>Verified clears <input name=\"verified_clears\" inputmode=\"numeric\" size=\"4\"></label>\
+         <p class=\"hint\">Ranked requires fidelity proven and at least one verified clear.</p>\
+         <button type=\"submit\">Save</button></form>",
+    );
     page("Review queue", &body)
 }
 

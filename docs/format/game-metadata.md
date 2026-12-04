@@ -108,12 +108,13 @@ The entry the client sees at `/catalog.json` ([server](../ARCHITECTURE.md#server
 | `release_date` | package | `pkg publish` (#1050) | proposed |
 | `tags` | package | `pkg publish` | exists |
 | `custom_physics` | package, derived | `pkg publish` from `LoadReport::physics` | exists (#969) |
-| `port_status` (Beta, Ranked, Loved) | server | the server, from the database | proposed (#62) |
-| `fidelity` (state, counts, check date) | server | the server, from the ranking job | proposed (#62) |
+| `port_status` (Beta, Ranked, Loved) | server | the server, from the database | exists (#62) |
+| `fidelity` (state, counts, check date) | server | the server, set with the status action | exists (#62) |
 | `free_tags` | server | the server, from the community tags | proposed |
 | `known_differences` (`[{ text, tier }]`) | server | generated from the deviation log | proposed |
 | `stars` (per map) | server | play data (#111) | proposed |
-| `description` | server | page text (a claimed creator) | proposed |
+| `description` | server | page text (a claimed creator) | exists (#74) |
+| `reuse_locked` | server | the claimed creator's asset-reuse opt-out | exists (#74) |
 
 - Only these fields. The changelog, stage previews, trick list, music preview, maps and key art stay in the package: game select's list needs none of them, and the details surface reads them from the downloaded package or from the website's own pipeline. Keeping them out keeps the catalog small and the list's 60-second cache cheap.
 - The server half is never written to the file: `pkg publish` replaces an entry on a new version, so a written copy would go stale. A static catalog with no server in front shows the package half and the client treats the server fields as absent; the Status, Year and Tag controls stay faded until they arrive (#150).
@@ -130,6 +131,21 @@ Values: `beta`, `ranked`, `loved` ([content](../content.md#lifecycle)).
 - **Loved**: fun to play, not suited to leaderboards; playable with no public boards.
 
 Status is per game, never package data: a game does not change status by shipping a new version. The server records who set it and when, and the change of status is a moderation action (#62). The Status filter and the game list mark read only this field.
+
+#### Curation criteria
+
+What a game needs, and the split of that work, is #83. Adding a game and accepting it for boards are two decisions, both the owner's (2026-12-03).
+
+- **Added**: a GM8 or GMS fangame that ports faithfully — playable, with its known differences logged. The owner approves every addition, and a creator's removal request is honoured at once (#68).
+- **Ranked** requires all of:
+  - the [fidelity proof](#fidelity-proof) below;
+  - a game that suits a leaderboard: a defined stripped start and end, deterministic physics, and no RNG or softlock that would force a restart;
+  - the owner's acceptance, recorded by the admin status action (`set_by`, `set_at`);
+  - no outstanding removal request.
+- **Loved**: a faithful, fun port that does not suit a leaderboard. It has no public boards.
+- **Beta**: playable and not yet proven; player clears count as clearability proof. It has no public boards.
+
+Public boards belong to Ranked games only: a board read for a game whose status is not `ranked` finds nothing, so a Beta or Loved run never appears publicly. Player ratings (#112), star difficulty (#111), clear counts and performance class are not curation criteria.
 
 #### Fidelity proof
 
@@ -149,7 +165,9 @@ The server stores the proof (state, trace-case count, verified-clear count, date
 
 #### Page text
 
-The description a claimed creator edits after claiming the game ([content](../content.md#game-list-data)). Server-owned because it changes without a package version, and moderated. The package's `[[creators]]` list stays the authoritative credit; a correction to it is a package change, not page text.
+The description a claimed creator edits after claiming the game ([content](../content.md#game-list-data)). Server-owned because it changes without a package version, and moderated. The package's `[[creators]]` list stays the authoritative credit; a correction to it is a package change, not page text. It is plain text, capped at 4,000 characters, and escaped when rendered as HTML; the catalog carries it as a JSON string.
+
+The claimed creator also sets `reuse_locked`, the asset-reuse opt-out: `true` means the asset library must not offer the game's assets for reuse. Nothing enforces the flag yet (#796); the catalog serves it so that library can read it.
 
 #### Known differences from the deviation log
 
@@ -170,7 +188,7 @@ Known differences are **generated** from the per-game deviation log (#784); ther
 ## Edit rules
 
 - A **porter** changes package-owned fields with a new package `version`, then republishes. Changelog, tags, previews and the release date change this way.
-- A **claimed creator** edits the page text and free tags and can request a takedown; the package credit list is not theirs to rewrite.
+- A **claimed creator** — an account with a moderator-approved claim (#74) — edits the description, toggles the asset-reuse opt-out, records the published version as approved and can request a takedown; the package credit list is not theirs to rewrite. Every write records the account and time. Version approval is only an acknowledgement and does not gate a download.
 - A **moderator or lead** sets port status, accepts curation, removes free tags and handles takedowns.
 - A **known difference** is changed only in the deviation log; the page follows on the next generation.
 - The client's rule: the list reads only the catalog; the details surface reads the catalog first and the downloaded package for package-only fields; on a disagreement the package wins.

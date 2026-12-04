@@ -38,7 +38,7 @@ A room's **forced run** is not a profile value: it is the room-file key `autorun
 | `A1` | rely-the-needle-4-2 (kid/yuutu.md): rely's numbers, event lists, collisions, death order and save model. |
 | `B` | kaenbyou (kid/kaenbyou.md): the `yflag` flip, `cur_jumps` jumps with water, End Step slope code and gravity, polling killer check, Outside Room kill, B's death order with the first kid. eat-the-lemon is `B` with `jump.blocked_by_pause_press = false` and no Alarm 0 (`events.alarms = []`). |
 | `A2` | deride-kotaro-from-aslant (kid/yuutu-aslant.md): rely without the fade-in and `platform_gravity_zero`. Animus and easy-miku-2 add `ad_nudge`. Group A's flip by object swap is `Unsupported` (WP5c.4, #131). |
-| `A3` | wanna (kid/yuutu-showdown.md): latched vine-key flags, walking that ignores vines, `gravity` after the jump code, `killer_check` in the End Step, held `suicide_check`, A3's death order. showdown overrides the jumps (`djump_then_tjump`), its collisions and keys; its ice is #131. |
+| `A3` | wanna (kid/yuutu-showdown.md): latched vine-key flags, walking that ignores vines, `gravity` after the jump code, `killer_check` in the End Step, held `suicide_check`, `frozen` as a countdown (`misc.frozen_counts_down`), A3's death order. showdown overrides the jumps (`djump_then_tjump`), its collisions and keys; its ice is #131. |
 | `A4` | machinary (kid/yuutu-machinary.md): no vines, release 0.5, `shift_then_clamp`, a ground jump that leaves `djump` alone, gravity set at Create, fixed room edges, text saves. eat-the-new-year differs (own timer in the kid, bow, roomout edges, slopes: #131). |
 | `A5` | little-runner (kid/yuutu-little-runner.md): no vines, `gravity_and_unstuck` in the End Step, base-256 saves. go-the-spook-house is `A5` with a different Step list, `clamp_down_only`, 0.5 sprite thresholds, `killer_check` in the End Step and no boundary events. |
 | `C` | keep-celebrating-for-xia (kid/xia.md): `grav_sign` flip, symmetric early vines, suicide press, End Step edge and killer tests, water 3, the flipped platform rule. Slide blocks, slip and slopes are not in xia's rooms (tier 3, `Unsupported`); the C key teleport and the restart are not built. |
@@ -191,7 +191,7 @@ Every key below is optional. Defaults are the `A1` preset's.
 
 `[save]`: `position` (`xy_base100_bytes`, `xy_base256_bytes`, `xy_text2_dec`, `xy_previous`, `fixed_point`, `floor_nudge`), `fixed` (`[x, y]` for `fixed_point`), `first_kid` (a save stores the first kid whichever kid touched the save point; Kaenbyou engine).
 
-`[misc]`: `fade_in`, `fade_step` (0.1), `idle_needs_block` (spook house: `walk` shows the idle sprite only with a ground-class instance 1 px below).
+`[misc]`: `fade_in`, `fade_step` (0.1), `idle_needs_block` (spook house: `walk` shows the idle sprite only with a ground-class instance 1 px below), `frozen_counts_down` (A3: `frozen` is a countdown, so `walk` forces `h` to 0 and clears it in the same Step; A1/A2 keep it a flag a script must clear).
 
 `[sprites]`: sprite names from the package's sprite table, by role: `idle`, `running`, `jump`, `fall`, `sliding`, `back`, `ladder_up_down`. A role left out leaves the sprite alone.
 
