@@ -4,8 +4,12 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use axum::Router;
+use axum::body::Body;
+use axum::http::{HeaderMap, Request, StatusCode, header};
 use sqlx::SqlitePool;
 use sqlx::sqlite::SqlitePoolOptions;
+use tower::ServiceExt;
 
 static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
 
@@ -64,6 +68,50 @@ impl Drop for TempDir {
         // Best effort: on Windows a still-open file can block the delete.
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+/// A real migrated file database: account tests write rows, so the schema-less in-memory pool
+/// below is not enough.
+pub async fn pool(tag: &str) -> (TempDir, SqlitePool) {
+    let dir = TempDir::new(tag);
+    let path = dir.path().join("iwbtg.db");
+    let pool = iwbtg_server::db::connect(&path)
+        .await
+        .expect("open and migrate the database");
+    (dir, pool)
+}
+
+/// Sends one request through a router and returns the raw pieces. Callers that can reach an
+/// Argon2 endpoint take [`hash_slot`] first.
+pub async fn send(router: &Router, request: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let response = router.clone().oneshot(request).await.expect("router must answer");
+    let status = response.status();
+    let headers = response.headers().clone();
+    let bytes = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("read the body")
+        .to_vec();
+    (status, headers, bytes)
+}
+
+/// The value of one `Set-Cookie` header, without its attributes.
+pub fn set_cookie(headers: &HeaderMap, name: &str) -> Option<String> {
+    headers
+        .get_all(header::SET_COOKIE)
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .find_map(|value| {
+            let (key, rest) = value.split_once('=')?;
+            (key == name).then(|| rest.split(';').next().unwrap_or_default().to_owned())
+        })
+}
+
+/// The hidden CSRF field the form page rendered.
+pub fn hidden_csrf(html: &str) -> String {
+    let marker = "name=\"csrf\" value=\"";
+    let start = html.find(marker).expect("a csrf field") + marker.len();
+    let rest = &html[start..];
+    rest[..rest.find('"').expect("the closing quote")].to_owned()
 }
 
 /// A throwaway pool for tests that need the router's state but not a schema.

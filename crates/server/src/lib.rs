@@ -10,6 +10,7 @@ pub mod catalog;
 pub mod db;
 pub mod health;
 pub mod mail;
+pub mod oidc;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
@@ -36,6 +37,8 @@ pub struct AppState {
     pub catalog_dir: Option<PathBuf>,
     pub limiter: Arc<rate_limit::RateLimiter>,
     pub mailer: Arc<mail::Mailer>,
+    /// Google/Discord sign-in; `None` leaves those routes answering 404 (#158).
+    pub oidc: Option<Arc<oidc::OidcConfig>>,
 }
 
 /// The whole HTTP surface. Routes added later (accounts, submissions) go here, so the tests see
@@ -49,17 +52,40 @@ pub fn app(pool: SqlitePool, catalog_dir: Option<PathBuf>) -> Router {
 
 /// The router state, so the binary can serve the admin listener from the same pool (#58).
 pub fn app_state(pool: SqlitePool, catalog_dir: Option<PathBuf>, mailer: mail::Mailer) -> AppState {
+    app_state_with_oidc(pool, catalog_dir, mailer, None)
+}
+
+/// [`app_state`] with provider config, so the binary and the OIDC tests share one constructor
+/// (#158).
+pub fn app_state_with_oidc(
+    pool: SqlitePool,
+    catalog_dir: Option<PathBuf>,
+    mailer: mail::Mailer,
+    oidc: Option<oidc::OidcConfig>,
+) -> AppState {
     AppState {
         pool,
         catalog_dir,
         limiter: Arc::new(rate_limit::RateLimiter::new()),
         mailer: Arc::new(mailer),
+        oidc: oidc.map(Arc::new),
     }
 }
 
 /// [`app`] with an explicit mailer: the binary builds one from `SMTP_URL`/`MAIL_FROM`, the reset
-/// tests point one at a local mock SMTP listener (#160).
+/// tests point one at a local mock SMTP listener (#160). OIDC stays disabled.
 pub fn app_with_mailer(pool: SqlitePool, catalog_dir: Option<PathBuf>, mailer: mail::Mailer) -> Router {
+    app_with_oidc(pool, catalog_dir, mailer, None)
+}
+
+/// [`app_with_mailer`] with Google/Discord sign-in enabled (#158). A provider whose pair is absent
+/// from `oidc` answers 404, like the catalog without `IWBTG_CATALOG_DIR`.
+pub fn app_with_oidc(
+    pool: SqlitePool,
+    catalog_dir: Option<PathBuf>,
+    mailer: mail::Mailer,
+    oidc: Option<oidc::OidcConfig>,
+) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/catalog.json", get(catalog::catalog))
@@ -75,6 +101,17 @@ pub fn app_with_mailer(pool: SqlitePool, catalog_dir: Option<PathBuf>, mailer: m
         .route("/reset", get(auth::reset_page).post(auth::reset_form))
         .route("/reset/code", get(auth::reset_code_page))
         .route("/reset/confirm", post(auth::reset_confirm_form))
+        // Browser-only Google/Discord sign-in (#158): start, callback, name, password.
+        .route("/auth/oidc/{provider}", get(auth::oidc_start))
+        .route("/auth/oidc/{provider}/callback", get(auth::oidc_callback))
+        .route(
+            "/auth/oidc/{provider}/name",
+            get(auth::oidc_name_page).post(auth::oidc_name_form),
+        )
+        .route(
+            "/auth/oidc/{provider}/password",
+            get(auth::oidc_password_page).post(auth::oidc_password_form),
+        )
         .route("/removals.json", get(removal::removals))
         // The per-route cap applies before the handler: an over-limit body never reaches the
         // decoder (#162; docs/ARCHITECTURE.md, Replays).
@@ -83,7 +120,7 @@ pub fn app_with_mailer(pool: SqlitePool, catalog_dir: Option<PathBuf>, mailer: m
             post(submissions::submit).layer(DefaultBodyLimit::max(submissions::MAX_REPLAY_BYTES)),
         )
         .route("/replays/{run_id}", get(replays::download))
-        .with_state(app_state(pool, catalog_dir, mailer))
+        .with_state(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
 }
 
 /// Liveness for healthchecks.io (docs/ARCHITECTURE.md, Logs and monitoring): unauthenticated, no IO.

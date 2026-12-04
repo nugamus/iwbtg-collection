@@ -46,6 +46,27 @@ struct Cli {
     /// Print a new TOTP secret and its otpauth URL, then exit.
     #[arg(long)]
     admin_new_secret: bool,
+
+    /// Google OAuth client id; with `GOOGLE_CLIENT_SECRET`, enables Google sign-in (#158).
+    #[arg(long, env = "GOOGLE_CLIENT_ID")]
+    google_client_id: Option<String>,
+
+    /// Google OAuth client secret. Never logged.
+    #[arg(long, env = "GOOGLE_CLIENT_SECRET")]
+    google_client_secret: Option<String>,
+
+    /// Discord OAuth client id; with `DISCORD_CLIENT_SECRET`, enables Discord sign-in (#158).
+    #[arg(long, env = "DISCORD_CLIENT_ID")]
+    discord_client_id: Option<String>,
+
+    /// Discord OAuth client secret. Never logged.
+    #[arg(long, env = "DISCORD_CLIENT_SECRET")]
+    discord_client_secret: Option<String>,
+
+    /// Public origin the OIDC callback is registered under, e.g. `https://iwbtg.example`
+    /// (env: IWBTG_PUBLIC_URL). Unset, Google/Discord sign-in is disabled.
+    #[arg(long, env = "IWBTG_PUBLIC_URL")]
+    public_url: Option<String>,
 }
 
 #[tokio::main]
@@ -60,6 +81,7 @@ async fn main() -> ExitCode {
         println!("Store it in the authenticator app and as IWBTG_ADMIN_TOTP_SECRET in server.env.");
         return ExitCode::SUCCESS;
     }
+    let oidc = oidc_config(&cli);
     match serve(
         cli.bind,
         &cli.db,
@@ -68,6 +90,7 @@ async fn main() -> ExitCode {
         cli.admin_bind,
         cli.admin_accounts,
         cli.admin_totp_secret,
+        oidc,
     )
     .await
     {
@@ -80,6 +103,51 @@ async fn main() -> ExitCode {
     }
 }
 
+/// Google/Discord sign-in is enabled only when the redirect origin and both halves of a provider's
+/// pair are present; anything incomplete is ignored, like SMTP and the catalog (#158). A missing
+/// `IWBTG_PUBLIC_URL` disables both, because the callback cannot be built without it.
+fn oidc_config(cli: &Cli) -> Option<iwbtg_server::oidc::OidcConfig> {
+    use iwbtg_server::oidc::{OidcConfig, Provider, ProviderConfig};
+
+    let Some(public_url) = cli.public_url.clone() else {
+        if cli.google_client_id.is_some() || cli.discord_client_id.is_some() {
+            tracing::warn!("IWBTG_PUBLIC_URL is unset; Google/Discord sign-in is disabled");
+        }
+        return None;
+    };
+    let provider =
+        |name: &str, id: &Option<String>, secret: &Option<String>, which: Provider| match (id, secret) {
+            (Some(client_id), Some(client_secret)) => Some(ProviderConfig {
+                client_id: client_id.clone(),
+                client_secret: client_secret.clone(),
+                base_url: which.default_base().to_owned(),
+            }),
+            (None, None) => None,
+            _ => {
+                tracing::warn!("{name} sign-in needs both the client id and secret; disabled");
+                None
+            }
+        };
+    let google = provider(
+        "Google",
+        &cli.google_client_id,
+        &cli.google_client_secret,
+        Provider::Google,
+    );
+    let discord = provider(
+        "Discord",
+        &cli.discord_client_id,
+        &cli.discord_client_secret,
+        Provider::Discord,
+    );
+    Some(OidcConfig {
+        public_url,
+        google,
+        discord,
+    })
+}
+
+#[allow(clippy::too_many_arguments)]
 async fn serve(
     bind: SocketAddr,
     db: &std::path::Path,
@@ -88,6 +156,7 @@ async fn serve(
     admin_bind: Option<SocketAddr>,
     admin_accounts: Option<String>,
     admin_totp_secret: Option<String>,
+    oidc: Option<iwbtg_server::oidc::OidcConfig>,
 ) -> Result<(), Box<dyn std::error::Error>> {
     // A failed open or migration is fatal: never serve on a half-ready database.
     let pool = iwbtg_server::db::connect(db).await?;
@@ -113,6 +182,15 @@ async fn serve(
         tracing::info!("email delivery enabled");
     } else {
         tracing::info!("email delivery disabled (SMTP_URL/MAIL_FROM unset)");
+    }
+    // Only whether each provider is on; the ids and secrets never reach the log (#158).
+    match &oidc {
+        Some(oidc) => tracing::info!(
+            google = oidc.google.is_some(),
+            discord = oidc.discord.is_some(),
+            "OIDC sign-in configured"
+        ),
+        None => tracing::info!("OIDC sign-in disabled"),
     }
     // The admin listener is opt-in and needs its own credentials. A misconfiguration is fatal:
     // running without the review queue when it was asked for must be visible, never silent.
@@ -144,7 +222,7 @@ async fn serve(
     tracing::info!(%addr, "listening");
     // Connect info gives the rate limiter a peer address when CF-Connecting-IP is absent
     // (local development); behind cloudflared the header is always the key (#161).
-    let app = iwbtg_server::app_with_mailer(pool.clone(), catalog_dir, mailer);
+    let app = iwbtg_server::app_with_oidc(pool.clone(), catalog_dir, mailer, oidc);
     let public = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>());
     match admin {
         Some((admin_bind, config)) => {

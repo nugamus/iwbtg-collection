@@ -105,6 +105,12 @@ pub async fn connect(path: &Path) -> Result<SqlitePool, DbError> {
             path: path.to_path_buf(),
             source,
         })?;
+    crate::oidc::purge_expired(&pool)
+        .await
+        .map_err(|source| DbError::Open {
+            path: path.to_path_buf(),
+            source,
+        })?;
 
     // Log the count, not just "ok": it is how the operator sees a new migration land on deploy.
     let applied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM _sqlx_migrations WHERE success")

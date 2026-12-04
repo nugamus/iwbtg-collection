@@ -29,6 +29,9 @@ mod healthchecks;
 #[path = "auth.rs"]
 mod auth;
 
+#[path = "oidc.rs"]
+mod oidc;
+
 #[path = "admin.rs"]
 mod admin;
 

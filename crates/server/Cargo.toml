@@ -60,11 +60,17 @@ serde_json = { workspace = true }
 # JSON logs to stdout (docs/ARCHITECTURE.md, Logs and monitoring).
 tracing = "0.1.41"
 tracing-subscriber = { version = "0.3.23", features = ["json"] }
-# healthchecks.io pings (docs/ARCHITECTURE.md, Logs and monitoring): blocking and much smaller than an
-# async client. `native-tls-no-default` uses the OS trust store; the rustls feature would pull
-# webpki-roots, whose CDLA-Permissive-2.0 data licence deny.toml does not allow. The agent sets
-# TlsProvider::NativeTls + RootCerts::PlatformVerifier explicitly (src/health.rs).
+# healthchecks.io pings and the Google/Discord token exchange (docs/ARCHITECTURE.md, Logs and
+# monitoring, Accounts and sign-in): blocking and much smaller than an async client.
+# `native-tls-no-default` uses the OS trust store; the rustls feature would pull webpki-roots,
+# whose CDLA-Permissive-2.0 data licence deny.toml does not allow. The agents set
+# TlsProvider::NativeTls + RootCerts::PlatformVerifier explicitly (src/health.rs, src/oidc.rs).
 ureq = { version = "3.5", default-features = false, features = ["native-tls-no-default"] }
+# RS256 ID-token signature verification for Google/Discord sign-in (#158). Its `ring` backend is
+# already in the lock file (ISC, allowed).
+jsonwebtoken = "9.3"
+# The PKCE S256 challenge is base64url(SHA-256(verifier)) (#158).
+base64 = "0.22"
 
 [dev-dependencies]
 # `ServiceExt::oneshot`: the tests drive the router in-process, no port to pick.
@@ -73,6 +79,8 @@ tower = { version = "0.5", features = ["util"] }
 serde_json = { workspace = true }
 # Auth tests submit the HTML forms as `application/x-www-form-urlencoded`.
 serde_urlencoded = "0.7"
+# Generate the stub OIDC provider's RSA key and sign test ID tokens (#158).
+rsa = "0.9"
 
 [[test]]
 name = "it"

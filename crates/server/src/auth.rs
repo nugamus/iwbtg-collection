@@ -15,6 +15,9 @@
 //! - `GET /reset`, `GET /reset/code`: the reset request and code forms (#1545)
 //! - `POST /reset`, `POST /reset/confirm`: form-encoded, the same reset code as the JSON paths
 //!
+//! Google and Discord sign in on the website only (#158): `GET /auth/oidc/{provider}` and its
+//! `callback`, `name` and `password` routes; the protocol lives in [`crate::oidc`].
+//!
 //! Passwords are Argon2id at the documented OWASP parameters (m=19456 KiB, t=2, p=1) and only the
 //! PHC string is stored. Hashing runs on a blocking worker: it is deliberately expensive, and the
 //! async runtime must keep serving the other requests meanwhile.
@@ -53,7 +56,7 @@ use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, Salt
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::Form;
 use axum::Json;
-use axum::extract::{FromRequestParts, State};
+use axum::extract::{FromRequestParts, Path, Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -64,6 +67,7 @@ use sqlx::SqlitePool;
 use tokio::sync::{Semaphore, SemaphorePermit};
 
 use crate::AppState;
+use crate::oidc::{self, Provider};
 use crate::rate_limit::ClientIp;
 
 /// The documented OWASP parameters (docs/ARCHITECTURE.md, Accounts and sign-in).
@@ -101,6 +105,18 @@ const LOGIN_WINDOW: Duration = Duration::from_secs(5 * 60);
 /// Registrations per client address: one address creating many accounts is the abuse case.
 const REGISTER_LIMIT: u32 = 5;
 const REGISTER_WINDOW: Duration = Duration::from_secs(60 * 60);
+
+/// Each Google/Discord step (start, callback, name, password) per client address (#158).
+const OIDC_LIMIT: u32 = 10;
+const OIDC_WINDOW: Duration = Duration::from_secs(5 * 60);
+
+/// The one-time cookie carrying an unsaved provider sign-in to the name form. `__Host-` requires
+/// `Secure`, `Path=/` and no `Domain`, like the session cookie.
+const OIDC_PENDING_COOKIE: &str = "__Host-iwbtg_oidc";
+const OIDC_PENDING_MAX_AGE_SECONDS: u64 = 10 * 60;
+
+/// One message for every provider failure in the callback, so the page never says which.
+const OIDC_FAILED: &str = "sign-in could not be completed; please try again";
 
 /// Password-reset requests per client address and per submitted address (#160).
 const RESET_REQUEST_LIMIT: u32 = 5;
@@ -227,6 +243,8 @@ pub(crate) enum AuthError {
     BadReplay,
     /// No valid session cookie or bearer token (#162).
     SessionRequired,
+    /// No such route: an unknown or disabled OIDC provider (#158).
+    NotFound,
     Internal,
 }
 
@@ -239,6 +257,7 @@ impl AuthError {
             Self::Busy | Self::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             Self::BadReplay => StatusCode::BAD_REQUEST,
             Self::SessionRequired => StatusCode::UNAUTHORIZED,
+            Self::NotFound => StatusCode::NOT_FOUND,
             Self::Internal => StatusCode::INTERNAL_SERVER_ERROR,
         }
     }
@@ -252,6 +271,7 @@ impl AuthError {
             Self::RateLimited(_) => "too many requests; retry shortly",
             Self::BadReplay => "the replay is not valid",
             Self::SessionRequired => "sign in required",
+            Self::NotFound => "not found",
             Self::Internal => "the account could not be processed",
         }
     }
@@ -1357,6 +1377,491 @@ fn bearer_token(headers: &HeaderMap) -> Option<String> {
     let (scheme, token) = value.split_once(' ')?;
     let token = token.trim();
     (scheme.eq_ignore_ascii_case("bearer") && !token.is_empty()).then(|| token.to_owned())
+}
+
+// --- Google and Discord sign-in (#158; docs/ARCHITECTURE.md, Accounts and sign-in) ---
+//
+// Browser only. `GET /auth/oidc/{provider}` stores the state/nonce/PKCE verifier and redirects to
+// the provider; the callback exchanges the code, verifies the ID token, and either signs in an
+// existing identity or parks a new one behind a one-time cookie for the name form. A new account
+// then gets a session, and the password form lets the player add a client password or skip it.
+// The native client never sees this flow: it uses the password or the device code (#55).
+
+/// Parses the provider path segment and returns its config, or 404 when it is unknown or off.
+fn oidc_provider<'a>(
+    state: &'a AppState,
+    name: &str,
+) -> Result<(Provider, &'a oidc::ProviderConfig), AuthError> {
+    let provider = Provider::from_path(name).ok_or(AuthError::NotFound)?;
+    let config = state
+        .oidc
+        .as_ref()
+        .and_then(|config| config.provider(provider))
+        .ok_or(AuthError::NotFound)?;
+    Ok((provider, config))
+}
+
+/// Counts one OIDC step against the client address.
+fn limit_oidc(state: &AppState, step: &str, ip: &str) -> Result<(), AuthError> {
+    state
+        .limiter
+        .check(&format!("oidc-{step}-ip:{ip}"), OIDC_LIMIT, OIDC_WINDOW)
+        .map_err(AuthError::RateLimited)
+}
+
+/// A 302/303 with a `Location` header and no body.
+fn redirect_to(status: StatusCode, location: String) -> Response {
+    let mut response = status.into_response();
+    response.headers_mut().insert(
+        header::LOCATION,
+        HeaderValue::from_str(&location).expect("an ASCII location"),
+    );
+    response
+}
+
+fn oidc_pending_cookie(token: &str) -> String {
+    format!(
+        "{OIDC_PENDING_COOKIE}={token}; Path=/; HttpOnly; Secure; SameSite=Lax; \
+         Max-Age={OIDC_PENDING_MAX_AGE_SECONDS}"
+    )
+}
+
+/// The provider call failed: the callback answers one generic 400 and logs the reason privately.
+fn provider_failure(error: String) -> AuthError {
+    tracing::debug!(%error, "OIDC sign-in refused");
+    AuthError::BadRequest(OIDC_FAILED)
+}
+
+/// `GET /auth/oidc/{provider}`: discovery, then a redirect carrying `state`, `nonce` and the S256
+/// PKCE challenge. The state row lives for ten minutes.
+pub(crate) async fn oidc_start(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Path(provider_name): Path<String>,
+) -> Result<Response, AuthError> {
+    limit_oidc(&state, "start", &ip)?;
+    let (provider, config) = oidc_provider(&state, &provider_name)?;
+    let discovery = oidc::discover(config).await.map_err(|error| {
+        tracing::warn!(%error, "OIDC discovery failed");
+        AuthError::Internal
+    })?;
+
+    let state_token = random_hex(32);
+    let nonce = random_hex(32);
+    let verifier = random_hex(32);
+    let challenge = oidc::code_challenge(&verifier);
+    let state_hash = Sha256::digest(state_token.as_bytes()).to_vec();
+    sqlx::query(
+        "INSERT INTO oidc_states (state_hash, provider, nonce, code_verifier, expires_at)
+         VALUES (?1, ?2, ?3, ?4, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes'))",
+    )
+    .bind(state_hash)
+    .bind(provider.id())
+    .bind(&nonce)
+    .bind(&verifier)
+    .execute(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "insert OIDC state"))?;
+
+    let public = state.oidc.as_ref().expect("the provider was looked up");
+    let url = oidc::authorize_url(
+        &discovery.authorization_endpoint,
+        &config.client_id,
+        &public.redirect_uri(provider),
+        provider.scopes(),
+        &state_token,
+        &nonce,
+        &challenge,
+    );
+    Ok(redirect_to(StatusCode::FOUND, url))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OidcCallbackQuery {
+    code: Option<String>,
+    state: Option<String>,
+}
+
+/// `GET /auth/oidc/{provider}/callback`: consumes the state, exchanges the code, verifies the ID
+/// token, then signs in an existing identity or starts the name page for a new one.
+pub(crate) async fn oidc_callback(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Path(provider_name): Path<String>,
+    Query(query): Query<OidcCallbackQuery>,
+) -> Result<Response, AuthError> {
+    limit_oidc(&state, "callback", &ip)?;
+    let (provider, config) = oidc_provider(&state, &provider_name)?;
+    let (Some(code), Some(state_token)) = (query.code, query.state) else {
+        return Err(AuthError::BadRequest(OIDC_FAILED));
+    };
+
+    // Delete and return in one statement: a replay finds no row before any provider call.
+    let state_hash = Sha256::digest(state_token.as_bytes()).to_vec();
+    let stored: Option<(String, String, String, i64)> = sqlx::query_as(
+        "DELETE FROM oidc_states WHERE state_hash = ?1
+         RETURNING provider, nonce, code_verifier,
+                   (expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))",
+    )
+    .bind(state_hash)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "consume OIDC state"))?;
+    let Some((stored_provider, nonce, verifier, live)) = stored else {
+        return Err(AuthError::BadRequest(OIDC_FAILED));
+    };
+    if live == 0 || stored_provider != provider.id() {
+        return Err(AuthError::BadRequest(OIDC_FAILED));
+    }
+
+    let discovery = oidc::discover(config).await.map_err(|error| {
+        tracing::warn!(%error, "OIDC discovery failed");
+        AuthError::Internal
+    })?;
+    let redirect_uri = state
+        .oidc
+        .as_ref()
+        .expect("the provider was looked up")
+        .redirect_uri(provider);
+    let id_token = oidc::exchange_code(&discovery, config, &code, &verifier, &redirect_uri)
+        .await
+        .map_err(provider_failure)?;
+    let identity = oidc::verify_id_token(&discovery, &config.client_id, &nonce, &id_token)
+        .await
+        .map_err(provider_failure)?;
+
+    // An identity already tied to an account signs straight in. A banned or deleted account is
+    // refused like an unknown password (#1586), never offered a fresh account.
+    let existing: Option<(i64, String, Option<String>, Option<String>)> = sqlx::query_as(
+        "SELECT accounts.id, accounts.username, accounts.banned_at, accounts.deleted_at
+         FROM identities
+         JOIN accounts ON accounts.id = identities.account_id
+         WHERE identities.provider = ?1 AND identities.subject = ?2",
+    )
+    .bind(provider.id())
+    .bind(&identity.subject)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "look up OIDC identity"))?;
+    if let Some((account_id, username, banned_at, deleted_at)) = existing {
+        if banned_at.is_some() || deleted_at.is_some() {
+            return Err(AuthError::Unauthorized);
+        }
+        let cookie = create_session(&state.pool, account_id).await?;
+        return Ok(html_page(
+            StatusCode::OK,
+            notice_page(&format!("Signed in as {username}.")),
+            Some(cookie),
+        ));
+    }
+
+    // New identity: park it behind a one-time cookie until the name form consumes the row.
+    let token = random_hex(32);
+    let token_hash = Sha256::digest(token.as_bytes()).to_vec();
+    // An address the provider did not verify is not attached; it would claim a mailbox.
+    let email = identity
+        .email
+        .as_deref()
+        .filter(|_| identity.email_verified)
+        .and_then(|email| normalize_email(Some(email)).ok().flatten());
+    sqlx::query(
+        "INSERT INTO oidc_pending (token_hash, provider, subject, email, email_verified, expires_at)
+         VALUES (?1, ?2, ?3, ?4, ?5, strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '+10 minutes'))",
+    )
+    .bind(token_hash)
+    .bind(provider.id())
+    .bind(&identity.subject)
+    .bind(&email)
+    .bind(i64::from(identity.email_verified))
+    .execute(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "insert OIDC pending identity"))?;
+
+    let mut response = redirect_to(
+        StatusCode::SEE_OTHER,
+        format!("/auth/oidc/{}/name", provider.id()),
+    );
+    set_cookie(&mut response, &oidc_pending_cookie(&token));
+    Ok(response)
+}
+
+/// `GET /auth/oidc/{provider}/name`: the player-name form for an unsaved identity.
+pub(crate) async fn oidc_name_page(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Path(provider_name): Path<String>,
+    headers: HeaderMap,
+) -> Result<Response, AuthError> {
+    limit_oidc(&state, "name", &ip)?;
+    let (provider, _) = oidc_provider(&state, &provider_name)?;
+    if pending_identity(&state.pool, &headers, provider).await?.is_none() {
+        return Err(AuthError::BadRequest(OIDC_FAILED));
+    }
+    let token = random_hex(32);
+    Ok(html_page(
+        StatusCode::OK,
+        render_oidc_name(None, &token),
+        Some(csrf_cookie(&token)),
+    ))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OidcNameForm {
+    username: String,
+    csrf: String,
+}
+
+/// `POST /auth/oidc/{provider}/name`: validates the name, creates the account and identity in one
+/// transaction, and starts the session that the password page uses.
+pub(crate) async fn oidc_name_form(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Path(provider_name): Path<String>,
+    headers: HeaderMap,
+    Form(form): Form<OidcNameForm>,
+) -> Response {
+    if !csrf_matches(&headers, &form.csrf) {
+        return csrf_rejection(render_oidc_name);
+    }
+    if let Err(error) = limit_oidc(&state, "name", &ip) {
+        return form_error(render_oidc_name, error);
+    }
+    let Ok((provider, _)) = oidc_provider(&state, &provider_name) else {
+        return AuthError::NotFound.into_response();
+    };
+    // Validate before touching the pending row, so an invalid name can be retyped.
+    let (username, canonical) = match validate_username(&form.username) {
+        Ok(name) => name,
+        Err(error) => return form_error(render_oidc_name, error),
+    };
+    let Some(token) = cookie_value(&headers, OIDC_PENDING_COOKIE) else {
+        return form_error(render_oidc_name, AuthError::BadRequest(OIDC_FAILED));
+    };
+    let token_hash = Sha256::digest(token.as_bytes()).to_vec();
+
+    let mut transaction = match state.pool.begin().await {
+        Ok(transaction) => transaction,
+        Err(err) => return form_error(render_oidc_name, database_error(err, "begin OIDC sign-up")),
+    };
+    let pending: Option<(String, String, Option<String>, i64)> = match sqlx::query_as(
+        "DELETE FROM oidc_pending WHERE token_hash = ?1
+         RETURNING provider, subject, email, email_verified",
+    )
+    .bind(&token_hash)
+    .fetch_optional(&mut *transaction)
+    .await
+    {
+        Ok(pending) => pending,
+        Err(err) => {
+            return form_error(render_oidc_name, database_error(err, "consume OIDC pending"));
+        }
+    };
+    let Some((stored_provider, subject, email, email_verified)) = pending else {
+        return form_error(render_oidc_name, AuthError::BadRequest(OIDC_FAILED));
+    };
+    if stored_provider != provider.id() {
+        return form_error(render_oidc_name, AuthError::BadRequest(OIDC_FAILED));
+    }
+
+    // The address is attached only when the provider verified it and no account holds it yet;
+    // the unique index would otherwise reject the insert. No automatic linking (#158).
+    let email = match (email, email_verified) {
+        (Some(email), 1) => {
+            let taken: Option<i64> = match sqlx::query_scalar("SELECT id FROM accounts WHERE email = ?1")
+                .bind(&email)
+                .fetch_optional(&mut *transaction)
+                .await
+            {
+                Ok(taken) => taken,
+                Err(err) => {
+                    return form_error(render_oidc_name, database_error(err, "check OIDC email"));
+                }
+            };
+            taken.is_none().then_some(email)
+        }
+        _ => None,
+    };
+    let email_verified = i64::from(email.is_some());
+
+    let account_id: i64 = match sqlx::query_scalar(
+        "INSERT INTO accounts (username, username_canonical, email, email_verified)
+         VALUES (?1, ?2, ?3, ?4)
+         RETURNING id",
+    )
+    .bind(&username)
+    .bind(&canonical)
+    .bind(&email)
+    .bind(email_verified)
+    .fetch_one(&mut *transaction)
+    .await
+    {
+        Ok(id) => id,
+        Err(err) => return form_error(render_oidc_name, database_error(err, "insert OIDC account")),
+    };
+    if let Err(err) =
+        sqlx::query("INSERT INTO identities (account_id, provider, subject) VALUES (?1, ?2, ?3)")
+            .bind(account_id)
+            .bind(provider.id())
+            .bind(&subject)
+            .execute(&mut *transaction)
+            .await
+    {
+        return form_error(render_oidc_name, database_error(err, "insert OIDC identity"));
+    }
+    if let Err(err) = transaction.commit().await {
+        return form_error(render_oidc_name, database_error(err, "commit OIDC sign-up"));
+    }
+
+    let cookie = match create_session(&state.pool, account_id).await {
+        Ok(cookie) => cookie,
+        Err(error) => return form_error(render_oidc_name, error),
+    };
+    let mut response = redirect_to(
+        StatusCode::SEE_OTHER,
+        format!("/auth/oidc/{}/password", provider.id()),
+    );
+    set_cookie(&mut response, &cookie);
+    response
+}
+
+/// `GET /auth/oidc/{provider}/password`: set a client password or skip.
+pub(crate) async fn oidc_password_page(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Path(provider_name): Path<String>,
+    _session: Session,
+) -> Result<Response, AuthError> {
+    limit_oidc(&state, "password", &ip)?;
+    oidc_provider(&state, &provider_name)?;
+    let token = random_hex(32);
+    Ok(html_page(
+        StatusCode::OK,
+        render_oidc_password(None, &token),
+        Some(csrf_cookie(&token)),
+    ))
+}
+
+#[derive(Deserialize)]
+pub(crate) struct OidcPasswordForm {
+    password: Option<String>,
+    action: String,
+    csrf: String,
+}
+
+/// `POST /auth/oidc/{provider}/password`: Argon2id through the registration permit, or "skip"
+/// leaving no credential, so the account signs in with the device code (#55).
+pub(crate) async fn oidc_password_form(
+    State(state): State<AppState>,
+    ClientIp(ip): ClientIp,
+    Path(provider_name): Path<String>,
+    session: Session,
+    headers: HeaderMap,
+    Form(form): Form<OidcPasswordForm>,
+) -> Response {
+    if !csrf_matches(&headers, &form.csrf) {
+        return csrf_rejection(render_oidc_password);
+    }
+    if let Err(error) = limit_oidc(&state, "password", &ip) {
+        return form_error(render_oidc_password, error);
+    }
+    if oidc_provider(&state, &provider_name).is_err() {
+        return AuthError::NotFound.into_response();
+    }
+    if form.action == "skip" {
+        return html_page(
+            StatusCode::OK,
+            notice_page("Account ready. Sign in to the client with the device code."),
+            None,
+        );
+    }
+
+    let password = form.password.unwrap_or_default();
+    if let Err(error) = validate_password(&password) {
+        return form_error(render_oidc_password, error);
+    }
+    let password_hash = match hash_permit().await {
+        Ok(_permit) => match hash_off_thread(password).await {
+            Ok(hash) => hash,
+            Err(error) => return form_error(render_oidc_password, error),
+        },
+        Err(error) => return form_error(render_oidc_password, error),
+    };
+    if let Err(err) = sqlx::query(
+        "INSERT INTO password_credentials (account_id, password_hash) VALUES (?1, ?2)
+         ON CONFLICT(account_id) DO UPDATE SET
+             password_hash = excluded.password_hash,
+             updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    )
+    .bind(session.account_id)
+    .bind(&password_hash)
+    .execute(&state.pool)
+    .await
+    {
+        return form_error(render_oidc_password, database_error(err, "save OIDC password"));
+    }
+    html_page(
+        StatusCode::OK,
+        notice_page("Password saved. Sign in to the client with your player name."),
+        None,
+    )
+}
+
+/// The pending identity named by the cookie, if it is live and belongs to this provider.
+async fn pending_identity(
+    pool: &SqlitePool,
+    headers: &HeaderMap,
+    provider: Provider,
+) -> Result<Option<(String, String, Option<String>, i64)>, AuthError> {
+    let Some(token) = cookie_value(headers, OIDC_PENDING_COOKIE) else {
+        return Ok(None);
+    };
+    let token_hash = Sha256::digest(token.as_bytes()).to_vec();
+    sqlx::query_as(
+        "SELECT provider, subject, email, email_verified FROM oidc_pending
+         WHERE token_hash = ?1 AND provider = ?2
+           AND expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')",
+    )
+    .bind(token_hash)
+    .bind(provider.id())
+    .fetch_optional(pool)
+    .await
+    .map_err(|err| database_error(err, "look up OIDC pending identity"))
+}
+
+/// The name form posts to its own URL, so one renderer serves every provider.
+fn render_oidc_name(error: Option<&str>, csrf: &str) -> String {
+    let form = format!(
+        "<form method=\"post\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+         <label for=\"username\">Player name</label>\
+         <input id=\"username\" name=\"username\" autocomplete=\"username\" required minlength=\"3\" \
+         maxlength=\"15\">\
+         <p class=\"hint\">3 to 15 characters; this is how other players see you.</p>\
+         <button type=\"submit\">Continue</button></form>"
+    );
+    page(
+        "Choose a player name",
+        &format!("<h1>Choose a player name</h1>{}{form}", error_paragraph(error)),
+    )
+}
+
+/// The password form posts to its own URL; skipping leaves no `password_credentials` row.
+fn render_oidc_password(error: Option<&str>, csrf: &str) -> String {
+    let form = format!(
+        "<form method=\"post\">\
+         <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+         <label for=\"password\">Password <span class=\"hint\">(optional)</span></label>\
+         <input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"new-password\">\
+         <p class=\"hint\">At least 15 characters. Skip it to sign in to the client with the \
+         device code instead.</p>\
+         <button type=\"submit\" name=\"action\" value=\"save\">Save password</button>\
+         <button type=\"submit\" name=\"action\" value=\"skip\" formnovalidate>Skip for now</button>\
+         </form>"
+    );
+    page(
+        "Set a client password",
+        &format!("<h1>Set a client password</h1>{}{form}", error_paragraph(error)),
+    )
 }
 
 #[cfg(test)]
