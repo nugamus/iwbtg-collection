@@ -6,6 +6,12 @@ Status: items marked **owner** are owner-fixed (product decisions of 2026-11-02,
 - **owner** Two modes: **Time Attack** (cherry `#ff3d55`; no saves, ranked) and **Classic**
   (violet `#8f7bff`; the game's own saves, starts in its `start_room`).
 - **owner** Boards rank by ticks; a tie goes to the earlier submission. Practice is never ranked.
+- **owner** Any GM8/GMS fangame that ports faithfully may be added; the owner approves each
+  addition; a creator removal request is honoured at once (2026-12-03, #83).
+- Only a Ranked game has public boards: Ranked needs the fidelity proof and the owner's
+  acceptance, Loved is a faithful port that does not suit a leaderboard, and Beta is not yet
+  proven. The criteria are in [game metadata](../format/game-metadata.md#curation-criteria)
+  (#83).
 - **owner** Ranked runs use a random RNG seed per run, as the originals do. For an online ranked
   run the server issues that seed: signed, single-use, bound to the account, the map and the time.
   An offline run keeps a local seed and stays pending for review instead of ranking at once. The
