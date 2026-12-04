@@ -90,6 +90,9 @@ instance is a Bevy sprite placed from the sim; sprites are decoded from the pack
 `AssetServer`). Frames can blend between the last two ticks when `[display] interpolate` (or
 `--interpolate` for one run) is on; it is off by default because the originals draw every step, and
 it changes the picture only, never the sim. Runs are recorded as `.iwbr` replays.
+`livesplit.rs` (`--livesplit`, off by default, `--livesplit-addr`) auto-splits a run into
+LiveSplit's TCP server: the `[timing]` start sends `starttimer`, each stage and the clear send
+`split`, and a new attempt sends `reset`; a worker thread does the socket I/O.
 
 **Results heatmap.** `results/room.rs` draws one picture per room the heatmap shows: the room
 colour, background layers, tiles and its visible instances, through a camera of its own. The
