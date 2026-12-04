@@ -438,9 +438,10 @@ fn session_time(secs: u64) -> String {
     format!("{}:{:02}:{:02}", secs / 3600, secs / 60 % 60, secs % 60)
 }
 
-/// The clock and the now-playing item show only on a wide enough window; the item's cap follows
-/// the same breakpoints (`Toolbar.dc.html`).
+/// The clock shows only on a wide toolbar; the now-playing item shows only on a wide enough
+/// window, and its cap follows the mockup's breakpoints (`Toolbar.dc.html`).
 fn wide(
+    bars: Query<&ComputedNode, (With<Toolbar>, Changed<ComputedNode>)>,
     windows: Query<&Window, With<PrimaryWindow>>,
     np: Res<NowPlaying>,
     mode: Option<Res<Mode>>,
@@ -449,20 +450,23 @@ fn wide(
     mut details: Query<&mut Text, With<NowPlayingDetail>>,
     mut icons: Query<&mut ImageNode, With<NowPlayingIcon>>,
 ) {
+    for bar in &bars {
+        let w = bar.size().x * bar.inverse_scale_factor();
+        let clock = if w >= CLOCK_FROM {
+            Display::Flex
+        } else {
+            Display::None
+        };
+        for mut node in &mut clocks {
+            if node.display != clock {
+                node.display = clock;
+            }
+        }
+    }
     let Some(window) = windows.iter().next() else {
         return;
     };
     let width = window.size().x;
-    let clock = if width >= CLOCK_FROM {
-        Display::Flex
-    } else {
-        Display::None
-    };
-    for mut node in &mut clocks {
-        if node.display != clock {
-            node.display = clock;
-        }
-    }
     let show = np.0.is_some() && width >= NP_FROM;
     let display = if show { Display::Flex } else { Display::None };
     let cap = Val::Px(if width >= CLOCK_FROM { NP_WIDE } else { NP_NARROW });
