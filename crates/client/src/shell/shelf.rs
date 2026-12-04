@@ -117,6 +117,8 @@ pub struct Facts {
     pub deaths: u64,
     /// Finishes in Classic.
     pub finished: u32,
+    /// Deaths the first clears of the game's maps took, summed; `None` when unknown (#1901).
+    pub deaths_to_clear: Option<u32>,
     /// The last finish's date, seconds since 1970.
     pub finished_at: Option<u64>,
     /// When a Classic run of it last ended.
@@ -149,12 +151,14 @@ impl Facts {
             .filter(|(k, _)| k.starts_with("original/"))
             .map(|(_, b)| b.clears)
             .sum();
+        let deaths_to_clear = book.game_deaths_to_clear(game);
         if !any_modes {
             // A book from before #1619: its totals are every mode together.
             return Facts {
                 seconds: maps().map(|m| m.play_seconds).sum(),
                 deaths: maps().map(|m| m.deaths).sum(),
                 finished: classic_clears,
+                deaths_to_clear,
                 all_modes: maps().next().is_some(),
                 has_save,
                 rooms_seen,
@@ -165,6 +169,7 @@ impl Facts {
             seconds: g.play_seconds,
             deaths: g.deaths,
             finished: g.finishes.max(classic_clears),
+            deaths_to_clear,
             finished_at: g.finished_at,
             last_played: g.last_played,
             last_session: g.last_session,
@@ -516,6 +521,7 @@ fn hero_block() -> impl Bundle {
                     [
                         crate::locale::text("shelf_time_played"),
                         crate::locale::text("shelf_deaths"),
+                        crate::locale::text("hero_deaths_to_clear"),
                         crate::locale::text("shelf_status_finished"),
                         crate::locale::text("shelf_furthest"),
                         crate::locale::text("shelf_last_session"),
@@ -532,7 +538,7 @@ fn hero_block() -> impl Bundle {
 fn stat_column((i, key): (usize, &'static str)) -> impl Bundle {
     (
         Node {
-            width: Val::Px((860.0 - 4.0 * 18.0) / 5.0),
+            width: Val::Px((860.0 - 5.0 * 18.0) / 6.0),
             flex_direction: FlexDirection::Column,
             row_gap: Val::Px(4.0),
             ..default()
@@ -1316,10 +1322,10 @@ fn progress_line(f: &Facts, sections: bool) -> String {
     }
 }
 
-/// The five numbers on the left (m5 A4): time played, deaths, finished, furthest, last session.
-/// A save with no Classic stats yet shows dashes for the numbers it has none of, beside the
-/// `No stats yet` status (#1743).
-fn hero_stats(f: &Facts, now: u64) -> [(String, String); 5] {
+/// The six numbers on the left (m5 A4): time played, deaths, first-clear deaths, finished,
+/// furthest, last session. A save with no Classic stats yet shows dashes for the numbers it has
+/// none of, beside the `No stats yet` status (#1743).
+fn hero_stats(f: &Facts, now: u64) -> [(String, String); 6] {
     let no_stats = !f.played() && f.has_save;
     let finished = if f.finished == 0 {
         (crate::locale::text("shelf_not_yet").to_owned(), String::new())
@@ -1353,9 +1359,13 @@ fn hero_stats(f: &Facts, now: u64) -> [(String, String); 5] {
     } else {
         (clock(f.seconds), crate::card::grouped(f.deaths))
     };
+    let to_clear = f
+        .deaths_to_clear
+        .map_or_else(|| "—".to_owned(), |d| crate::card::grouped(u64::from(d)));
     [
         (time, f.scope().to_owned()),
         (deaths, f.scope().to_owned()),
+        (to_clear, String::new()),
         finished,
         furthest,
         session,
@@ -1548,6 +1558,39 @@ mod tests {
         assert_eq!(Facts::of(&book, "other", false).status(), "Not started");
         assert_eq!(times(1), "Once");
         assert_eq!(clock(3725.0), "1:02:05");
+    }
+
+    /// #1901: the shelf shows the deaths the game's first clears took, summed over its maps;
+    /// a book from before the field reads unknown.
+    #[test]
+    fn facts_sum_the_first_clear_deaths() {
+        let mut book = Book::default();
+        for (id, deaths) in [("a", 10u32), ("b", 32)] {
+            book.maps.insert(
+                format!("g/{id}"),
+                MapStats {
+                    game: "g".into(),
+                    clears: 1,
+                    deaths_to_clear: Some(deaths),
+                    ..MapStats::default()
+                },
+            );
+        }
+        let f = Facts::of(&book, "g", false);
+        assert_eq!(f.deaths_to_clear, Some(42));
+        assert_eq!(hero_stats(&f, 0)[2].0, "42");
+
+        let mut old = Book::default();
+        old.maps.insert(
+            "g/main".into(),
+            MapStats {
+                game: "g".into(),
+                clears: 1,
+                ..MapStats::default()
+            },
+        );
+        assert_eq!(Facts::of(&old, "g", false).deaths_to_clear, None);
+        assert_eq!(hero_stats(&Facts::of(&old, "g", false), 0)[2].0, "—");
     }
 
     /// #1743: the stats book stays the shelf's progress source (a save's own numbers do not

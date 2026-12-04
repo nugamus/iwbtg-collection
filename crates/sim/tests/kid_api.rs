@@ -178,10 +178,16 @@ fn bow_snapshot_copies_position_and_image() {
         i.m.set_y(r(-3.0)).unwrap();
         i.img.set_xscale(r(-1.0)).unwrap();
         i.img.set_alpha(r(0.3)).unwrap();
-        let s = api::bow_snapshot(ctx.w, k);
+        let s = api::bow_snapshot(ctx.w, Some(k));
         assert_eq!(
             (s.x, s.y, s.xscale, s.yscale, s.alpha),
             (r(12.5), r(-3.0), r(-1.0), r(1.0), r(0.3))
+        );
+        // No kid: the originals read the fields as 0.
+        let s = api::bow_snapshot(ctx.w, None);
+        assert_eq!(
+            (s.x, s.y, s.xscale, s.yscale, s.alpha),
+            (r(0.0), r(0.0), r(0.0), r(0.0), r(0.0))
         );
     });
 }

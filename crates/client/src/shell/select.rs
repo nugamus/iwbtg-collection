@@ -121,10 +121,10 @@ impl Plugin for SelectPlugin {
                         commands.insert_resource(crate::mods::RunMods(ModSet::NONE));
                     }
                     if speed.is_none() {
-                        commands.insert_resource(crate::practice::SlowSpeed(crate::practice::SLOW_SPEEDS[0]));
+                        commands.insert_resource(crate::practice::SlowSpeed(crate::practice::SLOW_DEFAULT));
                     }
                     let mods = mods.map_or(ModSet::NONE, |m| m.0);
-                    let speed = speed.map_or(crate::practice::SLOW_SPEEDS[0], |s| s.0);
+                    let speed = speed.map_or(crate::practice::SLOW_DEFAULT, |s| s.0);
                     sheet.open = false;
                     practice_sheet.open = false;
                     practice_pick.start = None;
@@ -188,7 +188,13 @@ impl Plugin for SelectPlugin {
                             mode.as_deref().copied().unwrap_or_default()
                         )],
                     ));
-                    footer::spawn(&mut commands, camera, mods, footer::player(stats.as_deref(), classic), classic);
+                    footer::spawn(
+                        &mut commands,
+                        camera,
+                        mods,
+                        footer::player(stats.as_deref(), classic),
+                        classic,
+                    );
                     mod_sheet::spawn(
                         &mut commands,
                         camera,
@@ -215,7 +221,9 @@ impl Plugin for SelectPlugin {
             .add_observer(collections::member)
             .add_observer(collections::create)
             .add_observer(mod_sheet::on_activate)
-            .add_observer(mod_sheet::on_option)
+            .add_observer(mod_sheet::on_slow_press)
+            .add_observer(mod_sheet::on_slow_click)
+            .init_resource::<mod_sheet::SlowDrag>()
             .add_observer(mod_sheet::on_ghost)
             .add_systems(
                 Update,
@@ -233,7 +241,12 @@ impl Plugin for SelectPlugin {
                         mod_sheet::follow,
                         mod_sheet::auto_retry,
                         records,
-                        (list::looks, list::hover, list::arc.after(crate::ui::motion::Motion)).chain(),
+                        (
+                            list::looks,
+                            list::hover,
+                            list::arc.after(crate::ui::motion::Motion),
+                        )
+                            .chain(),
                         list::arrange,
                         list::settle,
                         list::dim,
@@ -252,6 +265,7 @@ impl Plugin for SelectPlugin {
                         practice::chips,
                         practice::keys,
                         practice::preview,
+                        (mod_sheet::slow_drag, mod_sheet::slow_looks).chain(),
                         scale,
                     )
                         .chain(),
@@ -339,10 +353,10 @@ fn enter(
     };
     // The left side (#148): the title wedge, the stats and the stage strip, then the Details
     // and Ranking tabs (#151); Details holds the folder and the collections until #498.
-    hero::spawn(commands, camera);
+    let side = hero::spawn(commands, camera);
     ranking::spawn(
         commands,
-        camera,
+        side,
         (
             Node {
                 flex_direction: FlexDirection::Column,
@@ -557,7 +571,13 @@ fn on_click(
             && let Some(info) = lib.games.get(game.0)
         {
             // Classic has no map rows: a click on the picked game plays it.
-            play(&mut commands, info.path.clone(), map_id(info, 0), PlayMode::Original, None);
+            play(
+                &mut commands,
+                info.path.clone(),
+                map_id(info, 0),
+                PlayMode::Original,
+                None,
+            );
         }
     } else if let Ok(map) = maps.get(click.entity) {
         let picked = Selection {

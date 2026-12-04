@@ -44,6 +44,18 @@ allow.overlap = [
 ]
 
 [[scenes]]
+id = "select.ranked"
+state = { start = "select", library = true, select = "time_attack", ranked_sample = true }
+covers = [
+    "crates/client/src/shell/select/hero.rs",
+    "crates/client/src/shell/select/ranking.rs",
+]
+test = "testkit::scenes::select_ranked"
+allow.overlap = [
+    ["TextInput", "Search ", "the placeholder sits under the empty editable line"],
+]
+
+[[scenes]]
 id = "settings.overlay"
 state = { start = "menu", library = true, settings = "" }
 covers = [

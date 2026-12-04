@@ -107,10 +107,7 @@ pub fn find_entry(zip: &[u8], suffix: &str) -> Option<ZipEntry> {
 /// `zipfile.ZIP_DEFLATED` writes.
 pub fn extract(zip: &[u8], entry: &ZipEntry) -> Result<Vec<u8>, String> {
     if entry.size > MAX_EXE {
-        return Err(format!(
-            "{} is larger than the client installs",
-            entry.name
-        ));
+        return Err(format!("{} is larger than the client installs", entry.name));
     }
     if le32(zip, entry.header) != Some(LOCAL) {
         return Err(format!("{}: not a zip entry", entry.name));
@@ -140,8 +137,7 @@ pub fn extract(zip: &[u8], entry: &ZipEntry) -> Result<Vec<u8>, String> {
 
 /// Writes the exe out of `zip` to `dir/iwbtg-client.exe`, the file the update will install.
 pub fn stage_exe(zip: &[u8], dir: &Path) -> Result<PathBuf, String> {
-    let entry = find_entry(zip, "iwbtg-client.exe")
-        .ok_or("the update zip has no iwbtg-client.exe")?;
+    let entry = find_entry(zip, "iwbtg-client.exe").ok_or("the update zip has no iwbtg-client.exe")?;
     let bytes = extract(zip, &entry)?;
     fs::create_dir_all(dir).map_err(|e| format!("the update folder could not be made: {e}"))?;
     let exe = dir.join("iwbtg-client.exe");
@@ -163,8 +159,7 @@ pub fn swap(staged: &Path, current: &Path) -> Result<PathBuf, String> {
     if old.exists() {
         fs::remove_file(&old).map_err(|e| format!("the previous update could not be cleared: {e}"))?;
     }
-    fs::rename(current, &old)
-        .map_err(|e| format!("the running client could not be moved aside: {e}"))?;
+    fs::rename(current, &old).map_err(|e| format!("the running client could not be moved aside: {e}"))?;
     match fs::copy(staged, current) {
         Ok(_) => Ok(old),
         Err(e) => {
@@ -177,8 +172,8 @@ pub fn swap(staged: &Path, current: &Path) -> Result<PathBuf, String> {
 /// Installs the staged exe over the running one and starts it again. The caller exits at once
 /// after this returns `Ok`: two clients must never run from the same settings file.
 pub fn install_and_restart(staged: &Path) -> Result<(), String> {
-    let current = std::env::current_exe()
-        .map_err(|e| format!("the running client's path is unknown: {e}"))?;
+    let current =
+        std::env::current_exe().map_err(|e| format!("the running client's path is unknown: {e}"))?;
     let old = swap(staged, &current)?;
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     if let Err(e) = Command::new(&current).args(args).spawn() {
@@ -308,7 +303,10 @@ mod tests {
     #[test]
     fn the_manifest_takes_the_hash_and_ignores_the_name() {
         let hash = "a".repeat(64);
-        assert_eq!(expected_digest(&format!("{hash}  client.zip\n")), Some(hash.clone()));
+        assert_eq!(
+            expected_digest(&format!("{hash}  client.zip\n")),
+            Some(hash.clone())
+        );
         assert_eq!(expected_digest(&hash), Some(hash));
         assert_eq!(expected_digest("not a hash\n"), None);
         assert_eq!(expected_digest(""), None);

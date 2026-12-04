@@ -220,8 +220,7 @@ fn run_walker() -> (f64, f64, [u8; 32]) {
 
 #[test]
 fn a_draw_is_output_only_and_never_state() {
-    let drawing =
-        "fn draw(d) { d.text(\"HI\", #{ x: 10.0, y: 20.0, size: 24.0, colour: \"#ff0000\", alpha: 0.5 }); }";
+    let drawing = "fn draw(d) { d.text(\"HI\", #{ x: 10.0, y: 20.0, size: 24.0, colour: \"#ff0000\", alpha: 0.5, align: \"center\" }); }";
     let quiet = "fn step() { }";
     let mut a = fx(drawing, true);
     let mut b = fx(quiet, true);
@@ -243,6 +242,11 @@ fn a_draw_is_output_only_and_never_state() {
     assert_eq!(t.text, "HI");
     assert_eq!((t.x.get(), t.y.get(), t.size.get()), (10.0, 20.0, 24.0));
     assert_eq!((t.colour, t.alpha.get()), (0xff_0000, 0.5));
+    assert_eq!(
+        t.align,
+        iwbtg_sim::draw::TextAlign::Centre,
+        "the map's `align` is kept for the client; absent means left"
+    );
     assert_eq!(
         state_hash(&a.w),
         state_hash(&b.w),
@@ -348,6 +352,10 @@ fn a_draw_with_a_bad_map_is_an_error() {
         (
             "fn draw(d) { d.text(\"a\", #{ x: 0.0, y: 0.0, size: 0.0 }); }",
             "`size`",
+        ),
+        (
+            "fn draw(d) { d.text(\"a\", #{ x: 0.0, y: 0.0, align: \"middle\" }); }",
+            "`align`",
         ),
         (
             "fn draw(d) { d.sprite(\"nope\", #{ x: 0.0, y: 0.0 }); }",

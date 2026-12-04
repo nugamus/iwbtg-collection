@@ -41,6 +41,8 @@ pub(super) enum Control {
     Collections,
     Cleared,
     Uncleared,
+    /// Cleared in Time Attack (#1901).
+    Ranked,
 }
 
 /// The holder of a dropdown control and, while open, its menu.
@@ -95,7 +97,7 @@ fn value(control: Control, f: &Filters) -> String {
             || crate::locale::text("filter_collections").to_owned(),
             |p| format!("{} ▾", p.label()),
         ),
-        Control::Cleared | Control::Uncleared => String::new(),
+        Control::Cleared | Control::Uncleared | Control::Ranked => String::new(),
     }
 }
 
@@ -178,6 +180,10 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, f: &
                             f.clears == Clears::Uncleared
                         ),
                         Control::Uncleared
+                    ),
+                    (
+                        chip(crate::locale::text("filter_ranked"), f.clears == Clears::Ranked),
+                        Control::Ranked
                     ),
                     // Status and Year: #805.
                     control_off(
@@ -274,7 +280,7 @@ fn options(
             }
             out
         }
-        Control::Cleared | Control::Uncleared => Vec::new(),
+        Control::Cleared | Control::Uncleared | Control::Ranked => Vec::new(),
     }
 }
 
@@ -313,6 +319,7 @@ pub(super) fn on_activate(
         match control {
             Control::Cleared => f.clears = f.clears.toggle(Clears::Cleared),
             Control::Uncleared => f.clears = f.clears.toggle(Clears::Uncleared),
+            Control::Ranked => f.clears = f.clears.toggle(Clears::Ranked),
             _ => {
                 let open = dropdowns
                     .get(parent.parent())
@@ -449,6 +456,7 @@ pub(super) fn labels(
         match (control, chip) {
             (Control::Cleared, Some(mut chip)) => chip.on = f.clears == Clears::Cleared,
             (Control::Uncleared, Some(mut chip)) => chip.on = f.clears == Clears::Uncleared,
+            (Control::Ranked, Some(mut chip)) => chip.on = f.clears == Clears::Ranked,
             _ => {
                 let want = value(control, &f);
                 for part in children.iter_descendants(entity) {

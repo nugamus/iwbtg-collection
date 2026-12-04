@@ -74,14 +74,11 @@ fn a_named_save_object_keys_on_its_name() {
     });
     assert_eq!(w.get(id).unwrap().point.as_deref(), Some("name:checkpoint_a"));
 
-    w.save = Some(slot(room, None));
+    w.set_save(Some(slot(room, None))).expect("slot");
     with_ctx(&def, &mut w, |c| set_point(c, id));
-    assert_eq!(
-        w.save.as_ref().unwrap().point.as_deref(),
-        Some("name:checkpoint_a")
-    );
+    assert_eq!(w.save().unwrap().point.as_deref(), Some("name:checkpoint_a"));
 
-    let checkpoint = Checkpoint::from_slot(&def, w.save.as_ref().unwrap()).unwrap();
+    let checkpoint = Checkpoint::from_slot(&def, w.save().unwrap()).unwrap();
     assert_eq!(checkpoint.point.as_deref(), Some("name:checkpoint_a"));
     let bytes = checkpoint.encode().unwrap();
     assert_eq!(Checkpoint::decode(&bytes).unwrap(), checkpoint);
@@ -163,10 +160,10 @@ fn no_point_is_never_a_fallback() {
             .unwrap()
     });
     assert!(w.get(id).unwrap().point.is_none());
-    w.save = Some(slot(room, None));
+    w.set_save(Some(slot(room, None))).expect("slot");
     with_ctx(&def, &mut w, |c| set_point(c, id));
-    assert!(w.save.as_ref().unwrap().point.is_none());
-    let checkpoint = Checkpoint::from_slot(&def, w.save.as_ref().unwrap()).unwrap();
+    assert!(w.save().unwrap().point.is_none());
+    let checkpoint = Checkpoint::from_slot(&def, w.save().unwrap()).unwrap();
     assert!(checkpoint.point.is_none());
     assert!(
         checkpoint.to_slot(&def).is_ok(),

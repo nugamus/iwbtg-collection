@@ -5,7 +5,7 @@
 //! never ranked (`ModSet::unranked_by`, said at start by `mods::describe` and in the HUD's mod
 //! row).
 //!
-//! - Slow motion runs the fixed clock at [`SlowSpeed`] percent of the game's rate (75 or 50, a
+//! - Slow motion runs the fixed clock at [`SlowSpeed`] percent of the game's rate (50 to 95, a
 //!   client setting, not in the replay) through `view::ClockSpeed`; sounds play at the same
 //!   factor (audio.rs), so the music stays on the tick clock.
 //! - Frame advance holds the clock after the run's first tick: the sim ticks only when the
@@ -22,8 +22,17 @@ use crate::input::Collector;
 use crate::mods::RunMods;
 use crate::view::{ClockSpeed, Game, SimTick};
 
-/// The slow motion speeds the mod select offers, in percent.
-pub const SLOW_SPEEDS: [u8; 2] = [75, 50];
+/// Slow motion's speeds, in percent: 50 to 95 in steps of 5 (the mod select's slider), 75 by
+/// default.
+pub const SLOW_MIN: u8 = 50;
+pub const SLOW_MAX: u8 = 95;
+pub const SLOW_STEP: u8 = 5;
+pub const SLOW_DEFAULT: u8 = 75;
+
+/// Whether `p` is one of slow motion's speeds.
+pub fn is_slow_speed(p: u8) -> bool {
+    (SLOW_MIN..=SLOW_MAX).contains(&p) && p.is_multiple_of(SLOW_STEP)
+}
 
 /// A practice run (#39): started at a stage, a save or a room from game select's pickers, or one
 /// playing with Save states. Practice runs are never ranked, and their replay is not recorded:
@@ -42,7 +51,7 @@ pub const LOAD_STATE_KEY: KeyCode = KeyCode::F6;
 /// The clock assists' command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Default)]
 pub struct PracticeArgs {
-    /// Slow motion's speed in percent of the game's rate, with `--mods SL`: 75 or 50. Overrides
+    /// Slow motion's speed in percent of the game's rate, with `--mods SL`: 50 to 95, in steps of 5. Overrides
     /// the settings file's `[practice] slow_speed` (default 75) for this run and is not saved.
     #[arg(long, value_name = "PERCENT", value_parser = parse_speed)]
     pub slow_speed: Option<u8>,
@@ -54,11 +63,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = PracticeArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: PracticeArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: PracticeArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(PracticePlugin {
             slow_speed: args.slow_speed,
         });
@@ -70,8 +75,8 @@ fn parse_speed(text: &str) -> Result<u8, String> {
         .trim_end_matches('%')
         .parse::<u8>()
         .ok()
-        .filter(|p| SLOW_SPEEDS.contains(p))
-        .ok_or_else(|| format!("`{text}` is not a slow motion speed (75 or 50)"))
+        .filter(|p| is_slow_speed(*p))
+        .ok_or_else(|| format!("`{text}` is not a slow motion speed (50 to 95, in steps of 5)"))
 }
 
 /// Slow motion's speed in percent (`--slow-speed`, else `[practice] slow_speed`; the mod select
@@ -204,8 +209,7 @@ fn save_state_keys(
     practice: Option<Res<Practice>>,
     mods: Option<Res<RunMods>>,
 ) {
-    let on = practice.is_some_and(|p| p.0)
-        || mods.is_some_and(|m| m.0.contains(Mod::SaveStates));
+    let on = practice.is_some_and(|p| p.0) || mods.is_some_and(|m| m.0.contains(Mod::SaveStates));
     if !on {
         return;
     }
@@ -229,7 +233,7 @@ fn save_state_keys(
 /// When a run opens: the clock speed of its mods, and the terminal line on how to play them.
 fn start(world: &mut World) {
     let mods = RunMods::of(world);
-    let slow = world.get_resource::<SlowSpeed>().map_or(SLOW_SPEEDS[0], |s| s.0);
+    let slow = world.get_resource::<SlowSpeed>().map_or(SLOW_DEFAULT, |s| s.0);
     if let Some(line) = describe(mods, slow) {
         eprintln!("{line}");
     }
@@ -317,7 +321,10 @@ mod tests {
     fn slow_motion_is_75_or_50_percent() {
         assert_eq!(parse_speed("75"), Ok(75));
         assert_eq!(parse_speed("50%"), Ok(50));
+        assert_eq!(parse_speed("85"), Ok(85), "any step of 5 from 50 to 95");
         assert!(parse_speed("25").is_err());
+        assert!(parse_speed("62").is_err(), "off a step");
+        assert!(parse_speed("100").is_err());
         assert!(parse_speed("fast").is_err());
         let sl = ModSet::parse("SL").unwrap();
         assert_eq!(clock_speed(sl, 50), ClockSpeed(0.5));

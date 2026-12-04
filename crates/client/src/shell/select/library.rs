@@ -144,13 +144,22 @@ impl GameInfo {
     }
 }
 
-/// Your records on one game: the PB per map (ranked board with the mods set now) and whether any
-/// map was cleared.
+/// Your records on one game: the PB per map (ranked board with the mods set now), the clears of
+/// every mode and of Time Attack alone, and the deaths the first clears took (#1901).
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Records {
     /// By map, in the game's map order; `None`: no PB.
     pub pbs: Vec<Option<String>>,
+    /// A clear in any mode.
     pub cleared: bool,
+    /// A clear in Time Attack (ranked).
+    pub ranked_cleared: bool,
+    /// Clears in every mode together.
+    pub clears: u32,
+    /// Clears in Time Attack.
+    pub ranked_clears: u32,
+    /// The first clear's deaths, summed over the game's maps; `None` when unknown (#1901).
+    pub deaths_to_clear: Option<u32>,
 }
 
 impl Records {
@@ -167,11 +176,16 @@ impl Records {
                     .map(|r| fmt_ticks(r.ticks, rate))
             })
             .collect();
-        let cleared = game
-            .maps
-            .iter()
-            .any(|m| book.map(&map_key(&game.id, &m.id)).is_some_and(|s| s.clears > 0));
-        Records { pbs, cleared }
+        let clears = book.game_clears(&game.id);
+        let ranked_clears = book.game_ranked_clears(&game.id);
+        Records {
+            pbs,
+            cleared: clears > 0,
+            ranked_cleared: ranked_clears > 0,
+            clears,
+            ranked_clears,
+            deaths_to_clear: book.game_deaths_to_clear(&game.id),
+        }
     }
 }
 
@@ -725,10 +739,11 @@ mod tests {
             Records::of(&info, &book, ModSet::NONE),
             Records {
                 pbs: vec![None; 3],
-                cleared: false
+                ..Records::default()
             }
         );
         let mut hard = MapStats {
+            game: "demo_maps".into(),
             tick_rate: 50,
             clears: 1,
             ..default()
@@ -747,7 +762,9 @@ mod tests {
         book.maps.insert(map_key("demo_maps", "hard"), hard);
         let rec = Records::of(&info, &book, ModSet::NONE);
         assert_eq!(rec.pbs, [None, Some("1:15.00".to_owned()), None]);
-        assert!(rec.cleared);
+        assert!(rec.cleared && rec.ranked_cleared);
+        assert_eq!((rec.clears, rec.ranked_clears), (1, 1));
+        assert_eq!(rec.deaths_to_clear, None, "the book predates the field");
         // Another mod combination is another board.
         let sd = ModSet::parse("SD").unwrap();
         assert_eq!(Records::of(&info, &book, sd).pbs, [None, None, None]);

@@ -34,11 +34,7 @@ pub struct Registration;
 impl crate::registration::ClientModule for Registration {
     type Args = RetryArgs;
 
-    fn add(
-        app: &mut bevy::prelude::App,
-        args: RetryArgs,
-        _startup: &crate::registration::Startup,
-    ) {
+    fn add(app: &mut bevy::prelude::App, args: RetryArgs, _startup: &crate::registration::Startup) {
         app.add_plugins(RetryPlugin(args));
     }
 }

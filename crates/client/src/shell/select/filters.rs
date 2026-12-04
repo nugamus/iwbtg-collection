@@ -80,13 +80,15 @@ impl Field {
     }
 }
 
-/// The Cleared and Uncleared chips: at most one is on.
+/// The Cleared, Uncleared and Ranked chips: at most one is on.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Clears {
     #[default]
     Any,
     Cleared,
     Uncleared,
+    /// Cleared in Time Attack, whatever the mode's boards (#1901).
+    Ranked,
 }
 
 impl Clears {
@@ -173,8 +175,9 @@ pub fn tricks(games: &[GameInfo]) -> Vec<String> {
     keys.into_iter().map(str::to_owned).collect()
 }
 
-/// Whether `game` passes the search and the filters.
-pub fn matches(game: &GameInfo, cleared: bool, f: &Filters, lists: &Collections) -> bool {
+/// Whether `game` passes the search and the filters. `cleared` and `ranked` are the game's
+/// any-mode and Time Attack clears (#1901).
+pub fn matches(game: &GameInfo, cleared: bool, ranked: bool, f: &Filters, lists: &Collections) -> bool {
     let words = f.search.to_lowercase();
     let title = game.title.to_lowercase();
     let by = game.creator.to_lowercase();
@@ -185,6 +188,7 @@ pub fn matches(game: &GameInfo, cleared: bool, f: &Filters, lists: &Collections)
         Clears::Any => true,
         Clears::Cleared => cleared,
         Clears::Uncleared => !cleared,
+        Clears::Ranked => ranked,
     };
     let made = f.creator.as_deref().is_none_or(|c| creator(game) == c);
     let trick = f.trick.as_deref().is_none_or(|key| game.allows_trick(key));
@@ -238,6 +242,7 @@ fn by(field: Field, a: (&GameInfo, bool), b: (&GameInfo, bool)) -> Ordering {
 /// ([`Field::ready`]) groups and sorts like `Game` and `Title`.
 pub fn rows(games: &[GameInfo], records: &[Records], f: &Filters, lists: &Collections) -> Vec<Row> {
     let cleared = |i: usize| records.get(i).is_some_and(|r| r.cleared);
+    let ranked = |i: usize| records.get(i).is_some_and(|r| r.ranked_cleared);
     let group = if f.group.ready(games) {
         f.group
     } else {
@@ -245,7 +250,7 @@ pub fn rows(games: &[GameInfo], records: &[Records], f: &Filters, lists: &Collec
     };
     let sort = if f.sort.ready(games) { f.sort } else { Field::Title };
     let mut shown: Vec<usize> = (0..games.len())
-        .filter(|&i| matches(&games[i], cleared(i), f, lists))
+        .filter(|&i| matches(&games[i], cleared(i), ranked(i), f, lists))
         .collect();
     let key = |i: usize| group_of(group, &games[i], cleared(i));
     shown.sort_by(|&a, &b| {
@@ -319,8 +324,9 @@ mod tests {
         cleared
             .iter()
             .map(|&c| Records {
-                pbs: Vec::new(),
                 cleared: c,
+                clears: u32::from(c),
+                ..Records::default()
             })
             .collect()
     }
@@ -384,6 +390,24 @@ mod tests {
         assert_eq!(Clears::Cleared.toggle(Clears::Cleared), Clears::Any);
         assert_eq!(Clears::Cleared.toggle(Clears::Uncleared), Clears::Uncleared);
         assert_eq!(creators(&games), ["Kale", "Kira", "Unknown"]);
+    }
+
+    /// #1901: the Ranked chip keeps the games with a Time Attack clear; Cleared also takes an
+    /// original (Classic) clear.
+    #[test]
+    fn the_ranked_chip_follows_the_time_attack_clears() {
+        let games = library();
+        let mut recs = records(&[true, false, false, false]);
+        recs[3].cleared = true;
+        recs[3].clears = 1;
+        recs[3].ranked_cleared = true;
+        recs[3].ranked_clears = 1;
+        let only = |clears| order(&rows(&games, &recs, &Filters { clears, ..default() }));
+        assert_eq!(only(Clears::Cleared), [3, 0], "game 0 is Classic-only");
+        assert_eq!(only(Clears::Ranked), [3]);
+        assert_eq!(only(Clears::Uncleared), [2, 1]);
+        assert_eq!(Clears::Ranked.toggle(Clears::Ranked), Clears::Any);
+        assert_eq!(Clears::Ranked.toggle(Clears::Cleared), Clears::Cleared);
     }
 
     #[test]

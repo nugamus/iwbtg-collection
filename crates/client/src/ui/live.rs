@@ -62,10 +62,20 @@ mod tests {
         };
         assert!(refresh(&mut world, part, &2u32, build));
         let first: Vec<Entity> = world.get::<Children>(part).unwrap().to_vec();
-        assert!(!refresh(&mut world, part, &2u32, build), "same data: nothing to do");
-        assert_eq!(world.get::<Children>(part).unwrap().to_vec(), first, "the children stay");
+        assert!(
+            !refresh(&mut world, part, &2u32, build),
+            "same data: nothing to do"
+        );
+        assert_eq!(
+            world.get::<Children>(part).unwrap().to_vec(),
+            first,
+            "the children stay"
+        );
         assert!(refresh(&mut world, part, &3u32, build));
         assert_eq!(world.get::<Children>(part).unwrap().len(), 3);
-        assert!(first.iter().all(|e| world.get_entity(*e).is_err()), "the old children are gone");
+        assert!(
+            first.iter().all(|e| world.get_entity(*e).is_err()),
+            "the old children are gone"
+        );
     }
 }

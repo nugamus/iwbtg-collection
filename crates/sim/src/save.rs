@@ -144,6 +144,60 @@ pub fn restore_globals(
     Ok(())
 }
 
+/// The game's three numbered save slots (MENU-013), which `global.savenum` 1..=3 names.
+///
+/// The template's file select reads all three and a load, a save point or a delete acts on the
+/// one `global.savenum` names. `0` is the unset default of a package without a slot menu and
+/// names slot 1, the behaviour of the one save before #100 (#100).
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+pub struct SaveSlots {
+    /// Slots 1, 2 and 3, in that order.
+    pub slots: [Option<SaveSlot>; 3],
+}
+
+impl SaveSlots {
+    /// The index in [`slots`](Self::slots) that `savenum` names; `None` past slot 3.
+    pub fn index(savenum: u8) -> Option<usize> {
+        match savenum {
+            0 | 1 => Some(0),
+            2 => Some(1),
+            3 => Some(2),
+            _ => None,
+        }
+    }
+
+    /// The save in the slot `savenum` names.
+    pub fn get(&self, savenum: u8) -> Option<&SaveSlot> {
+        Self::index(savenum).and_then(|i| self.slots[i].as_ref())
+    }
+
+    /// The save in the slot `savenum` names, for writing.
+    pub fn get_mut(&mut self, savenum: u8) -> Option<&mut SaveSlot> {
+        Self::index(savenum).and_then(|i| self.slots[i].as_mut())
+    }
+
+    /// Writes or clears the slot `savenum` names; a `savenum` past 3 is an error.
+    pub fn set(&mut self, savenum: u8, slot: Option<SaveSlot>) -> Result<(), SimError> {
+        let i = Self::index(savenum).ok_or_else(|| {
+            SimError::unsupported(format!(
+                "global.savenum {savenum} names no save slot: it is 1 to 3"
+            ))
+        })?;
+        self.slots[i] = slot;
+        Ok(())
+    }
+
+    /// Clears the slot `savenum` names; a `savenum` past 3 is an error.
+    pub fn clear(&mut self, savenum: u8) -> Result<(), SimError> {
+        self.set(savenum, None)
+    }
+
+    /// Whether any slot holds a save.
+    pub fn is_empty(&self) -> bool {
+        self.slots.iter().all(Option::is_none)
+    }
+}
+
 /// What the game's save file holds.
 #[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct SaveSlot {
@@ -304,7 +358,7 @@ pub fn save_now(
         flags: crate::flags::names(ctx.def, ctx.w),
         saved_globals: capture_globals(ctx.def, ctx.w),
     };
-    ctx.w.save = Some(slot);
+    ctx.w.set_save(Some(slot))?;
     Ok(())
 }
 
@@ -313,7 +367,7 @@ pub fn save_now(
 /// the first-play save and `save_game` have none. Called by the save built-in after `save_now`.
 pub fn set_point(ctx: &mut Ctx, me: InstId) {
     let point = ctx.w.get(me).and_then(|i| i.point.clone());
-    if let Some(slot) = ctx.w.save.as_mut() {
+    if let Some(slot) = ctx.w.save_mut() {
         slot.point = point;
     }
 }
@@ -323,11 +377,11 @@ pub fn set_point(ctx: &mut Ctx, me: InstId) {
 /// and difficulty as [`save_now`] stores them. Confirmed (recorder) for showdown, whose save
 /// stores no facing or gravity: kid/yuutu-showdown.md "Saves", a3-t20-a f3-4. The facing and flip of other
 /// games' kid-less save are Inferred (no game of the 20 saves without a kid otherwise).
-pub fn save_without_kid(ctx: &mut Ctx) {
+pub fn save_without_kid(ctx: &mut Ctx) -> Result<(), SimError> {
     let flipped = by_flag(ctx) && ctx.w.engine.kid.b.reverse;
     let run = &ctx.w.engine.run;
     let precision = SavePrecision::of_model(ctx.physics().save.position.model());
-    ctx.w.save = Some(SaveSlot {
+    ctx.w.set_save(Some(SaveSlot {
         room: ctx.w.room,
         x: Real::ZERO,
         y: Real::ZERO,
@@ -343,7 +397,7 @@ pub fn save_without_kid(ctx: &mut Ctx) {
         clear: run.clear,
         flags: crate::flags::names(ctx.def, ctx.w),
         saved_globals: capture_globals(ctx.def, ctx.w),
-    });
+    }))
 }
 
 /// True when the game flips gravity by a flag (`[flip] model = "yflag"`, Kaenbyou engine): its save
@@ -365,7 +419,7 @@ pub fn flip_by_kind(ctx: &Ctx, slot: &SaveSlot) -> bool {
 /// only the counters, which no load can use).
 pub fn save_counters(ctx: &mut Ctx) -> Result<(), SimError> {
     let (deaths, time) = (ctx.w.engine.run.deaths, ctx.w.engine.run.time);
-    if let Some(slot) = ctx.w.save.as_mut() {
+    if let Some(slot) = ctx.w.save_mut() {
         slot.deaths = deaths;
         slot.time = time;
     }

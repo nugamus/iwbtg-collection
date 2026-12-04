@@ -17,7 +17,7 @@ use crate::state_support::*;
 fn restart_via_boot_runs_the_n_n1_n2_timeline() {
     let g = game(|d| d.restart.death_on_restart = DeathOnRestart::SaveCounters);
     let mut w = World::new(g.play, 1);
-    w.save = Some(slot(g.play));
+    w.set_save(Some(slot(g.play))).expect("slot");
     w.engine.run.deaths = 5;
     let kid = spawn(&g, &mut w, g.kid, 300.0, 300.0);
     // Tick N: the R handler.
@@ -25,11 +25,7 @@ fn restart_via_boot_runs_the_n_n1_n2_timeline() {
     assert_eq!(flow, Flow::AbortTick);
     assert_eq!(w.pending, Some(RoomRequest::GameRestart));
     assert_eq!(w.engine.run.deaths, 6, "a retry counts a death");
-    assert_eq!(
-        w.save.as_ref().unwrap().deaths,
-        6,
-        "and writes the death-only save"
-    );
+    assert_eq!(w.save().unwrap().deaths, 6, "and writes the death-only save");
     assert_eq!(w.engine.run.boot_load, Some(BootLoad { ticks_left: 1 }));
     let k = w.get(kid).unwrap();
     assert_eq!(
@@ -69,7 +65,7 @@ fn restart_via_boot_runs_the_n_n1_n2_timeline() {
 fn boot_ticks_count_down_and_zero_is_unsupported() {
     let g = game(|d| d.restart.boot_ticks = 3);
     let mut w = World::new(g.play, 1);
-    w.save = Some(slot(g.play));
+    w.set_save(Some(slot(g.play))).expect("slot");
     let kid = spawn(&g, &mut w, g.kid, 0.0, 0.0);
     with(&g, &mut w, |c| run_restart(c, kid).unwrap());
     for left in [2, 1] {
@@ -81,7 +77,7 @@ fn boot_ticks_count_down_and_zero_is_unsupported() {
 
     let g0 = game(|d| d.restart.boot_ticks = 0);
     let mut w = World::new(g0.play, 1);
-    w.save = Some(slot(g0.play));
+    w.set_save(Some(slot(g0.play))).expect("slot");
     let kid = spawn(&g0, &mut w, g0.kid, 0.0, 0.0);
     assert!(with(&g0, &mut w, |c| run_restart(c, kid)).is_err());
 }
@@ -100,7 +96,7 @@ fn restart_without_a_save_is_a_plain_game_restart() {
 fn restart_does_nothing_in_an_excluded_role() {
     let g = game(|d| d.restart.excluded_roles = RoleSet(RoomRole::Menu.bit()));
     let mut w = World::new(g.menu, 1);
-    w.save = Some(slot(g.play));
+    w.set_save(Some(slot(g.play))).expect("slot");
     let kid = spawn(&g, &mut w, g.kid, 0.0, 0.0);
     let flow = with(&g, &mut w, |c| run_restart(c, kid).unwrap());
     assert_eq!((flow, w.pending.first()), (Flow::Continue, None));
@@ -110,7 +106,7 @@ fn restart_does_nothing_in_an_excluded_role() {
 fn room_goto_saved_recreates_the_kid_and_drops_the_bow() {
     let g = game(|d| d.restart.kind = RestartKind::RoomGotoSaved);
     let mut w = World::new(g.play, 1);
-    w.save = Some(slot(g.boot));
+    w.set_save(Some(slot(g.boot))).expect("slot");
     let old = spawn(&g, &mut w, g.kid, 300.0, 300.0);
     let bow = spawn(&g, &mut w, g.bow, 300.0, 300.0);
     with(&g, &mut w, |c| run_restart(c, old).unwrap());
@@ -134,7 +130,7 @@ fn room_goto_saved_recreates_the_kid_and_drops_the_bow() {
 fn room_goto_saved_skips_the_goto_in_a_menu_role() {
     let g = game(|d| d.restart.kind = RestartKind::RoomGotoSaved);
     let mut w = World::new(g.menu, 1);
-    w.save = Some(slot(g.play));
+    w.set_save(Some(slot(g.play))).expect("slot");
     let old = spawn(&g, &mut w, g.kid, 0.0, 0.0);
     with(&g, &mut w, |c| run_restart(c, old).unwrap());
     assert_eq!(w.pending, None);
@@ -146,7 +142,7 @@ fn showdown_load_never_restarts_the_game() {
     // R26 (settled): showdown's R has no game_restart.
     let g = game(|d| d.restart.kind = RestartKind::ShowdownLoad);
     let mut w = World::new(g.play, 1);
-    w.save = Some(slot(g.play));
+    w.set_save(Some(slot(g.play))).expect("slot");
     let old = spawn(&g, &mut w, g.kid, 5.0, 5.0);
     with(&g, &mut w, |c| run_restart(c, old).unwrap());
     match w.pending.first() {
@@ -165,7 +161,7 @@ fn showdown_load_never_restarts_the_game() {
 fn recreate_in_place_puts_the_kid_at_the_saved_spot_now() {
     let g = game(|d| d.restart.kind = RestartKind::RecreateInPlace);
     let mut w = World::new(g.play, 1);
-    w.save = Some(slot(g.boot));
+    w.set_save(Some(slot(g.boot))).expect("slot");
     let old = spawn(&g, &mut w, g.kid, 5.0, 5.0);
     with(&g, &mut w, |c| run_restart(c, old).unwrap());
     let kids = alive(&w, g.kid);

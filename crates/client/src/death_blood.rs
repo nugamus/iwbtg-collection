@@ -22,7 +22,7 @@ use iwbtg_sim::builtins::BuiltinOutput;
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::room::RoomOutput;
 
-use crate::shell::{run_resource, RUN_ONLY};
+use crate::shell::{RUN_ONLY, run_resource};
 use crate::view::order::Layer;
 use crate::view::{Game, RoomSize, SimTick};
 
@@ -55,10 +55,7 @@ impl crate::registration::ClientModule for Registration {
 impl Plugin for DeathBloodPlugin {
     fn build(&self, app: &mut App) {
         run_resource(app, Blood::new);
-        app.add_systems(
-            FixedUpdate,
-            simulate.after(crate::view::tick).in_set(SimTick),
-        );
+        app.add_systems(FixedUpdate, simulate.after(crate::view::tick).in_set(SimTick));
     }
 }
 
@@ -92,10 +89,7 @@ impl Blood {
 
     /// The next value in 0..1.
     fn next(&mut self) -> f32 {
-        self.state = self
-            .state
-            .wrapping_mul(1_664_525)
-            .wrapping_add(1_013_904_223);
+        self.state = self.state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
         (self.state >> 8) as f32 / 16_777_216.0
     }
 
@@ -161,13 +155,7 @@ fn simulate(
     let half = room.0 / 2.0;
     let z = Layer::Foreground(7).z();
     for event in &world.output {
-        let OutputEvent::Builtin(BuiltinOutput::DeathParticles {
-            x,
-            y,
-            count,
-            flipped,
-        }) = event
-        else {
+        let OutputEvent::Builtin(BuiltinOutput::DeathParticles { x, y, count, flipped }) = event else {
             continue;
         };
         let (x, y) = (x.get() as f32, y.get() as f32);
