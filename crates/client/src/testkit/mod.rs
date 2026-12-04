@@ -22,7 +22,7 @@ use bevy::image::TextureAtlasLayout;
 use bevy::input::ButtonState;
 use bevy::input::InputPlugin;
 use bevy::input::keyboard::{Key, KeyboardInput, NativeKey};
-use bevy::input_focus::InputFocusPlugin;
+use bevy::input_focus::{InputDispatchPlugin, InputFocusPlugin};
 use bevy::picking::{DefaultPickingPlugins, Pickable};
 use bevy::prelude::*;
 use bevy::shader::{Shader, ShaderLoader};
@@ -88,6 +88,8 @@ pub fn headless_app(size: UVec2) -> App {
         TextPlugin,
         InputPlugin,
         InputFocusPlugin,
+        // `DefaultPlugins` adds it too: a focused widget gets its keys (`Button` on Enter).
+        InputDispatchPlugin,
         DefaultPickingPlugins,
         UiWidgetsPlugins,
         UiPlugin,
