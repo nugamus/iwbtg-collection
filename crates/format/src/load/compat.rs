@@ -4,8 +4,8 @@
 //! provenance. Here the loader checks the two things that need the package's resolved profile:
 //! the profile bundle names the physics preset's family, and every deviation names the value the
 //! package already resolves to, in every format: a declaration cannot change an outcome until the
-//! profile layer can apply a value (#1160). In format 0 [`crate::load::gameplay_hash`] normalizes
-//! it away; format 1 hashes it (docs/format/v1.md).
+//! profile layer can apply a value (#1160), so [`crate::load::gameplay_hash`] normalizes it away
+//! in every format (docs/format/versioning.md).
 
 use super::*;
 use crate::compat as catalogue;

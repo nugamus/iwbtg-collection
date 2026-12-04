@@ -223,8 +223,7 @@ pub struct UpgradePlan {
     pub changed: Vec<(String, Vec<u8>)>,
     /// `gameplay_hash` of the package as it is.
     pub hash_before: [u8; 32],
-    /// `gameplay_hash` of the upgraded package. It differs from `hash_before` until #928 makes
-    /// the hash stable across migrations (docs/ARCHITECTURE.md, Format 1 freeze).
+    /// `gameplay_hash` of the upgraded package; equal to `hash_before` (#928).
     pub hash_after: [u8; 32],
 }
 
@@ -300,6 +299,11 @@ pub fn plan_upgrade(files: &PackageFiles, trace_mode: bool) -> Result<UpgradePla
             "the upgraded package would play differently; nothing was written (please file a bug)".to_owned(),
         ]);
     }
+    // #928: a format name is not behavior, so a board must keep its key across the upgrade.
+    assert_eq!(
+        hash_before, hash_after,
+        "the gameplay hash moved with the format; nothing was written (please file a bug)"
+    );
     Ok(UpgradePlan {
         from,
         changed,
@@ -348,12 +352,6 @@ pub fn upgrade(
     writeln!(out, "format {} -> {}", plan.from, crate::FORMAT_VERSION)?;
     writeln!(out, "gameplay_hash before: {}", hex(&plan.hash_before))?;
     writeln!(out, "gameplay_hash after:  {}", hex(&plan.hash_after))?;
-    if plan.hash_before != plan.hash_after {
-        writeln!(
-            out,
-            "note: the gameplay hash moves with the format until #928; the game plays the same"
-        )?;
-    }
     Ok(!check)
 }
 
