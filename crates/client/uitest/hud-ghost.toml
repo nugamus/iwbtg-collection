@@ -1,0 +1,13 @@
+# The ghost card in the left column while a ranked run draws its PB (m5 I1, #64). Full size
+# shows the card above the leaderboard: the label, the gap at the last room change and the last
+# five rooms. The card is its own element, not the leaderboard's.
+scene = "hud.ghost"
+sizes = ["1920x1080"]
+steps = [
+  { expect = { text = "GHOST" } },
+  { expect = { text = "At the last room change" } },
+  { expect = { text = "you entered" } },
+  { expect = { text = "−" } },
+  { expect = { text = "last five rooms against the ghost" } },
+  { audit = true },
+]

@@ -60,6 +60,8 @@ pub struct State {
     pub updates: bool,
     pub overlay: bool,
     pub viewer: Option<u8>,
+    /// The `hud.ghost` scene: draw a preview replay as the ghost (#64).
+    pub ghost: bool,
 }
 
 /// The scene `id`'s state, or `None` when the manifest does not list it.
@@ -108,6 +110,7 @@ pub fn args(id: &str) -> Option<crate::Args> {
     }
     args.overlay.overlay = state.overlay;
     args.viewer.viewer_preview = state.viewer;
+    args.ghost.ghost_preview = state.ghost;
     Some(args)
 }
 

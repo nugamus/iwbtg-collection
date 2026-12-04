@@ -71,6 +71,7 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
         ("ui.gallery", "testkit::scenes::ui_gallery", build_ui_gallery),
         ("ui.route", "testkit::scenes::ui_route", build_ui_route),
         ("hud.run", "testkit::scenes::hud_run", build_hud_run),
+        ("hud.ghost", "testkit::scenes::hud_ghost", build_hud_ghost),
         (
             "card.preview",
             "testkit::scenes::card_preview",
@@ -301,12 +302,17 @@ pub(crate) fn build_ui_route() -> Scene {
 /// A scene with the `clear.pkg` run loaded but not entered; the caller adds the screen's plugins
 /// and then calls [`enter_run`].
 fn run_scene(id: &'static str, min_nodes: usize) -> Scene {
+    run_scene_in(id, min_nodes, false)
+}
+
+/// [`run_scene`] in a ranked (Time Attack) or Classic run.
+fn run_scene_in(id: &'static str, min_nodes: usize, ranked: bool) -> Scene {
     init();
     let mut scene = Scene::empty(WINDOW);
     scene.id = id;
     scene.min_nodes = min_nodes;
     scene.app.add_sub_state::<RunScreen>();
-    crate::view::insert_test_run_config(scene.app.world_mut());
+    crate::view::insert_test_run_config_in(scene.app.world_mut(), ranked);
     let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
     crate::shell::load(scene.app.world_mut(), &package, false).expect("the clear.pkg fixture opens");
     scene.app.world_mut().insert_resource(Backdrop {
@@ -454,7 +460,12 @@ pub(crate) fn build_results_not_clear() -> Scene {
 /// camera and the HUD's columns and camera, all headless (#1850). The caller adds any screen that
 /// must start its run resources on entering the run, then calls [`enter_run`].
 fn hud_scene(id: &'static str, min_nodes: usize) -> Scene {
-    let mut scene = run_scene(id, min_nodes);
+    hud_scene_in(id, min_nodes, false)
+}
+
+/// [`hud_scene`] in a ranked (Time Attack) or Classic run.
+fn hud_scene_in(id: &'static str, min_nodes: usize, ranked: bool) -> Scene {
+    let mut scene = run_scene_in(id, min_nodes, ranked);
     scene.expect_dim = Some(dim::GAMEPLAY);
     // `screen::apply` sizes the game from the view the view plugin normally publishes, and puts
     // the game camera on that rectangle. `ArtPlugin` and the view plugin normally publish the
@@ -496,6 +507,38 @@ pub(crate) fn build_hud_run() -> Scene {
     let mut scene = hud_scene("hud.run", 15);
     scene.expect_run_screen = Some(RunScreen::Playing);
     enter_run(&mut scene, RunScreen::Playing);
+    scene
+}
+
+/// The ghost card and the in-room ghost over a live ranked run (`hud.ghost`, #64). The preview
+/// replay is built from the loaded package (no player data); the live run then clears the same
+/// warp so both have entered `goal` and the card has a signed gap.
+pub(crate) fn build_hud_ghost() -> Scene {
+    let mut scene = hud_scene_in("hud.ghost", 20, true);
+    scene.expect_run_screen = Some(RunScreen::Playing);
+    // Land the card's slide at once, so the golden is not a mid-animation frame.
+    scene.app.insert_resource(crate::ui::motion::ReducedMotion(true));
+    scene.app.add_plugins(crate::ghost::GhostPlugin { preview: true });
+    crate::ghost::preview_for_tests(scene.app.world_mut());
+    // Enter the run while `RunScreen` is still Loading, so no fixed tick moves the live run
+    // while the preview replay is built: both start the warp at tick 0 and the live enters the
+    // goal room first.
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<AppScreen>>()
+        .set(AppScreen::Run);
+    scene.update();
+    crate::ghost::drive_live_into_warp(scene.app.world_mut());
+    crate::ghost::advance_for_test(scene.app.world_mut());
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<RunScreen>>()
+        .set(RunScreen::Playing);
+    scene.update();
+    // The first frame builds the card from the new state, the second lays it out.
+    scene.update();
     scene
 }
 
@@ -825,6 +868,11 @@ mod tests {
     #[test]
     fn hud_run() {
         checked(build_hud_run()).finish();
+    }
+
+    #[test]
+    fn hud_ghost() {
+        checked(build_hud_ghost()).finish();
     }
 
     #[test]
