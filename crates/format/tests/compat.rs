@@ -318,17 +318,26 @@ fn format_one_names_the_ruleset_and_profile_instead_of_engine_rev() {
     );
 }
 
+/// #928: a format name is not behavior, so a board keeps its key across `pkg upgrade`.
 #[test]
-fn format_one_hashes_the_declarations() {
-    let base = load_ok(&format_one(Some("gm8@0"), false, PROFILE), STRICT)
+fn the_gameplay_hash_does_not_move_with_the_format() {
+    use iwbtg_format::pkg_cmd::plan_upgrade;
+    let zero = with_compat("", SAVE_POSITION.replace("profile = \"gm8/a1@1\"\n", "").as_str());
+    let plan = plan_upgrade(&zero, false).expect("upgrade");
+    assert_eq!(plan.hash_before, plan.hash_after, "the upgrade keeps the hash");
+    let mut upgraded = zero.clone();
+    for (path, bytes) in &plan.changed {
+        upgraded.insert(path.as_str(), bytes.clone()).expect("insert");
+    }
+    assert_eq!(Some(plan.hash_after), load_ok(&upgraded, STRICT).1.gameplay_hash);
+
+    // The spelling alone, without the upgrade: a hand-written format 1 copy hashes the same.
+    let zero_hash = load_ok(&package(|_| {}), STRICT).1.gameplay_hash.expect("hash");
+    let one_hash = load_ok(&format_one(Some("gm8@0"), false, PROFILE), STRICT)
         .1
         .gameplay_hash
         .expect("hash");
-    let with_deviation = load_ok(&format_one(Some("gm8@0"), false, SAVE_POSITION), STRICT)
-        .1
-        .gameplay_hash
-        .expect("hash");
-    assert_ne!(base, with_deviation, "format 1 hashes `[compat]`");
+    assert_eq!(zero_hash, one_hash);
 }
 
 #[test]

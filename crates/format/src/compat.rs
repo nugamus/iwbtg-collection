@@ -6,9 +6,9 @@
 //! 0: the engine's only ruleset is `gm8`, every profile bundle that exists is the family preset
 //! the package already selected, and a deviation must declare the value the physics already
 //! resolves to. The declarations therefore normalize to the same `gameplay_hash` as the absent
-//! fields ([`crate::load::gameplay_hash`]). Format 1 requires `ruleset` and `[compat] profile`
-//! and hashes them as written (docs/format/v1.md); the profile layer that lets a deviation
-//! select another value is #1160.
+//! fields ([`crate::load::gameplay_hash`]). That holds in format 1 too, which requires
+//! `ruleset` and `[compat] profile` but hashes the same canonical form; the profile layer that
+//! lets a deviation select another value is #1160.
 //!
 //! A deviation is package data, never code: it names one entry of [`DEVIATIONS`], a closed
 //! catalogue of enum values the engine already implements, and says why it is there. The
@@ -366,7 +366,8 @@ pub fn resolved(id: &str, physics: &PhysicsProfile) -> Option<&'static str> {
 }
 
 /// The resolved ruleset, profile and deviations a package plays under (decision 0005). Printed
-/// by `pkg check`; the values are also what `gameplay_hash` normalizes to in format 0.
+/// by `pkg check`; the values are also what a format-0 manifest spells the declarations as
+/// before `gameplay_hash` normalizes them away.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct Resolved {
     /// `gm8@<engine_rev>` in format 0.
