@@ -151,8 +151,9 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         }
         EventKind::OutsideRoom => Ok(ctx.destroy(me)),
         EventKind::Collision { with, other } => {
-            // The no-op platform handler is not in `stops_on`; a block, fake block, platform or
-            // moving block that is is the class the contact walk looks for.
+            // The inherited no-op handlers (platform, moving block) are not in `stops_on`; a
+            // listed block, fake block, platform or moving block is the class the contact walk
+            // looks for.
             let stops = params_of(ctx, me).map(stop_classes).unwrap_or_default();
             if stops.iter().any(|c| c.intersects(*with)) && super::block::blood_sticks(ctx.w, *other) {
                 stick(ctx, me, *with)?;
