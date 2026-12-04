@@ -157,6 +157,23 @@ fn an_edge_warp_moves_the_kid_and_requests_its_room() {
 }
 
 #[test]
+fn an_edge_warp_off_the_marker_kills_the_kid() {
+    with_kid(
+        |_| {},
+        (-3.0, 100.0),
+        |ctx, kid, k| {
+            let mut init = SpawnInit::default();
+            init.params
+                .0
+                .insert("room_to".into(), ParamValue::Room(RoomId(1)));
+            ctx.spawn(k.edge, r(700.0), r(500.0), init).unwrap();
+            boundary(ctx, kid);
+            assert!(!ctx.w.get(kid).unwrap().alive, "no marker covers the kid");
+        },
+    );
+}
+
+#[test]
 fn a_warp_to_zero_zero_destroys_the_kid_and_the_bow() {
     with_kid(
         |_| {},
@@ -252,6 +269,54 @@ fn table(ctx: &mut Ctx, k: &Kinds, left: bool, right: bool) {
         .0
         .insert("down_room".into(), ParamValue::Room(RoomId(1)));
     ctx.spawn(k.table, r(700.0), r(500.0), init).expect("edge table");
+}
+
+/// A `marker` table on the top edge; it applies only where the kid's mask overlaps it.
+fn marker_table(ctx: &mut Ctx, k: &Kinds, x: f64, y: f64) {
+    let mut init = SpawnInit::default();
+    init.params
+        .0
+        .insert("mode".into(), ParamValue::Str("marker".into()));
+    init.params
+        .0
+        .insert("up_room".into(), ParamValue::Room(RoomId(1)));
+    ctx.spawn(k.edge, r(x), r(y), init).expect("marker table");
+}
+
+#[test]
+fn a_marker_table_warps_above_the_marker_and_kills_off_it() {
+    // A 32x32 marker at the top edge with the kid's mask over it: warp.
+    with_kid(
+        |_| {},
+        (100.0, -3.0),
+        |ctx, kid, k| {
+            marker_table(ctx, k, 84.0, -16.0);
+            assert_eq!(boundary(ctx, kid), Flow::AbortTick);
+            assert!(ctx.w.get(kid).unwrap().alive);
+            assert_eq!(ctx.w.pending, Some(RoomRequest::Goto(RoomId(1))));
+        },
+    );
+    // The marker is at the top edge but not above the kid: no overlap, the kid dies.
+    with_kid(
+        |_| {},
+        (100.0, -3.0),
+        |ctx, kid, k| {
+            marker_table(ctx, k, 400.0, -16.0);
+            boundary(ctx, kid);
+            assert!(!ctx.w.get(kid).unwrap().alive, "off the marker");
+            assert_eq!(ctx.w.pending, None);
+        },
+    );
+    // Same x, but the kid's mask is already above the marker's top edge: the mask decides.
+    with_kid(
+        |_| {},
+        (100.0, -40.0),
+        |ctx, kid, k| {
+            marker_table(ctx, k, 84.0, 0.0);
+            boundary(ctx, kid);
+            assert!(!ctx.w.get(kid).unwrap().alive, "the mask misses");
+        },
+    );
 }
 
 #[test]
