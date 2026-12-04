@@ -80,6 +80,8 @@ fn dcos(_: ?) -> float;
 
 fn degtorad(_: ?) -> float;
 
+fn delete_save() -> ();
+
 fn destroy(_: Instance) -> ();
 
 fn div(_: ?, _: ?) -> float;
@@ -294,6 +296,8 @@ fn lerp(_: ?, _: ?, _: ?) -> float;
 
 fn ln(_: ?) -> float;
 
+fn load_game() -> ();
+
 fn max(_: ?, _: ?) -> float;
 
 fn max(_: int, _: int) -> float;
@@ -369,6 +373,8 @@ fn room_restart() -> ();
 fn room_tick() -> float;
 
 fn round(_: ?) -> float;
+
+fn save_exists() -> bool;
 
 fn script_execute(_: string) -> ?;
 
@@ -474,6 +480,8 @@ fn set_alarm(_: Instance, _: ?, _: ?) -> ();
 
 fn set_flag(_: string, _: ?) -> ();
 
+fn set_kid_gravity(_: string) -> ();
+
 fn set_view_angle(_: ?, _: ?) -> ();
 
 fn set_view_enabled(_: ?, _: ?) -> ();
@@ -517,6 +525,8 @@ fn sqrt(_: ?) -> float;
 fn start_timeline(_: Instance, _: string) -> ();
 
 fn stop_music() -> ();
+
+fn stop_sounds() -> ();
 
 fn stop_timeline(_: Instance) -> ();
 

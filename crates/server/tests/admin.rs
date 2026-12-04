@@ -17,7 +17,7 @@ use iwbtg_server::admin::{self, AdminConfig};
 use iwbtg_server::db;
 use iwbtg_server::mail::Mailer;
 
-use crate::support::TempDir;
+use crate::support::{TempDir, hash_slot};
 
 const PASSWORD: &str = "fifteen chars!!";
 /// The RFC 6238 SHA-256 secret, so the test computes the same codes the unit test pins.
@@ -57,6 +57,7 @@ async fn fixture(tag: &str) -> Fixture {
 }
 
 async fn register(public: &Router, ip: &str, username: &str) -> i64 {
+    let _hash_slot = hash_slot().await;
     let response = public
         .clone()
         .oneshot(
@@ -80,6 +81,7 @@ async fn register(public: &Router, ip: &str, username: &str) -> i64 {
 
 /// Signs in through the public JSON endpoint and returns the session token.
 async fn sign_in(public: &Router, ip: &str, username: &str) -> String {
+    let _hash_slot = hash_slot().await;
     let response = public
         .clone()
         .oneshot(
@@ -418,6 +420,87 @@ async fn the_queue_lists_a_flagged_run_and_records_an_action() {
     assert!(row.3.is_some(), "a decision carries its timestamp");
 }
 
+/// The `Ban` action records the reason, sets `banned_at` and ends the account's sessions (#1586).
+#[tokio::test]
+async fn a_ban_records_the_reason_and_ends_the_sessions() {
+    let fixture = fixture("admin-ban").await;
+    let player_session = sign_in(&fixture.public, "203.0.113.92", "Player").await;
+    assert!(!player_session.is_empty());
+    let run_id = insert_run(&fixture.pool, fixture.player_id, Some(120), 1).await;
+    let (session, admin_cookie) = unlocked(&fixture, "203.0.113.90").await;
+
+    let (_, headers, html) = get(
+        &fixture.admin,
+        "/",
+        &[(SESSION, &session), (ADMIN_COOKIE, &admin_cookie)],
+    )
+    .await;
+    let token = csrf(&html);
+    let csrf_cookie = cookie(&headers, ADMIN_CSRF).expect("the CSRF cookie");
+
+    let (status, _, _) = post_form(
+        &fixture.admin,
+        &format!("/review/{run_id}"),
+        &[
+            (SESSION, &session),
+            (ADMIN_COOKIE, &admin_cookie),
+            (ADMIN_CSRF, &csrf_cookie),
+        ],
+        &[("action", "ban"), ("note", "copied a replay"), ("csrf", &token)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::SEE_OTHER);
+
+    let banned_at: Option<String> = sqlx::query_scalar("SELECT banned_at FROM accounts WHERE id = ?1")
+        .bind(fixture.player_id)
+        .fetch_one(&fixture.pool)
+        .await
+        .expect("the account row");
+    assert!(banned_at.is_some(), "the account was not banned");
+
+    let row: (String, Option<String>) =
+        sqlx::query_as("SELECT state, note FROM run_reviews WHERE run_id = ?1")
+            .bind(run_id)
+            .fetch_one(&fixture.pool)
+            .await
+            .expect("the review row");
+    assert_eq!(row.0, "banned");
+    assert_eq!(row.1.as_deref(), Some("copied a replay"));
+
+    let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sessions WHERE account_id = ?1")
+        .bind(fixture.player_id)
+        .fetch_one(&fixture.pool)
+        .await
+        .expect("count the player's sessions");
+    assert_eq!(sessions, 0, "a banned account kept a live session");
+}
+
+/// A banned account's verified run is not a queue entry (#1586).
+#[tokio::test]
+async fn a_banned_account_does_not_seed_the_queue() {
+    let fixture = fixture("admin-banned-top").await;
+    let run_id = insert_run(&fixture.pool, fixture.player_id, Some(100), 1).await;
+    sqlx::query("UPDATE accounts SET banned_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?1")
+        .bind(fixture.player_id)
+        .execute(&fixture.pool)
+        .await
+        .expect("ban the account");
+    let (session, admin_cookie) = unlocked(&fixture, "203.0.113.90").await;
+
+    let (status, _, html) = get(
+        &fixture.admin,
+        "/",
+        &[(SESSION, &session), (ADMIN_COOKIE, &admin_cookie)],
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        !html.contains(&format!("<td>{run_id}</td>")),
+        "a banned account's run is in the queue"
+    );
+    assert!(html.contains("Nothing is waiting for review."));
+}
+
 /// The issue's own user check: submit a copied replay and find it in the queue.
 #[tokio::test]
 async fn a_copied_replay_reaches_the_queue() {
@@ -509,7 +592,7 @@ async fn a_csrf_mismatch_and_an_unknown_action_change_nothing() {
             (ADMIN_COOKIE, &admin_cookie),
             (ADMIN_CSRF, &csrf_cookie),
         ],
-        &[("action", "ban"), ("csrf", &token)],
+        &[("action", "delete"), ("csrf", &token)],
     )
     .await;
     assert_eq!(status, StatusCode::BAD_REQUEST);

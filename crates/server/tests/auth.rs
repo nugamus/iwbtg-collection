@@ -1,6 +1,8 @@
 //! Registration and password sign-in through the real router (#156; docs/ARCHITECTURE.md, Accounts
 //! and sign-in).
 
+use std::time::Duration;
+
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
 use serde_json::{Value, json};
@@ -10,7 +12,7 @@ use tower::ServiceExt;
 
 use iwbtg_server::db;
 
-use crate::support::TempDir;
+use crate::support::{TempDir, hash_slot};
 
 /// Exactly 15 characters: the documented floor without a breach list.
 const PASSWORD: &str = "fifteen chars!!";
@@ -26,6 +28,7 @@ async fn pool(tag: &str) -> (TempDir, SqlitePool) {
 
 /// Sends one request through the real router and returns the raw pieces.
 async fn send(pool: &SqlitePool, request: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let _hash_slot = hash_slot().await;
     let response = iwbtg_server::app(pool.clone(), None)
         .oneshot(request)
         .await
@@ -324,6 +327,95 @@ async fn a_wrong_password_and_an_unknown_account_get_the_same_401() {
     assert_eq!(wrong_body, unknown_body);
 }
 
+/// Sets or clears `banned_at`, the column the review queue's ban action writes (#1586).
+async fn set_banned(pool: &SqlitePool, username: &str, banned: bool) {
+    sqlx::query(
+        "UPDATE accounts
+         SET banned_at = CASE WHEN ?2 THEN strftime('%Y-%m-%dT%H:%M:%fZ', 'now') ELSE NULL END
+         WHERE username_canonical = lower(?1)",
+    )
+    .bind(username)
+    .bind(banned)
+    .execute(pool)
+    .await
+    .expect("set banned_at");
+}
+
+/// A banned account is indistinguishable from an unknown one at sign-in (#1586).
+#[tokio::test]
+async fn a_banned_account_gets_the_generic_sign_in_failure() {
+    let (_dir, pool) = pool("banned-login").await;
+    register(&pool, "Banned", None, PASSWORD).await;
+    register(&pool, "Known", None, PASSWORD).await;
+    set_banned(&pool, "Banned", true).await;
+
+    let (banned_status, banned_body) = sign_in(&pool, "Banned", PASSWORD).await;
+    let (wrong_status, wrong_body) = sign_in(&pool, "Known", "wrong password!!").await;
+
+    assert_eq!(banned_status, StatusCode::UNAUTHORIZED);
+    assert_eq!(wrong_status, StatusCode::UNAUTHORIZED);
+    assert_eq!(banned_body, wrong_body);
+}
+
+/// Clearing `banned_at` is the support unban and restores sign-in (#1586).
+#[tokio::test]
+async fn unbanning_restores_sign_in() {
+    let (_dir, pool) = pool("unban").await;
+    register(&pool, "Returning", None, PASSWORD).await;
+    set_banned(&pool, "Returning", true).await;
+
+    let (status, _) = sign_in(&pool, "Returning", PASSWORD).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+
+    set_banned(&pool, "Returning", false).await;
+    let (status, _) = sign_in(&pool, "Returning", PASSWORD).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+/// A session issued before the ban is refused on every authenticated route (#1586).
+#[tokio::test]
+async fn a_ban_stops_an_existing_session() {
+    let (_dir, pool) = pool("banned-session").await;
+    register(&pool, "Sneaky", None, PASSWORD).await;
+    let (status, headers, _) = json_post(
+        &pool,
+        "/auth/login",
+        json!({ "login": "Sneaky", "password": PASSWORD }),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let token = set_cookie(&headers, "__Host-iwbtg_session").expect("the session cookie");
+
+    set_banned(&pool, "Sneaky", true).await;
+
+    let request = Request::post("/submissions")
+        .header(header::COOKIE, format!("__Host-iwbtg_session={token}"))
+        .body(Body::empty())
+        .expect("a request");
+    let (status, _, _) = send(&pool, request).await;
+    assert_eq!(status, StatusCode::UNAUTHORIZED);
+}
+
+/// The request helpers take the shared hash gate, so a helper changed to bypass it fails here
+/// instead of flaking in a full parallel run (#1634).
+#[tokio::test]
+async fn a_sign_in_waits_for_the_hash_gate() {
+    let (_dir, pool) = pool("hash-gate").await;
+    register(&pool, "Queued", None, PASSWORD).await;
+
+    let slot = hash_slot().await;
+    assert!(
+        tokio::time::timeout(Duration::from_millis(50), sign_in(&pool, "Queued", PASSWORD))
+            .await
+            .is_err(),
+        "the sign-in did not wait for the hash gate"
+    );
+    drop(slot);
+
+    let (status, _) = sign_in(&pool, "Queued", PASSWORD).await;
+    assert_eq!(status, StatusCode::OK);
+}
+
 #[tokio::test]
 async fn email_is_optional_and_missing_addresses_do_not_collide() {
     let (_dir, pool) = pool("no-email").await;
@@ -545,6 +637,7 @@ async fn a_form_error_re_renders_the_form_with_the_message() {
 
 /// Sends a request through an existing router, so limiter state survives across requests.
 async fn shared(router: &axum::Router, request: Request<Body>) -> (StatusCode, HeaderMap, Vec<u8>) {
+    let _hash_slot = hash_slot().await;
     let response = router.clone().oneshot(request).await.expect("router must answer");
     let status = response.status();
     let headers = response.headers().clone();

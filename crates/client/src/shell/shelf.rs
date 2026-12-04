@@ -297,7 +297,7 @@ fn enter(world: &mut World, folder: Option<&Path>, keep: bool) {
         let book = world
             .get_resource::<crate::stats::Stats>()
             .map_or(&empty, |s| &s.book);
-        Card::from_book(book, &profile_name(), COLLECTION_GAMES)
+        Card::from_book_mode(book, &profile_name(), COLLECTION_GAMES, false)
     };
     world.insert_resource(AllFacts(facts));
     if world.get_resource::<crate::mods::RunMods>().is_none() {

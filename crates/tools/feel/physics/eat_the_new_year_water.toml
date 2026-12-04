@@ -9,7 +9,7 @@ start = { room = "room_2", difficulty = 0 }
 save = { room = "room_2", x = 1200.0, y = 680.0 }
 play_mode = "original"
 seed = 0
-evidence = ["research:eat-the-new-year/kid-a4-water", "spec:research/specs/gm8/kid/yuutu-machinary.md#A4-092", "spec:eat-the-new-year/ENT-016"]
+evidence = ["research:eat-the-new-year/kid-a4-water", "case:eat_the_new_year/kid-a4-water", "spec:research/specs/gm8/kid/yuutu-machinary.md#A4-092", "spec:eat-the-new-year/ENT-016"]
 
 inputs = """
 frames 30-31: hold jump
@@ -20,6 +20,7 @@ frame 34: end
 # so the Kid sinks at a constant 2.4 px per tick instead of accelerating.
 [[assert]]
 tick = 10
+trace = "eat-the-new-year/kid-a4-water"
 kid.vspeed = { within = 0.5, of = 2.4, why = "the capped fall speed; the cap is 2 then gravity adds 0.4" }
 kid.y = { within = 0.5, of = 698.0, why = "the capped fall position" }
 

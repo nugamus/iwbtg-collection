@@ -1,0 +1,15 @@
+# Options in the pause menu opens the settings overlay on the right, over the page; Escape closes
+# the overlay only, and the menu stays open. (Up twice from Continue is Options in both modes.)
+# No audit: the overlay is a layer over the page by design; `settings.toml` audits its layout.
+scene = "pause.continue"
+sizes = ["1920x1080", "1024x768"]
+steps = [
+  { press = "ArrowUp" },
+  { press = "ArrowUp" },
+  { press = "Enter" },
+  { expect = { text = "Language" } },
+  { expect = { text = "Paused" } },
+  { press = "Escape" },
+  { expect = { no_text = "Language" } },
+  { expect = { text = "Paused" } },
+]

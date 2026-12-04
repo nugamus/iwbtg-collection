@@ -9,6 +9,18 @@ use sqlx::sqlite::SqlitePoolOptions;
 
 static NEXT_DIR: AtomicUsize = AtomicUsize::new(0);
 
+/// Serializes requests that can reach an Argon2 hashing endpoint across the whole `it` binary.
+///
+/// The server's `HASHING` semaphore and its 2 s `HASH_WAIT` are per process, and plain libtest
+/// runs every test in one process in parallel threads, so under load a request can wait past the
+/// window and answer a spurious `429`. One slot here keeps at most one hashing request in flight.
+static HASH_GATE: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
+/// Acquire before every request helper that can register or sign in; see [`HASH_GATE`].
+pub async fn hash_slot() -> tokio::sync::MutexGuard<'static, ()> {
+    HASH_GATE.lock().await
+}
+
 /// A unique folder under the OS temp dir, removed when dropped. SQLite needs a real file for the
 /// WAL-mode tests (`sqlite::memory:` ignores WAL).
 pub struct TempDir(PathBuf);

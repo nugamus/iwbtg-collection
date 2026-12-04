@@ -5,7 +5,7 @@
 use crate::load::*;
 use crate::load_objects::scripted_package;
 use iwbtg_format::load::load_report;
-use iwbtg_format::{PackageFiles, Severity};
+use iwbtg_format::{Manifest, PackageFiles, Severity};
 use iwbtg_sim::timing::{TimingDef, TimingTrigger};
 
 // ---- #31: maps ------------------------------------------------------------------------------
@@ -640,5 +640,119 @@ fn save_globals_refuse_an_engine_name_an_invalid_name_and_a_duplicate() {
     assert!(
         errs.iter().any(|e| e.contains("declared twice")),
         "duplicate: {errs:?}"
+    );
+}
+
+// ---- #1631: game-page metadata -------------------------------------------------------------
+
+/// The four display-only fields parse into the manifest and load without moving behavior.
+#[test]
+fn tags_parse_and_load() {
+    // `tags` is a root key, so it goes before the first table (`manifest`'s extra lands inside
+    // `[timing]`).
+    let text = manifest(ORDER, "").replacen("[engine]", "tags = [\"needle\", \"trap\"]\n\n[engine]", 1);
+    let m = Manifest::parse(&text).expect("parses");
+    assert_eq!(
+        m.tags.iter().map(|t| t.get_ref().as_str()).collect::<Vec<_>>(),
+        ["needle", "trap"]
+    );
+    let files = package(|f| set(f, "game.toml", text));
+    let (_, report) = load_ok(&files, STRICT);
+    assert!(report.diagnostics.is_empty(), "{}", render(&report));
+}
+
+#[test]
+fn changelog_parses_and_loads() {
+    let text = manifest(
+        ORDER,
+        "\n[[changelog]]\nversion = \"0.1.0\"\ndate = 2026-11-20\nnotes = \"First release.\"\n",
+    );
+    let m = Manifest::parse(&text).expect("parses");
+    assert_eq!(m.changelog.len(), 1);
+    let entry = &m.changelog[0];
+    assert_eq!(entry.version.get_ref(), "0.1.0");
+    assert_eq!(entry.date.get_ref().to_string(), "2026-11-20");
+    assert_eq!(entry.notes.get_ref(), "First release.");
+    let files = package(|f| set(f, "game.toml", text));
+    let (_, report) = load_ok(&files, STRICT);
+    assert!(report.diagnostics.is_empty(), "{}", render(&report));
+}
+
+#[test]
+fn stage_previews_parse_and_load() {
+    let text = manifest(ORDER, "\n[previews]\n\"main/s1\" = \"art/preview.png\"\n");
+    let m = Manifest::parse(&text).expect("parses");
+    let (key, image) = m.previews.iter().next().expect("one preview");
+    assert_eq!(key.get_ref(), "main/s1");
+    assert_eq!(image.get_ref(), "art/preview.png");
+    let files = package(|f| {
+        set(f, "game.toml", text);
+        f.push(("art/preview.png".into(), png(&["####", "####"])));
+    });
+    let (_, report) = load_ok(&files, STRICT);
+    assert!(report.ok(), "{}", render(&report));
+}
+
+#[test]
+fn music_preview_parses_and_loads() {
+    let text = manifest(ORDER, "\n[preview]\ntrack = \"theme\"\nstart_seconds = 42\n");
+    let m = Manifest::parse(&text).expect("parses");
+    let section = m.preview.as_ref().expect("a preview");
+    assert_eq!(section.track.get_ref(), "theme");
+    assert_eq!(section.start_seconds.get_ref().0, 42.0);
+    let files = package(|f| {
+        set(f, "game.toml", text);
+        f.push(("music/theme.ogg".into(), b"OggS".to_vec()));
+    });
+    let (_, report) = load_ok(&files, STRICT);
+    assert!(report.ok(), "{}", render(&report));
+}
+
+// ---- #333: [engine] reset_globals_on_room_change ----------------------------------------
+
+fn reset_manifest(names: &str) -> String {
+    manifest(ORDER, "").replace(
+        "float_model = \"f64\"",
+        &format!("float_model = \"f64\"\nreset_globals_on_room_change = {names}"),
+    )
+}
+
+#[test]
+fn reset_globals_on_room_change_resolves_into_the_game_def() {
+    let files = package(|f| {
+        set(
+            f,
+            "game.toml",
+            reset_manifest("[\"trigger\", \"trigger_ready\", \"reiza\"]"),
+        )
+    });
+    let (def, report) = load_ok(&files, STRICT);
+    assert!(report.diagnostics.is_empty(), "{}", render(&report));
+    assert_eq!(
+        def.reset_globals_on_room_change,
+        ["reiza", "trigger", "trigger_ready"],
+        "sorted"
+    );
+    for name in ["trigger", "trigger_ready", "reiza"] {
+        assert!(
+            def.var_names.contains_key(name),
+            "the reset global `{name}` is interned at load"
+        );
+    }
+}
+
+#[test]
+fn a_package_without_reset_globals_declares_none() {
+    let (def, _) = load_ok(&package(|_| {}), STRICT);
+    assert!(def.reset_globals_on_room_change.is_empty());
+}
+
+#[test]
+fn reset_globals_refuse_an_invalid_name() {
+    let files = package(|f| set(f, "game.toml", reset_manifest("[\"bad name\"]")));
+    let errs = errors(&load_report(&files, STRICT));
+    assert!(
+        errs.iter().any(|e| e.contains("is not a variable name")),
+        "{errs:?}"
     );
 }

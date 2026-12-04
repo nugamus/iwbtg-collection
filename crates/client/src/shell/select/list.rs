@@ -36,10 +36,12 @@ const MAP_INDENT: f32 = 30.0;
 pub const SLIDE: f32 = 25.0;
 /// The first panel's top (under the toolbar, m5 A3).
 pub const TOP: f32 = 150.0 + super::UNDER_TOOLBAR;
-/// The list keeps the selection centred between [`TOP`] and the footer's top (1080 less the
-/// footer's 26 px margin and the 108 px player card). Under the toolbar the window keeps m4's
-/// height and runs that much further down, behind the footer, as m5 A3 draws it.
-pub const BOTTOM: f32 = 1080.0 - 134.0 + super::UNDER_TOOLBAR;
+/// The list keeps the selection centred between [`TOP`] and the footer bar's top
+/// (`footer::BAR`); its frame ends at the bar and fades into it, so no row shows behind the
+/// buttons.
+pub const BOTTOM: f32 = 1080.0 - super::footer::BAR;
+/// The last rows above the bar fade out over this many px.
+const FADE_BOTTOM: f32 = 18.0;
 /// Panels that scroll above [`TOP`] fade out over this many px.
 const FADE: f32 = 30.0;
 /// Room left of the panels for the slide, the shear and the shadows.
@@ -167,13 +169,71 @@ pub(super) struct Column;
 #[derive(Component)]
 pub(super) struct Frame;
 
-/// The veil over a game panel's art: darker on the left, where the title is.
+/// Each game's map rows under it when picked: none in Classic, which plays the whole game.
+pub(super) fn map_counts(lib: &Library, classic: bool) -> Vec<usize> {
+    lib.games.iter().map(|g| if classic { 0 } else { g.maps.len() }).collect()
+}
+
+/// How lit a panel is by the pointer, 0 to 1: it rises fast and falls slowly (osu!'s panels:
+/// 100 ms in, a second out).
+#[derive(Component, Default)]
+pub(super) struct HoverLight(f32);
+
+/// The pointer lights the panel under it: a game panel's veil thins, a map panel's glass
+/// brightens.
+#[allow(clippy::type_complexity, reason = "the panels' parts")]
+pub(super) fn hover(
+    time: Res<Time>,
+    reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
+    sel: Res<Selection>,
+    mut games: Query<(&GamePanel, &bevy::picking::hover::Hovered, &mut HoverLight, &mut Shape), Without<MapPanel>>,
+    mut maps: Query<(&MapPanel, &bevy::picking::hover::Hovered, &mut HoverLight, &mut Shape), Without<GamePanel>>,
+) {
+    let dt = time.delta_secs();
+    let still = reduced.is_some_and(|r| r.0);
+    let ease = |h: &mut HoverLight, on: bool| -> bool {
+        let to = if on { 1.0 } else { 0.0 };
+        let rate = if on { 30.0 } else { 3.5 };
+        let next = if still { to } else { h.0 + (to - h.0) * (1.0 - (-dt * rate).exp()) };
+        let next = if (next - to).abs() < 0.01 { to } else { next };
+        let moved = (next - h.0).abs() > f32::EPSILON;
+        h.0 = next;
+        moved
+    };
+    for (p, hovered, mut light, mut shape) in &mut games {
+        if ease(&mut light, hovered.get()) || sel.is_changed() {
+            let want = Some(veil_lit(p.0 == sel.game, light.0));
+            if shape.veil != want {
+                shape.veil = want;
+            }
+        }
+    }
+    for (p, hovered, mut light, mut shape) in &mut maps {
+        if ease(&mut light, hovered.get()) || sel.is_changed() {
+            let on = p.0 == sel.game && p.1 == sel.map;
+            let base = if on { tokens::white(0.26) } else { tokens::dark(tokens::CARD_SOLID, 0.82) };
+            let want = tokens::over(Color::WHITE, 0.1 * light.0, base);
+            if shape.fill != want {
+                shape.fill = want;
+            }
+        }
+    }
+}
+
+/// The veil over a game panel's art: a little darker on the left, where the title is; light
+/// enough that the art shows across the whole bar.
 fn veil(selected: bool) -> Veil {
-    let ink = |a: f32| Color::srgba(8.0 / 255.0, 9.0 / 255.0, 14.0 / 255.0, a);
+    veil_lit(selected, 0.0)
+}
+
+/// [`veil`], thinned by the pointer's light (0 to 1).
+fn veil_lit(selected: bool, light: f32) -> Veil {
+    let k = 1.0 - 0.45 * light;
+    let ink = |a: f32| Color::srgba(8.0 / 255.0, 9.0 / 255.0, 14.0 / 255.0, a * k);
     if selected {
-        Veil::across(ink(0.82), ink(0.45), ink(0.0), 0.45)
+        Veil::across(ink(0.6), ink(0.2), ink(0.0), 0.45)
     } else {
-        Veil::across(ink(0.9), ink(0.6), ink(0.2), 0.45)
+        Veil::across(ink(0.72), ink(0.35), ink(0.1), 0.45)
     }
 }
 
@@ -269,8 +329,8 @@ fn row_node() -> Node {
 
 /// Spawns the list for `lib` with `sel` picked and `shown` rows; its parts take their selected
 /// look in `looks` and their places in `arrange`.
-pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Selection, shown: &Shown) {
-    let maps: Vec<usize> = lib.games.iter().map(|g| g.maps.len()).collect();
+pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Selection, shown: &Shown, classic: bool) {
+    let maps = map_counts(lib, classic);
     let placed = place(&shown.rows, &maps, sel);
     let column = commands
         .spawn((
@@ -289,7 +349,7 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             Node {
                 position_type: PositionType::Absolute,
                 top: Val::Px(TOP - FADE),
-                bottom: Val::Px(0.0),
+                bottom: Val::Px(super::footer::BAR),
                 right: Val::Px(-(WIDTH - FROM_RIGHT)),
                 width: Val::Px(WIDTH + LEFT_ROOM),
                 overflow: Overflow::clip_y(),
@@ -297,10 +357,11 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             },
             FadeMask {
                 top: FADE,
-                bottom: 0.0,
+                bottom: FADE_BOTTOM,
             },
-            UiOpacity(1.0),
-            Tween::<Opacity>::at_rest(1.0, tokens::motion::PANEL, Ease::OutQuint),
+            // The list fades in as the screen opens (osu!'s carousel panels fade in, OutQuint).
+            UiOpacity(0.0),
+            Tween::<Opacity>::new(0.0, 1.0, tokens::motion::SCREEN, Ease::OutQuint),
             Frame,
             UiTargetCamera(camera),
             DespawnOnExit(super::AppScreen::Select),
@@ -333,7 +394,12 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             ))
             .id();
         commands.entity(column).add_child(group);
-        let dots: Vec<Color> = game.maps.iter().map(|m| stars_color(m.stars)).collect();
+        // A dot per map; Classic plays the whole game, so none.
+        let dots: Vec<Color> = if classic {
+            Vec::new()
+        } else {
+            game.maps.iter().map(|m| stars_color(m.stars)).collect()
+        };
         let fruit = lib.fruit[g]
             .clone()
             .unwrap_or_else(|| lib.placeholder_fruit.clone());
@@ -341,6 +407,8 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             .spawn((
                 panel(WIDTH, GAME_HEIGHT, game_shape(lib.art[g].clone(), false)),
                 GamePanel(g),
+                bevy::picking::hover::Hovered::default(),
+                HoverLight::default(),
                 UiTransform::default(),
                 Tween::<OffsetX>::at_rest(0.0, tokens::motion::SELECT, Ease::OutQuint),
                 children![
@@ -406,6 +474,10 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
             ))
             .id();
         commands.entity(group).add_children(&[game_panel, maps]);
+        // Classic plays the whole game: no map rows.
+        if classic {
+            continue;
+        }
         for (m, map) in game.maps.iter().enumerate() {
             let pb = records.pbs.get(m).cloned().flatten();
             let (pb_text, pb_color) = match pb {
@@ -429,6 +501,8 @@ pub fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, sel: Select
                 .spawn((
                     node,
                     MapPanel(g, m),
+                    bevy::picking::hover::Hovered::default(),
+                    HoverLight::default(),
                     UiTransform::default(),
                     Tween::<OffsetX>::at_rest(0.0, tokens::motion::SELECT, Ease::OutQuint),
                     children![
@@ -618,6 +692,7 @@ pub(super) fn arrange(
     shown: Res<Shown>,
     sel: Res<Selection>,
     lib: Res<Library>,
+    mode: Option<Res<crate::ui::mode::Mode>>,
     mut games: Query<RowParts, (Without<HeaderRow>, Without<Column>)>,
     mut headers: Query<HeaderParts, (Without<GameRow>, Without<Column>)>,
     mut column: Query<(Entity, &mut Tween<OffsetY>), With<Column>>,
@@ -625,7 +700,7 @@ pub(super) fn arrange(
     if !shown.is_changed() && !sel.is_changed() {
         return;
     }
-    let maps: Vec<usize> = lib.games.iter().map(|g| g.maps.len()).collect();
+    let maps = map_counts(&lib, super::is_classic(mode.as_deref()));
     let placed = place(&shown.rows, &maps, *sel);
     let mut at: HashMap<&Row, f32> = HashMap::new();
     for (row, y) in shown.rows.iter().zip(&placed.ys) {

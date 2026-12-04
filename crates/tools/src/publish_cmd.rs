@@ -126,6 +126,9 @@ struct Entry {
     gameplay_hash: String,
     /// Whether the package's physics differ from its pack's preset (#969).
     custom_physics: bool,
+    /// The package's core genre tags; absent when it declares none, so absent is not empty.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    tags: Option<Vec<String>>,
     creators: Vec<CreatorEntry>,
     source: SourceEntry,
     /// The measured class and peaks; absent when the package has no stored clear replay.
@@ -155,6 +158,8 @@ impl Entry {
             content_hash: content.to_owned(),
             gameplay_hash: gameplay.to_owned(),
             custom_physics,
+            tags: (!manifest.tags.is_empty())
+                .then(|| manifest.tags.iter().map(|t| t.get_ref().clone()).collect()),
             creators: manifest
                 .creators
                 .get_ref()
@@ -319,6 +324,10 @@ mod tests {
                 "a package whose physics match its preset is not custom"
             );
             assert!(
+                entry.get("tags").is_none(),
+                "a package without tags omits the field (absent is not empty)"
+            );
+            assert!(
                 entry.get("performance").is_none(),
                 "the fixture has no stored replay, so no class is measured"
             );
@@ -345,6 +354,15 @@ mod tests {
         let root = scratch("custom-physics");
         assert!(publish_main(&fixture("stripped"), &root, false).unwrap());
         assert_eq!(catalog(&root)["files"][0]["custom_physics"], true);
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A package's core tags reach the catalog (#1631).
+    #[test]
+    fn publishing_writes_the_packages_tags() {
+        let root = scratch("tags");
+        assert!(publish_main(&fixture("stripped"), &root, false).unwrap());
+        assert_eq!(catalog(&root)["files"][0]["tags"], json!(["adventure"]));
         let _ = std::fs::remove_dir_all(&root);
     }
 

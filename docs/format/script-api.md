@@ -133,6 +133,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `darctan2(?, ?) -> float` (can fail) (cost: 1): Angle in degrees of the point (`x`, `y`).
 - `dcos(?) -> float` (can fail) (cost: 1): Cosine of an angle in degrees.
 - `degtorad(?) -> float` (can fail) (cost: 1): Degrees to radians.
+- `delete_save() -> ()` (can fail) (cost: 1): `delete_save()`: drops the game's save, so a later `load_game` starts a new game; a Classic client deletes its save file. The game's own New game uses it; Time Attack never has a save.
 - `destroy(Instance) -> ()` (can fail) (cost: 1): Destroys an instance now; its Destroy event runs first.
 - `div(?, ?) -> float` (can fail) (cost: 1): GML `a div b`: integer division truncated toward zero; a zero divisor is an error.
 - `dsin(?) -> float` (can fail) (cost: 1): Sine of an angle in degrees.
@@ -175,6 +176,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `lengthdir_y(?, ?) -> float` (can fail) (cost: 1): Vertical part of a vector of length `len` toward `dir` degrees (up is negative, as GML).
 - `lerp(?, ?, ?) -> float` (can fail) (cost: 1): Linear interpolation from `a` to `b` by `t`.
 - `ln(?) -> float` (can fail) (cost: 1): Natural logarithm (software libm).
+- `load_game() -> ()` (can fail) (cost: 1): `load_game()`: continues from the game's save, restoring the saved room, position, difficulty, counters, flags and the package globals the save carries. The room change happens once the script returns, as `room_goto` does; the save is loaded as that room is entered, so the kid's Create runs under the saved room's physics profile. An error when `save_exists()` is false.
 - `max(?, ?) -> float` (can fail) (cost: 1): The larger of two numbers (GML tie rules).
 - `max(int, int) -> float` (cost: 1): The larger of two numbers (GML tie rules).
 - `min(?, ?) -> float` (can fail) (cost: 1): The smaller of two numbers (GML tie rules).
@@ -213,6 +215,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `room_restart() -> ()` (can fail) (cost: 1): Requests the current room again (Room End, then the room rebuilt from its file) once the current script returns.
 - `room_tick() -> float` (cost: 1): Ticks since the current room started.
 - `round(?) -> float` (can fail) (cost: 1): GML `round`: the nearest integer under the run's rounding rule.
+- `save_exists() -> bool` (can fail) (cost: 1): `save_exists()`: whether the run has the game's save. True in Classic when the client installed its save file or a save point has written one; false in Time Attack, which never has a save.
 - `script_execute(string) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `script_execute(string, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `script_execute(string, ?, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
@@ -224,6 +227,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `script_execute(string, ?, ?, ?, ?, ?, ?, ?, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `set_alarm(Instance, ?, ?) -> ()` (can fail) (cost: 1): `i.set_alarm(n, steps)` sets alarm `n` (0 to 11) to `steps` ticks, rounded as GM does; -1 means not running; a non-finite value or another `n` is an error.
 - `set_flag(string, ?) -> ()` (can fail) (cost: 1): Sets the named progress flag to `v` (a bool, or a number by the run's GML truth rule); false clears it. Flags live in the save slot and survive save/load.
+- `set_kid_gravity(string) -> ()` (can fail) (cost: 1): `set_kid_gravity(dir)` puts the kid on the `"up"` or `"down"` side through the game's flip model: `swap_object` sets the gravity global and the kid swaps object on its next Step, `yflag` reverses the kid, `grav_sign` flips its gravity. With no kid it does nothing; an unknown direction or a game with no gravity flip is an error.
 - `set_view_angle(?, ?) -> ()` (can fail) (cost: 1): `set_view_angle(i, degrees)`: sets the view's rotation.
 - `set_view_enabled(?, ?) -> ()` (can fail) (cost: 1): `set_view_enabled(i, on)`: turns the view on or off for the room.
 - `set_view_hborder(?, ?) -> ()` (can fail) (cost: 1): `set_view_hborder(i, border)`: sets the follow's horizontal dead-zone half-size.
@@ -246,6 +250,7 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `sqrt(?) -> float` (can fail) (cost: 1): Square root.
 - `start_timeline(Instance, string) -> ()` (can fail) (cost: 1): `i.start_timeline(timeline)` starts a package timeline on `i` at position 0, replacing any running one; the timeline's `loop` flag is applied as the kind's `timeline` key and the trigger action apply it. The moments then run in the row-3 timeline phase, starting the tick after the call. An unknown timeline is an error; a literal is checked at load.
 - `stop_music() -> ()` (can fail) (cost: 1): Stops the music track that is playing, if any.
+- `stop_sounds() -> ()` (can fail) (cost: 1): Stops every sound the built-in runner is playing, music included (GML `sound_stop_all`); a DLL-adapter sound is not touched.
 - `stop_timeline(Instance) -> ()` (can fail) (cost: 1): `i.stop_timeline()` stops advancing `i`'s timeline (GM `timeline_running = false`); its position and speed stay. A no-op when no timeline runs.
 - `string(?) -> string` (can fail) (cost: 1): `string(x)`: a real as GM8 writes it (an integer with no decimals, anything else with exactly two, rounded ties-to-even), a bool as 1/0, or a string unchanged.
 - `string_char_at(?, ?) -> string` (can fail) (cost: 1): `string_char_at(s, index)`: the character at 1-based `index`, or "" outside the string.

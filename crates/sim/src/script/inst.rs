@@ -21,6 +21,7 @@ use super::host::Shared;
 use crate::alarm;
 use crate::collide::bounce::{Against, move_bounce, move_bounce_target};
 use crate::def::class::{kind_classes, kind_params, picks_other_kind};
+use crate::def::physics::FlipKind;
 use crate::def::script::ValueModel;
 use crate::def::{ClassMask, KindId, ParamValue, Params, RoomId, SpriteId, TimelineId};
 use crate::error::SimError;
@@ -902,6 +903,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         register_audio(engine, shared, docs);
         register_draw(engine, shared, docs);
         register_rooms(engine, shared, docs);
+        register_save(engine, shared, docs);
         register_timelines(engine, shared, docs);
         let s = Rc::clone(shared);
         docs.add("kill_kid", "Kills the kid as a script death.");
@@ -1309,6 +1311,55 @@ pub fn register_kid_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Doc
         });
     }
 
+    // The gravity knob (#1390): put the kid on a chosen side through the game's flip model.
+    let s = Rc::clone(shared);
+    docs.add(
+        "set_kid_gravity",
+        "`set_kid_gravity(dir)` puts the kid on the `\"up\"` or `\"down\"` side through the game's flip model: `swap_object` sets the gravity global and the kid swaps object on its next Step, `yflag` reverses the kid, `grav_sign` flips its gravity. With no kid it does nothing; an unknown direction or a game with no gravity flip is an error.",
+    );
+    engine.register_fn("set_kid_gravity", move |dir: ImmutableString| -> Res<()> {
+        let up = if dir.eq_ignore_ascii_case("up") {
+            true
+        } else if dir.eq_ignore_ascii_case("down") {
+            false
+        } else {
+            return Err(runtime_error(format!(
+                "set_kid_gravity: expected \"up\" or \"down\", got \"{dir}\""
+            )));
+        };
+        let r = s.with_ctx(|ctx| {
+            let Some(k) = ctx.w.kid(&ctx.rules.tick) else {
+                return Ok(());
+            };
+            match ctx.physics().flip.model {
+                // The kid's own Step swaps it once the global names the other side.
+                FlipKind::SwapObject => {
+                    if kid::api::flipped(ctx.w, k) != up {
+                        ctx.w.engine.kid.grav = up;
+                    }
+                }
+                FlipKind::Yflag => {
+                    if ctx.w.engine.kid.b.reverse != up {
+                        kid::api::player_reverse(ctx, k)?;
+                    }
+                }
+                FlipKind::GravSign => {
+                    if ctx.w.engine.kid.grav != up {
+                        kid::api::flip_grav(ctx, k)?;
+                    }
+                }
+                FlipKind::None => {
+                    return Err(SimError::Script {
+                        message: "set_kid_gravity: this game has no gravity flip (`flip.model = \"none\"`)"
+                            .into(),
+                    });
+                }
+            }
+            Ok(())
+        })?;
+        r.map_err(sim_err)
+    });
+
     // Paths (#1530): `path_start`, `path_end` and the instance's `path_*` properties.
     super::paths::register_path_api(engine, shared, docs);
     // Views (#1531): the `view_*` reads and `set_view_*` writes over `World::views`.
@@ -1367,6 +1418,54 @@ fn register_rooms(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
 /// `paths::no_path`.
 fn no_timeline(name: &str) -> String {
     format!("`{name}`: the instance runs no timeline (call start_timeline first)")
+}
+
+/// The game's own save from a script (#100): whether it exists, continuing from it, and deleting
+/// it. A Classic game whose start room is its own menu scripts these; Time Attack has no save.
+fn register_save(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
+    let s = Rc::clone(shared);
+    docs.add(
+        "save_exists",
+        "`save_exists()`: whether the run has the game's save. True in Classic when the client \
+         installed its save file or a save point has written one; false in Time Attack, which \
+         never has a save.",
+    );
+    engine.register_fn("save_exists", move || -> Res<bool> {
+        s.with_world(|w, _| w.save.is_some())
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "delete_save",
+        "`delete_save()`: drops the game's save, so a later `load_game` starts a new game; a \
+         Classic client deletes its save file. The game's own New game uses it; Time Attack never \
+         has a save.",
+    );
+    engine.register_fn("delete_save", move || -> Res<()> {
+        s.with_world(|w, _| {
+            w.save = None;
+        })
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "load_game",
+        "`load_game()`: continues from the game's save, restoring the saved room, position, \
+         difficulty, counters, flags and the package globals the save carries. The room change \
+         happens once the script returns, as `room_goto` does; the save is loaded as that room is \
+         entered, so the kid's Create runs under the saved room's physics profile. An error when \
+         `save_exists()` is false.",
+    );
+    engine.register_fn("load_game", move || -> Res<()> {
+        let r = s.with_ctx(|ctx| {
+            let slot = ctx.w.save.clone().ok_or_else(|| {
+                SimError::unsupported("load_game: the run has no save (check save_exists first)")
+            })?;
+            // Loaded at the room transaction's Commit, so the kid is spawned in the saved room
+            // and its Create runs under that room's profile.
+            ctx.request_room(RoomRequest::LoadSave { room: slot.room });
+            Ok(())
+        })?;
+        r.map_err(sim_err)
+    });
 }
 
 /// `start_timeline(i, timeline)` and `stop_timeline(i)` (#1386, census rank 25). A start is the
@@ -1533,8 +1632,9 @@ fn sound_id(def: &crate::def::GameDef, name: &str) -> Res<crate::def::SoundId> {
         .ok_or_else(|| runtime_error(format!("unknown sound `{name}`")))
 }
 
-/// `play_sound`, `play_music`, `stop_music` and `shake` (#402). Sounds go through the same
-/// `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying` agree.
+/// `play_sound`, `play_music`, `stop_music`, `stop_sounds` and `shake` (#402, #1950). Sounds go
+/// through the same `sound` module as the built-ins, so MULTIMEDIA rules and `sound_isplaying`
+/// agree.
 fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     let s = Rc::clone(shared);
     docs.add(
@@ -1574,6 +1674,14 @@ fn register_audio(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
                 crate::sound::stop(ctx, id);
             }
         })
+    });
+    let s = Rc::clone(shared);
+    docs.add(
+        "stop_sounds",
+        "Stops every sound the built-in runner is playing, music included (GML `sound_stop_all`); a DLL-adapter sound is not touched.",
+    );
+    engine.register_fn("stop_sounds", move || -> Res<()> {
+        s.with_ctx(crate::sound::stop_all)
     });
     let s = Rc::clone(shared);
     docs.add(
