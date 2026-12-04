@@ -1,5 +1,5 @@
 //! Instance queries (#1388): `count(kind)` ranks 27 and `nearest(kind, x, y)` rank 28, plus
-//! `find(name)` and the group rule `instances(kind)` shares with them.
+//! `furthest(kind, x, y)`, `find(name)` and the group rule `instances(kind)` shares with them.
 //!
 //! A script names a kind, and the query selects that kind's **group**: the kind itself and every
 //! kind the loader derived from it (`GameDef::kind_covers`, #694). A name that is no kind may be
@@ -14,8 +14,8 @@ use iwbtg_sim::def::{
 };
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, SimStatus, SpawnInit, Value, World};
 
 struct Fx {
@@ -32,13 +32,16 @@ fn fx(source: &str) -> Fx {
     let mut b = GameDefBuilder::new("queries");
     let room = b.room(RoomDef::new("room", 320, 240));
     let sq = b.sprite_rect((16, 16), (0, 0));
+    // A box that covers the query point for a far instance: a box metric would pick it where
+    // the position metric must not (#1780).
+    let wide = b.sprite_rect((4000, 16), (2000, 0));
     let mut probe = KindDef::new("probe", Builtin::Block);
     probe.script = Some(ScriptId(0));
     probe.sprite = Some(sq);
     b.kind(probe);
     for name in ["gem", "gem[v=1]", "gemstone", "wall", "orb"] {
         let mut k = KindDef::new(name, Builtin::Block);
-        k.sprite = Some(sq);
+        k.sprite = Some(if name == "gem[v=1]" { wide } else { sq });
         b.kind(k);
     }
     b.start_room(room);
@@ -96,7 +99,7 @@ impl Fx {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 
@@ -234,6 +237,86 @@ fn nearest_skips_a_destroyed_instance() {
     let probe = f.spawn(KindId(0), 0.0, 0.0);
     assert_eq!(f.halted(), None);
     assert_eq!(f.var(probe, 0), id(far));
+}
+
+/// `furthest` is the mirror of `nearest`: the farthest instance of the group, same tie.
+#[test]
+fn furthest_is_the_farthest_and_ties_follow_the_instance_list() {
+    let src = r#"fn create() {
+        this.a = furthest("gem", 0.0, 0.0).id;
+        this.b = furthest("gem", 32.0, 0.0).id;
+        // Equidistant from both gems: the deeper one, which the instance list puts first.
+        this.c = furthest("gem", 16.0, 0.0).id;
+        this.d = if furthest("orb", 0.0, 0.0) == () { 1.0 } else { 0.0 };
+    }"#;
+    let mut f = fx(src);
+    let shallow = f.spawn(KindId(1), 0.0, 0.0);
+    let deeper = f.spawn_with(KindId(2), 32.0, 0.0, deep(5.0));
+    let probe = f.spawn(KindId(0), 100.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 0), id(deeper));
+    assert_eq!(f.var(probe, 1), id(shallow));
+    assert_eq!(f.var(probe, 2), id(deeper), "tie: depth first (#1079)");
+    assert_eq!(f.var(probe, 3), 1.0, "an empty group gives ()");
+}
+
+/// The metric is the position as a real (#1780): not the box, even when a far instance's box
+/// covers the point, and not a rounded position.
+#[test]
+fn nearest_and_furthest_measure_the_real_position_not_the_box() {
+    let src = r#"fn create() {
+        // `gem[v=1]` is far but its 4000 px box covers (0, 0): a box metric would pick it.
+        this.a = nearest("gem", 0.0, 0.0).id;
+        this.b = furthest("gem", 0.0, 0.0).id;
+        // The walls' real positions order them; rounding to 1 would tie and pick the first.
+        this.c = nearest("wall", 0.0, 0.0).id;
+        this.d = furthest("wall", 0.0, 0.0).id;
+    }"#;
+    let mut f = fx(src);
+    let near_gem = f.spawn(KindId(1), 100.0, 0.0);
+    let wide_gem = f.spawn(KindId(2), 1000.0, 0.0);
+    let first_wall = f.spawn(KindId(4), 1.4, 0.0);
+    let second_wall = f.spawn(KindId(4), 0.6, 0.0);
+    let probe = f.spawn(KindId(0), 200.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 0), id(near_gem), "position, not box");
+    assert_eq!(f.var(probe, 1), id(wide_gem), "position, not box");
+    assert_eq!(f.var(probe, 2), id(second_wall), "real 0.6 beats real 1.4");
+    assert_eq!(f.var(probe, 3), id(first_wall));
+}
+
+/// The picks the machinary port needs match the original rooms (games#177): a spin spike whose
+/// two nearest gears tie, and boss 2's farthest rocket launcher.
+#[test]
+fn machinary_picks_match_the_room_layout() {
+    let src = r#"fn create() {
+        // stage02_1: the spike at (3744, 304) is equidistant from the gears at (3776, 176) and
+        // (3776, 432); the room places the 176 one first (gm_id 119804 before 119805).
+        this.a = nearest("gem", 3744.0, 304.0).id;
+        // stage02_2: the hand starts at (800, 1408); the top launcher at (800, 112) is farthest.
+        this.b = furthest("wall", 800.0, 1408.0).id;
+        // At the room centre the left and right launchers tie at the greatest distance, and the
+        // left one is placed first (gm_id 121122 before 121123).
+        this.c = furthest("wall", 800.0, 800.0).id;
+    }"#;
+    let mut f = fx(src);
+    // The six gears around the 3488/3776 spin spikes, in the room's order.
+    f.spawn(KindId(1), 2800.0, 176.0);
+    f.spawn(KindId(1), 2800.0, 432.0);
+    let gear_176 = f.spawn(KindId(1), 3776.0, 176.0);
+    f.spawn(KindId(1), 3776.0, 432.0);
+    f.spawn(KindId(1), 3488.0, 176.0);
+    f.spawn(KindId(1), 3488.0, 432.0);
+    // The four rocket launchers, in the room's order: up, down, left, right.
+    let up = f.spawn(KindId(4), 800.0, 112.0);
+    f.spawn(KindId(4), 800.0, 1488.0);
+    let left = f.spawn(KindId(4), 112.0, 768.0);
+    f.spawn(KindId(4), 1488.0, 768.0);
+    let probe = f.spawn(KindId(0), 400.0, 0.0);
+    assert_eq!(f.halted(), None);
+    assert_eq!(f.var(probe, 0), id(gear_176), "the earlier gear wins the tie");
+    assert_eq!(f.var(probe, 1), id(up), "(800, 112) is 1296 away");
+    assert_eq!(f.var(probe, 2), id(left), "left and right tie at the centre");
 }
 
 /// `find` is the room-file name lookup; a shared name goes to the instance-list first, an

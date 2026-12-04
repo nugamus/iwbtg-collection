@@ -161,6 +161,12 @@ pub(crate) fn clear_queue_for_tests() {
     }
 }
 
+/// The notices posted and not yet shown (a test checks one was posted, #1444).
+#[cfg(test)]
+pub(crate) fn queued_for_tests() -> Vec<(Kind, String)> {
+    QUEUE.lock().map(|q| q.clone()).unwrap_or_default()
+}
+
 /// Removes every live notice. The queue is process-wide, so a test that posts one while another
 /// test's scene is settling would otherwise shrink the notice's timer bar every frame and keep
 /// that scene from ever settling (#1850 CI). A scene shows a notice only when its builder adds

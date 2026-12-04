@@ -57,7 +57,8 @@ Each crate has a README with its entry points.
 - New client module: its own `Registration` plus one line in the `lib.rs` module list.
 - Rhai `&&`/`||` short-circuit, GML does not: port scripts use `&`/`|` around RNG or state calls.
 - `render_fix.rs` patches Bevy's sprite shader for DX12 (#727). Web audio: `try_seek` deadlocks
-  WebAudio, so music drift correction is native-only. `wasm-bindgen` CLI = the Cargo.lock version.
+  WebAudio, so a drifting web tune restarts its voice instead of seeking (#1650).
+  `wasm-bindgen` CLI = the Cargo.lock version.
 - Git Bash: pass `cygpath -m` paths. PowerShell .NET calls: absolute paths only.
 
 ## Navigating the code

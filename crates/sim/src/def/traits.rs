@@ -150,7 +150,7 @@ traits_table! {
     Spike: "spike", Hazard, ClassMask::KILLER, [], &["destroys_bullets"], crate::builtins::spike::event_set, crate::builtins::spike::param_specs, crate::builtins::spike::init_state, crate::builtins::spike::on_event;
     Killer: "killer", Hazard, ClassMask::KILLER, ["kill_outside_view"], &["bounce", "destroy_outside_room", "kill_outside_view"], crate::builtins::killer::event_set, crate::builtins::killer::param_specs, crate::builtins::killer::init_state, crate::builtins::killer::on_event;
     Save: "save", Checkpoint, ClassMask::SAVE, [], &["blink", "on_shot", "on_touch"], crate::builtins::save::event_set, crate::builtins::save::param_specs, crate::builtins::save::init_state, crate::builtins::save::on_event;
-    Warp: "warp", Portal, ClassMask::ROOM_CHANGER, [], crate::builtins::warp::GATE_PARAMS, crate::builtins::warp::event_set, crate::builtins::warp::param_specs, crate::builtins::warp::init_state, crate::builtins::warp::on_event;
+    Warp: "warp", Portal, ClassMask::ROOM_CHANGER, [], crate::builtins::warp::EVENT_PARAMS, crate::builtins::warp::event_set, crate::builtins::warp::param_specs, crate::builtins::warp::init_state, crate::builtins::warp::on_event;
     DifficultyWarp: "difficulty_warp", Portal, ClassMask::ROOM_CHANGER, [], &[], crate::builtins::difficulty_warp::event_set, crate::builtins::difficulty_warp::param_specs, crate::builtins::difficulty_warp::init_state, crate::builtins::difficulty_warp::on_event;
     Camera: "camera", Overlay, ClassMask::NONE, [], &["mode", "on_step", "on_room_start", "on_room_end"], crate::builtins::camera::event_set, crate::builtins::camera::param_specs, crate::builtins::camera::init_state, crate::builtins::camera::on_event;
     Platform: "platform", Solid, ClassMask(ClassMask::PLATFORM.0 | ClassMask::BLOCK.0), [], &[], crate::builtins::platform::event_set, crate::builtins::platform::param_specs, crate::builtins::platform::init_state, crate::builtins::platform::on_event;
@@ -367,7 +367,7 @@ mod tests {
                 Builtin::Warp,
                 ClassMask::ROOM_CHANGER,
                 &[],
-                crate::builtins::warp::GATE_PARAMS,
+                crate::builtins::warp::EVENT_PARAMS,
             ),
             (Builtin::DifficultyWarp, ClassMask::ROOM_CHANGER, &[], &[]),
             (

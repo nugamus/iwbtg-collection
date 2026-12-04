@@ -165,6 +165,9 @@ pub enum BuiltinOutput {
         /// `textbox_ticks`).
         ticks: u32,
     },
+    /// A built-in drew a call for the client this tick (`warp`'s label), as a script's `draw(d)`
+    /// does. Never state.
+    Draw(crate::draw::Draw),
 }
 
 /// One parameter a built-in accepts; `crates/format` validates package params against these.

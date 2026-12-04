@@ -10,9 +10,9 @@ use iwbtg_sim::def::{
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
 /// User event 0/1 call the fixed forms, 2 the target form; the resulting speeds are stored.
@@ -47,7 +47,7 @@ impl Game {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 

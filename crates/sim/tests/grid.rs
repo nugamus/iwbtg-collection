@@ -164,7 +164,7 @@ fn compare(rng: &mut Rng, g: &mut Game, brute: &mut World, kids: &[InstId], n: u
                 rules: &g.rules,
                 w: brute,
                 scripts: &g.scripts,
-                dll_mode: iwbtg_sim::sound::DllMode::Stub,
+                sound_model: Some(iwbtg_sim::rules::sound::SoundModel::Stub),
             };
             answer(&ctx, q)
         };

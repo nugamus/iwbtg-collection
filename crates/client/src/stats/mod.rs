@@ -127,9 +127,9 @@ struct Current {
     game: String,
     tick_rate: u32,
     board: String,
-    /// Only a run started as a new game goes on a board; a clear from a save still counts as
-    /// a clear.
-    on_board: bool,
+    /// Why the run is not on a board (`None`: it is on one), for the clear line. Only a run
+    /// started as a new game goes on a board; a clear from a save still counts as a clear.
+    off_board: Option<&'static str>,
     /// The package room ids by `RoomId` index, to name the rooms of the death log.
     rooms: Vec<String>,
     tracker: Tracker,
@@ -213,7 +213,7 @@ impl Stats {
     /// Whether the current run counts on its board (`None` before its first tick).
     #[cfg(test)]
     pub(crate) fn on_board(&self) -> Option<bool> {
-        self.current.as_ref().map(|c| c.on_board)
+        self.current.as_ref().map(|c| c.off_board.is_none())
     }
 
     /// Opens the current run's tracker from the state before its first tick (#1011), so that
@@ -249,15 +249,14 @@ impl Stats {
             ..SessionLog::default()
         };
         self.ended = None;
+        let mods = mods.map_or(ModSet::NONE, |m| m.0);
         let mut current = Current {
             map,
             game: def.id.clone(),
             tick_rate: def.tick_rate,
             // The board of the mods the run opened with (`mods::RunMods`).
-            board: board_key(ranked, &mods.map_or(ModSet::NONE, |m| m.0).codes()),
-            on_board: matches!(opts.start, StartPoint::NewGame { .. })
-                && !practice
-                && !mods.is_some_and(|m| m.0.contains(iwbtg_sim::mods::Mod::SaveStates)),
+            board: board_key(ranked, &mods.codes()),
+            off_board: off_board_reason(ranked, &opts.start, practice, mods),
             rooms: def.rooms.iter().map(|r| r.name.clone()).collect(),
             tracker,
             ranked,
@@ -435,7 +434,7 @@ impl Stats {
                     death_log,
                 } => {
                     cur.session.finished = true;
-                    let run = cur.on_board.then(|| {
+                    let run = cur.off_board.is_none().then(|| {
                         let mut log = DeathLog::default();
                         for d in death_log {
                             let spot = d.spot.and_then(|s| {
@@ -490,11 +489,8 @@ impl Stats {
                             run,
                             missing: Vec::new(),
                         });
-                    } else {
-                        eprintln!(
-                            "stats: cleared in {} (from a save: counted as a clear, not on a board)",
-                            fmt_ticks(ticks, cur.tick_rate)
-                        );
+                    } else if let Some(why) = cur.off_board {
+                        eprintln!("{}", off_board_line(ticks, cur.tick_rate, why));
                     }
                     self.flush();
                 }
@@ -630,6 +626,37 @@ pub fn fmt_ticks(ticks: u64, rate: u32) -> String {
     } else {
         format!("{m}:{s:02}.{c:02}")
     }
+}
+
+/// Why a run with this start, play mode, practice flag and mods is not on a board, for the
+/// clear line; `None` when it is on one.
+fn off_board_reason(ranked: bool, start: &StartPoint, practice: bool, mods: ModSet) -> Option<&'static str> {
+    let on_board = matches!(start, StartPoint::NewGame { .. })
+        && !practice
+        && !mods.contains(iwbtg_sim::mods::Mod::SaveStates);
+    if on_board {
+        return None;
+    }
+    if practice {
+        Some("practice")
+    } else if matches!(start, StartPoint::FromSave(_)) {
+        Some("from a save")
+    } else if !ranked {
+        Some("Classic")
+    } else if mods.contains(iwbtg_sim::mods::Mod::SaveStates) {
+        Some(iwbtg_sim::mods::Mod::SaveStates.def().name)
+    } else {
+        // A ranked run from a room other than a new game.
+        Some("not a new game")
+    }
+}
+
+/// The terminal line for a clear that is not on a board, and why.
+fn off_board_line(ticks: u64, rate: u32, why: &str) -> String {
+    format!(
+        "stats: cleared in {} ({why}: counted as a clear, not on a board)",
+        fmt_ticks(ticks, rate)
+    )
 }
 
 /// The terminal line for a clear on a board.
@@ -787,7 +814,6 @@ mod tests {
     use iwbtg_sim::def::{GameDef, MapDef};
     use iwbtg_sim::input::{Action, InputFrame};
     use iwbtg_sim::sim::{Sim, SimOptions};
-    use iwbtg_sim::sound::DllMode;
     use iwbtg_sim::stripped::RankedStart;
     use iwbtg_sim::timing::{Requirement, StageDef, TimingDef, TimingTrigger};
 
@@ -849,7 +875,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode,
             map: Some(map.to_owned()),
         };
@@ -1139,7 +1165,6 @@ mod tests {
     fn a_practice_run_is_never_on_a_board() {
         use iwbtg_sim::room::StartPoint;
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
         use iwbtg_sim::stripped::PlayMode;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
@@ -1148,7 +1173,7 @@ mod tests {
             SimOptions {
                 start: StartPoint::NewGame { difficulty: 0 },
                 seed: 1,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },
@@ -1157,10 +1182,49 @@ mod tests {
         let mut stats = Stats::open(None);
         stats.open_current(&sim, None, None, true);
         assert_eq!(stats.on_board(), Some(false), "practice is not on a board");
+        assert_eq!(stats.current.as_ref().unwrap().off_board, Some("practice"));
 
         let mut stats = Stats::open(None);
         stats.open_current(&sim, None, None, false);
         assert_eq!(stats.on_board(), Some(true), "a plain new game is");
+    }
+
+    /// #1749: a Classic run starts at the game's first room, not from a save, so its
+    /// non-board clear line says Classic rather than claiming a save start.
+    #[test]
+    fn a_classic_room_start_clear_says_classic_not_from_a_save() {
+        use iwbtg_sim::room::StartPoint;
+        use iwbtg_sim::sim::{Sim, SimOptions};
+        use iwbtg_sim::stripped::PlayMode;
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
+        let pkg = crate::package::open(&dir, false).unwrap();
+        let sim = Sim::new(
+            pkg.def.clone(),
+            SimOptions {
+                start: StartPoint::Room {
+                    room: pkg.def.start_room,
+                    difficulty: 0,
+                },
+                seed: 1,
+                sound_model: None,
+                mode: PlayMode::Original,
+                map: None,
+            },
+        )
+        .unwrap();
+        let mut stats = Stats::open(None);
+        stats.open_current(&sim, None, None, false);
+        let why = stats
+            .current
+            .as_ref()
+            .unwrap()
+            .off_board
+            .expect("a Classic run is not on a board");
+        assert_eq!(why, "Classic");
+        assert_eq!(
+            off_board_line(200, 50, why),
+            "stats: cleared in 0:04.00 (Classic: counted as a clear, not on a board)"
+        );
     }
 
     /// #1619, #1623: a Classic run records its mode's time, deaths and finish, and the session

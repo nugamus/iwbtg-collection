@@ -9,8 +9,8 @@ use iwbtg_sim::input::{Action, InputFrame};
 use iwbtg_sim::kid::KidState;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, KindState, SpawnInit, World};
 
 fn r(v: f64) -> Real {
@@ -39,7 +39,7 @@ fn run(params: &[(&str, ParamValue)], jump: (bool, bool), f: impl FnOnce(&mut Ct
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let mut p = Params::default();
     for (k, v) in params {
@@ -130,7 +130,7 @@ fn release_same_tick_cuts_the_jump_only_on_a_release() {
             rules: &rules,
             w: &mut w,
             scripts: &scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         let mut params = Params::default();
         for (k, v) in &p {

@@ -159,10 +159,10 @@ jobs:
           commits = data.get("commits", []) if isinstance(data, dict) else data
           numbers = []
           for commit in commits:
-              message = commit["commit"]["message"]
-              match = re.search(r"\(#(\d+)\)", message.splitlines()[0])
-              if match and int(match.group(1)) not in numbers:
-                  numbers.append(int(match.group(1)))
+              # A squash commit is `<PR title> (#issue) (#PR)`; the last number is the PR.
+              found = re.findall(r"\(#(\d+)\)", commit["commit"]["message"].splitlines()[0])
+              if found and int(found[-1]) not in numbers:
+                  numbers.append(int(found[-1]))
           print(json.dumps(numbers))
           PY
           python3 - <<'PY' > prs.json

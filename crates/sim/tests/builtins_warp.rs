@@ -1,7 +1,9 @@
 //! warp: the target, zero-axis, screen-shift, clear and gate rules, and the transition.
 
 use iwbtg_sim::builtins;
-use iwbtg_sim::def::{Builtin, ClassMask, KindDef, ParamValue, Params, RoomId};
+use iwbtg_sim::builtins::BuiltinOutput;
+use iwbtg_sim::def::{Builtin, ClassMask, KindDef, KindId, ParamValue, Params, RoomId};
+use iwbtg_sim::draw::{Draw, TextAlign, TextDraw};
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::room::{RoomOutput, RoomRequest};
@@ -279,4 +281,100 @@ fn warp_params_are_checked() {
     assert!(builtins::init_state(Builtin::Warp, &p).is_err());
     let p = params(&[room, ("zero_axis", word("set")), ("screen_shift", real(0.0))]);
     assert!(builtins::init_state(Builtin::Warp, &p).is_ok());
+}
+
+/// A game with a `bossitem` inert kind and a warp whose absent-kind gate watches it. The kinds
+/// come after the fixture's three engine kinds (`kid`, `kid2`, `bow`), so the item is kind 3.
+fn absent_gate_game() -> G {
+    let item = KindId(3);
+    let g = game(|room2| {
+        vec![KindDef::new("bossitem", Builtin::Inert), {
+            let mut k = KindDef::new("warp", Builtin::Warp);
+            k.params = params(&[
+                ("gate_absent", ParamValue::Kind(item)),
+                ("room_to", ParamValue::Room(room2)),
+                ("warp_x", real(40.0)),
+                ("warp_y", real(80.0)),
+            ]);
+            k
+        }]
+    });
+    assert_eq!(kind_id(&g, "bossitem"), item);
+    g
+}
+
+#[test]
+fn warp_absent_gate_hides_and_is_inert_until_no_instance_of_the_kind_lives() {
+    // KAE and eat-the-lemon `bossWarp`: invisible until the boss item is gone, and the touch
+    // does nothing while it is invisible (Create, Step, Collision events).
+    let g = absent_gate_game();
+    let mut w = World::new(g.room, 1);
+    let warp = spawn(&g, &mut w, kind_id(&g, "warp"), 0.0, 0.0);
+    let item = spawn(&g, &mut w, kind_id(&g, "bossitem"), 0.0, 0.0);
+    let kid = spawn(&g, &mut w, g.kid, 5.0, 5.0);
+    fire(&g, &mut w, warp, &EventKind::Create);
+    assert!(!w.get(warp).unwrap().visible, "starts hidden");
+    fire(&g, &mut w, warp, &EventKind::Step);
+    assert!(!w.get(warp).unwrap().visible, "the boss item still exists");
+    assert_eq!(fire(&g, &mut w, warp, &touch(kid)), Flow::Continue);
+    assert_eq!(w.pending, None, "invisible means inert");
+    with(&g, &mut w, |c| c.destroy(item));
+    fire(&g, &mut w, warp, &EventKind::Step);
+    assert!(w.get(warp).unwrap().visible, "shown now that no item lives");
+    assert_eq!(fire(&g, &mut w, warp, &touch(kid)), Flow::AbortTick);
+    assert_eq!(w.pending, Some(RoomRequest::Goto(g.room2)));
+}
+
+#[test]
+fn warp_label_draws_black_centred_text_at_its_offset_each_draw_tick() {
+    // `warpText`: the label draws at `x+16, y-20`, font12, black, centred.
+    let g = warp_game(|_| params(&[("label", word("Return")), ("warp_x", real(1.0))]));
+    let mut w = World::new(g.room, 1);
+    let warp = spawn(&g, &mut w, kind_id(&g, "warp"), 100.0, 200.0);
+    fire(&g, &mut w, warp, &EventKind::Create);
+    fire(&g, &mut w, warp, &EventKind::Draw);
+    let call = OutputEvent::Builtin(BuiltinOutput::Draw(Draw::Text(TextDraw {
+        text: "Return".into(),
+        x: r(116.0),
+        y: r(180.0),
+        size: r(12.0),
+        colour: 0,
+        alpha: r(1.0),
+        align: TextAlign::Centre,
+    })));
+    assert!(w.output.contains(&call), "{:?}", w.output);
+}
+
+#[test]
+fn warp_absent_gate_and_label_params_are_checked_and_add_events() {
+    let room = || ("room_to", ParamValue::Room(RoomId(1)));
+    let item = ParamValue::Kind(KindId(3));
+    let bad = vec![
+        vec![room(), ("gate_absent", item.clone()), ("visible", yes())],
+        vec![room(), ("gate_absent", item.clone()), ("gate_need", real(1.0))],
+        vec![room(), ("label_offset_x", real(4.0))],
+        vec![room(), ("label", word("x")), ("label_size", real(0.0))],
+    ];
+    for b in bad {
+        let p = params(&b);
+        assert!(builtins::init_state(Builtin::Warp, &p).is_err(), "{b:?}");
+    }
+    // The absent kind combines with the flag gate: open needs both.
+    let ok = params(&[
+        room(),
+        ("gate_absent", item),
+        ("gate_bosses", list(&[1.0])),
+        ("label", word("Return")),
+    ]);
+    assert!(builtins::init_state(Builtin::Warp, &ok).is_ok());
+
+    let mut kind = KindDef::new("w", Builtin::Warp);
+    let plain = builtins::event_set(Builtin::Warp, &kind);
+    assert!(!plain.step && !plain.draw);
+    kind.params = params(&[("gate_absent", ParamValue::Kind(KindId(3)))]);
+    assert!(builtins::event_set(Builtin::Warp, &kind).step);
+    kind.params = params(&[("label", word("x"))]);
+    assert!(builtins::event_set(Builtin::Warp, &kind).draw);
+    let listed = builtins::event_set_params(Builtin::Warp);
+    assert!(listed.contains(&"gate_absent") && listed.contains(&"label"));
 }

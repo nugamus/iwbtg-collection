@@ -268,8 +268,10 @@ fn results_back_leaves_the_finished_run() {
     assert_eq!(app.should_exit(), Some(AppExit::Success), "it does not resume");
 }
 
-/// A package dropped during a run replaces it in the same app (#841): the old run closes, the new
-/// one starts from its first tick with one game camera, and leaving it leaves nothing of either.
+/// A package dropped during a run is staged off the UI thread (#1444): the drop only asks for a
+/// start, so the old run keeps ticking while the package opens, then it is replaced atomically,
+/// the new one starting from its first tick with one game camera; leaving it leaves nothing of
+/// either.
 #[test]
 fn a_drop_during_a_run_plays_the_dropped_package() {
     let mut app = app();
@@ -279,11 +281,44 @@ fn a_drop_during_a_run_plays_the_dropped_package() {
     frames(&mut app, 100);
     assert_eq!(package_id(&app), "demo_audio");
     assert!(tick(&app) > 50);
+    let ticked = tick(&app);
+
+    // The drop's frame only requests the start: the old run is still there and ticked.
     drop_file(&mut app, "tests/fixtures/clear.pkg");
-    frames(&mut app, 3);
+    frames(&mut app, 1);
+    let pending = app
+        .world_mut()
+        .remove_resource::<PendingStart>()
+        .expect("the drop is staged, not opened in its own frame");
+    assert_eq!(pending.source, StartSource::Drop);
+    assert!(pending.path.ends_with("clear.pkg"));
+    assert_eq!(package_id(&app), "demo_audio", "the old run is still playing");
+    assert!(tick(&app) > ticked, "it ticks while the package stages");
+
+    // While a start is staged, the run on screen keeps playing.
+    let path = demo("tests/fixtures/clear.pkg");
+    let staged = stage(&path, false).unwrap();
+    let (tx, rx) = mpsc::channel();
+    app.world_mut().insert_resource(PendingStart {
+        generation: 1,
+        path: path.clone(),
+        map: None,
+        mode: PlayMode::Original,
+        start: None,
+        source: StartSource::Drop,
+        practice: false,
+        rx: Mutex::new(rx),
+    });
+    let held = tick(&app);
+    frames(&mut app, 10);
+    assert_eq!(package_id(&app), "demo_audio", "the old run is untouched");
+    assert!(tick(&app) > held, "the old run keeps playing while staged");
+
+    tx.send((1, Ok(staged))).unwrap();
+    frames(&mut app, 2);
     assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
     assert_eq!(package_id(&app), "demo_clear", "the dropped package plays");
-    assert!(tick(&app) <= 4, "a new sim, not the old one ({})", tick(&app));
+    assert!(tick(&app) <= 8, "a new sim, not the old one ({})", tick(&app));
     let world = app.world_mut();
     let cameras = world.query_filtered::<(), With<GameCamera>>().iter(world).count();
     assert_eq!(cameras, 1, "the old run's camera is gone, the new one is there");
@@ -292,7 +327,9 @@ fn a_drop_during_a_run_plays_the_dropped_package() {
     assert_eq!(counts(&mut app), before, "after both: (entities, images, sounds)");
 }
 
-/// A drop that is not a package, or does not open, changes nothing: the run goes on.
+/// A drop that is not a package, or does not open, changes nothing: the run goes on. A package
+/// that passes the first check and is staged, then fails on the worker, leaves it playing too
+/// and posts the same notice, naming the file rather than its path (#1444).
 #[test]
 fn a_broken_drop_during_a_run_changes_nothing() {
     let mut app = app();
@@ -300,12 +337,40 @@ fn a_broken_drop_during_a_run_changes_nothing() {
     start(app.world_mut(), &demo("tests/fixtures/audio.pkg")).unwrap();
     frames(&mut app, 50);
     let ticked = tick(&app);
+    // Refused at once: not an .iwbz and no game.toml.
     drop_file(&mut app, "Cargo.toml");
     drop_file(&mut app, "tests/fixtures");
     frames(&mut app, 3);
     assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
     assert_eq!(package_id(&app), "demo_audio");
     assert!(tick(&app) > ticked, "the same sim ticks on");
+
+    // Refused by the staged start: a package whose game.toml does not parse. The run keeps
+    // playing and the failure comes back through `StartFailed` to be shown.
+    let dir = std::env::temp_dir().join(format!("iwbtg-broken-drop-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    copy_tree(&demo("tests/fixtures/audio.pkg"), &dir);
+    std::fs::write(dir.join("game.toml"), "not = a package").unwrap();
+    let ticked = tick(&app);
+    app.world_mut().write_message(FileDragAndDrop::DroppedFile {
+        window: Entity::PLACEHOLDER,
+        path_buf: dir.clone(),
+    });
+    frames(&mut app, 1);
+    assert!(app.world().contains_resource::<PendingStart>(), "it is staged");
+    wait_for_stage(&mut app);
+    frames(&mut app, 2);
+    assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
+    assert_eq!(package_id(&app), "demo_audio", "the run is untouched");
+    assert!(tick(&app) > ticked, "it keeps playing");
+    let name = dir.file_name().unwrap().to_string_lossy().into_owned();
+    assert!(
+        crate::ui::notice::queued_for_tests()
+            .iter()
+            .any(|(kind, message)| *kind == crate::ui::notice::Kind::Drop && message.starts_with(&name)),
+        "the notice names the file, not the path"
+    );
+    std::fs::remove_dir_all(&dir).ok();
 }
 
 /// A drop on the select screen plays the package.
@@ -314,7 +379,9 @@ fn a_drop_on_the_select_screen_plays_it() {
     let mut app = app();
     frames(&mut app, 3);
     drop_file(&mut app, "tests/fixtures/clear.pkg");
-    frames(&mut app, 3);
+    frames(&mut app, 1);
+    wait_for_stage(&mut app);
+    frames(&mut app, 2);
     assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
     assert_eq!(package_id(&app), "demo_clear");
 }
@@ -549,6 +616,7 @@ fn a_staged_start_keeps_the_run_until_it_is_ready() {
         map: None,
         mode: PlayMode::Original,
         start: None,
+        source: StartSource::Select,
         practice: false,
         rx: Mutex::new(rx),
     });
@@ -605,6 +673,7 @@ fn a_failed_staged_start_keeps_the_run_playing() {
         map: Some("nope".to_owned()),
         mode: PlayMode::Original,
         start: None,
+        source: StartSource::Select,
         practice: false,
         rx: Mutex::new(rx),
     });
@@ -685,7 +754,7 @@ fn startup_phases() {
             difficulty: 0,
         },
         seed: 0,
-        dll_mode: iwbtg_sim::sound::DllMode::Model,
+        sound_model: None,
         mode: iwbtg_sim::stripped::PlayMode::Original,
         map: None,
     };
@@ -719,6 +788,7 @@ fn a_newer_staged_start_wins() {
         map: None,
         mode: PlayMode::Original,
         start: None,
+        source: StartSource::Select,
         practice: false,
         rx: Mutex::new(rx),
     });
