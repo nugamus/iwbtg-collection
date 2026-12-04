@@ -1463,6 +1463,12 @@ fn no_timeline(name: &str) -> String {
     format!("`{name}`: the instance runs no timeline (call start_timeline first)")
 }
 
+/// The 16 flags a save slot's bitmask packs: bit `k` is `global.boss[k]`/`global.item[k]`, the
+/// index a boss/item built-in uses, as the file select reads them (MENU-020).
+fn flags(mask: u16) -> Array {
+    (0..16).map(|bit| Dynamic::from(mask & (1 << bit) != 0)).collect()
+}
+
 /// The game's own save from a script (#100): the slot `global.savenum` names, the snapshot a
 /// file select draws for any slot, and continuing from or deleting the named one. A Classic game
 /// whose start room is its own menu scripts these; Time Attack has no save.
@@ -1481,9 +1487,11 @@ fn register_save(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     docs.add(
         "save_info",
         "`save_info(slot)`: the save in slot 1, 2 or 3 as a map: `room` (the stable room name), \
-         `difficulty`, `deaths`, `time` and `clear`. An empty slot gives `room` \"\", zero \
-         counters and `clear` false, as the original's file select reads a missing file. A \
-         menu's file select reads all three; `load_game`/`delete_save` act on `global.savenum`.",
+         `difficulty`, `deaths`, `time`, `clear`, and `bosses`/`items` as arrays of 16 booleans \
+         (bit `k` is `global.boss[k]`/`global.item[k]`, the index a boss/item built-in uses). An \
+         empty slot gives `room` \"\", zero counters, `clear` false and sixteen falses, as the \
+         original's file select reads a missing file. A menu's file select reads all three; \
+         `load_game`/`delete_save` act on `global.savenum`.",
     );
     engine.register_fn("save_info", move |slot: i64| -> Res<Map> {
         let slot = u8::try_from(slot)
@@ -1510,6 +1518,11 @@ fn register_save(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
                 Dynamic::from(i64::from(save.map_or(0, |s| s.time))),
             );
             info.insert("clear".into(), Dynamic::from(save.is_some_and(|s| s.clear)));
+            info.insert(
+                "bosses".into(),
+                Dynamic::from(flags(save.map_or(0, |s| s.bosses))),
+            );
+            info.insert("items".into(), Dynamic::from(flags(save.map_or(0, |s| s.items))));
             info
         })
     });

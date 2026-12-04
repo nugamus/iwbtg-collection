@@ -1,0 +1,63 @@
+# Kaenbyou's Classic menu flow (games#95): boot -> title -> save select -> stage select ->
+# Medium door -> room_1, and F2 back to the title. The rooms and objects are the original's
+# (KMENU-001..011); the scripts are scripts/{boot,title_button,menu_select,warp_start,warp_load}.rhai.
+#
+# Start: the package's start_room `init`, Play original, no save (a fresh install). Draws are
+# client-only, so the slot screen's text and icons are the owner playtest's job; this contract
+# checks the room flow. The stage select's kid starts in the middle of the block frame and jumps
+# through the opening in the interior columns to the right-hand Medium door.
+id = "lifecycle/kaenbyou_menu_flow"
+impact = "F1"
+package = "kaenbyou"
+start = { room = "init", difficulty = 0 }
+play_mode = "original"
+seed = 0
+evidence = [
+  "spec:MENU-001",
+  "spec:MENU-002",
+  "spec:MENU-030",
+  "spec:MENU-032",
+  "spec:KMENU-001",
+  "issue:nugamus/iwbtg-collection-games#95",
+]
+
+inputs = """
+frame 10: press jump
+frame 11: release jump
+frame 20: press jump
+frame 21: release jump
+frames 22-60: hold right
+frame 28: press jump
+frame 48: release jump
+frame 200: press reset
+frame 201: release reset
+frame 240: end
+"""
+
+# The boot room's Alarm 0 advances to the title.
+[[assert]]
+tick = 5
+room = "title"
+
+# Jump on the title advances to the save select.
+[[assert]]
+tick = 15
+room = "menu"
+
+# Jump on the save select enters the stage select with the kid spawned.
+[[assert]]
+tick = 30
+room = "select_stage"
+kid_count = 1
+
+# The kid jumps through the column opening and touches the Medium door, which starts a new game.
+[[assert]]
+tick = 180
+room = "room_1"
+kid_count = 1
+death = 0
+
+# F2 (game reset) returns to the boot room and so to the title.
+[[assert]]
+tick = 230
+room = "title"
