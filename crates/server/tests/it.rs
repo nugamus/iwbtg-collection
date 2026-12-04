@@ -49,3 +49,6 @@ mod verify;
 
 #[path = "boards.rs"]
 mod boards;
+
+#[path = "claims.rs"]
+mod claims;

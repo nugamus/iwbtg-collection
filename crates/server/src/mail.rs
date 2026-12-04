@@ -18,6 +18,8 @@ use lettre::transport::smtp::SmtpTransport;
 pub struct Mailer {
     transport: Option<SmtpTransport>,
     from: Option<Mailbox>,
+    /// Where moderation notices go (`IWBTG_ADMIN_EMAILS`); empty, notices are not sent.
+    admin: Vec<String>,
 }
 
 impl Mailer {
@@ -26,23 +28,37 @@ impl Mailer {
         Self {
             transport: None,
             from: None,
+            admin: Vec::new(),
         }
     }
 
-    /// Reads `SMTP_URL` and `MAIL_FROM`. An invalid value disables delivery with a `WARN` instead
-    /// of failing startup: the rest of the server must keep running and the reset answer stays
-    /// identical.
+    /// Reads `SMTP_URL`, `MAIL_FROM` and the moderation addresses in `IWBTG_ADMIN_EMAILS`
+    /// (comma-separated). An invalid value disables delivery with a `WARN` instead of failing
+    /// startup: the rest of the server must keep running and the reset answer stays identical.
     pub fn from_env() -> Self {
+        let admin = std::env::var("IWBTG_ADMIN_EMAILS")
+            .unwrap_or_default()
+            .split(',')
+            .map(str::trim)
+            .filter(|address| !address.is_empty())
+            .map(str::to_owned)
+            .collect();
         match (std::env::var("SMTP_URL"), std::env::var("MAIL_FROM")) {
             (Ok(url), Ok(from)) => match Self::from_url(&url, &from) {
-                Ok(mailer) => mailer,
+                Ok(mailer) => mailer.with_admin_addresses(admin),
                 Err(error) => {
                     tracing::warn!(%error, "email delivery disabled: invalid SMTP_URL/MAIL_FROM");
-                    Self::disabled()
+                    Self::disabled().with_admin_addresses(admin)
                 }
             },
-            _ => Self::disabled(),
+            _ => Self::disabled().with_admin_addresses(admin),
         }
+    }
+
+    /// Sets the moderation notice recipients, so the tests need not touch the environment.
+    pub fn with_admin_addresses(mut self, addresses: Vec<String>) -> Self {
+        self.admin = addresses;
+        self
     }
 
     /// Builds a mailer from a URL and sender address, e.g. `smtp://127.0.0.1:2525` and
@@ -55,6 +71,7 @@ impl Mailer {
         Ok(Self {
             transport: Some(transport),
             from: Some(from),
+            admin: Vec::new(),
         })
     }
 
@@ -79,6 +96,28 @@ impl Mailer {
             ))
             .map_err(|error| error.to_string())?;
         transport.send(&message).map_err(|error| error.to_string())?;
+        Ok(())
+    }
+
+    /// Sends one plain moderation notice to every configured admin address. Blocking: call it on
+    /// `spawn_blocking`.
+    pub fn send_notice(&self, subject: &str, body: &str) -> Result<(), String> {
+        let (Some(transport), Some(from)) = (&self.transport, &self.from) else {
+            return Err("email delivery is not configured".to_owned());
+        };
+        if self.admin.is_empty() {
+            return Err("no admin addresses are configured".to_owned());
+        }
+        for address in &self.admin {
+            let to = address.parse::<Mailbox>().map_err(|error| error.to_string())?;
+            let message = Message::builder()
+                .from(from.clone())
+                .to(to)
+                .subject(subject.to_owned())
+                .body(body.to_owned())
+                .map_err(|error| error.to_string())?;
+            transport.send(&message).map_err(|error| error.to_string())?;
+        }
         Ok(())
     }
 }

@@ -28,6 +28,7 @@ use axum::body::Body;
 use axum::extract::{Path as UrlPath, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
+use serde_json::Value;
 use tokio::fs;
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 use tokio_util::io::ReaderStream;
@@ -46,12 +47,65 @@ pub const FILE_CACHE: &str = "public, max-age=31536000, immutable";
 pub const CATALOG_CACHE: &str = "public, max-age=60";
 
 /// `GET /catalog.json` (docs/ARCHITECTURE.md, Game downloads).
+///
+/// The file is the package half. `game_pages` overlays the claimed creator's fields by game `id`
+/// at request time (#74); with no page rows the file's own bytes are served, so an unclaimed
+/// catalog is unchanged.
 pub async fn catalog(State(state): State<AppState>) -> Result<Response, StatusCode> {
     let dir = state.catalog_dir.as_ref().ok_or(StatusCode::NOT_FOUND)?;
     let bytes = fs::read(dir.join(CATALOG_FILE))
         .await
         .map_err(|_| StatusCode::NOT_FOUND)?;
-    Ok(cached("application/json", CATALOG_CACHE, bytes))
+    let pages = sqlx::query_as::<_, (String, String, i64)>(
+        "SELECT package_id, description, reuse_locked FROM game_pages",
+    )
+    .fetch_all(&state.pool)
+    .await
+    .map_err(|error| {
+        tracing::error!(%error, "cannot read the game pages");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    if pages.is_empty() {
+        return Ok(cached("application/json", CATALOG_CACHE, bytes));
+    }
+
+    let mut catalog: Value = serde_json::from_slice(&bytes).map_err(|error| {
+        tracing::error!(%error, "catalog.json is not valid JSON");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    if let Some(entries) = catalog.get_mut("files").and_then(Value::as_array_mut) {
+        for entry in entries {
+            let Some(id) = entry.get("id").and_then(Value::as_str) else {
+                continue;
+            };
+            let Some((_, description, reuse_locked)) =
+                pages.iter().find(|(package_id, _, _)| package_id == id)
+            else {
+                continue;
+            };
+            if let Some(object) = entry.as_object_mut() {
+                object.insert("description".to_owned(), Value::String(description.clone()));
+                object.insert("reuse_locked".to_owned(), Value::Bool(*reuse_locked != 0));
+            }
+        }
+    }
+    let body = serde_json::to_vec(&catalog).map_err(|error| {
+        tracing::error!(%error, "cannot serialize the catalog");
+        StatusCode::INTERNAL_SERVER_ERROR
+    })?;
+    Ok(cached("application/json", CATALOG_CACHE, body))
+}
+
+/// The catalog's entry for `package_id`, if the folder holds a catalog that names it (#74).
+pub(crate) async fn entry(dir: &Path, package_id: &str) -> Option<Value> {
+    let text = fs::read_to_string(dir.join(CATALOG_FILE)).await.ok()?;
+    let catalog: Value = serde_json::from_str(&text).ok()?;
+    catalog
+        .get("files")?
+        .as_array()?
+        .iter()
+        .find(|entry| entry.get("id").and_then(Value::as_str) == Some(package_id))
+        .cloned()
 }
 
 /// `GET /files/<sha256>[.<ext>]` (docs/ARCHITECTURE.md, Game downloads).

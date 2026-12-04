@@ -27,7 +27,9 @@ async fn get_with(
     for (name, value) in request_headers {
         request = request.header(*name, *value);
     }
-    let response = iwbtg_server::app(support::memory_pool().await, catalog_dir)
+    // A migrated pool: the catalog handler joins `game_pages` even when there is no overlay.
+    let (_db, pool) = support::pool("catalog-router").await;
+    let response = iwbtg_server::app(pool, catalog_dir)
         .oneshot(request.body(Body::empty()).unwrap())
         .await
         .expect("router must answer");

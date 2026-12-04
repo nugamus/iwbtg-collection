@@ -8,6 +8,7 @@ pub mod admin;
 pub mod auth;
 pub mod boards;
 pub mod catalog;
+pub mod claims;
 pub mod db;
 pub mod health;
 pub mod mail;
@@ -116,6 +117,18 @@ pub fn app_with_oidc(
             get(auth::oidc_password_page).post(auth::oidc_password_form),
         )
         .route("/removals.json", get(removal::removals))
+        // Creator claims (#74): request one, then the approved claimant's page controls.
+        .route(
+            "/games/{package_id}/claim",
+            get(claims::claim_page).post(claims::claim),
+        )
+        .route("/creator", get(claims::creator_page))
+        .route("/creator/{package_id}", post(claims::edit_page))
+        .route(
+            "/creator/{package_id}/approve-version",
+            post(claims::approve_version),
+        )
+        .route("/creator/{package_id}/takedown", post(claims::takedown))
         // Ranked reads (#57): one board, and the map's boards across gameplay hashes.
         .route("/boards/{package_id}/{map_id}", get(boards::board))
         .route("/boards/{package_id}/{map_id}/versions", get(boards::versions))
