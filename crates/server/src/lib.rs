@@ -104,6 +104,11 @@ pub fn app_with_oidc(
         .route("/reset", get(auth::reset_page).post(auth::reset_form))
         .route("/reset/code", get(auth::reset_code_page))
         .route("/reset/confirm", post(auth::reset_confirm_form))
+        // Privacy and account self-service (#69).
+        .route("/privacy", get(auth::privacy_page))
+        .route("/account", get(auth::account_page))
+        .route("/account/export", get(auth::account_export))
+        .route("/account/delete", post(auth::account_delete))
         // Browser-only Google/Discord sign-in (#158): start, callback, name, password.
         .route("/auth/oidc/{provider}", get(auth::oidc_start))
         .route("/auth/oidc/{provider}/callback", get(auth::oidc_callback))
