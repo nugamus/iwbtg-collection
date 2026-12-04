@@ -453,11 +453,15 @@ impl Scene {
                 computed.content_box().size(),
                 computed.inverse_scale_factor().max(f32::EPSILON),
             );
-            let centre = world
+            // A `UiTransform` scale (a panel scaled to fit) scales the box as drawn.
+            let (scale, centre) = world
                 .get::<UiGlobalTransform>(entity)
-                .map(|t| t.to_scale_angle_translation().2)
-                .unwrap_or(Vec2::ZERO);
-            let rect = Rect::from_center_size(centre, physical);
+                .map(|t| {
+                    let (scale, _, centre) = t.to_scale_angle_translation();
+                    (scale.abs(), centre)
+                })
+                .unwrap_or((Vec2::ONE, Vec2::ZERO));
+            let rect = Rect::from_center_size(centre, physical * scale);
             let below_fold = rect.max.y <= 0.0 || rect.min.y >= window.y as f32;
             // The chain: inherited opacity, fade mask, clipping, and visibility.
             let mut opacity = 1.0_f32;
@@ -495,8 +499,8 @@ impl Scene {
                         && let (Some(computed), Some(transform)) =
                             (world.get::<ComputedNode>(e), world.get::<UiGlobalTransform>(e))
                     {
-                        let box_rect =
-                            Rect::from_center_size(transform.to_scale_angle_translation().2, computed.size());
+                        let (scale, _, centre) = transform.to_scale_angle_translation();
+                        let box_rect = Rect::from_center_size(centre, computed.size() * scale.abs());
                         clip_rect = Some(clip_rect.map_or(box_rect, |r| r.intersect(box_rect)));
                     }
                 }
