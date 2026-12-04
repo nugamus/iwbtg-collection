@@ -22,10 +22,10 @@ use crate::view::GameCamera;
 
 /// The picture is the game's size over this: the blur hides the lost detail and costs a quarter.
 const DOWN: f32 = 2.0;
-/// The artboard's blur, in artboard px.
-const BLUR: f32 = 5.0;
-/// The artboard's saturation.
-const SATURATE: f32 = 0.6;
+/// The blur, in artboard px: half the artboard's 5, so the game behind stays readable.
+const BLUR: f32 = 2.5;
+/// The saturation: nearer the game's own than the artboard's 0.6.
+const SATURATE: f32 = 0.8;
 
 /// The camera that draws the game into the picture.
 #[derive(Component)]
@@ -199,15 +199,15 @@ fn close(world: &mut World, capture: Entity) {
 mod tests {
     use super::*;
 
-    /// Half the game's size, whole texels; 5 artboard px of blur at the page's scale.
+    /// Half the game's size, whole texels; 2.5 artboard px of blur at the page's scale.
     #[test]
-    fn the_picture_is_half_size_and_blurs_five_artboard_px() {
+    fn the_picture_is_half_size_and_blurs_lightly() {
         assert_eq!(picture_size(Vec2::new(1440.0, 1080.0)), UVec2::new(720, 540));
         assert_eq!(picture_size(Vec2::new(801.0, 1.0)), UVec2::new(401, 1));
         assert_eq!(picture_size(Vec2::ZERO), UVec2::ONE);
-        // 1920x1080 at DPI 1: the page's scale is 1, 5 px are 2.5 texels.
-        assert_eq!(blur_texels(1.0, 1.0), 2.5);
-        assert_eq!(blur_texels(0.5, 2.0), 2.5);
+        // 1920x1080 at DPI 1: the page's scale is 1, 2.5 px are 1.25 texels.
+        assert_eq!(blur_texels(1.0, 1.0), 1.25);
+        assert_eq!(blur_texels(0.5, 2.0), 1.25);
     }
 
     /// Opening the menu starts the capture over the game's rectangle and rests the game camera;

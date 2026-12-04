@@ -63,6 +63,8 @@ pub struct Settings {
     pub language: Language,
     /// Start fullscreen.
     pub fullscreen: bool,
+    /// Fullscreen takes the monitor's video mode (exclusive) instead of a borderless window.
+    pub exclusive: bool,
     /// Fullscreen area shape (`None` is the monitor's own), as `screen::RATIOS`.
     pub ratio: Option<(u32, u32)>,
     /// Windowed size in physical pixels; `None` is the default size.
@@ -75,7 +77,7 @@ pub struct Settings {
     pub music_volume: u32,
     /// Sound effect loudness in percent, on top of the master volume (`[audio] sound_volume`).
     pub sound_volume: u32,
-    /// Scale the game by whole steps instead of filling its room (F7, `--integer-scale`).
+    /// Scale the game by whole steps instead of filling its room (`--integer-scale`, this run only).
     pub integer_scale: bool,
     /// The debug overlay (F3) is shown. Off by default.
     pub overlay: bool,
@@ -193,6 +195,7 @@ impl Default for Settings {
             name: String::new(),
             language: Language::En,
             fullscreen: false,
+            exclusive: false,
             ratio: None,
             window: None,
             audio_offset_ms: 0,
@@ -404,6 +407,7 @@ impl Settings {
         for (key, value) in t {
             match (key.as_str(), value) {
                 ("fullscreen", Value::Boolean(b)) => self.fullscreen = *b,
+                ("exclusive", Value::Boolean(b)) => self.exclusive = *b,
                 ("ratio", Value::String(r)) => match crate::screen::parse_ratio(r) {
                     Ok(r) => self.ratio = r,
                     Err(e) => w.push(format!("display.ratio `{r}`: {e}")),
@@ -432,7 +436,8 @@ impl Settings {
                     )),
                 },
                 (
-                    "fullscreen" | "ratio" | "window" | "integer_scale" | "backdrop_blur" | "frame_limit",
+                    "fullscreen" | "exclusive" | "ratio" | "window" | "integer_scale" | "backdrop_blur"
+                    | "frame_limit",
                     _,
                 ) => {
                     w.push(format!("display.{key} has the wrong type, using the default"));
@@ -583,6 +588,7 @@ impl Settings {
     pub fn to_toml(&self) -> String {
         let mut display = Table::new();
         display.insert("fullscreen".into(), self.fullscreen.into());
+        display.insert("exclusive".into(), self.exclusive.into());
         display.insert("ratio".into(), fmt_ratio(self.ratio).into());
         if let Some((w, h)) = self.window {
             display.insert("window".into(), format!("{w}x{h}").into());
@@ -806,6 +812,7 @@ mod tests {
             name: "Kid".into(),
             language: Language::Ja,
             fullscreen: true,
+            exclusive: true,
             ratio: Some((16, 9)),
             window: Some((1280, 720)),
             audio_offset_ms: 120,

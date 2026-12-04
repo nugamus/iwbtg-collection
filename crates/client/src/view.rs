@@ -124,11 +124,14 @@ impl ViewRect {
     }
 }
 
-/// Whether a sprite drawn at `at` (room position, GM y down) with its unscaled `size` and `scale`
-/// covers the whole view `view`. The ports draw a full-screen flash as a 1×1 sprite scaled over
-/// the view, so this is how `[accessibility] flashes` off finds it (#106).
-fn covers_view(view: ViewRect, at: Vec2, size: Vec2, scale: Vec2) -> bool {
-    let (w, h) = ((size.x * scale.x).abs(), (size.y * scale.y).abs());
+/// Whether an instance is a screen flash: a 1×1 sprite drawn at `at` (room position, GM y down)
+/// and scaled to cover the whole `view`. The ports draw a flash that way; a larger sprite (a
+/// backdrop, a fade) is not one, so `[accessibility] flashes` off hides only the flash (#106).
+fn is_screen_flash(view: ViewRect, at: Vec2, size: Vec2, scale: Vec2) -> bool {
+    if size != Vec2::ONE {
+        return false;
+    }
+    let (w, h) = (scale.x.abs(), scale.y.abs());
     at.x <= view.x && at.y <= view.y && at.x + w >= view.x + view.w && at.y + h >= view.y + view.h
 }
 
@@ -1120,7 +1123,7 @@ fn sync_instances(
         }
         let scale = Vec2::new(inst.img.xscale().get() as f32, inst.img.yscale().get() as f32);
         if !flashes
-            && covers_view(
+            && is_screen_flash(
                 *view,
                 Vec2::new(px as f32, py as f32),
                 Vec2::new(sprite_def.size.0 as f32, sprite_def.size.1 as f32),
@@ -1421,28 +1424,41 @@ mod tests {
         }
     }
 
-    /// The ports' screen flash is a full-view sprite; anything smaller is drawn (#106).
+    /// The ports' screen flash is a 1×1 sprite scaled over the view; a smaller one, a larger
+    /// sprite covering the view (a backdrop, a fade) and a flash elsewhere are all drawn (#106).
     #[test]
-    fn a_sprite_covering_the_view_is_a_flash_and_a_smaller_one_is_not() {
+    fn only_a_one_by_one_sprite_scaled_over_the_view_is_a_flash() {
         let room = view(0.0, 0.0);
         let whole = ViewRect::whole(Vec2::new(room.w, room.h));
         let one = Vec2::ONE;
-        assert!(covers_view(whole, Vec2::ZERO, one, Vec2::new(whole.w, whole.h)));
-        assert!(!covers_view(
+        assert!(is_screen_flash(
+            whole,
+            Vec2::ZERO,
+            one,
+            Vec2::new(whole.w, whole.h)
+        ));
+        assert!(!is_screen_flash(
             whole,
             Vec2::ZERO,
             one,
             Vec2::new(whole.w / 2.0, whole.h)
         ));
+        // A room-sized backdrop or fade, not a flash.
+        assert!(!is_screen_flash(
+            whole,
+            Vec2::ZERO,
+            Vec2::new(800.0, 608.0),
+            Vec2::ONE
+        ));
         // A view scrolled into the room: the flash starts at the view, not the room.
         let scrolled = view(100.0, 50.0);
-        assert!(covers_view(
+        assert!(is_screen_flash(
             scrolled,
             Vec2::new(100.0, 50.0),
             one,
             Vec2::new(scrolled.w, scrolled.h)
         ));
-        assert!(!covers_view(
+        assert!(!is_screen_flash(
             scrolled,
             Vec2::ZERO,
             one,

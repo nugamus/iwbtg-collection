@@ -4,7 +4,7 @@
 //! fills the rest.
 //!
 //! There is no settings screen yet (#53), so the choices are flags (`--fullscreen`, `--ratio`,
-//! `--window`) and keys: F11 fullscreen, F10 next ratio, F9 next windowed size. Each choice is
+//! `--window`) and keys: F11 fullscreen, F9 next windowed size. Each choice is
 //! saved in the settings file (`settings.rs`), so the next start keeps it. `[` and `]` blur the
 //! backdrop less and more by 10% and save it (`display.backdrop_blur`; the settings screen, #53,
 //! replaces the keys with a slider).
@@ -41,15 +41,62 @@ pub const RATIOS: [Option<(u32, u32)>; 6] = [
 /// The window size with no package open and for the "Default" window setting.
 pub const DEFAULT_WINDOW: (u32, u32) = (800, 608);
 
-/// The windowed sizes F9 cycles through.
-pub const WINDOWS: [(u32, u32); 6] = [
-    (800, 608),
-    (1280, 720),
-    (1600, 1216),
-    (1920, 1080),
+/// The standard window sizes, by aspect (16:9, 21:9, 32:9, 4:3), largest first in each. The
+/// settings list shows those that fit the monitor, the largest at the top; F9 cycles them.
+pub const WINDOWS: [(u32, u32); 17] = [
+    (3840, 2160),
     (2560, 1440),
-    (3200, 2432),
+    (1920, 1080),
+    (1600, 900),
+    (1366, 768),
+    (1280, 720),
+    (5120, 2160),
+    (3440, 1440),
+    (2560, 1080),
+    (5120, 1440),
+    (3840, 1080),
+    (2048, 1536),
+    (1600, 1200),
+    (1280, 960),
+    (1024, 768),
+    (800, 600),
+    (800, 608),
 ];
+
+/// The aspect name of a window size (`16:9`, `21:9`, `32:9`, `4:3`), or `None` for another shape
+/// (the game's own 800 x 608).
+pub fn aspect_name(w: u32, h: u32) -> Option<&'static str> {
+    let r = w as f32 / h.max(1) as f32;
+    [("16:9", 16.0 / 9.0), ("21:9", 2.37), ("32:9", 32.0 / 9.0), ("4:3", 4.0 / 3.0)]
+        .into_iter()
+        .find(|(_, a)| (r - a).abs() < 0.03)
+        .map(|(n, _)| n)
+}
+
+/// The primary monitor's size in physical px, once the window knows it (0 before).
+static MONITOR: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+/// The primary monitor's size, when known.
+pub fn monitor_size() -> Option<(u32, u32)> {
+    let v = MONITOR.load(std::sync::atomic::Ordering::Relaxed);
+    (v != 0).then_some(((v >> 32) as u32, v as u32))
+}
+
+/// The window sizes that fit the monitor (all when it is not known), largest area first.
+pub fn window_sizes() -> Vec<(u32, u32)> {
+    let fits = |&(w, h): &(u32, u32)| monitor_size().is_none_or(|(mw, mh)| w <= mw && h <= mh);
+    let mut out: Vec<(u32, u32)> = WINDOWS.iter().copied().filter(fits).collect();
+    out.sort_by_key(|&(w, h)| std::cmp::Reverse(u64::from(w) * u64::from(h)));
+    out
+}
+
+/// Keeps [`monitor_size`] up to date.
+fn track_monitor(monitors: Query<&bevy::window::Monitor, With<bevy::window::PrimaryMonitor>>) {
+    if let Some(m) = monitors.iter().next() {
+        let v = (u64::from(m.physical_width) << 32) | u64::from(m.physical_height);
+        MONITOR.store(v, std::sync::atomic::Ordering::Relaxed);
+    }
+}
 
 /// Parses `16:9` (or `native`).
 pub fn parse_ratio(s: &str) -> Result<Option<(u32, u32)>, String> {
@@ -79,13 +126,12 @@ pub struct ScreenArgs {
     /// so the next start without the flag keeps it.
     #[arg(long)]
     pub fullscreen: bool,
-    /// The shape of the area the game may use: native, 4:3, 16:9, 16:10, 21:9 or 32:9 (F10 cycles).
-    /// The game and the HUD are laid out inside it; the rest is the blurred backdrop.
-    /// Default: the saved choice, else native.
+    /// The shape of the area the game may use: native, 4:3, 16:9, 16:10, 21:9 or 32:9. The game
+    /// and the HUD are laid out inside it; the rest is the blurred backdrop. Default: native (the
+    /// monitor's own shape; players do not pick it).
     #[arg(long, value_name = "RATIO")]
     pub ratio: Option<String>,
-    /// Windowed size, WIDTHxHEIGHT (F9 cycles the presets: 800x608, 1280x720, 1600x1216, 1920x1080,
-    /// 2560x1440, 3200x2432).
+    /// Windowed size, WIDTHxHEIGHT (F9 cycles the standard sizes that fit the monitor).
     #[arg(long, value_name = "WxH", value_parser = parse_size)]
     pub window: Option<(u32, u32)>,
 }
@@ -108,9 +154,12 @@ impl crate::registration::ClientModule for Registration {
 impl ScreenArgs {
     /// Puts the flags given on the command line into the settings; the rest keep their saved value.
     pub fn apply(&self, s: &mut Settings) -> Result<(), String> {
-        if let Some(r) = &self.ratio {
-            s.ratio = parse_ratio(r).map_err(|e| format!("--ratio {r}: {e}"))?;
-        }
+        // The game area follows the monitor's own shape; only the flag (tests, recordings) picks
+        // another one.
+        s.ratio = match &self.ratio {
+            Some(r) => parse_ratio(r).map_err(|e| format!("--ratio {r}: {e}"))?,
+            None => None,
+        };
         s.fullscreen |= self.fullscreen;
         if self.window.is_some() {
             s.window = self.window;
@@ -160,6 +209,7 @@ pub fn area(window: (u32, u32), ratio: Option<(u32, u32)>) -> Rect {
 #[derive(Resource)]
 pub struct Screen {
     fullscreen: bool,
+    exclusive: bool,
     ratio: usize,
     window: usize,
     title: Option<String>,
@@ -169,6 +219,7 @@ impl Screen {
     /// Takes the display mode, ratio and window preset from `s` (the settings overlay, #53).
     pub fn set(&mut self, s: &Settings) {
         self.fullscreen = s.fullscreen;
+        self.exclusive = s.exclusive;
         self.ratio = RATIOS.iter().position(|r| *r == s.ratio).unwrap_or(0);
         if let Some(i) = s.window.and_then(|w| WINDOWS.iter().position(|p| *p == w)) {
             self.window = i;
@@ -195,6 +246,7 @@ impl Plugin for ScreenPlugin {
         let o = OPTIONS.get().copied().unwrap_or_default();
         app.insert_resource(Screen {
             fullscreen: o.fullscreen,
+            exclusive: settings::get().exclusive,
             ratio: RATIOS.iter().position(|r| *r == o.ratio).unwrap_or(0),
             window: o
                 .window
@@ -209,6 +261,7 @@ impl Plugin for ScreenPlugin {
         .add_systems(
             Update,
             (
+                track_monitor,
                 keys,
                 apply_mode.run_if(resource_exists::<Screen>),
                 (apply, room_panel, keep_panel, game_backdrop)
@@ -226,7 +279,9 @@ impl Plugin for ScreenPlugin {
 
 /// Fullscreen or windowed, on every screen: the menus too, not only during a run (UI audit S5).
 fn apply_mode(screen: Res<Screen>, mut window: Single<&mut Window, With<PrimaryWindow>>) {
-    let mode = if screen.fullscreen {
+    let mode = if screen.fullscreen && screen.exclusive {
+        WindowMode::Fullscreen(MonitorSelection::Current, bevy::window::VideoModeSelection::Current)
+    } else if screen.fullscreen {
         WindowMode::BorderlessFullscreen(MonitorSelection::Current)
     } else {
         WindowMode::Windowed
@@ -265,13 +320,16 @@ fn keys(
         screen.fullscreen = !screen.fullscreen;
         settings::update(|s| s.fullscreen = screen.fullscreen);
     }
-    if keys.just_pressed(KeyCode::F10) {
-        screen.ratio = (screen.ratio + 1) % RATIOS.len();
-        settings::update(|s| s.ratio = RATIOS[screen.ratio]);
-    }
     if keys.just_pressed(KeyCode::F9) && !screen.fullscreen {
-        screen.window = (screen.window + 1) % WINDOWS.len();
-        let (w, h) = WINDOWS[screen.window];
+        let sizes = window_sizes();
+        let at = sizes
+            .iter()
+            .position(|p| Some(*p) == settings::get().window)
+            .map_or(0, |i| (i + 1) % sizes.len().max(1));
+        let Some(&(w, h)) = sizes.get(at) else {
+            return;
+        };
+        screen.window = WINDOWS.iter().position(|p| *p == (w, h)).unwrap_or(0);
         window.resolution.set_physical_resolution(w, h);
         settings::update(|s| s.window = Some((w, h)));
     }
@@ -514,7 +572,8 @@ mod tests {
         };
         let mut s = saved.clone();
         none.apply(&mut s).unwrap();
-        assert_eq!(s, saved, "no flag changes nothing");
+        assert_eq!(s.ratio, None, "a saved ratio goes back to the monitor's own shape");
+        assert_eq!(s.window, saved.window, "no flag keeps the rest");
         let some = ScreenArgs {
             fullscreen: true,
             ratio: Some("native".into()),

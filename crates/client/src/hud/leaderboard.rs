@@ -227,7 +227,7 @@ impl Sample {
         (self.seconds() * f64::from(rate)).round() as u64
     }
 
-    fn entries(self, rate: u32) -> Vec<Entry> {
+    pub(crate) fn entries(self, rate: u32) -> Vec<Entry> {
         if self == Sample::Empty {
             return Vec::new();
         }

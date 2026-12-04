@@ -42,6 +42,7 @@ pub struct FocusInk {
 
 /// A plain node's focus ring: the ring and the hidden outline it shows (keep the outline on the
 /// node: inserting and removing one moves the entity between tables).
+#[cfg_attr(not(test), allow(dead_code, reason = "no screen rings a plain node now; kept for the next"))]
 pub fn ring(width: f32, color: Color) -> (Focused, FocusRing, Outline) {
     (
         Focused(false),

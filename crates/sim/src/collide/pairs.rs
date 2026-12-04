@@ -176,7 +176,9 @@ impl Reach {
 /// plus every instance whose overlap test with `a` could fail: the grid's cells under `a`'s
 /// collision box, its moved and overflow instances. Every instance when the grid is not built
 /// or `a`'s box cannot be computed; only the moved and overflow ones when `a` has no box.
-pub(crate) fn near(ctx: &Ctx, a: InstId) -> Vec<InstId> {
+/// Bucketed instances that can meet `a` in neither direction (`classes` and `mine` as in
+/// [`Members::key`]) are left out: the key would reject them anyway.
+pub(crate) fn near(ctx: &Ctx, a: InstId, classes: ClassMask, mine: ClassMask) -> Vec<InstId> {
     let grid = &ctx.w.grid;
     let all = || ctx.w.instances().iter().map(|i| i.id).collect();
     let Some(inst) = ctx.w.get(a) else {
@@ -189,10 +191,14 @@ pub(crate) fn near(ctx: &Ctx, a: InstId) -> Vec<InstId> {
     let mut ids: BTreeSet<InstId> = match instance_box(ctx.def, inst, at, &ctx.rules.collide) {
         Err(_) => return all(),
         Ok(None) => grid.overflow().clone(),
-        Ok(Some(p)) => match grid.candidates(p.bbox.left, p.bbox.top, p.bbox.right, p.bbox.bottom) {
-            Ok(v) => v.into_iter().collect(),
-            Err(_) => return all(),
-        },
+        Ok(Some(p)) => {
+            match grid.candidates_where(p.bbox.left, p.bbox.top, p.bbox.right, p.bbox.bottom, |t| {
+                t.classes.intersects(mine) || classes.intersects(t.handles)
+            }) {
+                Ok(v) => v.into_iter().collect(),
+                Err(_) => return all(),
+            }
+        }
     };
     ids.extend(grid.moved().iter().copied());
     ids.into_iter().collect()

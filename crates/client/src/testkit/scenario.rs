@@ -189,7 +189,8 @@ pub fn run(name: &str, scenario: &Scenario, default_sizes: &[UVec2]) -> Vec<Stri
     };
     let mut failures = Vec::new();
     for size in sizes {
-        let mut scene = build();
+        // The manifest's declared overlaps hold for a scenario's audits too.
+        let mut scene = super::scenes::checked(build());
         scene.resize(size);
         scene.settle();
         for (n, s) in scenario.steps.iter().enumerate() {
