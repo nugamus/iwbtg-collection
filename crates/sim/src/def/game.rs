@@ -26,6 +26,10 @@ use crate::timing::TimingDef;
 pub struct GameDef {
     /// Package id.
     pub id: String,
+    /// Ids this package was published under before a rename (`previous_ids` in `game.toml`), in
+    /// the order to try them. The client keys the save file on `id`; a save under an old id is
+    /// found and moved to the current one (#1187).
+    pub previous_ids: Vec<String>,
     /// Ticks per second of the original (`room_speed` of play rooms, usually 50).
     pub tick_rate: u32,
     /// Hard limit on a run's ticks, from `game.toml`.

@@ -913,6 +913,7 @@ mod tests {
         GameInfo {
             path: "g".into(),
             id: "g".into(),
+            previous_ids: Vec::new(),
             title: "G".into(),
             creator: "Kira".into(),
             maps: vec![MapInfo {

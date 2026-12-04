@@ -298,6 +298,7 @@ mod tests {
         GameInfo {
             path: PathBuf::from(title),
             id: title.to_owned(),
+            previous_ids: Vec::new(),
             title: title.to_owned(),
             creator: creator.to_owned(),
             maps: stars

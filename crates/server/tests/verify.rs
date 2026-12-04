@@ -16,7 +16,6 @@ use iwbtg_sim::input::InputFrame;
 use iwbtg_sim::mods::ModSet;
 use iwbtg_sim::replay::{Header, MAGIC, REPLAY_FORMAT, Replay, StartMode, Trailer};
 use iwbtg_sim::room::StartPoint;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 
 use crate::support::TempDir;
@@ -53,7 +52,7 @@ fn reproducing_replay(files: &PackageFiles) -> (Vec<u8>, u64) {
         SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: Some("hard".to_owned()),
         },

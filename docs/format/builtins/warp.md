@@ -19,6 +19,10 @@ The room change then clears the package globals the manifest's `[engine] reset_g
 | `gate_items` | list of whole numbers, 0 to 15 | none | Item flags the gate counts (`MechGlobals::items`, as `secret_item` and `item_viewer`). |
 | `gate_need` | whole number | all listed | The gate is open while at least this many listed flags are set. |
 | `gate_closed` | `hide`, `destroy` | `hide` | A closed gate: `hide` is invisible and its touch does nothing; `destroy` destroys the warp. Format-0 legacy alias (`keep-celebrating-for-xia`), moves in [#1269](https://github.com/nugamus/iwbtg-collection/issues/1269). |
+| `gate_absent` | kind | none | A gate that waits on a kind: open only while no live instance of that kind (or a kind derived from it) exists. It combines with the flag gate (both must be open); with `hide` the warp starts hidden and invisible means inert. |
+| `label` | text | none | A line the client draws above the warp on every Draw tick (`warpText`'s "Return"). |
+| `label_offset_x`, `label_offset_y` | real | 16, -20 | The label's offset from the instance's `(x, y)`; `y` is the top of the text. |
+| `label_size` | real | 12 | The label's pixel height (the original's font12). |
 
 **Moving the kid.** When `warp_x` or `warp_y` is not 0, the handler moves the touching kid, in this order: `clear_rising`, then x, then y. The kid stays the same instance (he is persistent), so he keeps his speed, his djump and the rest of his state.
 
@@ -43,3 +47,9 @@ Load errors: an index outside 0 to 15, a flag listed twice, `gate_need` above th
 | XIA | objWarpfin: Step destroys it unless boss items 1 and 2 are both taken | `gate_bosses = [1, 2]`, `gate_closed = "destroy"` |
 
 `gate_bosses` and `gate_items` pick the event set, so a placed instance that sets them gets a derived kind (`builtins::event_set_params`, #853).
+
+**Absent-kind gate.** `gate_absent` is the gate form the flag lists cannot express: the warp is hidden and inert while an instance of the named kind exists, and works from the first Step after the last one is gone. It shares the gate's Step, `gate_closed` and `visible` rules; combined with a flag list the gate needs both. KAE and eat-the-lemon `bossWarp` (KID-B): the boss's Destroy creates the item and the warp, the warp waits for the item, and its Collision runs the inherited warp only while visible. The converted object is a `warp` preset with `gate_absent = "<boss item kind>"`; contract `warp/boss_gate`. The one-way original never hides again (`Step.xml`), while this gate re-evaluates like the flag gate, so a re-created item would close it; no original does that (F3). Converter request CR38.
+
+**Label.** `warpText` (kaenbyou, eat-the-lemon) is a `warp` with a label: its Draw event calls `drawSelf()` and then `draw_set_color(c_black)`, `draw_set_font(font12)`, `draw_set_halign(fa_center)`, `draw_text(x+16, y-20, text)`. The client draws the label through the same draw queue scripts use (`BuiltinOutput::Draw`); the sprite is the instance's own. Draw runs only for visible instances, as in the original. The defaults are the original's: offset (16, -20), height 12, black, centred. The converter writes `label` (and any override) on the `warpText` object or its placement. Converter request CR38.
+
+**Loading.** Every param loads on an object file or a placed instance. `gate_absent` must name a kind; `gate_need` needs a flag list; `visible` cannot combine with a hiding gate; `label_offset_x`, `label_offset_y` and `label_size` need a `label`, and `label_size` must be above 0. Tests `warp_absent_gate_*`, `warp_label_draws_*` in `crates/sim/tests/builtins_warp.rs`; `placed_warp_absent_gate_and_label_load_and_add_step_and_draw` in `crates/format/tests/load_objects.rs`.

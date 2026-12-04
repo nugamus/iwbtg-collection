@@ -295,7 +295,13 @@ fn enter(world: &mut World, folder: Option<&Path>, keep: bool) {
         let lib = world.resource::<Library>();
         lib.games
             .iter()
-            .map(|g| Facts::of(book, &g.id, keep && crate::savefile::has_save(&g.id)))
+            .map(|g| {
+                Facts::of(
+                    book,
+                    &g.id,
+                    keep && crate::savefile::has_save(&g.id, &g.previous_ids),
+                )
+            })
             .collect()
     };
     let player = {
@@ -1646,6 +1652,7 @@ mod tests {
         let game = |stages: usize| GameInfo {
             path: std::path::PathBuf::new(),
             id: "g".into(),
+            previous_ids: Vec::new(),
             title: "G".into(),
             creator: String::new(),
             maps: vec![MapInfo {

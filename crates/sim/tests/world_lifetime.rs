@@ -3,9 +3,9 @@
 use iwbtg_sim::collide::{Target, place_meeting};
 use iwbtg_sim::def::ClassMask;
 use iwbtg_sim::events::dispatch_order;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::rules::{LifetimeRules, RunnerRules, TickRules};
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, World};
 
 use crate::state_support::*;
@@ -21,7 +21,7 @@ fn with_lifetime<T>(g: &G, w: &mut World, lifetime: LifetimeRules, f: impl FnOnc
         rules: &rules,
         w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     f(&mut ctx)
 }
@@ -81,7 +81,7 @@ fn the_r22_opt_in_is_the_only_dead_query_path() {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let _ = ctx.destroy(gone);
     assert!(!ctx.w.visible(gone, false));
