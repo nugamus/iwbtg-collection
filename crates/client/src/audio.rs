@@ -4,6 +4,7 @@
 //! `--mute`, `IWBTG_MUTE=1` and every isolated test run play nothing; the volumes come from the
 //! settings file. In a browser the sound waits for the first key or click ([`unlock`]).
 
+pub mod ui;
 pub mod unlock;
 
 use crate::time::{Duration, Instant};
@@ -113,6 +114,10 @@ impl Levels {
     }
 }
 
+/// `--mute`, `IWBTG_MUTE` or an isolated test run: silent whatever the volumes say.
+#[derive(Resource, Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Muted(pub bool);
+
 /// A voice counts as music when it loops or its package sound is a GM MULTIMEDIA (music) sound.
 fn is_music(def: &GameDef, sound: SoundId, looping: bool) -> bool {
     looping
@@ -188,6 +193,7 @@ impl Plugin for AudioPlugin {
             app.insert_resource(GlobalVolume::from(Volume::SILENT));
         }
         let (levels, muted) = (self.levels, self.muted);
+        app.insert_resource(Muted(muted));
         // The setting may have changed since the plugin was built (the calibration page): the
         // queue starts from the value saved now.
         shell::run_resource(app, |_| Queue::new(crate::settings::audio_offset_ms()));
@@ -208,6 +214,7 @@ impl Plugin for AudioPlugin {
                 .in_set(InRun),
         );
         unlock::plugin(app, self.locked);
+        ui::plugin(app);
     }
 }
 

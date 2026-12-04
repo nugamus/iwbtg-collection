@@ -308,6 +308,7 @@ fn on_activate(activate: On<Activate>, tabs: Query<&ModeTab>, mode: Option<ResMu
         && *mode != tab.0
     {
         *mode = tab.0;
+        crate::audio::ui::post(crate::audio::ui::UiSound::mode(tab.0));
     }
 }
 

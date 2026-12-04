@@ -47,7 +47,7 @@ pub(super) enum Control {
 
 /// The holder of a dropdown control and, while open, its menu.
 #[derive(Component)]
-pub(super) struct Dropdown;
+pub(crate) struct Dropdown;
 
 /// An open dropdown menu.
 #[derive(Component)]
@@ -327,6 +327,11 @@ pub(super) fn on_activate(
                     .flatten()
                     .is_some_and(|kids| kids.iter().any(|k| menus.contains(k)));
                 close(&mut commands);
+                crate::audio::ui::post(if open {
+                    crate::audio::ui::UiSound::DropdownClose
+                } else {
+                    crate::audio::ui::UiSound::DropdownOpen
+                });
                 if !open {
                     // The Collections button is the search row's height, so its menu starts below it.
                     let top = if control == Control::Collections {

@@ -163,7 +163,13 @@ fn switch(world: &mut World, i: usize) {
             *b = !*b;
         }
     });
-    let s = settings::get();
+    let mut s = settings::get();
+    let on = s.hud_show.get_mut(name).is_some_and(|b| *b);
+    crate::audio::ui::post(if on {
+        crate::audio::ui::UiSound::ToggleOn
+    } else {
+        crate::audio::ui::UiSound::ToggleOff
+    });
     if let Some(mut hud) = world.get_resource_mut::<crate::hud::Shown>() {
         hud.0 = s.hud_show;
     }
@@ -182,6 +188,7 @@ fn set_slider(world: &mut World, k: usize, step: i32, fraction: Option<f32>) {
     }
     settings::set_memory(|s| *s = after.clone());
     super::apply_live(world, &after, id);
+    super::post_change_sound(id, &before, &after);
     if fraction.is_none() {
         settings::flush();
     }

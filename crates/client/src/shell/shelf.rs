@@ -1036,9 +1036,11 @@ fn keys(
     }
     let on_button = focus.get().is_some_and(|e| buttons.contains(e));
     if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) && !on_button {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Select);
         play(&mut commands, &lib, state.pick);
     }
     if keys.just_pressed(KeyCode::Escape) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         if typing {
             for mut f in &mut fields {
                 f.clear();

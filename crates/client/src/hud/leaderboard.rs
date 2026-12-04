@@ -301,6 +301,13 @@ impl Live {
     }
 }
 
+/// Whether the HUD sting plays: `[audio] hud_sting` is on and full-screen flashes are shown
+/// (#106, #488).
+fn hud_sting() -> bool {
+    let s = crate::settings::get();
+    s.hud_sting && s.flashes()
+}
+
 /// Reads the run: loads the board's runs when the map or board changes or a retry starts a new
 /// run (the clear just recorded joins the next run's board), then your place and the pace flash.
 #[allow(clippy::too_many_arguments, reason = "one read of what the leaderboard shows")]
@@ -356,6 +363,9 @@ pub fn track(
     let now = place(&live.entries, info.ticks);
     if live.place != now {
         live.place = now;
+        if hud_sting() {
+            crate::audio::ui::post(crate::audio::ui::UiSound::HudPass);
+        }
     }
     if info.stage != live.stage {
         if info.stage > live.stage && live.stage > 0 {
@@ -366,6 +376,9 @@ pub fn track(
             });
             if flash.is_some() {
                 live.flash = flash;
+                if hud_sting() {
+                    crate::audio::ui::post(crate::audio::ui::UiSound::PaceFlash);
+                }
             }
         }
         live.stage = info.stage;

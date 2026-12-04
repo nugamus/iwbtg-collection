@@ -518,12 +518,14 @@ fn run_seconds(game: &Game) -> f64 {
 /// Picks `item`, or starts its hold when it throws a long run away.
 fn choose(menu: &mut Menu, item: Item, source: HoldSource, long: bool) {
     if item.destructive() && long {
+        crate::audio::ui::post(crate::audio::ui::UiSound::HoldStart);
         menu.hold = Some(Hold {
             item,
             source,
             seconds: 0.0,
         });
     } else {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Select);
         menu.picked = Some(item);
     }
 }
@@ -547,12 +549,14 @@ fn hold(
     };
     if !down {
         menu.hold = None;
+        crate::audio::ui::post(crate::audio::ui::UiSound::HoldStop);
         return;
     }
     h.seconds += time.delta_secs();
     if h.seconds >= HOLD_SECONDS {
         menu.hold = None;
         menu.picked = Some(h.item);
+        crate::audio::ui::post(crate::audio::ui::UiSound::HoldStop);
     } else {
         menu.hold = Some(h);
     }
@@ -588,6 +592,7 @@ fn mouse(
                 source: HoldSource::Mouse,
                 seconds: 0.0,
             });
+            crate::audio::ui::post(crate::audio::ui::UiSound::HoldStart);
         }
     }
 }
