@@ -16,7 +16,15 @@ path = "src/main.rs"
 [dependencies]
 # The HTTP surface (docs/ARCHITECTURE.md, Components): axum 0.8 on tokio.
 axum = "0.8"
-tokio = { version = "1.54.1", features = ["macros", "net", "fs", "io-util", "time", "rt-multi-thread"] }
+tokio = { version = "1.54.1", features = [
+  "macros",
+  "net",
+  "fs",
+  "io-util",
+  "time",
+  "process",
+  "rt-multi-thread",
+] }
 # --bind; the `env` feature adds IWBTG_BIND.
 clap = { workspace = true, features = ["env"] }
 # JSON requests and responses for the auth endpoints (docs/ARCHITECTURE.md, Accounts and sign-in).
@@ -31,8 +39,8 @@ rand_core = { version = "0.6", features = ["getrandom"] }
 sha2 = { workspace = true }
 # The admin review queue's TOTP (RFC 6238) over SHA-256 (#58).
 hmac = "0.13"
-# Replay decoding for submissions, and later the verification worker (#162, #163): the server
-# runs the exact simulation the client runs (docs/ARCHITECTURE.md, Components).
+# Replay decoding for submissions and the verification worker (#162, #163): the server runs the
+# exact simulation the client runs (docs/ARCHITECTURE.md, Components).
 iwbtg-sim = { workspace = true }
 # `removal`: the signed removal list, parsed with the same code `iwbtg removals sign` writes with.
 iwbtg-format = { workspace = true, features = ["removal"] }
@@ -71,6 +79,11 @@ ureq = { version = "3.5", default-features = false, features = ["native-tls-no-d
 jsonwebtoken = "9.3"
 # The PKCE S256 challenge is base64url(SHA-256(verifier)) (#158).
 base64 = "0.22"
+
+[target.'cfg(unix)'.dependencies]
+# Resource limits for the verification child (#163): a safe wrapper, because the workspace forbids
+# `unsafe` and `setrlimit` needs it. Already in the lock file.
+rustix = { version = "1.1", features = ["process"] }
 
 [dev-dependencies]
 # `ServiceExt::oneshot`: the tests drive the router in-process, no port to pick.

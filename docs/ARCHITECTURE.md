@@ -121,11 +121,12 @@ Discord sign-in for the website only (`GET /auth/oidc/{provider}`, its `.../call
 credentials answer 404), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
-`GET /removals.json`, and a Tailnet-only admin queue with TOTP. A soft-deleted account keeps its
+`GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
+by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
+never in the server process. A soft-deleted account keeps its
 username reserved, so nobody can pose as it, but clears its email address, so the same person
 can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
-Cloudflare Tunnel). Not built yet: the verification worker (`format::verify` is ready for it),
-board reads, and the client's networking.
+Cloudflare Tunnel). Not built yet: board reads and the client's networking.
 
 ## CLI (`iwbtg`)
 

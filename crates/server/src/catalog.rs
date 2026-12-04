@@ -229,7 +229,7 @@ pub(crate) fn cached(content_type: &'static str, cache_control: &'static str, by
 ///
 /// The strict alphabet is the traversal defence: no separator, no `.` inside the hash, no `..`
 /// component can pass, so `dir.join(name)` always stays in `dir/files`.
-fn is_hashed_name(name: &str) -> bool {
+pub(crate) fn is_hashed_name(name: &str) -> bool {
     let (hash, ext) = match name.split_once('.') {
         Some((hash, ext)) => (hash, Some(ext)),
         None => (name, None),
