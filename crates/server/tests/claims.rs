@@ -485,7 +485,7 @@ async fn an_approved_claim_grants_the_controls_and_the_catalog_overlay() {
     let on_disk = std::fs::read(fixture._dir.path().join("catalog.json")).expect("the catalog file");
     let (status, _, body) = get(&fixture.public, "/catalog.json", &[]).await;
     assert_eq!(status, StatusCode::OK);
-    let served: Value = serde_json::from_slice(&body).expect("a JSON catalog");
+    let served: Value = serde_json::from_str(&body).expect("a JSON catalog");
     let entry = &served["files"][0];
     assert_eq!(entry["description"].as_str(), Some(description));
     assert_eq!(entry["reuse_locked"].as_bool(), Some(true));
