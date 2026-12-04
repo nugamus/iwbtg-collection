@@ -75,9 +75,11 @@ impl HeroData {
         let pb = records
             .and_then(|r| r.pbs.get(map).cloned().flatten())
             .unwrap_or_else(|| crate::locale::text("select_no_pb").to_owned());
-        let (deaths, clears, seconds, segments) = stats.map_or((0, 0, 0.0, &[][..]), |s| {
-            (s.deaths, s.clears, s.play_seconds, s.segment_deaths.as_slice())
+        let (deaths, seconds, segments) = stats.map_or((0, 0.0, &[][..]), |s| {
+            (s.deaths, s.play_seconds, s.segment_deaths.as_slice())
         });
+        let (clears, ranked_clears, deaths_to_clear) =
+            records.map_or((0, 0, None), |r| (r.clears, r.ranked_clears, r.deaths_to_clear));
         // A stage ends at its trigger, so `n` stages split the run into `n + 1` segments, the
         // last from the final split to the end (docs/format/game.md, Timing triggers); the
         // stats count deaths per segment (#1656). The last segment has no name in the format.
@@ -132,8 +134,15 @@ impl HeroData {
                     if clears == 0 {
                         crate::locale::text("hero_no_clears").to_owned()
                     } else {
-                        crate::card::grouped(u64::from(clears))
+                        crate::locale::format(
+                            "hero_clears_ranked",
+                            &[("any", &clears), ("ranked", &ranked_clears)],
+                        )
                     },
+                ),
+                (
+                    crate::locale::text("hero_deaths_to_clear"),
+                    deaths_to_clear.map_or_else(|| "—".to_owned(), |d| crate::card::grouped(u64::from(d))),
                 ),
                 (
                     crate::locale::text("shelf_time_played"),
@@ -170,6 +179,11 @@ impl HeroData {
             (
                 crate::locale::text("hero_your_deaths"),
                 crate::card::grouped(g.deaths),
+            ),
+            (
+                crate::locale::text("hero_deaths_to_clear"),
+                book.game_deaths_to_clear(&game.id)
+                    .map_or_else(none, |d| crate::card::grouped(u64::from(d))),
             ),
             (
                 crate::locale::text("shelf_time_played"),
@@ -624,7 +638,7 @@ fn histogram(c: &mut ChildSpawner, stages: &[StageBar], max: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::select::library::MapInfo;
+    use crate::shell::select::library::{MapInfo, Records};
 
     fn game() -> GameInfo {
         GameInfo {
@@ -661,7 +675,8 @@ mod tests {
         );
         assert_eq!(d.stats[1], ("Your PB", "No PB".to_owned()));
         assert_eq!(d.stats[3], ("Clears", "No clears".to_owned()));
-        assert_eq!(d.stats[5], ("World record", "—".to_owned()), "offline");
+        assert_eq!(d.stats[4], ("Deaths to clear", "—".to_owned()));
+        assert_eq!(d.stats[6], ("World record", "—".to_owned()), "offline");
         let labels: Vec<&str> = d.stages.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(labels, ["1", "2", "Boss", "4"]);
         assert_eq!(d.stages[1].deaths, 1520);
@@ -676,5 +691,30 @@ mod tests {
         let d = HeroData::of(&game(), 0, None, None, true);
         assert!(d.stages.iter().all(|s| s.deaths == 0));
         assert_eq!(d.stats[2], ("Your deaths", "0".to_owned()));
+    }
+
+    /// #1901: the hero's clears tell any mode from Time Attack, and the first clear's deaths
+    /// come from the game's maps, not from one map.
+    #[test]
+    fn the_hero_tells_any_mode_clears_from_ranked_ones() {
+        let records = Records {
+            cleared: true,
+            ranked_cleared: true,
+            clears: 5,
+            ranked_clears: 2,
+            deaths_to_clear: Some(1234),
+            ..Records::default()
+        };
+        let d = HeroData::of(&game(), 0, Some(&records), None, true);
+        assert_eq!(d.stats[3], ("Clears", "5 · 2 ranked".to_owned()));
+        assert_eq!(d.stats[4], ("Deaths to clear", "1,234".to_owned()));
+        let original_only = Records {
+            cleared: true,
+            clears: 3,
+            ..Records::default()
+        };
+        let d = HeroData::of(&game(), 0, Some(&original_only), None, true);
+        assert_eq!(d.stats[3], ("Clears", "3 · 0 ranked".to_owned()));
+        assert_eq!(d.stats[4], ("Deaths to clear", "—".to_owned()));
     }
 }

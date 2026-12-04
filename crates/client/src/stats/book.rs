@@ -6,7 +6,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use serde::{Deserialize, Serialize};
 
 /// The layout version this build writes. 2: runs keep their death log (#679).
-pub const VERSION: u32 = 2;
+/// 3: a map keeps the deaths of its first clear (#1901).
+pub const VERSION: u32 = 3;
 
 /// Runs kept per board: the Local scope shows your top 100 (docs/decisions/0006-product.md, Leaderboards).
 pub const TOP_RUNS: usize = 100;
@@ -253,6 +254,10 @@ pub struct MapStats {
     pub tick_rate: u32,
     /// Every clear of the map, also from a save or from a run that is not on a board.
     pub clears: u32,
+    /// The deaths the run that first cleared this map took, `None` before the first clear and
+    /// in a book from before the field (#1901).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deaths_to_clear: Option<u32>,
     /// Every death on this map.
     pub deaths: u64,
     /// Deaths per segment over all runs, same segments as [`Run::splits`]. A death before the
@@ -463,6 +468,46 @@ impl Book {
             }
         }
         g
+    }
+
+    /// `game`'s cleared maps, summed: every mode together (#1901).
+    pub fn game_clears(&self, game: &str) -> u32 {
+        self.maps
+            .values()
+            .filter(|m| m.game == game)
+            .map(|m| m.clears)
+            .fold(0, u32::saturating_add)
+    }
+
+    /// `game`'s Time Attack clear count (#1901). A book from before per-mode numbers keeps the
+    /// clears on its `ranked/...` boards; a map replayed since keeps both, so the larger wins.
+    pub fn game_ranked_clears(&self, game: &str) -> u32 {
+        let key = mode_key(true);
+        self.maps
+            .values()
+            .filter(|m| m.game == game)
+            .map(|m| {
+                let boards = m
+                    .boards
+                    .iter()
+                    .filter(|(k, _)| k.split('/').next() == Some(key))
+                    .map(|(_, b)| b.clears)
+                    .fold(0, u32::saturating_add);
+                m.modes.get(key).map_or(boards, |s| s.finishes.max(boards))
+            })
+            .fold(0, u32::saturating_add)
+    }
+
+    /// The deaths `game`'s maps took to clear, summed (#1901). `None` when a cleared map has no
+    /// value: a book from before the field, or a clear from before it, makes the total unknown.
+    pub fn game_deaths_to_clear(&self, game: &str) -> Option<u32> {
+        let mut total = 0u32;
+        let mut known = false;
+        for m in self.maps.values().filter(|m| m.game == game && m.clears > 0) {
+            total = total.saturating_add(m.deaths_to_clear?);
+            known = true;
+        }
+        known.then_some(total)
     }
 
     /// Totals of one mode (`ranked`: Time Attack, else Classic; [`mode_key`]) over every map: the
@@ -706,9 +751,111 @@ play_seconds = 1.5
             text.contains("[maps.\"demo/main\".boards.\"original/NM\"]"),
             "{text}"
         );
-        let newer = text.replace("version = 2", "version = 3");
-        assert!(Book::parse(&newer).unwrap_err().contains("version 3"));
+        let newer = text.replace("version = 3", "version = 4");
+        assert!(Book::parse(&newer).unwrap_err().contains("version 4"));
         assert!(Book::parse("version = 1\n").unwrap().maps.is_empty());
+    }
+
+    /// #1901: a game's first-clear deaths add up over its maps, and a ranked clear is told
+    /// apart from an original (Classic) one, per-mode or, in an old book, per board.
+    #[test]
+    fn first_clear_deaths_and_ranked_clears_are_per_game() {
+        let mut book = Book::default();
+        let mut a = MapStats {
+            game: "g".into(),
+            clears: 1,
+            deaths_to_clear: Some(12),
+            ..MapStats::default()
+        };
+        a.mode_mut(false).finishes = 1;
+        let mut b = MapStats {
+            game: "g".into(),
+            clears: 2,
+            deaths_to_clear: Some(30),
+            ..MapStats::default()
+        };
+        b.mode_mut(true).finishes = 2;
+        book.maps.insert(map_key("g", "a"), a);
+        book.maps.insert(map_key("g", "b"), b);
+        assert_eq!(book.game_clears("g"), 3, "every mode together");
+        assert_eq!(book.game_ranked_clears("g"), 2);
+        assert_eq!(
+            book.game_deaths_to_clear("g"),
+            Some(42),
+            "one map's first clear each"
+        );
+
+        // An original-only game: cleared, but no ranked clear.
+        let mut c = MapStats {
+            game: "other".into(),
+            clears: 1,
+            deaths_to_clear: Some(5),
+            ..MapStats::default()
+        };
+        c.mode_mut(false).finishes = 1;
+        book.maps.insert(map_key("other", "main"), c);
+        assert_eq!(book.game_clears("other"), 1);
+        assert_eq!(book.game_ranked_clears("other"), 0);
+
+        // A book from before per-mode numbers keeps its ranked clears on the boards.
+        let mut old = MapStats {
+            game: "old".into(),
+            clears: 1,
+            ..MapStats::default()
+        };
+        old.boards.insert(
+            board_key(true, "NM"),
+            Board {
+                clears: 2,
+                ..Board::default()
+            },
+        );
+        // Replayed since the per-mode numbers began: the older board clears survive.
+        old.mode_mut(true).finishes = 1;
+        book.maps.insert(map_key("old", "main"), old);
+        assert_eq!(book.game_ranked_clears("old"), 2);
+        assert_eq!(
+            book.game_deaths_to_clear("old"),
+            None,
+            "no first-clear deaths kept"
+        );
+    }
+
+    /// #1901: a map cleared before the field was kept has no first-clear deaths, so its game's
+    /// total is unknown rather than a partial sum; the file still reads.
+    #[test]
+    fn an_old_book_reads_the_first_clear_deaths_as_unknown() {
+        let old = Book::parse(
+            "version = 2
+
+[maps.\"g/a\"]
+game = \"g\"
+tick_rate = 50
+clears = 1
+deaths = 4
+played_ticks = 9
+play_seconds = 1.5
+
+[maps.\"g/b\"]
+game = \"g\"
+tick_rate = 50
+clears = 1
+deaths_to_clear = 7
+deaths = 3
+played_ticks = 9
+play_seconds = 1.5
+",
+        )
+        .unwrap();
+        assert_eq!(old.maps["g/a"].deaths_to_clear, None);
+        assert_eq!(old.maps["g/b"].deaths_to_clear, Some(7));
+        assert_eq!(
+            old.game_deaths_to_clear("g"),
+            None,
+            "a cleared map without the value leaves the total unknown"
+        );
+        assert_eq!(old.game_clears("g"), 2);
+        assert_eq!(old.game_ranked_clears("g"), 0);
     }
 
     /// A run with `segment_deaths[i]` deaths in segment `i`, at ticks 1, 2, ...: segment 0 in
