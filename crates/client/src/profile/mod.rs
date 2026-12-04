@@ -929,7 +929,7 @@ fn recent(book: &Book) -> Vec<Recent> {
             }
         }
     }
-    events.sort_by(|a, b| b.0.cmp(&a.0));
+    events.sort_by_key(|event| std::cmp::Reverse(event.0));
     events.into_iter().take(5).map(|(_, item)| item).collect()
 }
 
