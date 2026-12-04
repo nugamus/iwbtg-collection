@@ -49,3 +49,38 @@ fn a_sign_needs_its_text_and_a_known_mode() {
     assert!(bad(&[("text", word("x")), ("mode", word("always"))]));
     assert!(!bad(&[("text", word("x"))]));
 }
+
+#[test]
+fn the_box_lasts_the_default_150_ticks_unless_the_package_says_otherwise() {
+    let mut g = game(vec![
+        kind_of("sign", Builtin::Sign, params(&[("text", word("hello"))])),
+        kind_of(
+            "short",
+            Builtin::Sign,
+            params(&[("text", word("hi")), ("textbox_ticks", real(10.0))]),
+        ),
+    ]);
+    spawn(&mut g, "kid", 100.0, 100.0);
+    let s = spawn(&mut g, "sign", 100.0, 100.0);
+    let quick = spawn(&mut g, "short", 100.0, 100.0);
+    up_pressed(&mut g);
+    fire(&mut g, s, &EventKind::Step);
+    assert_eq!(text_boxes(&mut g), vec![("hello".to_owned(), 150)]);
+    fire(&mut g, quick, &EventKind::Step);
+    assert_eq!(text_boxes(&mut g), vec![("hi".to_owned(), 10)]);
+}
+
+#[test]
+fn a_sign_rejects_a_box_duration_that_is_not_a_whole_positive_number() {
+    let bad = |v: ParamValue| {
+        builtins::init_state(
+            Builtin::Sign,
+            &params(&[("text", word("x")), ("textbox_ticks", v)]),
+        )
+        .is_err()
+    };
+    assert!(bad(real(0.0)));
+    assert!(bad(real(-1.0)));
+    assert!(bad(real(1.5)));
+    assert!(!bad(real(1.0)));
+}

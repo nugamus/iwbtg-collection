@@ -11,20 +11,15 @@ use iwbtg_sim::world::KindState;
 use super::order::Hud;
 use super::{Game, RoomSize};
 
-/// How long the sign box stays up after the last tick that raised it, in sim ticks. The original's
-/// message box is a GM8 `show_message`, which is modal: it stays until the player dismisses it.
-/// The research spec says the FT sign shows a box but not how it closes or how long it stays, and
-/// freezing the sim to wait for a click is not something this client does (#459). The box
-/// therefore stays for a declared client-side duration: 150 ticks is 3 s at the 50 Hz the IWBTG
-/// games tick at, long enough to read a line or two and short enough to clear itself as the player
-/// moves on. Counting sim ticks rather than wall time keeps a paused game's box up and makes two
-/// screenshot builds draw the same frame.
-const SIGN_BOX_TICKS: u32 = 150;
-
 /// What the sign box shows. A tick that raises `BuiltinOutput::TextBox` starts (or restarts) the
-/// latch, so an `on_up_press` sign stays readable after its single Up tick; a tick without one
-/// counts the latch down. A `while_overlapping` sign raises on every tick it is touched, so it
-/// keeps the box up while the kid stands on it and lets it fade out after.
+/// latch for the duration the sign sent (`textbox_ticks`, default 150 ticks in the sim), so an
+/// `on_up_press` sign stays readable after its single Up tick; a tick without one counts the
+/// latch down. A `while_overlapping` sign raises on every tick it is touched, so it keeps the box
+/// up while the kid stands on it and lets it fade out after.
+///
+/// The original's message box is a modal GM8 `show_message`, but no spec or trace says how it
+/// closes or how long it stays, so the duration is package data rather than a client constant
+/// (#459).
 #[derive(Resource, Default)]
 pub struct SignText {
     /// The text the box shows, if any.
@@ -34,10 +29,10 @@ pub struct SignText {
 }
 
 impl SignText {
-    /// Shows `text` and restarts the latch.
-    pub(super) fn raise(&mut self, text: String) {
+    /// Shows `text` for `ticks` sim ticks.
+    pub(super) fn raise(&mut self, text: String, ticks: u32) {
         self.text = Some(text);
-        self.left = SIGN_BOX_TICKS;
+        self.left = ticks;
     }
 
     /// Hides the box at once (a retry).
@@ -88,10 +83,10 @@ const TEXT_SIZE: f32 = 16.0;
 /// counts the latch down.
 pub fn note_tick(sign: &mut SignText, output: &[OutputEvent]) {
     match output.iter().rev().find_map(|e| match e {
-        OutputEvent::Builtin(BuiltinOutput::TextBox { text }) => Some(text),
+        OutputEvent::Builtin(BuiltinOutput::TextBox { text, ticks }) => Some((text, *ticks)),
         _ => None,
     }) {
-        Some(text) => sign.raise(text.clone()),
+        Some((text, ticks)) => sign.raise(text.clone(), ticks),
         None => sign.tick(),
     }
 }
@@ -236,14 +231,21 @@ mod tests {
         );
     }
 
+    /// The one output event a sign raises in a tick.
+    fn said(text: &str, ticks: u32) -> [OutputEvent; 1] {
+        [OutputEvent::Builtin(BuiltinOutput::TextBox {
+            text: text.into(),
+            ticks,
+        })]
+    }
+
     #[test]
     fn the_sign_box_lasts_the_latch_after_the_tick_that_raises_it() {
         let mut sign = SignText::default();
-        let said = [OutputEvent::Builtin(BuiltinOutput::TextBox { text: "hi".into() })];
-        note_tick(&mut sign, &said);
+        note_tick(&mut sign, &said("hi", 150));
         assert_eq!(sign.text().map(String::as_str), Some("hi"));
         // The tick that raised it does not count down, then every silent tick does.
-        for _ in 0..SIGN_BOX_TICKS - 1 {
+        for _ in 0..149 {
             note_tick(&mut sign, &[]);
         }
         assert_eq!(
@@ -256,16 +258,28 @@ mod tests {
     }
 
     #[test]
-    fn a_new_raise_restarts_the_latch() {
+    fn the_box_lasts_exactly_the_duration_the_sign_sent() {
         let mut sign = SignText::default();
-        let said = [OutputEvent::Builtin(BuiltinOutput::TextBox { text: "hi".into() })];
-        note_tick(&mut sign, &said);
-        for _ in 0..SIGN_BOX_TICKS - 1 {
+        note_tick(&mut sign, &said("hi", 10));
+        for _ in 0..9 {
             note_tick(&mut sign, &[]);
         }
-        note_tick(&mut sign, &said);
         assert_eq!(sign.text().map(String::as_str), Some("hi"));
-        for _ in 0..SIGN_BOX_TICKS - 1 {
+        note_tick(&mut sign, &[]);
+        assert_eq!(sign.text(), None);
+    }
+
+    #[test]
+    fn a_new_raise_restarts_the_latch() {
+        let mut sign = SignText::default();
+        let spoken = said("hi", 150);
+        note_tick(&mut sign, &spoken);
+        for _ in 0..149 {
+            note_tick(&mut sign, &[]);
+        }
+        note_tick(&mut sign, &spoken);
+        assert_eq!(sign.text().map(String::as_str), Some("hi"));
+        for _ in 0..149 {
             note_tick(&mut sign, &[]);
         }
         assert_eq!(
@@ -278,10 +292,7 @@ mod tests {
     #[test]
     fn a_retry_clears_the_box_at_once() {
         let mut sign = SignText::default();
-        note_tick(
-            &mut sign,
-            &[OutputEvent::Builtin(BuiltinOutput::TextBox { text: "hi".into() })],
-        );
+        note_tick(&mut sign, &said("hi", 150));
         sign.clear();
         assert_eq!(sign.text(), None);
         note_tick(&mut sign, &[]);
