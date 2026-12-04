@@ -753,6 +753,46 @@ fn placed_warp_gate_lists_load_and_add_step() {
     )));
 }
 
+/// #895: a placed warp's `gate_absent` resolves a kind and a `label` loads as text; both pick a
+/// derived kind (Step for the gate, Draw for the label).
+#[test]
+fn placed_warp_absent_gate_and_label_load_and_add_step_and_draw() {
+    let order = ORDER.replace("\"@boss\",", "\"@boss\", \"@bossitem\",");
+    let files = package(|f| {
+        set(f, "game.toml", manifest(&order, "").into_bytes());
+        f.push(("objects/bossitem.toml".into(), b"base = \"decor\"\n".to_vec()));
+        let placed = "  { kind = \"warp\", x = 700, y = 512, room_to = \"title\", gate_absent = \"@bossitem\", label = \"Return\" },\n";
+        let stage = STAGE1.replace(
+            "  { kind = \"warp\", x = 768, y = 512, room_to = \"title\" },\n",
+            &format!("  {{ kind = \"warp\", x = 768, y = 512, room_to = \"title\" }},\n{placed}"),
+        );
+        set(f, "rooms/stage1.toml", stage.into_bytes());
+    });
+    let (def, _) = load_ok(&files, STRICT);
+    let item = kind_named(&def, "@bossitem").0;
+    let (index, warp) = def
+        .kinds
+        .iter()
+        .enumerate()
+        .find(|(_, k)| k.params.0.contains_key("gate_absent"))
+        .unwrap_or_else(|| panic!("no derived warp: {:#?}", def.kinds));
+    assert!(warp.events.step && warp.events.draw, "the label adds Draw");
+    // The placed instance's params are the resolved ones the sim spawns with.
+    let stage = def.rooms.iter().find(|r| r.name == "stage1").expect("stage1");
+    let inst = stage
+        .instances
+        .iter()
+        .find(|i| i.kind.0 as usize == index)
+        .expect("the placed warp");
+    assert_eq!(inst.params.0.get("gate_absent"), Some(&ParamValue::Kind(item)));
+    assert_eq!(
+        inst.params.0.get("label"),
+        Some(&ParamValue::Str("Return".into()))
+    );
+    let plain = kind_named(&def, "warp").1;
+    assert!(!plain.events.step && !plain.events.draw);
+}
+
 #[test]
 fn wp6b3_params_load_on_kinds_and_per_instance() {
     let files = tier2_package(
