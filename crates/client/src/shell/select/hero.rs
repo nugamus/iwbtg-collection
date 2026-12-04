@@ -10,8 +10,9 @@
 //! phase 7) shows `—`; tags and the year wait for the format's metadata fields (#1631).
 
 use bevy::prelude::*;
+use iwbtg_format::manifest::TrickSetting;
 
-use super::library::{GameInfo, Library, Records};
+use super::library::{GameInfo, Library, Records, Trick};
 use super::list::Selection;
 use crate::stats::MapStats;
 use crate::ui::fonts::Type;
@@ -51,6 +52,8 @@ pub struct HeroData {
     pub ranked: bool,
     pub stats: Vec<(&'static str, String)>,
     pub stages: Vec<StageBar>,
+    /// The `[tricks]` the game declares, with their setting; empty when it declares none.
+    pub tricks: Vec<Trick>,
     /// Classic: the game as made (the Classic pill, its own numbers, no stage strip).
     pub classic: bool,
 }
@@ -64,7 +67,13 @@ pub struct StageBar {
 
 impl HeroData {
     /// The left side for map `map` of `game`, with your records and the map's stats.
-    pub fn of(game: &GameInfo, map: usize, records: Option<&Records>, stats: Option<&MapStats>, ranked: bool) -> HeroData {
+    pub fn of(
+        game: &GameInfo,
+        map: usize,
+        records: Option<&Records>,
+        stats: Option<&MapStats>,
+        ranked: bool,
+    ) -> HeroData {
         let info = game.maps.get(map);
         let pb = records
             .and_then(|r| r.pbs.get(map).cloned().flatten())
@@ -117,7 +126,10 @@ impl HeroData {
             stats: vec![
                 (crate::locale::text("hero_stages"), stage_count),
                 (crate::locale::text("pause_your_pb"), pb),
-                (crate::locale::text("hero_your_deaths"), crate::card::grouped(deaths)),
+                (
+                    crate::locale::text("hero_your_deaths"),
+                    crate::card::grouped(deaths),
+                ),
                 (
                     crate::locale::text("hero_clears"),
                     if clears == 0 {
@@ -126,10 +138,14 @@ impl HeroData {
                         crate::card::grouped(u64::from(clears))
                     },
                 ),
-                (crate::locale::text("shelf_time_played"), super::super::shelf::clock(seconds)),
+                (
+                    crate::locale::text("shelf_time_played"),
+                    super::super::shelf::clock(seconds),
+                ),
                 (crate::locale::text("hero_world_record"), "—".to_owned()),
             ],
             stages,
+            tricks: game.tricks.clone(),
             classic: false,
         }
     }
@@ -155,9 +171,18 @@ impl HeroData {
                     n => crate::locale::format("shelf_times", &[("n", &n)]),
                 },
             ),
-            (crate::locale::text("hero_your_deaths"), crate::card::grouped(g.deaths)),
-            (crate::locale::text("shelf_time_played"), super::super::shelf::clock(g.play_seconds)),
-            (crate::locale::text("shelf_furthest"), g.furthest.map_or_else(none, |f| f.room)),
+            (
+                crate::locale::text("hero_your_deaths"),
+                crate::card::grouped(g.deaths),
+            ),
+            (
+                crate::locale::text("shelf_time_played"),
+                super::super::shelf::clock(g.play_seconds),
+            ),
+            (
+                crate::locale::text("shelf_furthest"),
+                g.furthest.map_or_else(none, |f| f.room),
+            ),
             (
                 crate::locale::text("hero_last_played"),
                 g.last_played.map_or_else(none, |t| crate::card::ago(t, now)),
@@ -276,7 +301,13 @@ pub(super) fn follow(
     let previews = lib.revision() != *seen;
     *seen = lib.revision();
     let stats_changed = stats.as_ref().is_some_and(|s| s.is_changed());
-    if !sel.is_changed() && !lib.is_changed() && !mods.is_changed() && !speed.is_changed() && !previews && !stats_changed {
+    if !sel.is_changed()
+        && !lib.is_changed()
+        && !mods.is_changed()
+        && !speed.is_changed()
+        && !previews
+        && !stats_changed
+    {
         return;
     }
     let art = lib.backdrop.get(sel.game).cloned().flatten();
@@ -295,7 +326,10 @@ pub(super) fn follow(
         let map = game.maps.get(sel.map)?;
         s.book.map(&crate::stats::map_key(&game.id, &map.id))
     });
-    let map_name = game.maps.get(sel.map).map_or_else(String::new, |m| m.name.clone());
+    let map_name = game
+        .maps
+        .get(sel.map)
+        .map_or_else(String::new, |m| m.name.clone());
     let (ranked, _) = super::mod_sheet::header(mods.0, speed.0, &map_name);
     let data = if super::is_classic(mode.as_deref()) {
         let empty = crate::stats::Book::default();
@@ -306,22 +340,43 @@ pub(super) fn follow(
     for (e, slot) in &slots {
         let d = data.clone();
         match slot {
-            HeroSlot::Head => crate::ui::live::queue_refresh(&mut commands, e, head_key(&d), move |c, _| head(c, &d)),
-            HeroSlot::Stats => crate::ui::live::queue_refresh(&mut commands, e, d.stats.clone(), |c, s| stats_row(c, s)),
-            HeroSlot::Strip => crate::ui::live::queue_refresh(&mut commands, e, (d.stages.clone(), d.classic), |c, (s, classic)| {
-                if *classic {
-                    c.spawn(text(crate::locale::text("shelf_play_note"), Type::barlow(14.0, 500), tokens::SOFT));
-                } else {
-                    strip(c, s);
-                }
-            }),
+            HeroSlot::Head => {
+                crate::ui::live::queue_refresh(&mut commands, e, head_key(&d), move |c, _| head(c, &d))
+            }
+            HeroSlot::Stats => {
+                crate::ui::live::queue_refresh(&mut commands, e, d.stats.clone(), |c, s| stats_row(c, s))
+            }
+            HeroSlot::Strip => crate::ui::live::queue_refresh(
+                &mut commands,
+                e,
+                (d.stages.clone(), d.classic),
+                |c, (s, classic)| {
+                    if *classic {
+                        c.spawn(text(
+                            crate::locale::text("shelf_play_note"),
+                            Type::barlow(14.0, 500),
+                            tokens::SOFT,
+                        ));
+                    } else {
+                        strip(c, s);
+                    }
+                },
+            ),
         }
     }
 }
 
 /// What the head shows, as its key.
-fn head_key(d: &HeroData) -> (String, String, String, Option<u32>, bool, bool) {
-    (d.title.clone(), d.by.clone(), d.map.clone(), d.stars.map(f32::to_bits), d.ranked, d.classic)
+fn head_key(d: &HeroData) -> (String, String, String, Option<u32>, bool, bool, Vec<Trick>) {
+    (
+        d.title.clone(),
+        d.by.clone(),
+        d.map.clone(),
+        d.stars.map(f32::to_bits),
+        d.ranked,
+        d.classic,
+        d.tricks.clone(),
+    )
 }
 
 /// The pills, the title and the creator line; they slide in from the left on a new pick
@@ -369,7 +424,11 @@ fn head_parts(c: &mut ChildSpawner, d: &HeroData) {
             flex_direction: FlexDirection::Column,
             ..default()
         },
-        children![ellipsis_text(&d.title, Type::condensed(76.0, 700).italic(), tokens::INK)],
+        children![ellipsis_text(
+            &d.title,
+            Type::condensed(76.0, 700).italic(),
+            tokens::INK
+        )],
     ));
     c.spawn(Node {
         align_items: AlignItems::Center,
@@ -392,6 +451,7 @@ fn head_parts(c: &mut ChildSpawner, d: &HeroData) {
         ));
         row.spawn(text(&d.by, Type::barlow(18.0, 500), tokens::SOFT));
     });
+    trick_row(c, &d.tricks);
 }
 
 /// Six stats in a row.
@@ -403,13 +463,66 @@ fn stats_row(c: &mut ChildSpawner, stats: &[(&'static str, String)]) {
     })
     .with_children(|row| {
         for (label, value) in stats {
-            let color = if value == "—" || value == crate::locale::text("select_no_pb") || value == crate::locale::text("hero_no_clears") {
+            let color = if value == "—"
+                || value == crate::locale::text("select_no_pb")
+                || value == crate::locale::text("hero_no_clears")
+            {
                 tokens::MUTED
             } else {
                 tokens::INK
             };
             row.spawn(stat(None, label, value, color));
         }
+    });
+}
+
+/// The game's declared tricks and their state, in the wedge under the creator. A game without
+/// `[tricks]` draws nothing.
+fn trick_row(c: &mut ChildSpawner, tricks: &[Trick]) {
+    if tricks.is_empty() {
+        return;
+    }
+    let state = |setting| match setting {
+        TrickSetting::On => (crate::locale::text("trick_allowed"), tokens::SOFT),
+        TrickSetting::Required => (crate::locale::text("trick_required"), tokens::ACCENT),
+        TrickSetting::Off => (crate::locale::text("trick_disabled"), tokens::MUTED),
+    };
+    c.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        margin: UiRect::top(Val::Px(14.0)),
+        row_gap: Val::Px(4.0),
+        ..default()
+    })
+    .with_children(|block| {
+        block.spawn(text(
+            crate::locale::text("hero_tricks"),
+            Type {
+                tracking: 0.14,
+                ..Type::LABEL
+            },
+            tokens::MUTED,
+        ));
+        block
+            .spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(14.0),
+                row_gap: Val::Px(4.0),
+                ..default()
+            })
+            .with_children(|row| {
+                for trick in tricks {
+                    let (label, color) = state(trick.setting);
+                    row.spawn(Node {
+                        column_gap: Val::Px(5.0),
+                        align_items: AlignItems::Baseline,
+                        ..default()
+                    })
+                    .with_children(|item| {
+                        item.spawn(text(&trick.key, Type::barlow(14.0, 600), tokens::INK));
+                        item.spawn(text(label, Type::barlow(12.0, 500), color));
+                    });
+                }
+            });
     });
 }
 
@@ -489,7 +602,11 @@ fn histogram(c: &mut ChildSpawner, stages: &[StageBar], max: u64) {
     })
     .with_children(|row| {
         for s in stages {
-            let share = if max == 0 { 0.0 } else { s.deaths as f32 / max as f32 };
+            let share = if max == 0 {
+                0.0
+            } else {
+                s.deaths as f32 / max as f32
+            };
             row.spawn((
                 Node {
                     flex_grow: 1.0,
@@ -549,6 +666,7 @@ mod tests {
                 stages: vec!["Stage 1".into(), "Stage 2".into(), "Boss".into()],
                 stage_rooms: Vec::new(),
             }],
+            tricks: Vec::new(),
         }
     }
 
@@ -564,14 +682,21 @@ mod tests {
         assert_eq!(d.map, "Very Hard");
         assert_eq!(d.by, "by Kira");
         assert_eq!(d.stars, Some(6.84));
-        assert_eq!(d.stats[0], ("Stages", "4".to_owned()), "three splits make four segments");
+        assert_eq!(
+            d.stats[0],
+            ("Stages", "4".to_owned()),
+            "three splits make four segments"
+        );
         assert_eq!(d.stats[1], ("Your PB", "No PB".to_owned()));
         assert_eq!(d.stats[3], ("Clears", "No clears".to_owned()));
         assert_eq!(d.stats[5], ("World record", "—".to_owned()), "offline");
         let labels: Vec<&str> = d.stages.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(labels, ["1", "2", "Boss", "4"]);
         assert_eq!(d.stages[1].deaths, 1520);
-        assert_eq!(d.stages[3].deaths, 42, "the segment after the last split counts too");
+        assert_eq!(
+            d.stages[3].deaths, 42,
+            "the segment after the last split counts too"
+        );
     }
 
     #[test]

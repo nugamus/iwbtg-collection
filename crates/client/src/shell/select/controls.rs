@@ -19,8 +19,8 @@ use super::library::Library;
 use crate::ui::fonts::Type;
 use crate::ui::tokens;
 use crate::ui::widgets::{
-    ButtonKind, Chip, ControlValue, SEARCH_HEIGHT, SearchField, button_with, chip, chip_off,
-    control, control_off, menu_panel, search_field, text,
+    ButtonKind, Chip, ControlValue, SEARCH_HEIGHT, SearchField, button_with, chip, chip_off, control,
+    control_off, menu_panel, search_field, text,
 };
 
 /// The controls' top and right edge, and their width (`Main.dc.html`: x 1040 to 1880 at 1920
@@ -37,6 +37,7 @@ pub(super) enum Control {
     Group,
     Sort,
     Creator,
+    Trick,
     Collections,
     Cleared,
     Uncleared,
@@ -68,6 +69,7 @@ pub(super) enum Pick {
     Group(Field),
     Sort(Field),
     Creator(Option<String>),
+    Trick(Option<String>),
     Collection(Option<collections::Pick>),
     /// Rename a named collection: the name goes into the left side's field (#1495).
     Rename(String),
@@ -81,11 +83,18 @@ fn value(control: Control, f: &Filters) -> String {
     match control {
         Control::Group => f.group.label().to_owned(),
         Control::Sort => format!("{} ▾", f.sort.label()),
-        Control::Creator => format!("{} ▾", f.creator.as_deref().unwrap_or(crate::locale::text("filter_any"))),
-        Control::Collections => f
-            .collection
-            .as_ref()
-            .map_or_else(|| crate::locale::text("filter_collections").to_owned(), |p| format!("{} ▾", p.label())),
+        Control::Creator => format!(
+            "{} ▾",
+            f.creator.as_deref().unwrap_or(crate::locale::text("filter_any"))
+        ),
+        Control::Trick => format!(
+            "{} ▾",
+            f.trick.as_deref().unwrap_or(crate::locale::text("filter_any"))
+        ),
+        Control::Collections => f.collection.as_ref().map_or_else(
+            || crate::locale::text("filter_collections").to_owned(),
+            |p| format!("{} ▾", p.label()),
+        ),
         Control::Cleared | Control::Uncleared => String::new(),
     }
 }
@@ -159,15 +168,28 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, f: &
                 children![
                     dropdown(Control::Group, crate::locale::text("filter_group")),
                     dropdown(Control::Sort, crate::locale::text("filter_sort")),
-                    (chip(crate::locale::text("filter_cleared"), f.clears == Clears::Cleared), Control::Cleared),
                     (
-                        chip(crate::locale::text("filter_uncleared"), f.clears == Clears::Uncleared),
+                        chip(crate::locale::text("filter_cleared"), f.clears == Clears::Cleared),
+                        Control::Cleared
+                    ),
+                    (
+                        chip(
+                            crate::locale::text("filter_uncleared"),
+                            f.clears == Clears::Uncleared
+                        ),
                         Control::Uncleared
                     ),
                     // Status and Year: #805.
-                    control_off(crate::locale::text("filter_status"), crate::locale::text("filter_any_open")),
+                    control_off(
+                        crate::locale::text("filter_status"),
+                        crate::locale::text("filter_any_open")
+                    ),
                     dropdown(Control::Creator, crate::locale::text("filter_creator")),
-                    control_off(crate::locale::text("filter_year"), crate::locale::text("filter_any_open")),
+                    dropdown(Control::Trick, crate::locale::text("filter_tricks")),
+                    control_off(
+                        crate::locale::text("filter_year"),
+                        crate::locale::text("filter_any_open")
+                    ),
                 ],
             ),
         ],
@@ -199,9 +221,21 @@ fn options(
         Control::Creator => std::iter::once(None)
             .chain(filters::creators(&lib.games).into_iter().map(Some))
             .map(|c| {
-                let label = c.clone().unwrap_or_else(|| crate::locale::text("filter_any").to_owned());
+                let label = c
+                    .clone()
+                    .unwrap_or_else(|| crate::locale::text("filter_any").to_owned());
                 let on = f.creator == c;
                 (label, Pick::Creator(c), on, true)
+            })
+            .collect(),
+        Control::Trick => std::iter::once(None)
+            .chain(filters::tricks(&lib.games).into_iter().map(Some))
+            .map(|t| {
+                let label = t
+                    .clone()
+                    .unwrap_or_else(|| crate::locale::text("filter_any").to_owned());
+                let on = f.trick == t;
+                (label, Pick::Trick(t), on, true)
             })
             .collect(),
         Control::Collections => {
@@ -225,8 +259,18 @@ fn options(
             }
             // The picked named collection can be managed from its own menu (#1495).
             if let Some(collections::Pick::Named(name)) = &f.collection {
-                out.push((crate::locale::format("filter_rename", &[("name", &name)]), Pick::Rename(name.clone()), false, true));
-                out.push((crate::locale::format("filter_delete", &[("name", &name)]), Pick::Delete(name.clone()), false, true));
+                out.push((
+                    crate::locale::format("filter_rename", &[("name", &name)]),
+                    Pick::Rename(name.clone()),
+                    false,
+                    true,
+                ));
+                out.push((
+                    crate::locale::format("filter_delete", &[("name", &name)]),
+                    Pick::Delete(name.clone()),
+                    false,
+                    true,
+                ));
             }
             out
         }
@@ -332,6 +376,7 @@ pub(super) fn on_activate(
             Pick::Group(field) => f.group = field,
             Pick::Sort(field) => f.sort = field,
             Pick::Creator(c) => f.creator = c,
+            Pick::Trick(t) => f.trick = t,
             Pick::Collection(c) => f.collection = c,
             Pick::Rename(name) => {
                 if let Some(renaming) = renaming.as_mut() {
@@ -431,11 +476,14 @@ mod tests {
         assert_eq!(value(Control::Group, &f), "Game");
         assert_eq!(value(Control::Sort, &f), "Stars ▾");
         assert_eq!(value(Control::Creator, &f), "Any ▾");
+        assert_eq!(value(Control::Trick, &f), "Any ▾");
         let f = Filters {
             creator: Some("Kira".into()),
+            trick: Some("ad_align".into()),
             ..default()
         };
         assert_eq!(value(Control::Creator, &f), "Kira ▾");
+        assert_eq!(value(Control::Trick, &f), "ad_align ▾");
         assert_eq!(value(Control::Collections, &f), "Collections ▾");
         let f = Filters {
             collection: Some(collections::Pick::Favorites),
@@ -460,13 +508,11 @@ mod tests {
         let labels: Vec<&str> = menu.iter().map(|(label, ..)| label.as_str()).collect();
         assert_eq!(labels, ["Any", "★ Favorites", "Warmups"]);
         assert!(menu[0].2, "Any is picked by default");
+        assert_eq!(menu[1].1, Pick::Collection(Some(collections::Pick::Favorites)));
         assert_eq!(
-            menu[1].1,
-            Pick::Collection(Some(collections::Pick::Favorites))
+            menu[2].1,
+            Pick::Collection(Some(collections::Pick::Named("Warmups".into())))
         );
-        assert_eq!(menu[2].1, Pick::Collection(Some(
-            collections::Pick::Named("Warmups".into())
-        )));
 
         // While a named collection is the pick, its menu can rename or delete it (#1495).
         let picked = Filters {
@@ -477,7 +523,13 @@ mod tests {
         let labels: Vec<&str> = menu.iter().map(|(label, ..)| label.as_str()).collect();
         assert_eq!(
             labels,
-            ["Any", "★ Favorites", "Warmups", "Rename \"Warmups\"", "Delete \"Warmups\""]
+            [
+                "Any",
+                "★ Favorites",
+                "Warmups",
+                "Rename \"Warmups\"",
+                "Delete \"Warmups\""
+            ]
         );
         assert_eq!(menu[3].1, Pick::Rename("Warmups".into()));
         assert_eq!(menu[4].1, Pick::Delete("Warmups".into()));
