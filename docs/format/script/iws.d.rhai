@@ -110,6 +110,8 @@ fn floor(_: ?) -> float;
 
 fn frac(_: ?) -> float;
 
+fn furthest(_: string, _: ?, _: ?) -> ?;
+
 fn get curJumps(_: Instance) -> float;
 
 fn get depth(_: Instance) -> float;

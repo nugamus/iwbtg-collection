@@ -9,8 +9,8 @@ use iwbtg_sim::builtins;
 use iwbtg_sim::def::class::{default_classes, param_classes};
 use iwbtg_sim::def::testing::GameDefBuilder;
 use iwbtg_sim::def::{
-    Builtin, ClassMask, EngineKind, GameDef, KidFamily, KindDef, ParamValue, Params, RoomDef, RoomId,
-    RoomRole, ScriptDef, ScriptId, SoundDef, SoundId, SoundKind, SpriteId,
+    Builtin, ClassMask, EngineKind, GameDef, KidFamily, KindDef, KindId, ParamValue, Params, PlacedInstance,
+    RoomDef, RoomId, RoomRole, ScriptDef, ScriptId, SoundDef, SoundId, SoundKind, SpriteId,
 };
 use iwbtg_sim::events::EventSet;
 use iwbtg_sim::kid::{self, presets};
@@ -37,9 +37,13 @@ use iwbtg_sim::num::Real;
 ///   reading L/R from its second Step (#1792).
 /// - `frozen_a3`: the same room with the A3 profile and a scripted `freezer` whose Room Start
 ///   sets the kid's `frozen`, so a contract can pin the A3 countdown (#1796).
+/// - `warp_boss_gate`: the same room with a `boss_item` at the right and a warp to a second room
+///   whose `gate_absent` waits for that kind (#895), so the warp stays hidden and inert until
+///   the item is taken.
 pub fn fixture(name: &str) -> Result<GameDef, String> {
     match name {
         "jump" => Ok(build("feel-jump", false, false, false, false)),
+        "warp_boss_gate" => Ok(warp_boss_gate()),
         "retry" => Ok(build("feel-retry", true, false, false, false)),
         "retry_reordered" => Ok(reordered(build(
             "feel-retry-reordered",
@@ -64,7 +68,7 @@ pub fn fixture(name: &str) -> Result<GameDef, String> {
         "lifecycle_retry" => Ok(lifecycle_retry()),
         "lifecycle_retry_globals" => Ok(with_saved_globals(lifecycle_retry())),
         other => Err(format!(
-            "no public fixture named {other:?} (known: jump, retry, retry_reordered, retry_moved_save, collision, sound_events, sound_unknown_length, rng_effects, autorun, frozen_a3, lifecycle_retry, lifecycle_retry_globals)"
+            "no public fixture named {other:?} (known: jump, retry, retry_reordered, retry_moved_save, collision, sound_events, sound_unknown_length, rng_effects, autorun, frozen_a3, lifecycle_retry, lifecycle_retry_globals, warp_boss_gate)"
         )),
     }
 }
@@ -109,6 +113,78 @@ fn sound_unknown_length() -> GameDef {
 fn autorun() -> GameDef {
     let mut def = build("feel-autorun", false, false, false, false);
     def.rooms[0].autorun = Some(Real::new(3.0));
+    def
+}
+
+/// `build()` plus the `bossWarp` of #895: a `boss_item` on the floor and a warp to a second room
+/// that is hidden and inert until no `boss_item` instance lives.
+fn warp_boss_gate() -> GameDef {
+    let mut def = build("feel-warp-boss-gate", false, false, false, false);
+    let room = def.start_room;
+    let next = RoomId(u32::try_from(def.rooms.len()).expect("few rooms"));
+    def.rooms.push(RoomDef::new("next", 800, 608));
+    let sprite = SpriteId(0);
+    // The original kid is persistent, so the warp carries him into the next room.
+    if let Some(kid) = def.engine_kinds.get(&EngineKind::Kid) {
+        def.kinds[kid.index().expect("kid kind")].persistent = true;
+    }
+
+    let mut item = KindDef::new("bossitem", Builtin::BossItem);
+    item.params
+        .0
+        .insert("boss_index".into(), ParamValue::Real(Real::ZERO));
+    item.classes = default_classes(Builtin::BossItem);
+    item.sprite = Some(sprite);
+    item.events = builtins::event_set(item.base, &item);
+    let item_id = KindId(u32::try_from(def.kinds.len()).expect("few kinds"));
+    def.kinds.push(item);
+
+    let mut warp = KindDef::new("warp", Builtin::Warp);
+    for (key, value) in [
+        ("room_to", ParamValue::Room(next)),
+        ("gate_absent", ParamValue::Kind(item_id)),
+        ("warp_x", ParamValue::Real(Real::new(40.0))),
+        ("warp_y", ParamValue::Real(Real::new(540.0))),
+    ] {
+        warp.params.0.insert(key.into(), value);
+    }
+    warp.classes = default_classes(Builtin::Warp);
+    warp.sprite = Some(sprite);
+    warp.events = builtins::event_set(warp.base, &warp);
+    let warp_id = KindId(u32::try_from(def.kinds.len()).expect("few kinds"));
+    def.kinds.push(warp);
+
+    // The kid walks right through the hidden warp at x 200, takes the item at x 400, and comes
+    // back to the warp, which is open by then.
+    let here = room.index().expect("room_0");
+    def.rooms[here]
+        .instances
+        .push(PlacedInstance::at(warp_id, 0, Real::new(200.0), Real::new(544.0)));
+    def.rooms[here]
+        .instances
+        .push(PlacedInstance::at(item_id, 0, Real::new(400.0), Real::new(544.0)));
+    // A floor in the next room, so the carried kid lands where the warp put him.
+    let block = KindId(
+        u32::try_from(def.kinds.iter().position(|k| k.name == "block").expect("block")).expect("few kinds"),
+    );
+    let there = next.index().expect("next");
+    for i in 0..25 {
+        def.rooms[there].instances.push(PlacedInstance::at(
+            block,
+            0,
+            Real::new(f64::from(i) * 32.0),
+            Real::new(576.0),
+        ));
+    }
+    // A left wall, as room_0 has: the carried kid walks into it instead of the boundary.
+    for j in 0..18 {
+        def.rooms[there].instances.push(PlacedInstance::at(
+            block,
+            0,
+            Real::new(0.0),
+            Real::new(f64::from(j) * 32.0),
+        ));
+    }
     def
 }
 

@@ -11,7 +11,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use iwbtg_sim::script::PreparedScripts;
 use iwbtg_sim::sim::{Sim, SimOptions};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{InstId, SimStatus};
 
 mod hud;
@@ -440,6 +439,18 @@ struct RunConfig {
     interpolate: bool,
 }
 
+/// The play mode a run that does not name one gets: the command line's (`--ranked` or Play
+/// original). [`new_run`] resolves `None` to it; a dropped package (`shell::start_drop`) asks for
+/// it before staging, as `start_map` needs a mode.
+pub(crate) fn default_play_mode(world: &World) -> iwbtg_sim::stripped::PlayMode {
+    let config = *world.resource::<RunConfig>();
+    if config.ranked {
+        iwbtg_sim::stripped::PlayMode::Stripped
+    } else {
+        iwbtg_sim::stripped::PlayMode::Original
+    }
+}
+
 /// A run's sim and how it started, built but not yet in the world.
 pub(crate) struct NewRun {
     game: Game,
@@ -510,13 +521,8 @@ pub(crate) fn new_run(
     start: Option<iwbtg_sim::room::StartPoint>,
     sprites: Vec<Option<SpriteImage>>,
 ) -> Result<NewRun, String> {
-    use iwbtg_sim::stripped::PlayMode;
     let config = *world.resource::<RunConfig>();
-    let mode = mode.unwrap_or(if config.ranked {
-        PlayMode::Stripped
-    } else {
-        PlayMode::Original
-    });
+    let mode = mode.unwrap_or_else(|| default_play_mode(world));
     let def = Arc::clone(&pkg.def);
     let options = SimOptions {
         // Classic opens the game as it starts; Ranked is always a new game at the ranked start;
@@ -529,7 +535,7 @@ pub(crate) fn new_run(
         } else {
             0
         },
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode,
         map: map.map(str::to_owned),
     };
@@ -1038,7 +1044,7 @@ pub(crate) fn test_world_in(pkg: &Package, mode: iwbtg_sim::stripped::PlayMode) 
     let options = SimOptions {
         start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
         seed: 0,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode,
         map: None,
     };
@@ -1539,7 +1545,7 @@ mod tests {
             let options = SimOptions {
                 start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: iwbtg_sim::stripped::PlayMode::Original,
                 map: None,
             };

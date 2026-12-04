@@ -1565,6 +1565,14 @@
       "description": "One preview PNG per stage, keyed `<map>/<stage>` (`[previews]`,\ndocs/format/game-metadata.md). Display-only.",
       "type": "object"
     },
+    "previous_ids": {
+      "default": [],
+      "description": "Ids this package was published under before a rename, in the order to try them. The\nclient keys the save file on `id`, so a renamed package names its old ids here and the\nclient moves their save to the new id (#1187).",
+      "items": {
+        "type": "string"
+      },
+      "type": "array"
+    },
     "room_order": {
       "default": null,
       "description": "GM room order (`room_goto_next`, `room_goto_previous`); rooms not listed follow in path\norder.",

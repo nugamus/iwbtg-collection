@@ -39,7 +39,6 @@ use iwbtg_sim::replay::{
 use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::save::{Checkpoint, SaveSlot};
 use iwbtg_sim::sim::{Sim, SimOptions};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::SimStatus;
 
@@ -435,7 +434,7 @@ fn replay_sim(replay: &Replay, def: &Arc<GameDef>) -> Result<Sim, String> {
     let options = SimOptions {
         start,
         seed,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode: h.play_mode,
         map: Some(h.map.clone()),
     };
@@ -915,7 +914,7 @@ fn preview_replay_in(world: &mut World, store: &Store) -> Option<String> {
     let options = SimOptions {
         start: StartPoint::NewGame { difficulty: 0 },
         seed: 0,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode: PlayMode::Original,
         map: None,
     };
@@ -1023,7 +1022,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 7,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: None,
         };
@@ -1130,7 +1129,7 @@ mod tests {
             SimOptions {
                 start: StartPoint::NewGame { difficulty: 0 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },

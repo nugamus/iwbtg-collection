@@ -9,14 +9,15 @@
 //! length 0, until it is stopped).
 //! [`tick`] (tick row 16) only drops the copies that have ended; [`is_playing`] does not wait
 //! for it, so a custom hook set without `tick` still answers correctly. At most one MULTIMEDIA
-//! copy exists (S2, S3). The built-in model always runs, in every [`DllMode`]: the recorder
+//! copy exists (S2, S3). The built-in model always runs, in every [`SoundModel`]: the recorder
 //! `--stub-dlls` option stubs only the DLLs.
 //!
 //! **DLL adapters** ([`supersound`], [`gmfmod`], [`cleanmem`]) are called by the script host
 //! with the arguments a GML `external_call` passes. Which adapters answer is the run's
 //! named [`SoundModel`] (`rules.sound.model`): `event` (standard) models neither, `supersound`
 //! and `gmfmod` model one, and `stub` models neither and returns each call's stub value. A
-//! recorder `--stub-dlls` run ([`DllMode::Stub`]) forces `stub` ([`Ctx::sound_model`]).
+//! recorder `--stub-dlls` run passes `Some(SoundModel::Stub)` as its override, which wins
+//! ([`Ctx::sound_model`]).
 //!
 //! **Events.** Every event carries the sim tick of its call; `Play` and `Load` carry the
 //! sound's length so the client mixer owns playback without reading the package. Not hashed.
@@ -174,27 +175,11 @@ pub enum SoundOutput {
     },
 }
 
-/// How DLL sound calls behave in a build. This is the recorder `--stub-dlls` override, not the
-/// package's profile: the run's named adapters come from [`SoundModel`] on [`SoundRules`], and
-/// [`Ctx::sound_model`] folds the two together.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
-pub enum DllMode {
-    /// Use the run's named [`SoundModel`] adapters, for play and replays.
-    #[default]
-    Model,
-    /// Every call returns 0 or "", like the recorder `--stub-dlls`.
-    Stub,
-}
-
 impl Ctx<'_> {
-    /// The sound model this run plays under. A recorder `--stub-dlls` run (`DllMode::Stub`)
-    /// overrides the profile; otherwise the profile's [`SoundModel`] answers.
+    /// The sound model this run plays under. An explicit override (`Some`, the recorder
+    /// `--stub-dlls` run) wins; otherwise the profile's [`SoundModel`] answers.
     pub fn sound_model(&self) -> SoundModel {
-        if self.dll_mode == DllMode::Stub {
-            SoundModel::Stub
-        } else {
-            self.rules.sound.model
-        }
+        self.sound_model.unwrap_or(self.rules.sound.model)
     }
 }
 

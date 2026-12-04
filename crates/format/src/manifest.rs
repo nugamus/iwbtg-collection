@@ -53,6 +53,12 @@ pub struct Manifest {
     /// Package id, snake_case. Stable forever; leaderboards key on it.
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub id: Spanned<String>,
+    /// Ids this package was published under before a rename, in the order to try them. The
+    /// client keys the save file on `id`, so a renamed package names its old ids here and the
+    /// client moves their save to the new id (#1187).
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Vec<String>"))]
+    pub previous_ids: Vec<Spanned<String>>,
     /// Display title.
     #[cfg_attr(feature = "schema", schemars(with = "String"))]
     pub title: Spanned<String>,
@@ -1297,6 +1303,7 @@ impl Manifest {
             );
         }
         v.id(&self.id);
+        self.validate_previous_ids(&mut v);
         v.non_empty(&self.title, "title");
         if let Err(e) = check_semver(self.version.get_ref()) {
             v.error(self.version.span(), e);
@@ -1971,6 +1978,22 @@ impl Manifest {
         }
     }
 
+    /// `previous_ids`: each a valid id, none the current `id` and none repeated (#1187).
+    fn validate_previous_ids(&self, v: &mut Validator<'_>) {
+        let mut seen = BTreeSet::new();
+        for id in &self.previous_ids {
+            if !v.id(id) {
+                continue;
+            }
+            if id.get_ref() == self.id.get_ref() {
+                v.error(id.span(), "`previous_ids` names the package's current id");
+            }
+            if !seen.insert(id.get_ref()) {
+                v.error(id.span(), format!("`previous_ids` repeats `{}`", id.get_ref()));
+            }
+        }
+    }
+
     /// `[[changelog]]`: each entry is semver, unique in the list and dated without a time; the
     /// first entry is the package's version and entries are newest first
     /// (docs/format/game-metadata.md, Changelog).
@@ -2369,6 +2392,33 @@ end = { trigger = "run_end" }
     fn base_manifest_is_valid() {
         let diags = run(&manifest(TIMING), &[]);
         assert!(diags.is_empty(), "{diags:#?}");
+    }
+
+    /// #1187: `previous_ids` names the ids a renamed package was published under. Each is a
+    /// valid id, none is the current one, and none repeats.
+    #[test]
+    fn previous_ids_are_checked() {
+        let with = |ids: &str| {
+            manifest(TIMING).replace(
+                "id = \"minimal\"",
+                &format!("id = \"minimal\"\nprevious_ids = {ids}"),
+            )
+        };
+        assert!(run(&with("[\"older\", \"oldest\"]"), &[]).is_empty());
+        let diags = run(&with("[\"minimal\"]"), &[]);
+        assert!(
+            diags.iter().any(|d| d.message.contains("current id")),
+            "{diags:#?}"
+        );
+        let diags = run(&with("[\"older\", \"older\"]"), &[]);
+        assert!(diags.iter().any(|d| d.message.contains("repeats")), "{diags:#?}");
+        let diags = run(&with("[\"Bad-Id\"]"), &[]);
+        assert!(
+            diags
+                .iter()
+                .any(|d| d.is_error() && d.message.contains("must start with a lowercase")),
+            "{diags:#?}"
+        );
     }
 
     #[test]

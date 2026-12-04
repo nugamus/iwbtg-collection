@@ -852,7 +852,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
         let s = Rc::clone(shared);
         docs.add(
             "nearest",
-            "`nearest(kind_or_group, x, y)` is the live instance selected by the kind's group or a room-file group tag (`group = \"trap1\"`) — as `instances(...)` selects it — closest to the point (`x`, `y`) by straight-line distance between the point and the instance's position, or `()` when the set is empty. A kind name wins over a group tag of the same name; a tie goes to the first in the GM instance list (depth, then room entry, then id; R21). Costs one budget unit per stored instance scanned.",
+            "`nearest(kind_or_group, x, y)` is the live instance selected by the kind's group or a room-file group tag (`group = \"trap1\"`) — as `instances(...)` selects it — closest to the point (`x`, `y`) by straight-line distance between the point and the instance's position, or `()` when the set is empty. The position is the instance's `x` and `y` as reals, not its bounding box, and it is not rounded. A kind name wins over a group tag of the same name; a tie goes to the first in the GM instance list (depth, then room entry, then id; R21). No research claim states GM8's `instance_nearest` metric, so this is the client's standard model (#1780); a port that finds the original picking differently records the difference in its `PORT.md` deviation log. Costs one budget unit per stored instance scanned.",
         );
         engine.register_fn(
             "nearest",
@@ -870,6 +870,34 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
                         let (dx, dy) = (inst.m.x().get() - x, inst.m.y().get() - y);
                         let d = dx * dx + dy * dy;
                         if best.is_none_or(|(bd, _)| d < bd) {
+                            best = Some((d, inst.id));
+                        }
+                    }
+                    Ok(best.map_or(Dynamic::UNIT, |(_, id)| Dynamic::from(Inst(id))))
+                })?
+            },
+        );
+        let s = Rc::clone(shared);
+        docs.add(
+            "furthest",
+            "`furthest(kind_or_group, x, y)` is GML's `instance_furthest`, which the census counts in its `nearest` family (research#172): it selects as `nearest` does — the same group, straight-line distance to the instance's real position, and first-in-the-instance-list tie (R21) — but the live instance farthest from the point (`x`, `y`), or `()` when the set is empty. Machinary's boss 2 uses it to target the farthest rocket launcher. Costs one budget unit per stored instance scanned.",
+        );
+        engine.register_fn(
+            "furthest",
+            move |what: ImmutableString, x: Dynamic, y: Dynamic| -> Res<Dynamic> {
+                let (x, y) = (num(&x, "furthest")?, num(&y, "furthest")?);
+                if !x.is_finite() || !y.is_finite() {
+                    return Err(runtime_error("furthest: `x` and `y` must be finite"));
+                }
+                s.with_world(|w, host| {
+                    let sel = selector(host, &what)?;
+                    let found = group_members(w, &host.def, sel, host.rules.tick.dead_in_queries);
+                    scan_cost(&s, w, "furthest")?;
+                    let mut best: Option<(f64, InstId)> = None;
+                    for inst in found {
+                        let (dx, dy) = (inst.m.x().get() - x, inst.m.y().get() - y);
+                        let d = dx * dx + dy * dy;
+                        if best.is_none_or(|(bd, _)| d > bd) {
                             best = Some((d, inst.id));
                         }
                     }

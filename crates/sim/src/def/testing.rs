@@ -70,6 +70,7 @@ impl GameDefBuilder {
         GameDefBuilder {
             def: GameDef {
                 id: id.into(),
+                previous_ids: Vec::new(),
                 tick_rate: 50,
                 max_ticks: crate::replay::MAX_REPLAY_TICKS,
                 runner: Runner::Gm80,
