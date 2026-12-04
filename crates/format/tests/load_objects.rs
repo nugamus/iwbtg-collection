@@ -766,6 +766,8 @@ fn wp6b3_params_load_on_kinds_and_per_instance() {
             // The SPK table, resolved per placed instance (CR17): one switch with an entry, one without.
             "  { kind = \"edge_warp\", x = 300, y = 100, mode = \"room_assign\", room_to = \"title\", warp_x = 32, warp_y = 64 },\n",
             "  { kind = \"edge_warp\", x = 340, y = 100, mode = \"room_assign\" },\n",
+            // outsideroomChanger: a table that applies only over the placed marker.
+            "  { kind = \"edge_warp\", x = 380, y = 100, mode = \"marker\", up_room = \"title\" },\n",
         ),
         |f| {
             f.push((
@@ -819,27 +821,29 @@ fn wp6b3_params_load_on_kinds_and_per_instance() {
     let title = RoomId(def.rooms.iter().position(|r| r.name == "title").unwrap() as u32);
     let warps = placed(&def, "stage1", "edge_warp");
     assert_eq!(warps[0].params.0.get("left_room"), Some(&ParamValue::Room(title)));
+    assert_eq!(warps[1].params.0.get("mode"), Some(&word("marker")));
+    assert_eq!(warps[1].params.0.get("up_room"), Some(&ParamValue::Room(title)));
     // `mode = "room_assign"` picks another event set (a kid collision), so a derived kind (#853).
     let warps: Vec<_> = warps
         .into_iter()
         .chain(placed(&def, "stage1", "edge_warp[mode=room_assign]"))
         .collect();
-    assert_eq!(warps[1].params.0.get("mode"), Some(&word("room_assign")));
+    assert_eq!(warps[2].params.0.get("mode"), Some(&word("room_assign")));
     assert_eq!(
-        warps[1].params.0.get("room_to"),
+        warps[2].params.0.get("room_to"),
         Some(&ParamValue::Room(title)),
         "a room name resolves to the room"
     );
     assert_eq!(
-        warps[1].params.0.get("warp_x"),
+        warps[2].params.0.get("warp_x"),
         Some(&ParamValue::Real(Real::new(32.0)))
     );
     assert_eq!(
-        warps[1].params.0.get("warp_y"),
+        warps[2].params.0.get("warp_y"),
         Some(&ParamValue::Real(Real::new(64.0)))
     );
     assert_eq!(
-        warps[2].params.0.get("room_to"),
+        warps[3].params.0.get("room_to"),
         None,
         "a switch without a table entry has no target"
     );
