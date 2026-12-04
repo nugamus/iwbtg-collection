@@ -353,6 +353,16 @@ pub enum StartFailure {
     Run(String),
 }
 
+/// What asked for a staged start: the screen that asked owns the failure, so only it posts a
+/// notice (`select::failed` for game select, `import::drop_failed` for a dropped package).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum StartSource {
+    /// Game select or the pause menu's practice start.
+    Select,
+    /// A package dropped on the window (`import.rs`).
+    Drop,
+}
+
 impl std::fmt::Display for StartError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let why: &dyn std::fmt::Display = match &self.why {
@@ -398,6 +408,8 @@ pub(crate) struct PendingStart {
     mode: PlayMode,
     /// An explicit start point (game select's practice pickers, #39).
     start: Option<StartPoint>,
+    /// What asked for the start: a failure goes to its screen's notice (`StartSource`).
+    source: StartSource,
     /// Open it as a practice run ([`start_practice`]): the flag is set only once it opens, so a
     /// run still playing until then (the pause menu's Practice this stage) is never marked.
     practice: bool,
@@ -426,7 +438,10 @@ impl PendingStart {
 /// A staged start that did not commit: the package did not open, or its game did not start. The
 /// screen that asked shows it; the run on screen, if any, is unchanged.
 #[derive(Message, Debug)]
-pub struct StartFailed(pub StartError);
+pub struct StartFailed {
+    pub error: StartError,
+    pub source: StartSource,
+}
 
 /// The id of the newest [`PendingStart`].
 static NEXT_START: AtomicU64 = AtomicU64::new(0);
@@ -509,14 +524,16 @@ pub fn load_package(world: &mut World, pkg: package::Package, source: PathBuf) -
     Ok(())
 }
 
-/// Opens the package at `path` and plays it, in place of the run that is playing (a dropped
-/// package, `import.rs`). A package that does not start is an error and nothing changes.
-/// Otherwise the state goes to `Run` even when it is `Run` already: the run that plays closes on
-/// `OnExit(Run)` (its replay and stats are finished there, its entities and assets dropped), then
-/// [`open_next`] puts the new one in place on `OnEnter(Run)`.
+/// Opens the package at `path` and plays it, in place of the run that is playing. A package that
+/// does not start is an error and nothing changes. Otherwise the state goes to `Run` even when it
+/// is `Run` already: the run that plays closes on `OnExit(Run)` (its replay and stats are
+/// finished there, its entities and assets dropped), then [`open_next`] puts the new one in place
+/// on `OnEnter(Run)`.
 ///
-/// This is synchronous so a drop reports its errors to the drop handler. Game select's start is
-/// staged: [`start_map`].
+/// This is synchronous, for a caller that wants the error on its own thread; a dropped package
+/// stages it instead ([`start_drop`]) so the run on screen keeps playing while it opens. Only the
+/// tests open a package this way now.
+#[cfg(test)]
 pub fn start(world: &mut World, path: &Path) -> Result<(), StartError> {
     let trace_mode = world.get_resource::<Shell>().is_some_and(|s| s.trace_mode);
     let next = prepare(world, path, trace_mode, None, None, None)?;
@@ -546,6 +563,7 @@ pub fn start_map(
         map: map.map(str::to_owned),
         mode,
         start,
+        source: StartSource::Select,
         practice: false,
         rx: Mutex::new(rx),
     });
@@ -558,6 +576,18 @@ pub fn start_practice(world: &mut World, path: &Path, map: Option<&str>, start: 
     start_map(world, path, map, PlayMode::Original, Some(start));
     if let Some(mut pending) = world.get_resource_mut::<PendingStart>() {
         pending.practice = true;
+    }
+}
+
+/// Stages a package dropped on the window (`import.rs`, #841): [`start_map`] with no map or start
+/// point and the command line's play mode, so its open and sprite decode run off the UI thread.
+/// The run on screen keeps ticking until it commits, and a failure arrives as a
+/// [`StartFailed`] with [`StartSource::Drop`].
+pub fn start_drop(world: &mut World, path: &Path) {
+    let mode = crate::view::default_play_mode(world);
+    start_map(world, path, None, mode, None);
+    if let Some(mut pending) = world.get_resource_mut::<PendingStart>() {
+        pending.source = StartSource::Drop;
     }
 }
 
@@ -604,11 +634,15 @@ fn poll_start(world: &mut World) {
         Err(TryRecvError::Empty) => return,
         Err(TryRecvError::Disconnected) => {
             let path = pending.path.clone();
+            let source = pending.source;
             world.remove_resource::<PendingStart>();
-            world.write_message(StartFailed(StartError {
-                path,
-                why: StartFailure::Run("the package preparation stopped".to_owned()),
-            }));
+            world.write_message(StartFailed {
+                error: StartError {
+                    path,
+                    why: StartFailure::Run("the package preparation stopped".to_owned()),
+                },
+                source,
+            });
             return;
         }
     };
@@ -617,10 +651,11 @@ fn poll_start(world: &mut World) {
     let mode = pending.mode;
     let start = pending.start.clone();
     let practice = pending.practice;
+    let source = pending.source;
     world.remove_resource::<PendingStart>();
     match result {
-        Err(e) => {
-            world.write_message(StartFailed(e));
+        Err(error) => {
+            world.write_message(StartFailed { error, source });
         }
         Ok(staged) => match finish(world, staged, &path, map.as_deref(), Some(mode), start) {
             Ok(next) => {
@@ -632,14 +667,16 @@ fn poll_start(world: &mut World) {
                 world.resource_mut::<NextState<AppScreen>>().set(AppScreen::Run);
                 open_on_start(world);
             }
-            Err(e) => {
-                world.write_message(StartFailed(e));
+            Err(error) => {
+                world.write_message(StartFailed { error, source });
             }
         },
     }
 }
 
 /// Puts a built run in place: `NextRun` first, then the state change (`set` also for Run to Run).
+/// [`start`]'s helper (tests only, #1444); [`poll_start`] does the same when a staged start commits.
+#[cfg(test)]
 fn install(next: NextRun, world: &mut World) {
     world.insert_non_send(next);
     world.resource_mut::<NextState<AppScreen>>().set(AppScreen::Run);
