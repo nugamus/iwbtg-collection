@@ -38,7 +38,7 @@ This is the starting surface. The generated reference is `docs/format/script-api
 - Read and write: `x`, `y`, `hspeed`, `vspeed`, `speed`, `direction`, `gravity`, `gravity_direction`, `friction`, `sprite_index` (a package sprite id string, or `()` for none; #1724), `image_index`, `image_speed`, `image_xscale`, `image_yscale`, `image_angle`, `image_alpha`, `visible`, `solid`, `depth`.
 - Read only: `xstart`, `ystart`, `xprevious`, `yprevious`, `kind`, `name` and `group` (the room-file strings, or `()` when the room file gives none), `id`.
 - Custom variables: `this.hp = 20.0`, arrays too (`this.pattern[3]`; see Array values above). Unset reads follow the run's init policy.
-- Parameters: `param(name)` / `this.param(name)` reads a parameter set in the room file or the object file (#1389). It resolves as the built-ins do: a room-file value overrides the object-file default. A name the instance has no parameter for is an error, and a string literal is checked at load. The map given to `instance_create` sets them too.
+- Parameters: `param(name)` / `this.param(name)` reads a parameter set in the room file, the object file or the map given to `instance_create` (#1389). It resolves as the built-ins do: a room-file value overrides the object-file default. It reads only values the package sets: a built-in's documented default (such as `block.solid` or `trap.endx`) is **not** returned, so a param the package leaves unset is not a parameter. A literal `param` of such a name is a load error; for a computed name the run-time lookup reports it as not set. A name the instance has no parameter for is an error, and a string literal is checked at load.
 
 **Instances**
 

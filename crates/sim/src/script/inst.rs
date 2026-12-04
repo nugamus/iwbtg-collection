@@ -672,7 +672,7 @@ pub fn register_instance_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mu
     {
         docs.add(
             "param",
-            "Reads one of the instance's parameters (`param(\"mode\")` or `this.param(\"mode\")`), from the object file or overridden in the room file. The value is the effective one, resolved as the built-ins resolve it: a room-file value overrides the object-file default. A name that is not set on the instance is an error; a string literal is checked at load.",
+            "Reads one of the instance's parameters (`param(\"mode\")` or `this.param(\"mode\")`), from the object file, the room placement or the `instance_create` map. The value is the effective one, resolved as the built-ins resolve it: a room-file value overrides the object-file default. It reads only values the package sets: a built-in's documented default (such as `block.solid` or `trap.endx`) is not returned, so a param left unset is not a parameter. A name that is not set on the instance is an error; a string literal is checked at load.",
         );
         let s = Rc::clone(shared);
         engine.register_fn(
