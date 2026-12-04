@@ -369,7 +369,10 @@ fn pad_command(bindings: &Bindings, input: PadInput) -> Option<PadCommand> {
 
 /// Escape or Start opens (`RunScreen::Paused`) and closes; while open the arrows (D-pad, stick)
 /// move and the pick keys (A) pick.
-#[allow(clippy::too_many_arguments, reason = "the menu's inputs and the settings overlay it opens")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the menu's inputs and the settings overlay it opens"
+)]
 fn keys(
     keys: Res<ButtonInput<KeyCode>>,
     collector: Option<Res<Collector>>,
@@ -682,7 +685,7 @@ pub(crate) fn practice_start(
     use iwbtg_sim::room::StartPoint;
     use iwbtg_sim::save::{Checkpoint, RoomKey};
     let difficulty = w.engine.run.difficulty;
-    if let Some(slot) = &w.save
+    if let Some(slot) = w.save()
         && let Some(room) = def.room(slot.room)
         && let Ok(checkpoint) = Checkpoint::from_parts(def, RoomKey(room.name.clone()), slot)
     {
@@ -1079,12 +1082,8 @@ fn card(world: &mut World) -> page::Card {
             .map(|k| crate::bindings::key_name(*k))
             .unwrap_or_else(|| fallback.to_owned())
     };
-    let save_hint = crate::save_hint::text_for_mode(
-        classic,
-        def,
-        &key(Action::Skip, "S"),
-        &key(Action::Shoot, "Z"),
-    );
+    let save_hint =
+        crate::save_hint::text_for_mode(classic, def, &key(Action::Skip, "S"), &key(Action::Shoot, "Z"));
     page::Card {
         classic,
         title,
@@ -1191,7 +1190,9 @@ fn draw(world: &mut World) {
     let board = page::Board::for_window(win);
     let scale = board.scale(win);
     // The HUD editor lays out at the HUD's own scale while it is open.
-    if !crate::settings_screen::hud_editor::is_open(world) && (world.resource::<UiScale>().0 - scale).abs() > 1e-4 {
+    if !crate::settings_screen::hud_editor::is_open(world)
+        && (world.resource::<UiScale>().0 - scale).abs() > 1e-4
+    {
         world.resource_mut::<UiScale>().0 = scale;
     }
     let (pad, classic) = {
@@ -1853,8 +1854,8 @@ mod tests {
     /// is open the menu takes no keys, and the Escape that closes it never continues the run.
     #[test]
     fn options_opens_the_settings_on_the_right_and_escape_closes_only_them() {
-        use bevy::ecs::system::RunSystemOnce;
         use crate::settings_screen::Overlay;
+        use bevy::ecs::system::RunSystemOnce;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
         let mut world = crate::view::test_world(&pkg);
@@ -1879,17 +1880,31 @@ mod tests {
         press(&mut world, Some(KeyCode::Enter));
         world.run_system_once(act).unwrap();
         let o = world.resource::<Overlay>();
-        assert!(o.open && o.right, "Enter on Options opens the settings on the right");
+        assert!(
+            o.open && o.right,
+            "Enter on Options opens the settings on the right"
+        );
         assert_eq!(screen(&world), RunScreen::Paused, "the menu stays open");
         press(&mut world, Some(KeyCode::ArrowDown));
-        assert_eq!(world.resource::<Menu>().selected, Item::Options, "the menu takes no keys");
+        assert_eq!(
+            world.resource::<Menu>().selected,
+            Item::Options,
+            "the menu takes no keys"
+        );
         // The overlay's own keys close it on this Escape; the menu must not also continue.
         world.resource_mut::<Overlay>().open = false;
         press(&mut world, Some(KeyCode::Escape));
-        assert!(world.resource::<Menu>().picked.is_none(), "the closing Escape is the overlay's");
+        assert!(
+            world.resource::<Menu>().picked.is_none(),
+            "the closing Escape is the overlay's"
+        );
         press(&mut world, None);
         press(&mut world, Some(KeyCode::Escape));
-        assert_eq!(world.resource::<Menu>().picked, Some(Item::Continue), "the next one continues");
+        assert_eq!(
+            world.resource::<Menu>().picked,
+            Some(Item::Continue),
+            "the next one continues"
+        );
     }
 
     /// The route line reads the run's splits against the PB: green ahead, red behind, the stage
@@ -1932,7 +1947,7 @@ mod tests {
         let game = world.non_send::<Game>();
         let def = game.sim.def();
         let mut w = game.sim.world().clone();
-        w.save = None;
+        w.set_save(None).expect("clear");
         w.timing.stages_done = 0;
         assert_eq!(
             practice_start(def, &w),
@@ -1947,7 +1962,7 @@ mod tests {
             other => panic!("{other:?}"),
         }
         let room = iwbtg_sim::def::RoomId(goal as u32);
-        w.save = Some(iwbtg_sim::save::SaveSlot {
+        w.set_save(Some(iwbtg_sim::save::SaveSlot {
             room,
             x: iwbtg_sim::num::Real::new(32.0),
             y: iwbtg_sim::num::Real::new(64.0),
@@ -1963,7 +1978,8 @@ mod tests {
             clear: false,
             flags: Default::default(),
             saved_globals: Default::default(),
-        });
+        }))
+        .expect("slot");
         assert!(
             matches!(practice_start(def, &w), StartPoint::FromSave(_)),
             "the save wins"
