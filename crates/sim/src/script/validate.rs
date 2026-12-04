@@ -302,6 +302,9 @@ pub const REAL_PROPS: &[&str] = &[
     "path_scale",
     "path_x",
     "path_y",
+    // The timeline run (#1671).
+    "timeline_position",
+    "timeline_speed",
 ];
 
 /// Instance properties that read as a bool: the generic flags and the kid's flag fields.
@@ -321,6 +324,9 @@ pub const BOOL_PROPS: &[&str] = &[
     "on_slope_last",
     "onVineL",
     "onVineR",
+    // The timeline run (#1671).
+    "timeline_loop",
+    "timeline_running",
 ];
 
 /// Instance properties that read as a string (the room-file name and group, and the sprite id;

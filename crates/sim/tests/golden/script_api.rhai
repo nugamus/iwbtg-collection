@@ -100,6 +100,14 @@ fn step() {
     if t == 1.0 {
         this.start_timeline("api_tl");
     }
+    // The four timeline properties (#1671): read and write each while the run exists.
+    if t == 2.0 {
+        this.timeline_position = this.timeline_position;
+        this.timeline_speed = this.timeline_speed;
+        this.timeline_loop = this.timeline_loop;
+        this.timeline_running = this.timeline_running;
+        this.phase = this.phase + this.timeline_position + this.timeline_speed;
+    }
     if t == 1.0 {
         stop_timeline(this);
     }

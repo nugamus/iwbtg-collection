@@ -69,6 +69,10 @@ Read with `i.name`, write with `i.name = v` where listed read and write.
 | `speed` | float | read, write | Speed along `direction`; setting it updates `hspeed` and `vspeed`. |
 | `sprite_index` | ? | read, write | The instance's sprite as a package sprite id (`"spr"`), or `()` when it has none. Setting it applies GML `sprite_index =`: `image_index` resets to 0 when it is at or past the new sprite's frame count; `()` keeps the index. An unknown sprite is an error. |
 | `tempHspeed` | float | read, write | The ice carry-over speed (`tempHspeed`). |
+| `timeline_loop` | bool | read, write | Whether the instance's timeline wraps to position 0 past its last moment (GM `timeline_loop`). Reads false when no timeline has run; setting it needs a timeline run. |
+| `timeline_position` | float | read, write | Position of the instance's timeline run (GM `timeline_position`); the next advance runs the moments in `[position, position + speed)`. Reads 0 when no timeline has run. Setting it needs a timeline run and accepts any finite number, negative included. |
+| `timeline_running` | bool | read, write | Whether the instance's timeline advances (GM `timeline_running`). Reads false when no timeline has run; setting it pauses or resumes from the stored position, the state `stop_timeline` sets. Setting it needs a timeline run. |
+| `timeline_speed` | float | read, write | Speed the instance's timeline advances each tick (GM `timeline_speed`); the next advance adds it to `timeline_position`. Reads 1 when no timeline has run. Setting it needs a timeline run and accepts any finite number, negative included. |
 | `tjump` | bool | read, write | The third-jump flag. |
 | `visible` | bool | read, write | Whether the instance is drawn. |
 | `vspeed` | float | read, write | Vertical speed; setting it updates `speed` and `direction`. |

@@ -1363,6 +1363,12 @@ fn register_rooms(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs) {
     }
 }
 
+/// The message a timeline property write gives when the instance has no run, mirroring
+/// `paths::no_path`.
+fn no_timeline(name: &str) -> String {
+    format!("`{name}`: the instance runs no timeline (call start_timeline first)")
+}
+
 /// `start_timeline(i, timeline)` and `stop_timeline(i)` (#1386, census rank 25). A start is the
 /// same `timeline::start_with_def` the kind's `timeline` key and the trigger action use, at
 /// position 0, so a script-started timeline runs its moments on the same tick as a built-in's
@@ -1399,6 +1405,102 @@ fn register_timelines(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Docs)
             Ok(())
         })?
     });
+
+    // The four `TimelineRun` fields (#1671). Reads fall back to the defaults a fresh start uses;
+    // writes need a run, so a port calls `start_timeline` before setting speed or loop (a start
+    // keeps both from the previous run).
+    docs.add(
+        "timeline_position",
+        "Position of the instance's timeline run (GM `timeline_position`); the next advance runs the moments in `[position, position + speed)`. Reads 0 when no timeline has run. Setting it needs a timeline run and accepts any finite number, negative included.",
+    );
+    real_prop(
+        engine,
+        shared,
+        "timeline_position",
+        |i| i.timeline.as_ref().map_or(Real::ZERO, |r| r.position),
+        Some(|i, v| {
+            if !v.is_finite() {
+                return Err(SimError::non_finite("timeline_position"));
+            }
+            match i.timeline.as_mut() {
+                Some(run) => {
+                    run.position = v;
+                    Ok(())
+                }
+                None => Err(SimError::Script {
+                    message: no_timeline("timeline_position"),
+                }),
+            }
+        }),
+    );
+    docs.add(
+        "timeline_speed",
+        "Speed the instance's timeline advances each tick (GM `timeline_speed`); the next advance adds it to `timeline_position`. Reads 1 when no timeline has run. Setting it needs a timeline run and accepts any finite number, negative included.",
+    );
+    real_prop(
+        engine,
+        shared,
+        "timeline_speed",
+        |i| i.timeline.as_ref().map_or(Real::ONE, |r| r.speed),
+        Some(|i, v| {
+            if !v.is_finite() {
+                return Err(SimError::non_finite("timeline_speed"));
+            }
+            match i.timeline.as_mut() {
+                Some(run) => {
+                    run.speed = v;
+                    Ok(())
+                }
+                None => Err(SimError::Script {
+                    message: no_timeline("timeline_speed"),
+                }),
+            }
+        }),
+    );
+    {
+        let s = Rc::clone(shared);
+        docs.add(
+            "timeline_loop",
+            "Whether the instance's timeline wraps to position 0 past its last moment (GM `timeline_loop`). Reads false when no timeline has run; setting it needs a timeline run.",
+        );
+        engine.register_get("timeline_loop", move |i: &mut Inst| -> Res<bool> {
+            let i = *i;
+            s.with_world(|w, _| live(w, i).map(|x| x.timeline.as_ref().is_some_and(|r| r.looping)))?
+        });
+        let s = Rc::clone(shared);
+        engine.register_set("timeline_loop", move |i: &mut Inst, v: bool| -> Res<()> {
+            let i = *i;
+            s.with_world(|w, _| {
+                let x = live_mut(w, i)?;
+                x.timeline
+                    .as_mut()
+                    .ok_or_else(|| runtime_error(no_timeline("timeline_loop")))
+                    .map(|r| r.looping = v)
+            })?
+        });
+    }
+    {
+        let s = Rc::clone(shared);
+        docs.add(
+            "timeline_running",
+            "Whether the instance's timeline advances (GM `timeline_running`). Reads false when no timeline has run; setting it pauses or resumes from the stored position, the state `stop_timeline` sets. Setting it needs a timeline run.",
+        );
+        engine.register_get("timeline_running", move |i: &mut Inst| -> Res<bool> {
+            let i = *i;
+            s.with_world(|w, _| live(w, i).map(|x| x.timeline.as_ref().is_some_and(|r| r.running)))?
+        });
+        let s = Rc::clone(shared);
+        engine.register_set("timeline_running", move |i: &mut Inst, v: bool| -> Res<()> {
+            let i = *i;
+            s.with_world(|w, _| {
+                let x = live_mut(w, i)?;
+                x.timeline
+                    .as_mut()
+                    .ok_or_else(|| runtime_error(no_timeline("timeline_running")))
+                    .map(|r| r.running = v)
+            })?
+        });
+    }
 }
 
 /// A package timeline by name (its index in `GameDef::timelines`).
