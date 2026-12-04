@@ -1,4 +1,4 @@
-//! The `iwbtg pkg check|fmt|collider|hash|upgrade` commands and the package hashes `pkg pack`
+//! The `iwbtg pkg check|fmt|collider|preview|hash|upgrade` commands and the package hashes `pkg pack`
 //! prints (docs/ARCHITECTURE.md). They live here, with the loader they report on, so the package
 //! format and its commands change together (#1120); the `iwbtg` binary in `crates/tools` reads the
 //! package (folder or `.iwbz`, engine pack bundled) and passes it in with stdout.
@@ -200,6 +200,97 @@ pub fn collider_bake(
         writeln!(out, "{} file(s) {verb}", changed.len())?;
     }
     Ok(!broken && !(check && !changed.is_empty()))
+}
+
+/// `iwbtg pkg preview <pkg> [--track <id>] [--start-seconds <n>]`: with no track, lists the
+/// package's music ids; with one, writes `[preview]` into `game.toml` and checks the package
+/// (docs/format/game-metadata.md, Music preview). The write is validated first, so a bad pick
+/// leaves the package as it was.
+pub fn preview(
+    dir: &Path,
+    files: &PackageFiles,
+    track: Option<&str>,
+    start_seconds: f64,
+    out: &mut impl Write,
+) -> io::Result<bool> {
+    let Some(track) = track else {
+        let ids = music_ids(files);
+        if ids.is_empty() {
+            writeln!(out, "no music in the package")?;
+        }
+        for id in ids {
+            writeln!(out, "{id}")?;
+        }
+        return Ok(true);
+    };
+    let Some(text) = files.get("game.toml").and_then(|b| std::str::from_utf8(b).ok()) else {
+        writeln!(out, "game.toml: missing or not UTF-8")?;
+        return Ok(false);
+    };
+    let mut doc: DocumentMut = text
+        .parse()
+        .map_err(|e: toml_edit::TomlError| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+    let mut table = Table::new();
+    table.insert("track", toml_edit::value(track));
+    // An integer reads as one in the package, as the porters write it.
+    let start = if start_seconds.fract() == 0.0 {
+        toml_edit::value(start_seconds as i64)
+    } else {
+        toml_edit::value(start_seconds)
+    };
+    table.insert("start_seconds", start);
+    doc.as_table_mut().insert("preview", Item::Table(table));
+    let mut new_text = doc.to_string();
+    if !new_text.ends_with('\n') {
+        new_text.push('\n');
+    }
+
+    let mut updated = files.clone();
+    updated
+        .insert("game.toml", new_text.clone().into_bytes())
+        .map_err(|e| io::Error::new(io::ErrorKind::InvalidData, e.to_string()))?;
+    // Check before writing: a track the package lacks, or a start out of range, names the problem
+    // and leaves `game.toml` alone.
+    let report = load_report(&updated, LoadMode::Strict);
+    if !report.ok() {
+        for d in report
+            .diagnostics
+            .iter()
+            .filter(|d| d.severity == Severity::Error)
+        {
+            writeln!(out, "{d}")?;
+        }
+        writeln!(out, "FAILED: the preview was not written")?;
+        return Ok(false);
+    }
+    let target = dir.join("game.toml");
+    std::fs::write(&target, new_text)
+        .map_err(|e| io::Error::new(e.kind(), format!("{}: {e}", target.display())))?;
+    writeln!(out, "preview: `{track}` at {start_seconds}s")?;
+    Ok(true)
+}
+
+/// The music ids a package can preview: `music/<id>.ogg` and the bundled engine packs'
+/// `engine/<pack>/music/<id>.ogg`, the latter as `engine:<pack>/<id>`; sorted, no repeats.
+fn music_ids(files: &PackageFiles) -> Vec<String> {
+    let mut ids = Vec::new();
+    for (path, _) in files.iter() {
+        let id = path
+            .strip_prefix("music/")
+            .and_then(|p| p.strip_suffix(".ogg"))
+            .filter(|id| !id.contains('/'))
+            .map(str::to_owned)
+            .or_else(|| {
+                crate::engine_pack::asset_file(path, "music", ".ogg")
+                    .map(|(pack, id)| format!("{}{pack}/{id}", crate::ids::ENGINE_PREFIX))
+            });
+        if let Some(id) = id {
+            ids.push(id);
+        }
+    }
+    ids.sort();
+    ids.dedup();
+    ids
 }
 
 /// The sidecar text with a current `[collider]` table, or `None` when it already has one; the
@@ -914,6 +1005,22 @@ mod tests {
     }
 
     #[test]
+    fn preview_lists_the_music_ids_sorted() {
+        let mut files = golden();
+        files.insert("music/night.ogg", b"OggS".to_vec()).unwrap();
+        files
+            .insert("engine/a1/music/dawn.ogg", b"OggS".to_vec())
+            .unwrap();
+        let mut out = Vec::new();
+        assert!(preview(Path::new("."), &files, None, 0.0, &mut out).unwrap());
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            "engine:a1/dawn\nnight\n",
+            "both kinds, sorted"
+        );
+    }
+
+    #[test]
     fn physics_lines_name_a_differing_room_profile() {
         let room = RoomPhysicsStanding {
             id: "fast".to_owned(),
@@ -948,5 +1055,104 @@ mod tests {
                 "physics room `fast`: numbers.run_speed".to_owned(),
             ]
         );
+    }
+}
+
+// Writes scratch folders under `temp_dir`, which wasm32-wasip1 has not got (the CI wasip1 job).
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod preview_tests {
+    use super::*;
+
+    fn scratch(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("iwbtg-preview-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        copy_dir(
+            &Path::new(env!("CARGO_MANIFEST_DIR")).join("../sim/tests/golden/one_room.pkg"),
+            &dir,
+        );
+        std::fs::create_dir_all(dir.join("music")).unwrap();
+        std::fs::write(dir.join("music/theme.ogg"), b"OggS").unwrap();
+        dir
+    }
+
+    fn copy_dir(from: &Path, to: &Path) {
+        std::fs::create_dir_all(to).unwrap();
+        for entry in std::fs::read_dir(from).unwrap() {
+            let entry = entry.unwrap();
+            let target = to.join(entry.file_name());
+            if entry.path().is_dir() {
+                copy_dir(&entry.path(), &target);
+            } else {
+                std::fs::copy(entry.path(), &target).unwrap();
+            }
+        }
+    }
+
+    fn read(dir: &Path) -> String {
+        std::fs::read_to_string(dir.join("game.toml")).unwrap()
+    }
+
+    #[test]
+    fn preview_writes_the_table_and_keeps_a_neighbouring_comment() {
+        let dir = scratch("write");
+        let before_text = read(&dir);
+        std::fs::write(dir.join("game.toml"), format!("# keep this line\n{before_text}")).unwrap();
+        let files = PackageFiles::load_dir(&dir).unwrap();
+        let before = hashes(&files, false).unwrap().0;
+
+        let mut out = Vec::new();
+        assert!(preview(&dir, &files, Some("theme"), 12.0, &mut out).unwrap());
+
+        let text = read(&dir);
+        assert!(text.contains("# keep this line"), "the comment is kept");
+        assert!(text.contains("[preview]"));
+        assert!(text.contains("track = \"theme\""));
+        assert!(text.contains("start_seconds = 12"));
+        assert!(
+            String::from_utf8(out).unwrap().contains("preview:"),
+            "it says what it wrote"
+        );
+        let after = PackageFiles::load_dir(&dir).unwrap();
+        assert_eq!(
+            hashes(&after, false).unwrap().0,
+            before,
+            "the preview is display-only"
+        );
+        std::fs::remove_dir_all(dir).ok();
+    }
+
+    #[test]
+    fn preview_refuses_a_missing_track_and_writes_nothing() {
+        let dir = scratch("missing");
+        let files = PackageFiles::load_dir(&dir).unwrap();
+        let before = read(&dir);
+        let mut out = Vec::new();
+        assert!(!preview(&dir, &files, Some("absent"), 0.0, &mut out).unwrap());
+        assert_eq!(read(&dir), before);
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("preview track `absent`"), "{text}");
+    }
+
+    #[test]
+    fn preview_refuses_a_start_above_an_hour_and_writes_nothing() {
+        let dir = scratch("start");
+        let files = PackageFiles::load_dir(&dir).unwrap();
+        let before = read(&dir);
+        let mut out = Vec::new();
+        assert!(!preview(&dir, &files, Some("theme"), 3601.0, &mut out).unwrap());
+        assert_eq!(read(&dir), before);
+        assert!(String::from_utf8(out).unwrap().contains("0 and 3600"));
+    }
+
+    #[test]
+    fn preview_refuses_an_engine_track_the_pack_lacks() {
+        let dir = scratch("engine");
+        let files = PackageFiles::load_dir(&dir).unwrap();
+        let before = read(&dir);
+        let mut out = Vec::new();
+        assert!(!preview(&dir, &files, Some("engine:nope/theme"), 0.0, &mut out).unwrap());
+        assert_eq!(read(&dir), before);
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("engine pack"), "{text}");
     }
 }

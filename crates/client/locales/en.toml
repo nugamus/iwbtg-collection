@@ -283,6 +283,7 @@ update_ready = "Version {version} is ready ({commit})."
 update_ready_notice = "Version {version} ({commit}) is ready. Click to see what's new."
 notice_update_ready = "Update ready"
 toolbar_update = "Update"
+now_playing = "Now playing"
 menu_build = "build {commit}"
 
 # Replay viewer, player card, loading card, toolbar (#1626)

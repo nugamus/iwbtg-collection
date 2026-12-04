@@ -340,3 +340,4 @@ start_seconds = 42               # 0 to 3600
 
 - `track` resolves like every music reference: `music/<id>.ogg` in the package, or `engine:<pack>/<id>` in a bundled engine pack. `start_seconds` is 0 to 3600.
 - Audio only: it never touches the sim or a replay, and is outside the `gameplay_hash`.
+- `iwbtg pkg preview <pkg>` lists the package's music ids; `iwbtg pkg preview <pkg> --track <id> [--start-seconds <n>]` checks and writes the table (`n` defaults to 0).

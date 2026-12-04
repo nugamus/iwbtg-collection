@@ -924,6 +924,7 @@ mod tests {
                 stage_rooms: Vec::new(),
             }],
             tricks: Vec::new(),
+            preview: None,
             details: Details {
                 music: "Composer".into(),
                 third_party: vec![("Sprites".into(), "Artist".into())],

@@ -1,7 +1,22 @@
 # Game select lays out at 16:9, 5:4, 16:10 and 4:3: the hero, the list and the
 # footer bar stay apart (the list ends above the bar, the wedge ends where the list begins).
+# The first fixture has a `[preview]`, so the toolbar names it; a narrow window hides it (#49).
 scene = "select.time-attack"
-sizes = ["1920x1080", "1280x1024", "1440x900", "1024x768"]
+sizes = ["1920x1080"]
 steps = [
+  { resize = "1920x1080" },
   { audit = true },
+  { expect = { text = "NOW PLAYING" } },
+  { expect = { text = "Demo room · theme" } },
+  { resize = "1280x1024" },
+  { audit = true },
+  { expect = { text = "NOW PLAYING" } },
+  { resize = "1440x900" },
+  { audit = true },
+  { resize = "1024x768" },
+  { audit = true },
+  { expect = { no_text = "NOW PLAYING" } },
+  { resize = "800x608" },
+  { audit = true },
+  { expect = { no_text = "NOW PLAYING" } },
 ]
