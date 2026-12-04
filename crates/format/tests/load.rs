@@ -607,6 +607,23 @@ start_seconds = 0
         f.push(("music/theme.ogg".into(), b"OggS".to_vec()));
     });
     assert_eq!(hash(&game_page), base);
+    // The baked `[collider]` is derived from the art and the sampled masks are hashed below, so
+    // adding it keeps the hash (#1181, #1216).
+    let baked = package(|f| {
+        set(
+            f,
+            "sprites/block.toml",
+            sidecar(
+                1,
+                2,
+                2,
+                "rect",
+                Some([0, 0, 1, 1]),
+                "[collider]\nalpha_tolerance = 0\nshape = \"rect\"\nbbox = [0, 0, 1, 1]\n",
+            ),
+        )
+    });
+    assert_eq!(hash(&baked), base);
     let new_pixel = package(|f| set(f, "sprites/spike_up.png", png(&["###.", "####"])));
     assert_ne!(hash(&new_pixel), base);
     let moved = package(|f| set(f, "rooms/stage1.toml", STAGE1.replace("x = 48", "x = 49")));

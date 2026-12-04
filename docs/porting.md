@@ -87,7 +87,9 @@ id is a load error with file, line and column.
    result. Then `uv run iwc engines` and `uv run iwc extract --games <id>`.
 2. **Convert** (research): `uv run iwc convert --game <slug>` writes `build/packages/<slug>/` and
    `build/reports/<slug>.md`. Copy the package to `games/<game>/package/` and commit it
-   untouched, so later diffs show the hand work.
+   untouched, so later diffs show the hand work. The converter writes no `[collider]` tables;
+   run `iwbtg pkg collider bake <game>/package` after the copy to bake them from the sprite art
+   (`--check` reports a missing or stale table).
 3. **Fix gaps at the source first.** A gap many games share is a converter fix or a new built-in.
    File it instead of hand-patching every package.
 4. **Fill the rest**: objects as built-in presets, unique behaviour as scripts
