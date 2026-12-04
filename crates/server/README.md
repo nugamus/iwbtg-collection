@@ -5,8 +5,8 @@ and the removal list. `cargo run -p iwbtg-server` listens on 127.0.0.1:8080 (`--
 database `data/iwbtg.db` (`--db`/`IWBTG_DB`), catalog `IWBTG_CATALOG_DIR`.
 
 - Entry: `src/main.rs` (config, listeners), `src/lib.rs` (router), one module per area (`auth`,
-  `admin`, `boards`, `catalog`, `submissions`, `verify`, `replays`, `removal`, `rate_limit`,
-  `mail`, `health`).
+  `admin`, `boards`, `catalog`, `submissions`, `verify`, `replays`, `saves`, `removal`,
+  `rate_limit`, `mail`, `health`).
 - Migrations: `migrations/` (run at startup). Deployment: `deploy/` (`docker compose up -d --build`
   in that folder; secrets only in `/srv/iwbtg/*.env`).
 - Tests: `cargo nextest run -p iwbtg-server` (in-process, no port).
@@ -28,6 +28,14 @@ single-use and bound to the account, the map and the time, and a submission rank
 seed it issued. A run carrying the client's own seed (an offline run) stays `pending` for review
 instead of ranking at once. Seed reuse is flagged only within one player's runs (#164). #790
 decided this policy; the issue route and the intake check are not built yet.
+
+## Cloud saves
+
+`GET`/`PUT`/`DELETE /saves/{package_id}` store a signed-in player's Classic save for one package
+(#61). The bytes are the client's own `saves/<game id>.save` file, capped at 64 KiB on `PUT` and
+never decoded. Each route needs a `Session` and is scoped to its account, so an unknown package
+and another account's package both answer `404`; a `DELETE` is idempotent (`204`). Requests are
+limited per `CF-Connecting-IP`; `X-Forwarded-For` is never read.
 
 ## Sign-in
 

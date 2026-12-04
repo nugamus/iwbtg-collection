@@ -106,6 +106,13 @@ mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
 saves (the template's three numbered slots per game), stats, replays, collections and imported
 packages each have their own file.
 
+A signed-in library client keeps a Classic save on the account through
+`GET`/`PUT`/`DELETE /saves/{package_id}`: it pulls before the game's own menu reads
+`saves/<game id>.save`, and syncs on leaving the run. `saves/sync.json` records the SHA-256 the
+two sides shared at the last sync; a conflict uploads the local save and keeps the remote bytes at
+`saves/<id>.save.conflict`, never overwriting the local save. The client half waits on its
+sign-in (#59); the routes are in the server today (#61).
+
 The settings file is written once per edit, never per frame: a change updates memory
 (`settings::set_memory`), and the file is written when a slider is released, after 250 ms without a
 change, on close and on exit (`settings::flush`). `settings::update` writes at once for keys and
@@ -132,6 +139,8 @@ code + PKCE, `state` and `nonce`; a first sign-in picks a player name and may se
 password; absent client credentials answer 404), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
+`GET`/`PUT`/`DELETE /saves/{package_id}` (cloud saves for Classic: one opaque save per account
+and package, 64 KiB cap, 404 for a package the account has none for, an idempotent delete),
 `GET /removals.json`, a Tailnet-only admin queue with TOTP, and the ranked reads
 `GET /boards/{package_id}/{map_id}` (`sort=time|deaths`, one board per mod set and gameplay
 hash, the current one or a legacy one) and `GET /boards/{package_id}/{map_id}/versions`. A

@@ -93,12 +93,12 @@ async fn post_json(router: &Router, uri: &str, ip: &str, body: Value) -> (Status
 }
 
 /// Registers and signs in, returning the session token the login cookie carried.
-async fn sign_in(router: &Router, ip: &str) -> String {
+pub(crate) async fn sign_in(router: &Router, ip: &str) -> String {
     sign_in_as(router, ip, "Submitter").await
 }
 
 /// The same for a named account, so a test can hold two.
-async fn sign_in_as(router: &Router, ip: &str, username: &str) -> String {
+pub(crate) async fn sign_in_as(router: &Router, ip: &str, username: &str) -> String {
     let (status, _, _) = post_json(
         router,
         "/auth/register",
