@@ -10,8 +10,9 @@
 //! phase 7) shows `—`; tags and the year wait for the format's metadata fields (#1631).
 
 use bevy::prelude::*;
+use iwbtg_format::manifest::TrickSetting;
 
-use super::library::{GameInfo, Library, Records};
+use super::library::{GameInfo, Library, Records, Trick};
 use super::list::Selection;
 use crate::stats::MapStats;
 use crate::ui::fonts::Type;
@@ -51,6 +52,8 @@ pub struct HeroData {
     pub ranked: bool,
     pub stats: Vec<(&'static str, String)>,
     pub stages: Vec<StageBar>,
+    /// The `[tricks]` the game declares, with their setting; empty when it declares none.
+    pub tricks: Vec<Trick>,
     /// Classic: the game as made (the Classic pill, its own numbers, no stage strip).
     pub classic: bool,
 }
@@ -151,6 +154,7 @@ impl HeroData {
                 (crate::locale::text("hero_world_record"), "—".to_owned()),
             ],
             stages,
+            tricks: game.tricks.clone(),
             classic: false,
         }
     }
@@ -401,7 +405,7 @@ pub(super) fn follow(
 }
 
 /// What the head shows, as its key.
-fn head_key(d: &HeroData) -> (String, String, String, Option<u32>, bool, bool) {
+fn head_key(d: &HeroData) -> (String, String, String, Option<u32>, bool, bool, Vec<Trick>) {
     (
         d.title.clone(),
         d.by.clone(),
@@ -409,6 +413,7 @@ fn head_key(d: &HeroData) -> (String, String, String, Option<u32>, bool, bool) {
         d.stars.map(f32::to_bits),
         d.ranked,
         d.classic,
+        d.tricks.clone(),
     )
 }
 
@@ -484,6 +489,7 @@ fn head_parts(c: &mut ChildSpawner, d: &HeroData) {
         ));
         row.spawn(text(&d.by, Type::barlow(18.0, 500), tokens::SOFT));
     });
+    trick_row(c, &d.tricks);
 }
 
 /// Six stats in a row.
@@ -505,6 +511,56 @@ fn stats_row(c: &mut ChildSpawner, stats: &[(&'static str, String)]) {
             };
             row.spawn(stat(None, label, value, color));
         }
+    });
+}
+
+/// The game's declared tricks and their state, in the wedge under the creator. A game without
+/// `[tricks]` draws nothing.
+fn trick_row(c: &mut ChildSpawner, tricks: &[Trick]) {
+    if tricks.is_empty() {
+        return;
+    }
+    let state = |setting| match setting {
+        TrickSetting::On => (crate::locale::text("trick_allowed"), tokens::SOFT),
+        TrickSetting::Required => (crate::locale::text("trick_required"), tokens::ACCENT),
+        TrickSetting::Off => (crate::locale::text("trick_disabled"), tokens::MUTED),
+    };
+    c.spawn(Node {
+        flex_direction: FlexDirection::Column,
+        margin: UiRect::top(Val::Px(14.0)),
+        row_gap: Val::Px(4.0),
+        ..default()
+    })
+    .with_children(|block| {
+        block.spawn(text(
+            crate::locale::text("hero_tricks"),
+            Type {
+                tracking: 0.14,
+                ..Type::LABEL
+            },
+            tokens::MUTED,
+        ));
+        block
+            .spawn(Node {
+                flex_wrap: FlexWrap::Wrap,
+                column_gap: Val::Px(14.0),
+                row_gap: Val::Px(4.0),
+                ..default()
+            })
+            .with_children(|row| {
+                for trick in tricks {
+                    let (label, color) = state(trick.setting);
+                    row.spawn(Node {
+                        column_gap: Val::Px(5.0),
+                        align_items: AlignItems::Baseline,
+                        ..default()
+                    })
+                    .with_children(|item| {
+                        item.spawn(text(&trick.key, Type::barlow(14.0, 600), tokens::INK));
+                        item.spawn(text(label, Type::barlow(12.0, 500), color));
+                    });
+                }
+            });
     });
 }
 
@@ -653,6 +709,7 @@ mod tests {
                 stages: vec!["Stage 1".into(), "Stage 2".into(), "Boss".into()],
                 stage_rooms: Vec::new(),
             }],
+            tricks: Vec::new(),
         }
     }
 

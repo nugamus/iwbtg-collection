@@ -355,8 +355,8 @@ pub fn route(
     let n = stages.len() + 1;
     let done = |i: usize| {
         finished
-            || matches!(stages.get(i), Some(TimingTrigger::EnterRoom(id))
-                if def.room(*id).is_some_and(|r| seen.contains(&r.name)))
+            || matches!(stages.get(i).map(|stage| stage.trigger), Some(TimingTrigger::EnterRoom(id))
+                if def.room(id).is_some_and(|r| seen.contains(&r.name)))
     };
     let reached = (0..stages.len()).take_while(|&i| done(i)).count();
     Some(Route {

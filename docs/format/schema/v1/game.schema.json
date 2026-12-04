@@ -624,6 +624,24 @@
           "description": "Display name in game select.",
           "type": "string"
         },
+        "require_stages": {
+          "default": null,
+          "description": "Whether a ranked run must fire every stage before `end`; default\n`[timing].require_stages`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "required": {
+          "description": "Unordered requirements a ranked run must each reach once before `end`; default\n`[timing].required`.",
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
         "stages": {
           "description": "Stages in order; default `[timing].stages`. `[]` is a single-stage map.",
           "items": {
@@ -787,6 +805,46 @@
           ]
         }
       },
+      "type": "object"
+    },
+    "Requirement": {
+      "additionalProperties": false,
+      "description": "One unordered `required` entry (docs/format/game.md, Timing triggers):\n`{ trigger = \"enter_room\", room = \"boss1\" }` or\n`{ trigger = \"global\", name = \"bossitem\", index = 1 }`.",
+      "properties": {
+        "index": {
+          "default": null,
+          "description": "The global's array index, for `global`; absent means the global itself.",
+          "format": "uint32",
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "name": {
+          "default": null,
+          "description": "The package global's name, for `global`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "room": {
+          "default": null,
+          "description": "The room, for `enter_room`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "trigger": {
+          "description": "A trigger name from the vocabulary (`enter_room` or `global`).",
+          "type": "string"
+        }
+      },
+      "required": [
+        "trigger"
+      ],
       "type": "object"
     },
     "ResetKindName": {
@@ -1224,6 +1282,18 @@
         "end": {
           "$ref": "#/$defs/TriggerRef",
           "description": "The run ends at this trigger."
+        },
+        "require_stages": {
+          "default": false,
+          "description": "Whether a ranked run must fire every stage before `end` (docs/format/game.md, Timing\ntriggers). Default false, which keeps the old behaviour: `end` may fire early.",
+          "type": "boolean"
+        },
+        "required": {
+          "description": "Unordered requirements a ranked run must each reach once before `end`, in any order\n(docs/format/game.md, Timing triggers).",
+          "items": {
+            "$ref": "#/$defs/Requirement"
+          },
+          "type": "array"
         },
         "stages": {
           "description": "Stages in order; each ends at its trigger. May be absent for a single-stage game.",

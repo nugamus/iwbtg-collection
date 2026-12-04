@@ -32,6 +32,8 @@ fn user(n) {
     else if n == 7 { stop_music(); }
     else if n == 8 { play_sound("ping"); play_music("song"); }
     else if n == 9 { stop_sounds(); }
+    else if n == 10 { stop_sound("ping"); }
+    else if n == 11 { stop_sound("nope"); }
 }
 "#;
 
@@ -210,6 +212,33 @@ fn stop_sounds_ends_every_builtin_copy() {
         !is_playing(&g.w, &g.def, PING, &g.rules.sound),
         "one-shot stopped"
     );
+}
+
+/// #1998: `stop_sound` (GML `sound_stop`) ends every copy of one sound and leaves the music
+/// and other sounds playing; an unknown name is an error and queues nothing.
+#[test]
+fn stop_sound_ends_one_copy_and_keeps_the_rest() {
+    let mut g = game();
+    let me = g.holder();
+    g.user(me, 8).expect("play_sound and play_music");
+    g.sound_events();
+    g.user(me, 10).expect("stop_sound");
+    assert_eq!(
+        g.sound_events(),
+        vec![SoundOutput::Stop {
+            target: SoundTarget::Builtin(PING),
+            tick: 0,
+        }]
+    );
+    assert!(
+        !is_playing(&g.w, &g.def, PING, &g.rules.sound),
+        "one-shot stopped"
+    );
+    assert!(g.playing(), "music kept playing");
+
+    let err = g.user(me, 11).expect_err("unknown sound");
+    assert!(err.contains("unknown sound"), "{err}");
+    assert!(g.sound_events().is_empty(), "unknown name queued a stop");
 }
 
 /// #1391: `stop_music` stops the multimedia copy.
