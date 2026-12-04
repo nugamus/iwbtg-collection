@@ -38,6 +38,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_select_time_attack,
         ),
         (
+            "select.ranked",
+            "testkit::scenes::select_ranked",
+            build_select_ranked,
+        ),
+        (
             "settings.overlay",
             "testkit::scenes::settings_overlay",
             build_settings_overlay,
@@ -129,21 +134,36 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
     ]
 }
 
-/// The main menu (`shell.menu`): the real menu over an empty library.
+/// The main menu (`shell.menu`): the real menu over an empty library, with the settings overlay
+/// its Settings button opens.
 pub(crate) fn build_shell_menu() -> Scene {
+    shell_menu(Default::default())
+}
+
+/// The menu scene with its settings overlay, opened at `settings` (closed when `None`).
+fn shell_menu(settings: crate::settings_screen::SettingsScreenArgs) -> Scene {
     init();
     let state = state("shell.menu");
     let mut scene = Scene::empty(WINDOW);
     scene.id = "shell.menu";
     scene.min_nodes = 20;
+    // The player's collections would make a capture depend on this machine; the screen inserts an
+    // empty set when none is there (its own tests do the same).
+    scene
+        .app
+        .world_mut()
+        .insert_resource(crate::shell::select::collections::Collections::default());
+    // Game select is reachable from the menu, so the scene has it to leave from and come back to.
     scene.app.add_plugins((
         crate::shell::ShellPlugin {
             library: Some(library()),
             trace_mode: false,
             start: AppScreen::Menu,
         },
+        crate::shell::select::SelectPlugin(Some(library()), false, false, false),
         crate::shell::menu::MenuPlugin { preview: state.menu },
     ));
+    crate::settings_screen::Registration::add(&mut scene.app, settings, &Startup::default());
     scene
 }
 
@@ -170,16 +190,69 @@ pub(crate) fn build_select_time_attack() -> Scene {
     scene
 }
 
+/// Game select on the maps fixture's first map with sample stats (`select.ranked`): deaths per
+/// stage in the strip and five of your runs on the board, the fastest your PB.
+pub(crate) fn build_select_ranked() -> Scene {
+    let mut scene = build_select_time_attack();
+    scene.id = "select.ranked";
+    if !state("select.ranked").ranked_sample {
+        return scene;
+    }
+    let mut stats = crate::stats::Stats::open(None);
+    let map = stats.book.map_mut("demo_maps/medium", "demo_maps", 50);
+    map.deaths = 1_284;
+    map.clears = 5;
+    map.play_seconds = 7.5 * 3600.0;
+    map.segment_deaths = vec![1_002, 282];
+    let board = map.boards.entry(crate::stats::board_key(true, "NM")).or_default();
+    for (i, (ticks, deaths)) in [
+        (118_000u64, 212u32),
+        (121_500, 260),
+        (127_250, 301),
+        (133_900, 288),
+        (140_100, 223),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        board.add(crate::stats::Run {
+            ticks,
+            deaths,
+            splits: vec![ticks * 2 / 3, ticks],
+            segment_deaths: vec![deaths * 3 / 4, deaths / 4],
+            finished_at: 1_762_000_000 - i as u64 * 86_400 * 3,
+            replay: None,
+            death_log: Default::default(),
+        });
+    }
+    scene.app.world_mut().insert_resource(stats);
+    // Pick the maps fixture once the library is read.
+    scene.app.add_systems(
+        Update,
+        |lib: Option<Res<crate::shell::select::library::Library>>,
+         mut sel: ResMut<crate::shell::select::list::Selection>,
+         mut done: Local<bool>| {
+            if *done {
+                return;
+            }
+            if let Some(game) = lib.and_then(|l| l.games.iter().position(|g| g.id == "demo_maps")) {
+                *sel = crate::shell::select::list::Selection { game, map: 0 };
+                *done = true;
+            }
+        },
+    );
+    scene
+}
+
 /// The settings overlay (`settings.overlay`) over the real main menu host.
 pub(crate) fn build_settings_overlay() -> Scene {
-    let mut scene = build_shell_menu();
-    scene.id = "settings.overlay";
-    scene.min_nodes = 200;
     let args = crate::settings_screen::SettingsScreenArgs {
         settings_preview: state("settings.overlay").settings,
         ..default()
     };
-    crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
+    let mut scene = shell_menu(args);
+    scene.id = "settings.overlay";
+    scene.min_nodes = 200;
     scene
 }
 
@@ -445,14 +518,13 @@ pub(crate) fn build_script_error() -> Scene {
 
 /// The settings overlay's gamepad calibration sheet (`settings.calibrate`).
 pub(crate) fn build_settings_calibrate() -> Scene {
-    let mut scene = build_shell_menu();
-    scene.id = "settings.calibrate";
-    scene.min_nodes = 80;
     let args = crate::settings_screen::SettingsScreenArgs {
         calibrate_preview: state("settings.calibrate").calibrate,
         ..default()
     };
-    crate::settings_screen::Registration::add(&mut scene.app, args, &Startup::default());
+    let mut scene = shell_menu(args);
+    scene.id = "settings.calibrate";
+    scene.min_nodes = 80;
     scene
 }
 
@@ -731,6 +803,11 @@ mod tests {
     #[test]
     fn select_classic() {
         checked(build_select_classic()).finish();
+    }
+
+    #[test]
+    fn select_ranked() {
+        checked(build_select_ranked()).finish();
     }
 
     #[test]

@@ -37,6 +37,15 @@ fn per_edge_table_answers_by_edge() {
 }
 
 #[test]
+fn marker_mode_keeps_a_marker_table() {
+    let p = params(&[("mode", word("marker")), ("up_room", room(1))]);
+    match builtins::init_state(Builtin::EdgeWarp, &p).unwrap() {
+        BuiltinState::MarkerTable(t) => assert_eq!(t.target(Edge::Up), Some(RoomId(1))),
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
 fn edge_warp_needs_exactly_one_form() {
     assert!(builtins::init_state(Builtin::EdgeWarp, &Params::default()).is_err());
     let both = params(&[("room_to", room(1)), ("up_room", room(2))]);

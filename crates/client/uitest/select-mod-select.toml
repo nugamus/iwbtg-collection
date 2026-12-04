@@ -1,0 +1,5 @@
+# Player-facing text never shows issue numbers or placeholders.
+scene = "select.mod-select"
+steps = [
+  { expect = { no_text = "(#" } },
+]

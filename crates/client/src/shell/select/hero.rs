@@ -22,12 +22,12 @@ use crate::ui::widgets::{ellipsis_text, ranked_pill, star_pill, stat, text, unra
 /// The wedge's place and size, design px (under the toolbar).
 const WEDGE_TOP: f32 = 96.0;
 const WEDGE_W: f32 = 960.0;
-const WEDGE_H: f32 = 290.0;
+const WEDGE_H: f32 = 226.0;
 /// The left edge of the side's content.
 const LEFT: f32 = 64.0;
-/// The stats row and the stage strip, design px from the top.
-const STATS_TOP: f32 = 405.0;
-const STRIP_TOP: f32 = 486.0;
+/// Under the wedge the side is one column (stats, stage strip, tabs, panel), this far apart:
+/// one gap everywhere, so no part can run into the next however tall it grows.
+pub(super) const GAP: f32 = 12.0;
 /// A stage bar's height.
 const BAR_H: f32 = 22.0;
 /// The stats' and the strip's cards reach this far round their content.
@@ -75,9 +75,11 @@ impl HeroData {
         let pb = records
             .and_then(|r| r.pbs.get(map).cloned().flatten())
             .unwrap_or_else(|| crate::locale::text("select_no_pb").to_owned());
-        let (deaths, clears, seconds, segments) = stats.map_or((0, 0, 0.0, &[][..]), |s| {
-            (s.deaths, s.clears, s.play_seconds, s.segment_deaths.as_slice())
+        let (deaths, seconds, segments) = stats.map_or((0, 0.0, &[][..]), |s| {
+            (s.deaths, s.play_seconds, s.segment_deaths.as_slice())
         });
+        let (clears, ranked_clears, deaths_to_clear) =
+            records.map_or((0, 0, None), |r| (r.clears, r.ranked_clears, r.deaths_to_clear));
         // A stage ends at its trigger, so `n` stages split the run into `n + 1` segments, the
         // last from the final split to the end (docs/format/game.md, Timing triggers); the
         // stats count deaths per segment (#1656). The last segment has no name in the format.
@@ -132,8 +134,15 @@ impl HeroData {
                     if clears == 0 {
                         crate::locale::text("hero_no_clears").to_owned()
                     } else {
-                        crate::card::grouped(u64::from(clears))
+                        crate::locale::format(
+                            "hero_clears_ranked",
+                            &[("any", &clears), ("ranked", &ranked_clears)],
+                        )
                     },
+                ),
+                (
+                    crate::locale::text("hero_deaths_to_clear"),
+                    deaths_to_clear.map_or_else(|| "—".to_owned(), |d| crate::card::grouped(u64::from(d))),
                 ),
                 (
                     crate::locale::text("shelf_time_played"),
@@ -172,6 +181,11 @@ impl HeroData {
                 crate::card::grouped(g.deaths),
             ),
             (
+                crate::locale::text("hero_deaths_to_clear"),
+                book.game_deaths_to_clear(&game.id)
+                    .map_or_else(none, |d| crate::card::grouped(u64::from(d))),
+            ),
+            (
                 crate::locale::text("shelf_time_played"),
                 super::super::shelf::clock(g.play_seconds),
             ),
@@ -200,38 +214,18 @@ pub(in crate::shell) enum HeroSlot {
     Strip,
 }
 
-/// Spawns the left side's frame; [`follow`] fills it.
-pub(super) fn spawn(commands: &mut Commands, camera: Entity) {
-    // The stats and the stage strip sit on a dark glass card of their own, so they read over
-    // any art; the head reads on the wedge.
-    let slot = |kind: HeroSlot, top: f32, card: bool| {
-        let pad = if card { CARD_PAD } else { 0.0 };
-        (
-            kind,
-            Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(LEFT - pad),
-                top: Val::Px(top - if card { 12.0 } else { 0.0 }),
-                // Up to the list on a narrow page (#1692), the wedge's width on a wide one.
-                right: Val::Px(super::list::FROM_RIGHT + 60.0 - pad),
-                max_width: Val::Px(WEDGE_W - LEFT - 70.0 + 2.0 * pad),
-                flex_direction: FlexDirection::Column,
-                padding: UiRect::axes(Val::Px(pad), Val::Px(if card { 12.0 } else { 0.0 })),
-                ..default()
-            },
-            if card {
-                Shape {
-                    shear: 0.0,
-                    radius: 12.0,
-                    ..Shape::fill(tokens::dark(tokens::GROUND, 0.62)).with_ring(1.0, tokens::white(0.06))
-                }
-            } else {
-                Shape::fill(Color::NONE)
-            },
-            UiTargetCamera(camera),
-            DespawnOnExit(super::super::AppScreen::Select),
-        )
-    };
+/// A dark glass card of the side column, so its content reads over any art.
+pub(super) fn card() -> Shape {
+    Shape {
+        shear: 0.0,
+        radius: 12.0,
+        ..Shape::fill(tokens::dark(tokens::GROUND, 0.62)).with_ring(1.0, tokens::white(0.06))
+    }
+}
+
+/// Spawns the left side's frame and returns its column under the wedge (the tabs and their
+/// panel follow the stats and the strip in it); [`follow`] fills it.
+pub(super) fn spawn(commands: &mut Commands, camera: Entity) -> Entity {
     commands.spawn((
         Wedge,
         Node {
@@ -250,9 +244,53 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity) {
         UiTargetCamera(camera),
         DespawnOnExit(super::super::AppScreen::Select),
     ));
-    commands.spawn(slot(HeroSlot::Head, WEDGE_TOP + 32.0, false));
-    commands.spawn(slot(HeroSlot::Stats, STATS_TOP, true));
-    commands.spawn(slot(HeroSlot::Strip, STRIP_TOP + 6.0, true));
+    // Up to the list on a narrow page (#1692), the wedge's width on a wide one.
+    let right = super::list::FROM_RIGHT + 60.0;
+    commands.spawn((
+        HeroSlot::Head,
+        Node {
+            position_type: PositionType::Absolute,
+            left: Val::Px(LEFT),
+            top: Val::Px(WEDGE_TOP + 26.0),
+            right: Val::Px(right),
+            max_width: Val::Px(WEDGE_W - LEFT - 70.0),
+            flex_direction: FlexDirection::Column,
+            ..default()
+        },
+        UiTargetCamera(camera),
+        DespawnOnExit(super::super::AppScreen::Select),
+    ));
+    let slot = |kind: HeroSlot| {
+        (
+            kind,
+            Node {
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(10.0),
+                padding: UiRect::axes(Val::Px(CARD_PAD), Val::Px(14.0)),
+                flex_shrink: 0.0,
+                ..default()
+            },
+            card(),
+        )
+    };
+    commands
+        .spawn((
+            Node {
+                position_type: PositionType::Absolute,
+                left: Val::Px(LEFT - CARD_PAD),
+                top: Val::Px(WEDGE_TOP + WEDGE_H + 14.0),
+                right: Val::Px(right - CARD_PAD),
+                bottom: Val::Px(super::footer::BAR + 46.0),
+                max_width: Val::Px(WEDGE_W - LEFT - 70.0 + 2.0 * CARD_PAD),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(GAP),
+                ..default()
+            },
+            UiTargetCamera(camera),
+            DespawnOnExit(super::super::AppScreen::Select),
+            children![slot(HeroSlot::Stats), slot(HeroSlot::Strip)],
+        ))
+        .id()
 }
 
 /// The wedge: the art across its whole width, a little darker under the title on the left
@@ -421,7 +459,7 @@ fn head_parts(c: &mut ChildSpawner, d: &HeroData) {
         },
         children![ellipsis_text(
             &d.title,
-            Type::condensed(76.0, 700).italic(),
+            Type::condensed(64.0, 700).italic(),
             tokens::INK
         )],
     ));
@@ -491,6 +529,11 @@ fn strip(c: &mut ChildSpawner, stages: &[StageBar]) {
         ));
         return;
     }
+    c.spawn(text(
+        crate::locale::text("results_deaths_per_stage"),
+        crate::ui::notice::HEADING,
+        tokens::MUTED,
+    ));
     let max = stages.iter().map(|s| s.deaths).max().unwrap_or(0);
     if stages.len() > LABELLED_STAGES {
         histogram(c, stages, max);
@@ -595,7 +638,7 @@ fn histogram(c: &mut ChildSpawner, stages: &[StageBar], max: u64) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::shell::select::library::MapInfo;
+    use crate::shell::select::library::{MapInfo, Records};
 
     fn game() -> GameInfo {
         GameInfo {
@@ -632,7 +675,8 @@ mod tests {
         );
         assert_eq!(d.stats[1], ("Your PB", "No PB".to_owned()));
         assert_eq!(d.stats[3], ("Clears", "No clears".to_owned()));
-        assert_eq!(d.stats[5], ("World record", "—".to_owned()), "offline");
+        assert_eq!(d.stats[4], ("Deaths to clear", "—".to_owned()));
+        assert_eq!(d.stats[6], ("World record", "—".to_owned()), "offline");
         let labels: Vec<&str> = d.stages.iter().map(|s| s.label.as_str()).collect();
         assert_eq!(labels, ["1", "2", "Boss", "4"]);
         assert_eq!(d.stages[1].deaths, 1520);
@@ -647,5 +691,30 @@ mod tests {
         let d = HeroData::of(&game(), 0, None, None, true);
         assert!(d.stages.iter().all(|s| s.deaths == 0));
         assert_eq!(d.stats[2], ("Your deaths", "0".to_owned()));
+    }
+
+    /// #1901: the hero's clears tell any mode from Time Attack, and the first clear's deaths
+    /// come from the game's maps, not from one map.
+    #[test]
+    fn the_hero_tells_any_mode_clears_from_ranked_ones() {
+        let records = Records {
+            cleared: true,
+            ranked_cleared: true,
+            clears: 5,
+            ranked_clears: 2,
+            deaths_to_clear: Some(1234),
+            ..Records::default()
+        };
+        let d = HeroData::of(&game(), 0, Some(&records), None, true);
+        assert_eq!(d.stats[3], ("Clears", "5 · 2 ranked".to_owned()));
+        assert_eq!(d.stats[4], ("Deaths to clear", "1,234".to_owned()));
+        let original_only = Records {
+            cleared: true,
+            clears: 3,
+            ..Records::default()
+        };
+        let d = HeroData::of(&game(), 0, Some(&original_only), None, true);
+        assert_eq!(d.stats[3], ("Clears", "3 · 0 ranked".to_owned()));
+        assert_eq!(d.stats[4], ("Deaths to clear", "—".to_owned()));
     }
 }

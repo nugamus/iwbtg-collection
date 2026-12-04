@@ -32,7 +32,8 @@ use crate::{builtins, kid, run_globals};
 
 /// Everything that changes while a game runs. Every field is hashed by `hash::state_hash` except
 /// `output`, `grid`, `room_requests`, `particle_defs` and `particle_clears`
-/// (docs/ARCHITECTURE.md, State hash).
+/// (docs/ARCHITECTURE.md, State hash); `saves` hashes only the slot `global.savenum` names, as
+/// the one save was hashed before the three-slot select (#100).
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 pub struct World {
     /// Ticks since the run started.
@@ -92,8 +93,9 @@ pub struct World {
     /// Distinct from [`Persistence::Run`] instances, which follow the room change, and
     /// from [`Persistence::Save`] save objects, which write the checkpoint.
     pub persistent_rooms: BTreeMap<RoomId, Vec<Instance>>,
-    /// The save slot; `None` means "save file missing".
-    pub save: Option<SaveSlot>,
+    /// The game's three save slots; [`World::save`] is the one `global.savenum` names
+    /// (`None` means "save file missing").
+    pub saves: crate::save::SaveSlots,
     /// Which sounds play; hashed, because `sound_isplaying` changes game state.
     pub sound: SoundState,
     /// Timing trigger state: which splits fired, whether the run started, and the
@@ -145,6 +147,24 @@ pub struct World {
 }
 
 impl World {
+    /// The save in the slot `global.savenum` names (`None` when that slot is empty).
+    pub fn save(&self) -> Option<&SaveSlot> {
+        self.saves.get(self.engine.run.slot)
+    }
+
+    /// The save in the slot `global.savenum` names, for writing.
+    pub fn save_mut(&mut self) -> Option<&mut SaveSlot> {
+        let savenum = self.engine.run.slot;
+        self.saves.get_mut(savenum)
+    }
+
+    /// Writes or clears the save in the slot `global.savenum` names; a `savenum` past 3 is an
+    /// error.
+    pub fn set_save(&mut self, slot: Option<SaveSlot>) -> Result<(), crate::error::SimError> {
+        let savenum = self.engine.run.slot;
+        self.saves.set(savenum, slot)
+    }
+
     /// The hashed view of this world. It names every field, so a new field is a compile error
     /// until it is hashed or listed here as not hashed.
     pub(crate) fn hash_view(&self) -> crate::hash::HashView<'_> {
@@ -167,7 +187,7 @@ impl World {
             views,
             pending,
             persistent_rooms,
-            save,
+            saves,
             sound,
             timing,
             particles,
@@ -202,7 +222,9 @@ impl World {
             views,
             pending,
             persistent_rooms,
-            save,
+            // The hashed save is the slot `global.savenum` names, as the one slot was before the
+            // three-slot select (#100); the other two are external input and stay unhashed.
+            save: saves.get(engine.run.slot),
             sound,
             timing,
             particles,
@@ -236,7 +258,7 @@ impl World {
             views: Default::default(),
             pending: RoomRequests::default(),
             persistent_rooms: BTreeMap::new(),
-            save: None,
+            saves: crate::save::SaveSlots::default(),
             sound: SoundState::default(),
             timing: TimingState::default(),
             particles: Particles::default(),

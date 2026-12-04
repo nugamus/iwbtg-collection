@@ -6,8 +6,9 @@ steps = [
   { expect = { text = "Graphics" } },
   { expect = { no_text = "Key bindings" } },
   { audit = true },
-  # The two rows the settings audit wired (#1931): Tab to Gameplay, walk down to each toggle,
-  # and the setting the client reads (shake gate, flash predicate) changes at once.
+  # The two rows the settings audit wired (#1931): Tab past Input to Gameplay, walk down to each
+  # toggle, and the setting the client reads (shake gate, flash predicate) changes at once.
+  { press = "Tab" },
   { press = "Tab" },
   { press = "Tab" },
   { press = "Tab" },

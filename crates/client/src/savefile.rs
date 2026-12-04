@@ -1,13 +1,14 @@
-//! The save slot between sessions (docs/ARCHITECTURE.md, Globals and save slot), kept through
-//! `storage.rs`: a file natively, browser storage on the web. The sim keeps the slot in
-//! its state and never touches files; the client writes it whenever it changes, so closing the
-//! window keeps the game's save like the originals' save file. A Classic run never reads it to
-//! choose a start (#1620): Play opens the game as it starts, and the game's own menu reads the
-//! save for Continue (#100). Practice still offers the saved spot as a start ([`start_point`]).
+//! The save slots between sessions (docs/ARCHITECTURE.md, Globals and save slot), kept through
+//! `storage.rs`: files natively, browser storage on the web. The sim keeps the slots in its
+//! state and never touches files; the client writes each whenever it changes, so closing the
+//! window keeps the game's saves like the originals' save files. A Classic run never reads them
+//! to choose a start (#1620): Play opens the game as it starts, and the game's own menu reads the
+//! saves for Continue (#100). Practice still offers slot 1's spot as a start ([`start_point`]).
 //!
-//! One entry per game, `saves/<game id>.save` in the data area: postcard bytes of [`SaveFile`],
-//! the versioned package provenance plus a [`Checkpoint`] (the same encoding a replay's
-//! `FromSave` carries). The checkpoint names the room by its stable package name, resolved to
+//! Three entries per game, the template's numbered save slots (`saves/<game id>.save` for slot 1,
+//! `<game id>.2.save` and `<game id>.3.save` for the other two) in the data area: postcard bytes
+//! of [`SaveFile`], the versioned package provenance plus a [`Checkpoint`] (the same encoding a
+//! replay's `FromSave` carries). The checkpoint names the room by its stable package name, resolved to
 //! the package's current [`RoomId`] on load, so adding or reordering rooms does not move a save
 //! into another room (adding a boot room did exactly that, #1144), and a save in a
 //! room that is not gameplay is refused. The package id and revision decide whether this build
@@ -19,15 +20,16 @@
 //! which had no saved package globals. Both migrate to the current checkpoint with none. A file
 //! that does not parse as a versioned
 //! envelope (an older build's raw slot) is refused; the bytes are kept beside it as `<name>.old`.
-//! Every refusal is one warning and a new game, never a silent resume. `--no-save-file` never
-//! reads or writes it. On top of that flag, [`persist`] watches the run's own
+//! Every refusal is one warning and an empty slot, never a silent resume. `--no-save-file` never
+//! reads or writes them. On top of that flag, [`persist`] watches the run's own
 //! [`PlayMode`](iwbtg_sim::stripped::PlayMode): a `Stripped` (Time Attack) run never writes the
-//! file, whichever way it started, so a Time Attack run picked in game select cannot overwrite
-//! the Classic save with a save point or a retry (#1763). A `Original` (Classic) run keeps the
-//! file; it is the game's own save (#1620). The client never reads it to choose a run's start:
+//! files, whichever way it started, so a Time Attack run picked in game select cannot overwrite
+//! the Classic saves with a save point or a retry (#1763). A `Original` (Classic) run keeps the
+//! files; they are the game's own saves (#1620). The client never reads them to choose a run's
+//! start:
 //! Time Attack always starts a new game and Classic opens the game as it starts (#1620), so
-//! neither mode reads the file to start; only practice offers the saved spot
-//! ([`start_point`]), and practice is a Classic start. The shelf checks only whether one exists,
+//! neither mode reads the files to start; only practice offers slot 1's saved spot
+//! ([`start_point`]), and practice is a Classic start. The shelf checks only whether any exists,
 //! to tell a save with no Classic stats apart from an unplayed game (#1743); an
 //! isolated test run keeps neither the stats nor this check, so a capture still does not depend
 //! on the machine's save state (#1286).
@@ -37,7 +39,7 @@ use std::sync::OnceLock;
 use bevy::prelude::*;
 use iwbtg_sim::def::{GameDef, RoomId};
 use iwbtg_sim::room::StartPoint;
-use iwbtg_sim::save::{Checkpoint, CheckpointError, RoomKey, SavePrecision, SaveSlot};
+use iwbtg_sim::save::{Checkpoint, CheckpointError, RoomKey, SavePrecision, SaveSlot, SaveSlots};
 use iwbtg_sim::stripped::PlayMode;
 use serde::{Deserialize, Serialize};
 
@@ -162,6 +164,15 @@ pub fn name_for(game_id: &str) -> String {
     format!("saves/{game_id}.save")
 }
 
+/// The file for save slot `slot` (1 to 3, the template's three numbered slots, MENU-013). Slot 1
+/// keeps the pre-#100 name so an existing save keeps loading; the other slots add their number.
+pub fn name_for_slot(game_id: &str, slot: u8) -> String {
+    match slot {
+        1 => name_for(game_id),
+        n => format!("saves/{game_id}.{n}.save"),
+    }
+}
+
 /// Whether a save exists for `game_id`, without decoding it: the shelf asks so a save copied in
 /// from another install, which has no Classic stats yet, reads `No stats yet` instead of `Not
 /// started` (#1743). It never resumes, lists or deletes the save; the game's own menu does that.
@@ -172,7 +183,11 @@ pub fn has_save(game_id: &str) -> bool {
 
 /// [`has_save`] with a store, so tests can exercise it without this machine's data folder.
 fn has_save_in(store: &Store, game_id: &str) -> bool {
-    store.read(&name_for(game_id)).is_ok_and(|bytes| bytes.is_some())
+    (1..=3).any(|slot| {
+        store
+            .read(&name_for_slot(game_id, slot))
+            .is_ok_and(|bytes| bytes.is_some())
+    })
 }
 
 /// Reads a save. `Ok(None)` is nothing saved.
@@ -364,7 +379,7 @@ pub fn start_point(def: &GameDef) -> StartPoint {
 /// can exercise the refusal path.
 fn start_from(store: &Store, def: &GameDef) -> StartPoint {
     let new_game = StartPoint::NewGame { difficulty: 0 };
-    match load_slot(store, def) {
+    match load_slot(store, def, &name_for(&def.id)) {
         // The envelope's checkpoint already resolved and validated the room and save point, so
         // this names the same room again; the start point carries it unresolved and the sim
         // looks the name up when it starts (#1238).
@@ -379,27 +394,32 @@ fn start_from(store: &Store, def: &GameDef) -> StartPoint {
     }
 }
 
-/// The save file's slot for a Classic run (#1748): the game owns Continue, New game and the
-/// file, so the run starts at the game's own first room with this slot already on the world,
-/// and the client never resumes at it or chooses a start from it. `None` when storage is off,
-/// there is no file, or the file is broken or foreign; that path keeps the bytes beside the
-/// save as `<name>.old`, the same warning [`start_point`] uses.
-pub fn classic_slot(def: &GameDef) -> Option<SaveSlot> {
+/// The save files' slots for a Classic run (#1748, #100): the game owns Continue, New game and
+/// the files, so the run starts at the game's own first room with these slots already on the
+/// world, and the client never resumes at one or chooses a start from them. An empty
+/// [`SaveSlots`] when storage is off or no slot has a file; a broken or foreign file is kept
+/// beside its save as `<name>.old`, the same warning [`start_point`] uses.
+pub fn classic_slots(def: &GameDef) -> SaveSlots {
+    let mut slots = SaveSlots::default();
     if !enabled() {
-        return None;
+        return slots;
     }
-    let store = Store::data()?;
-    load_slot(&store, def)
+    let Some(store) = Store::data() else {
+        return slots;
+    };
+    for i in 0..slots.slots.len() {
+        slots.slots[i] = load_slot(&store, def, &name_for_slot(&def.id, i as u8 + 1));
+    }
+    slots
 }
 
-/// Reads the file's slot, warning once when it cannot be used and keeping its bytes. `None`
+/// Reads one file's slot, warning once when it cannot be used and keeping its bytes. `None`
 /// when there is no file or it is unusable.
-fn load_slot(store: &Store, def: &GameDef) -> Option<SaveSlot> {
-    let name = name_for(&def.id);
-    match read(store, &name, def) {
+fn load_slot(store: &Store, def: &GameDef, name: &str) -> Option<SaveSlot> {
+    match read(store, name, def) {
         Ok(slot) => slot,
         Err(e) => {
-            match keep_unusable(store, &name) {
+            match keep_unusable(store, name) {
                 Some(kept) => storage::warn(&format!(
                     "ignoring the save file: {e}; the old file is kept at {kept}"
                 )),
@@ -424,11 +444,11 @@ fn keep_unusable(store: &Store, name: &str) -> Option<String> {
     }
 }
 
-/// The slot as last written, to spot changes, and where it goes (opened once, so a browser with
+/// The slots as last written, to spot changes, and where they go (opened once, so a browser with
 /// storage turned off warns once, not at every save).
 #[derive(Resource)]
 struct Written {
-    slot: Option<SaveSlot>,
+    saves: SaveSlots,
     store: Option<Store>,
     /// The run's first frame has been seen.
     started: bool,
@@ -437,49 +457,52 @@ struct Written {
 impl Default for Written {
     fn default() -> Self {
         Written {
-            slot: None,
+            saves: SaveSlots::default(),
             store: Store::data(),
             started: false,
         }
     }
 }
 
-/// Writes the file when the sim's slot changes; a deleted slot (a new game) deletes the file.
+/// Writes each slot's file when the sim's slot changes; a cleared slot (a New game or delete)
+/// removes its file.
 fn persist(game: NonSend<Game>, viewer: Option<Res<crate::viewer::Viewer>>, mut written: ResMut<Written>) {
     // While the replay viewer shows, `game.sim` is the replayed run, not this one (#42): its
-    // re-simulated save slots must not reach the player's save file. The live sim comes back
-    // unchanged, so the tracked slot still matches after the viewer closes.
+    // re-simulated save slots must not reach the player's save files. The live sim comes back
+    // unchanged, so the tracked slots still match after the viewer closes.
     if viewer.as_deref().is_some_and(crate::viewer::Viewer::is_open) {
         return;
     }
-    // A Time Attack run is ranked however it was picked: the save file is the Classic game's, so
-    // its save points and retries never reach it (#1763). This comes after the viewer guard,
-    // where `game.sim` is a replayed run rather than this one.
+    // A Time Attack run is ranked however it was picked: the save files are the Classic game's,
+    // so its save points and retries never reach them (#1763). This comes after the viewer
+    // guard, where `game.sim` is a replayed run rather than this one.
     if !keeps_save_file(game.sim.options().mode) {
         return;
     }
-    let slot = &game.sim.world().save;
+    let saves = &game.sim.world().saves;
     if !written.started {
-        // The slot the game started with is already on disk (or was never saved).
+        // The slots the game started with are already on disk (or were never saved).
         written.started = true;
-        written.slot.clone_from(slot);
+        written.saves.clone_from(saves);
         return;
     }
-    if *slot == written.slot {
-        return;
-    }
-    if let Some(store) = &written.store {
-        let name = name_for(&game.sim.def().id);
-        let result = match slot {
-            Some(s) => write(store, &name, game.sim.def(), s),
-            None => store.remove(&name),
-        };
-        if let Err(e) = result {
-            // Keep playing; try again at the next change.
-            storage::warn(&format!("could not update the save file: {e}"));
+    for (i, (now, was)) in saves.slots.iter().zip(&written.saves.slots).enumerate() {
+        if now == was {
+            continue;
+        }
+        if let Some(store) = &written.store {
+            let name = name_for_slot(&game.sim.def().id, i as u8 + 1);
+            let result = match now {
+                Some(s) => write(store, &name, game.sim.def(), s),
+                None => store.remove(&name),
+            };
+            if let Err(e) = result {
+                // Keep playing; try again at the next change.
+                storage::warn(&format!("could not update the save file: {e}"));
+            }
         }
     }
-    written.slot.clone_from(slot);
+    written.saves.clone_from(saves);
 }
 
 pub struct SavePlugin;
@@ -1023,7 +1046,7 @@ mod tests {
         };
         let mut sim = Sim::new(def.clone(), options(StartPoint::NewGame { difficulty: 0 })).unwrap();
         // A new game starts with the first-play slot; walking onto the save point changes it.
-        let first = sim.world().save.clone();
+        let first = sim.world().save().cloned();
         let right = InputFrame {
             held: Action::Right.bit(),
             pressed: 0,
@@ -1032,14 +1055,14 @@ mod tests {
         };
         for _ in 0..300 {
             sim.step(right);
-            if sim.world().save != first {
+            if sim.world().save() != first.as_ref() {
                 break;
             }
         }
         let slot = sim
             .world()
-            .save
-            .clone()
+            .save()
+            .cloned()
             .expect("walking onto the save point saves");
         let store = temp("resume");
         write(&store, NAME, &def, &slot).unwrap();
@@ -1086,11 +1109,11 @@ mod tests {
                 map: None,
             };
             let mut sim = Sim::new(Arc::clone(&def), options).unwrap();
-            let first = sim.world().save.clone();
+            let first = sim.world().save().cloned();
             let mut changed = false;
             for _ in 0..300 {
                 sim.step(right);
-                if sim.world().save != first {
+                if sim.world().save() != first.as_ref() {
                     changed = true;
                     break;
                 }
@@ -1103,7 +1126,9 @@ mod tests {
         let (sim, first) = walk(PlayMode::Stripped);
         let mut app = App::new();
         app.insert_resource(Written {
-            slot: first,
+            saves: SaveSlots {
+                slots: [first, None, None],
+            },
             store: Some(store.clone()),
             started: true,
         })
@@ -1119,10 +1144,12 @@ mod tests {
         // Classic: the same change reaches the file.
         write(&store, &save_name, &def, &slot()).unwrap();
         let (sim, first) = walk(PlayMode::Original);
-        let saved = sim.world().save.clone().expect("the save point saves");
+        let saved = sim.world().save().cloned().expect("the save point saves");
         let mut app = App::new();
         app.insert_resource(Written {
-            slot: first,
+            saves: SaveSlots {
+                slots: [first, None, None],
+            },
             store: Some(store.clone()),
             started: true,
         })
@@ -1165,19 +1192,21 @@ mod tests {
             options(StartPoint::RoomWithSave {
                 room: def.start_room,
                 difficulty: 0,
-                save: slot.clone(),
+                saves: SaveSlots {
+                    slots: [Some(slot.clone()), None, None],
+                },
             }),
         )
         .unwrap();
         assert_eq!(
-            sim.world().save,
-            Some(slot.clone()),
+            sim.world().save(),
+            Some(&slot),
             "the file's slot is in the run at its own start"
         );
 
         let mut app = App::new();
         app.insert_resource(Written {
-            slot: None,
+            saves: SaveSlots::default(),
             store: Some(store.clone()),
             started: false,
         })
@@ -1195,17 +1224,76 @@ mod tests {
         // game that saves nothing new leaves no file at all. Either way the old save is gone.
         let new_game = Sim::new(Arc::clone(&def), options(StartPoint::NewGame { difficulty: 0 })).unwrap();
         assert_ne!(
-            new_game.world().save,
-            Some(slot.clone()),
+            new_game.world().save(),
+            Some(&slot),
             "a new game never keeps the old save"
         );
-        let after = new_game.world().save.clone();
+        let after = new_game.world().save().cloned();
         app.world_mut().non_send_mut::<crate::view::Game>().sim = new_game;
         app.update();
         assert_eq!(
             read(&store, &name, &def).unwrap(),
             after,
             "the file follows the new game (removed when it saved nothing)"
+        );
+    }
+
+    /// #100: the client keeps each of the game's three slots in its own file. Slot 1 keeps the
+    /// pre-#100 name; a change in slot 2 writes only `.2.save` and leaves slot 1's file alone.
+    #[test]
+    fn each_slot_persists_to_its_own_file() {
+        use std::sync::Arc;
+
+        use iwbtg_sim::sim::{Sim, SimOptions};
+        use iwbtg_sim::sound::DllMode;
+
+        assert_eq!(name_for_slot("game", 2), "saves/game.2.save", "slot 2's own file");
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/save.pkg");
+        let def = crate::package::open(&dir, false).unwrap().def;
+        let store = temp("three-slots");
+        let first = slot();
+        let mut second = slot();
+        second.x = iwbtg_sim::num::Real::new(second.x.get() + 64.0);
+        write(&store, &name_for(&def.id), &def, &first).unwrap();
+        let before = store.read(&name_for(&def.id)).unwrap().unwrap();
+        let sim = Sim::new(
+            Arc::clone(&def),
+            SimOptions {
+                start: StartPoint::RoomWithSave {
+                    room: def.start_room,
+                    difficulty: 0,
+                    saves: SaveSlots {
+                        slots: [Some(first), Some(second.clone()), None],
+                    },
+                },
+                seed: 0,
+                dll_mode: DllMode::Model,
+                mode: iwbtg_sim::stripped::PlayMode::Original,
+                map: None,
+            },
+        )
+        .unwrap();
+        // The run's slot 2 differs from the one last written: persist writes that file only.
+        let mut tracked = sim.world().saves.clone();
+        tracked.slots[1] = None;
+        let mut app = App::new();
+        app.insert_resource(Written {
+            saves: tracked,
+            store: Some(store.clone()),
+            started: true,
+        })
+        .add_systems(Update, persist);
+        app.world_mut().insert_non_send(crate::view::Game { sim });
+        app.update();
+        assert_eq!(
+            read(&store, &name_for_slot(&def.id, 2), &def).unwrap(),
+            Some(second),
+            "slot 2 went to its own file"
+        );
+        assert_eq!(
+            store.read(&name_for(&def.id)).unwrap().unwrap(),
+            before,
+            "slot 1's file is untouched"
         );
     }
 
@@ -1243,19 +1331,19 @@ mod tests {
             ..InputFrame::EMPTY
         };
         let mut recorded = Sim::new(Arc::clone(&def), options.clone()).unwrap();
-        let first = recorded.world().save.clone();
+        let first = recorded.world().save().cloned();
         let mut inputs = Vec::new();
         let mut touched = None;
         for _ in 0..300 {
             recorded.step(right);
             inputs.push(right);
-            if recorded.world().save != first {
+            if recorded.world().save() != first.as_ref() {
                 touched = Some(recorded.world().tick);
                 break;
             }
         }
         let touched = touched.expect("the run walks onto the save point");
-        let saved = recorded.world().save.clone().expect("the save point saves");
+        let saved = recorded.world().save().cloned().expect("the save point saves");
         let replay = Replay {
             header: Header {
                 magic: MAGIC,
@@ -1290,7 +1378,7 @@ mod tests {
         for frame in &replay.inputs {
             live.step(*frame);
         }
-        assert_eq!(live.world().save, Some(saved.clone()));
+        assert_eq!(live.world().save(), Some(&saved));
         let save_name = name_for(&def.id);
         write(&store, &save_name, &def, &saved).unwrap();
         let before = store.read(&save_name).unwrap().unwrap();
@@ -1305,7 +1393,9 @@ mod tests {
                 path: dir.clone(),
             })
             .insert_resource(Written {
-                slot: Some(saved.clone()),
+                saves: SaveSlots {
+                    slots: [Some(saved.clone()), None, None],
+                },
                 store: Some(store.clone()),
                 started: true,
             })
@@ -1347,16 +1437,13 @@ mod tests {
 
         // Closing puts the run's own sim back, unchanged.
         crate::viewer::close_for_test(app.world_mut());
-        assert_eq!(
-            app.world().non_send::<Game>().sim.world().save,
-            Some(saved.clone())
-        );
+        assert_eq!(app.world().non_send::<Game>().sim.world().save(), Some(&saved));
 
         // And persist works again: a different tracked slot makes it rewrite the file.
         let mut other = saved.clone();
         other.x = Real::new(other.x.get() + 64.0);
         write(&store, &save_name, &def, &other).unwrap();
-        app.world_mut().resource_mut::<Written>().slot = Some(other);
+        app.world_mut().resource_mut::<Written>().saves.slots[0] = Some(other);
         app.update();
         assert_eq!(
             read(&store, &save_name, &def).unwrap(),

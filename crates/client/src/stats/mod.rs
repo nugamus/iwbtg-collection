@@ -422,6 +422,11 @@ impl Stats {
                     segment_deaths,
                     death_log,
                 } => {
+                    // The run that first clears the map keeps its deaths (#1901); a later
+                    // clear never overwrites them.
+                    if map.clears == 0 {
+                        map.deaths_to_clear = Some(deaths);
+                    }
                     map.clears = map.clears.saturating_add(1);
                     let mode = map.mode_mut(cur.ranked);
                     mode.finishes = mode.finishes.saturating_add(1);
@@ -688,8 +693,7 @@ fn observation(sim: &iwbtg_sim::sim::Sim, menu: Option<&crate::pause::Menu>) -> 
         kid,
         room: world.room.0,
         save: world
-            .save
-            .as_ref()
+            .save()
             .map(|s| (s.room.0, s.x.get().round() as i32, s.y.get().round() as i32)),
     }
 }
@@ -1229,6 +1233,12 @@ mod tests {
         }
         let (_, run) = play_demo_clear(&mut world, [0, 0]);
         assert_eq!(run.deaths, world.resource::<Stats>().session.deaths as u32);
+        let id = map_key(&pkg.def.id, "main");
+        // #1901: the first clear keeps the deaths it took, in memory and in the file.
+        assert_eq!(
+            world.resource::<Stats>().book.map(&id).unwrap().deaths_to_clear,
+            Some(run.deaths)
+        );
         // Every counted death is logged (the demo also counts the R after the suicide), each
         // with a spot and in the segment its count went to.
         let marks = run.death_marks();
@@ -1245,11 +1255,21 @@ mod tests {
         let (room, x, y) = first.spot.unwrap();
         assert_eq!(room, start_room);
         assert!((x - kid_x).abs() <= 1 && (y - kid_y).abs() <= 1, "{first:?}");
+        // A later, deathless clear does not replace the first clear's deaths.
+        let first_deaths = run.deaths;
+        crate::view::restart_run(&mut world).unwrap();
+        reset(&mut world);
+        let (_, second) = play_demo_clear(&mut world, [0, 0]);
+        assert_eq!(second.deaths, 0);
+        assert_eq!(
+            world.resource::<Stats>().book.map(&id).unwrap().deaths_to_clear,
+            Some(first_deaths)
+        );
         let board = world.resource::<Stats>().current.as_ref().unwrap().board.clone();
         let again = Stats::open(Some(store));
-        let id = map_key(&pkg.def.id, "main");
         let pb = again.book.map(&id).unwrap().boards[&board].pb().unwrap();
-        assert_eq!(pb.death_log, run.death_log);
+        assert_eq!(pb.death_log, second.death_log);
+        assert_eq!(again.book.map(&id).unwrap().deaths_to_clear, Some(first_deaths));
     }
 
     /// The clear demo (#589): two scripted clears give two clear lines, the first a first

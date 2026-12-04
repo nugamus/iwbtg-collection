@@ -54,7 +54,9 @@ pub struct HashView<'a> {
     pub(crate) views: &'a [View; 8],
     pub(crate) pending: &'a RoomRequests,
     pub(crate) persistent_rooms: &'a BTreeMap<RoomId, Vec<Instance>>,
-    pub(crate) save: &'a Option<SaveSlot>,
+    /// The save in the slot `global.savenum` names, encoded as the one `Option<SaveSlot>` was
+    /// before the three-slot select (#100), so existing hashes do not move.
+    pub(crate) save: Option<&'a SaveSlot>,
     pub(crate) sound: &'a SoundState,
     pub(crate) timing: &'a TimingState,
     pub(crate) particles: &'a Particles,

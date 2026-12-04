@@ -177,7 +177,7 @@ fn a_flag_survives_save_and_load() {
     with(&g, &mut w, |c| {
         save_now(c, kid, SavedPosition::XyBase100Bytes, None).expect("save")
     });
-    let slot = w.save.clone().expect("a slot");
+    let slot = w.save().cloned().expect("a slot");
     assert_eq!(
         slot.flags,
         BTreeSet::from(["met".to_owned(), "raw".to_owned()]),

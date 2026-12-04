@@ -14,7 +14,7 @@ use iwbtg_sim::kid::{self, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::rules::RunnerRules;
-use iwbtg_sim::save::{SavePrecision, SaveSlot};
+use iwbtg_sim::save::{SavePrecision, SaveSlot, SaveSlots};
 use iwbtg_sim::script::ScriptRuntime;
 use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
@@ -132,7 +132,9 @@ fn save_exists_is_false_without_a_save_and_true_with_the_installed_one() {
         StartPoint::RoomWithSave {
             room: RoomId(0),
             difficulty: 0,
-            save: slot(RoomId(1)),
+            saves: SaveSlots {
+                slots: [Some(slot(RoomId(1))), None, None],
+            },
         },
     );
     some.step(InputFrame::EMPTY);
@@ -146,12 +148,14 @@ fn delete_save_drops_the_game_save() {
         StartPoint::RoomWithSave {
             room: RoomId(0),
             difficulty: 0,
-            save: slot(RoomId(1)),
+            saves: SaveSlots {
+                slots: [Some(slot(RoomId(1))), None, None],
+            },
         },
     );
-    assert!(s.world().save.is_some(), "installed before the tick");
+    assert!(s.world().save().is_some(), "installed before the tick");
     s.step(InputFrame::EMPTY);
-    assert_eq!(s.world().save, None, "the script deleted it");
+    assert_eq!(s.world().save(), None, "the script deleted it");
 }
 
 #[test]
@@ -161,7 +165,9 @@ fn load_game_enters_the_saved_room_at_the_saved_spot() {
         StartPoint::RoomWithSave {
             room: RoomId(0),
             difficulty: 0,
-            save: slot(RoomId(1)),
+            saves: SaveSlots {
+                slots: [Some(slot(RoomId(1))), None, None],
+            },
         },
     );
     s.step(InputFrame::EMPTY);
@@ -198,6 +204,119 @@ fn load_game_without_a_save_halts() {
         SimStatus::Halted(e) => assert!(e.to_string().contains("load_game"), "{e}"),
         other => panic!("load_game with no save did not halt: {other:?}"),
     }
+}
+
+/// #100: `global.savenum` names the slot `load_game` reads. Three installed slots, each with its
+/// own difficulty, deaths and position; slot 2 is loaded and the other two do not leak in.
+#[test]
+fn load_game_reads_the_slot_global_savenum_names() {
+    let mut first = slot(RoomId(1));
+    first.x = Real::new(11.0);
+    first.difficulty = 1;
+    first.deaths = 1;
+    let mut second = slot(RoomId(1));
+    second.x = Real::new(22.0);
+    second.difficulty = 2;
+    second.deaths = 2;
+    let mut third = slot(RoomId(1));
+    third.x = Real::new(33.0);
+    third.difficulty = 3;
+    third.deaths = 3;
+    let mut s = sim(
+        "fn step() { global.savenum = 2; load_game(); }",
+        StartPoint::RoomWithSave {
+            room: RoomId(0),
+            difficulty: 0,
+            saves: SaveSlots {
+                slots: [Some(first), Some(second), Some(third)],
+            },
+        },
+    );
+    s.step(InputFrame::EMPTY);
+    assert_eq!(s.world().engine.run.difficulty, 2, "slot 2's difficulty");
+    assert_eq!(s.world().engine.run.deaths, 2, "slot 2's counters");
+    let kid = s.world().kid(&s.rules().tick).expect("the load spawned the kid");
+    assert_eq!(
+        s.world().get(kid).expect("kid").m.x().get(),
+        22.0,
+        "slot 2's position"
+    );
+}
+
+/// #100: `save_info(slot)` is the snapshot a file select draws, for any of the three slots. An
+/// empty slot reads as the original's uninitialised values.
+#[test]
+fn save_info_reads_any_slot_and_an_empty_slot_reads_zero() {
+    let mut second = slot(RoomId(1));
+    second.deaths = 7;
+    second.clear = true;
+    let mut s = sim(
+        "fn step() { \
+             this.hp = save_info(2).deaths + (if save_info(2).clear { 100.0 } else { 0.0 }); \
+             if save_info(3).room != \"\" { this.hp = -1.0; } \
+         }",
+        StartPoint::RoomWithSave {
+            room: RoomId(0),
+            difficulty: 0,
+            saves: SaveSlots {
+                slots: [None, Some(second), None],
+            },
+        },
+    );
+    s.step(InputFrame::EMPTY);
+    assert_eq!(menu_hp(&s), Some(107.0), "slot 2's snapshot");
+    assert_eq!(
+        s.world().status,
+        SimStatus::Running,
+        "an empty slot reads as a map with zero fields"
+    );
+}
+
+/// #100/#1987: `save_info(slot)` also carries the slot's 16 boss and item flags, which a file
+/// select draws (bit `k` is `global.boss[k]`); an empty slot reads all false.
+#[test]
+fn save_info_reads_the_boss_and_item_flags() {
+    let mut first = slot(RoomId(1));
+    first.bosses = 0b0000_0101;
+    first.items = 0b1000_0000;
+    let mut s = sim(
+        "fn step() { \
+             let a = save_info(1); \
+             this.hp = if a.bosses[0] { 1.0 } else { 0.0 }; \
+             this.hp = this.hp + (if a.bosses[1] { 10.0 } else { 0.0 }); \
+             this.hp = this.hp + (if a.bosses[2] { 100.0 } else { 0.0 }); \
+             this.hp = this.hp + (if a.items[7] { 1000.0 } else { 0.0 }); \
+             if save_info(1).bosses[8] { this.hp = -1.0; } \
+             if save_info(2).bosses[0] { this.hp = -1.0; } \
+         }",
+        StartPoint::RoomWithSave {
+            room: RoomId(0),
+            difficulty: 0,
+            saves: SaveSlots {
+                slots: [Some(first), None, None],
+            },
+        },
+    );
+    s.step(InputFrame::EMPTY);
+    assert_eq!(menu_hp(&s), Some(1101.0), "slot 1's boss and item flags");
+}
+
+/// #100: `delete_save` clears the slot `global.savenum` names, not the others.
+#[test]
+fn delete_save_uses_the_slot_savenum_names() {
+    let mut s = sim(
+        "fn step() { global.savenum = 2; delete_save(); }",
+        StartPoint::RoomWithSave {
+            room: RoomId(0),
+            difficulty: 0,
+            saves: SaveSlots {
+                slots: [Some(slot(RoomId(1))), Some(slot(RoomId(1))), None],
+            },
+        },
+    );
+    s.step(InputFrame::EMPTY);
+    assert!(s.world().saves.slots[0].is_some(), "slot 1 is untouched");
+    assert!(s.world().saves.slots[1].is_none(), "slot 2 was deleted");
 }
 
 /// The menu object's `hp` (the test scripts write it).

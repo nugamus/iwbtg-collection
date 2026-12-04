@@ -277,8 +277,9 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     "flag",
     // The current room id read (#1789).
     "room",
-    // Whether the game's save exists (#100).
+    // Whether the game's save exists, and a slot's snapshot (#100).
     "save_exists",
+    "save_info",
 ];
 
 /// Instance properties that read as a real number.

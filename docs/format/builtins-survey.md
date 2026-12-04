@@ -4,7 +4,7 @@ Survey for [#1076](https://github.com/nugamus/iwbtg-collection/issues/1076) and 
 
 ## Method
 
-The parameter list is the `ParamSpec` inventory in `crates/sim/src/builtins/*.rs`, including the files' `real(...)`/`flag(...)` helpers (284 parameters across 45 kinds; the issue's 286 was the estimate before the survey). Each parameter was joined to its row in `docs/format/builtins/<kind>.md` (type, default, meaning and the games the page names) and to the research converter (`converter/games.toml`, `converter/kinds.toml`, 14 `[game.<slug>]` sections), which records the params each converted game emits.
+The parameter list is the `ParamSpec` inventory in `crates/sim/src/builtins/*.rs`, including the files' `real(...)`/`flag(...)` helpers (286 parameters across 45 kinds; the issue's 286 was the estimate before the survey, plus 2 added since by #1956). Each parameter was joined to its row in `docs/format/builtins/<kind>.md` (type, default, meaning and the games the page names) and to the research converter (`converter/games.toml`, `converter/kinds.toml`, 14 `[game.<slug>]` sections), which records the params each converted game emits.
 
 The 20-port census (research#172) is not in this tree: the games repository holds no converted packages yet, so the converter's 14 games are the machine-checkable usage. A page's parenthetical game list is the second source. The verdict is therefore a recommendation with its evidence; a parameter with no usage and no named game is **keep** (there is no demotion evidence), not moved.
 
@@ -16,8 +16,8 @@ Verdicts:
 
 ## Summary
 
-- **284** parameters across **45** kinds.
-- **209** keep, **19** keep/shared (two games), **56** move.
+- **286** parameters across **45** kinds.
+- **211** keep, **19** keep/shared (two games), **56** move.
 - The switches already modelled as data stay data and are not built-in params: the physics `[save] position` (e.g. `floor_nudge`), the room key `djump_grants_tjump`, the `[tricks]` switches and the physics profile's family values. `save.saved_position`, `fixed_x`/`fixed_y` and `game_clear.saved_position` duplicate `[save] position`; the duplicate is part of the move, not a second concept.
 
 ## Moves
@@ -255,7 +255,9 @@ These stay in the kind until the shared script library (#797) can carry the diff
 | `kid_bullet.block_check` | `before_move`, `collision_destroy`, `stop_and_die` | `before_move` | - | - | keep |
 | `kid_bullet.life` | real | 40 | - | - | keep |
 | `blood.flipped` | bool | false | - | - | keep |
+| `blood.outside_room_destroys` | bool | true | - | - | keep |
 | `blood.sticks` | bool | true | - | - | keep |
+| `blood.stops_on` | list of class names | `["block"]` | - | - | keep |
 | `blood_emitter.chance` | real | 0.2 | - | - | keep |
 | `blood_emitter.destroyed_by_restart` | bool | false | eat-the-lemon, kaenbyou | eat-the-lemon, kaenbyou | keep/shared |
 | `blood_emitter.flipped` | bool | false | - | - | keep |
@@ -268,6 +270,7 @@ These stay in the kind until the shared script library (#797) can carry the diff
 | `bow.destroy_in_select` | bool | true | - | - | keep |
 | `bow.follow` | `step`, `begin_step`, `end_step` | `step` | - | eat-the-lemon, keep-celebrating-for-xia, wanna | keep |
 | `bow.medium_only` | bool | true | - | - | keep |
+| `bow.no_kid` | `zero`, `keep` | `zero` | - | keep-celebrating-for-xia, machinary | keep |
 | `game_over.delay` | real | 0 | animus, be-fed-up-with-path-w, clear-the-easy-miku-2, deride-kotaro-from-aslant, eat-the-lemon, eat-the-new-year, kaenbyou, little-runner, machinary, wanna | deride-kotaro-from-aslant | keep |
 | `game_over.offset_x` | real | 400, 304 | animus, be-fed-up-with-path-w, clear-the-easy-miku-2, deride-kotaro-from-aslant, eat-the-lemon, eat-the-new-year, get-the-rainbow-feather, go-the-jun-g-world, kaenbyou, little-runner, little-trap, machinary, poronkusema, wanna | deride-kotaro-from-aslant, poronkusema, rely-the-needle-4-2 | keep |
 | `game_over.offset_y` | real | 400, 304 | animus, be-fed-up-with-path-w, clear-the-easy-miku-2, deride-kotaro-from-aslant, eat-the-lemon, eat-the-new-year, get-the-rainbow-feather, go-the-jun-g-world, kaenbyou, little-runner, little-trap, machinary, poronkusema, wanna | deride-kotaro-from-aslant, poronkusema, rely-the-needle-4-2 | keep |
@@ -498,7 +501,7 @@ These stay in the kind until the shared script library (#797) can carry the diff
 | `warp.zero_axis` | `set`, `keep` | `set` | eat-the-lemon, eat-the-new-year, kaenbyou | - | keep |
 | `edge_warp.down_room` | room | - | - | eat-the-new-year | move |
 | `edge_warp.left_room` | room | - | - | eat-the-new-year | move |
-| `edge_warp.mode` | `boundary`, `room_assign` | `boundary` | - | go-the-spook-house | move |
+| `edge_warp.mode` | `boundary`, `room_assign`, `marker` | `boundary` | - | go-the-spook-house | move |
 | `edge_warp.right_room` | room | - | - | eat-the-new-year | move |
 | `edge_warp.room_to` | room, real, real | - | - | - | keep |
 | `edge_warp.up_room` | room | - | - | eat-the-new-year | move |

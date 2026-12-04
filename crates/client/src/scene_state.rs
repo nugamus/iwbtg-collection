@@ -41,6 +41,8 @@ pub struct State {
     pub calibrate: bool,
     /// The settings' HUD editor open over the overlay.
     pub hud_editor: bool,
+    /// Game select on the maps fixture with sample stats: a stage strip and a ranking.
+    pub ranked_sample: bool,
     pub results: Option<crate::results::Scenario>,
     pub pause: Option<crate::pause::Item>,
     pub loading: bool,

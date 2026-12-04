@@ -17,10 +17,12 @@
 //!
 //! The warp target is read from the overlapping instance's [`WarpState`], which `edge_warp`
 //! shares with `warp`; an `edge_warp` with a per-edge table (NY roomout, `EdgeTable`) is read
-//! instead, whether or not the kid touches it: the first edge crossed (left, right, up, down)
-//! names the room, with no target the kid dies (at the top nothing happens). `OutsideRoomKill`
-//! (Kaenbyou engine) kills on Outside Room unless a room changer overlaps; `EndStepOrigin` (Xia engine)
-//! kills in the End Step when the origin is outside the room, then lets the End Step list run.
+//! instead: a plain table counts room-wide (the NY roomout need not touch the kid), a `marker`
+//! table only when the kid touches it (outsideroomChanger). The first edge crossed (left, right,
+//! up, down) names the room, with no target the kid dies (at the top nothing happens).
+//! `OutsideRoomKill` (Kaenbyou engine) kills on Outside Room unless a room changer overlaps;
+//! `EndStepOrigin` (Xia engine) kills in the End Step when the origin is outside the room, then
+//! lets the End Step list run.
 
 use super::api::{KillCause, kill};
 use crate::builtins::edge_warp::Edge;
@@ -125,10 +127,11 @@ fn intersect_origin(ctx: &mut Ctx, me: InstId, fixed: bool) -> Result<Flow, SimE
             Some(crate::world::KindState::Builtin(b)) => Some(b.clone()),
             _ => None,
         };
-        // A per-edge table (NY roomout) is room-wide: the kid need not touch it.
+        // A plain table (NY roomout) is room-wide: the kid need not touch it. A `marker` table
+        // applies only when the kid touches it, so only a plain table is searched for.
         let table = touching
             .and_then(|c| match builtin(ctx, c) {
-                Some(BuiltinState::EdgeTable(t)) => Some(t),
+                Some(BuiltinState::EdgeTable(t) | BuiltinState::MarkerTable(t)) => Some(t),
                 _ => None,
             })
             .or_else(|| {

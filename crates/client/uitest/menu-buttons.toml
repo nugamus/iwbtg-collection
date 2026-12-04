@@ -1,0 +1,42 @@
+# Every button of the main menu goes somewhere: no button is a no-op (#1933).
+scene = "shell.menu"
+sizes = ["1920x1080", "800x608"]
+steps = [
+  # Browse, Replays and Race have no screen yet, so they are not shown.
+  { press = "KeyQ" },
+  { expect = { text = "Pick Time Attack or Classic next." } },
+  { expect = { no_text = "Browse" } },
+  { expect = { no_text = "Replays" } },
+  { expect = { no_text = "Race" } },
+  # Play opens the modes on the picked one, Time Attack.
+  { press = "Enter" },
+  { expect = { text = "The game stripped to the run" } },
+  # Time Attack opens game select; Escape returns to the Play band.
+  { press = "Enter" },
+  { expect = { screen = "Select" } },
+  { press = "Escape" },
+  { expect = { screen = "Menu" } },
+  # Classic opens game select in Classic's mode.
+  { press = "ArrowRight" },
+  { expect = { text = "The game as it was made" } },
+  { press = "Enter" },
+  { expect = { screen = "Select" } },
+  { press = "Escape" },
+  { expect = { screen = "Menu" } },
+  # Back returns to the top level.
+  { press = "ArrowLeft" },
+  { press = "ArrowLeft" },
+  { press = "Enter" },
+  { expect = { text = "Pick Time Attack or Classic next." } },
+  # Settings opens its overlay over the menu; Escape closes only the overlay.
+  { press = "ArrowRight" },
+  { press = "Enter" },
+  { expect = { text = "Language" } },
+  { press = "Escape" },
+  { expect = { no_text = "Language" } },
+  { expect = { exit = false } },
+  # Exit quits the client.
+  { press = "ArrowRight" },
+  { press = "Enter" },
+  { expect = { exit = true } },
+]

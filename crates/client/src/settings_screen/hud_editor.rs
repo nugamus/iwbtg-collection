@@ -42,7 +42,7 @@ pub const ELEMENTS: [(&str, &str, bool); 7] = [
 ];
 
 /// The sliders after the elements, in keyboard order.
-const SLIDERS: [Id; 2] = [Id::UiScale, Id::BackdropBlur];
+const SLIDERS: [Id; 2] = [Id::UiScale, Id::BackgroundDim];
 /// The keyboard's stops: the elements, the sliders, Done.
 const STOPS: usize = ELEMENTS.len() + SLIDERS.len() + 1;
 
@@ -63,7 +63,25 @@ pub struct Editor {
     dim: Option<f32>,
     /// The UI scale before the editor set the HUD's own.
     ui_before: Option<f32>,
+    /// The slider being dragged. While the UI scale's is, the preview is not rebuilt: its HUD
+    /// scales in place ([`HudScale`]), and it is built once at the new scale on release.
+    dragging: Option<usize>,
+    /// When a key last moved the background dim (seconds): the options step aside a moment.
+    dim_key_at: Option<f32>,
 }
+
+/// The background dim's slider, in [`SLIDERS`].
+const DIM_SLIDER: usize = 1;
+/// The UI scale's slider.
+const SCALE_SLIDER: usize = 0;
+
+/// A HUD column's content, built at this UI scale (percent); a drag scales it to the slider's.
+#[derive(Component, Clone, Copy)]
+struct HudScale(u32);
+
+/// The game's place in the preview (it fades while the background dim is being set).
+#[derive(Component)]
+struct GameFrame;
 
 impl Editor {
     pub fn open(&mut self) {
@@ -205,6 +223,10 @@ fn keys(world: &mut World) {
     }
     let at = editor.at;
     if side != 0 && (ELEMENTS.len()..ELEMENTS.len() + SLIDERS.len()).contains(&at) {
+        if at - ELEMENTS.len() == DIM_SLIDER {
+            let now = world.get_resource::<Time>().map_or(0.0, Time::elapsed_secs);
+            world.resource_mut::<Editor>().dim_key_at = Some(now);
+        }
         set_slider(world, at - ELEMENTS.len(), side, None);
     }
     if enter {
@@ -244,11 +266,14 @@ fn drag(world: &mut World, mut held: Local<bool>) {
     match pressed {
         Some((k, f)) => {
             *held = true;
-            world.resource_mut::<Editor>().at = ELEMENTS.len() + k;
+            let mut editor = world.resource_mut::<Editor>();
+            editor.at = ELEMENTS.len() + k;
+            editor.dragging = Some(k);
             set_slider(world, k, 0, Some(f));
         }
         None if *held => {
             *held = false;
+            world.resource_mut::<Editor>().dragging = None;
             settings::flush();
         }
         None => {}
@@ -264,7 +289,7 @@ fn take_backdrop(world: &mut World) {
         (true, None) => {
             let mut b = world.resource_mut::<crate::ui::backdrop::Backdrop>();
             let was = b.dim;
-            b.dim = crate::ui::backdrop::dim::GAMEPLAY;
+            b.dim = settings::get().background_dim as f32 / 100.0;
             world.resource_mut::<Editor>().dim = Some(was);
             if let Some(mut info) = world.get_resource_mut::<run_info::RunInfo>() {
                 *info = sample_info();
@@ -309,8 +334,14 @@ fn draw(world: &mut World) {
         return;
     };
     let s = settings::get();
-    let preview_key = (s.ui_scale, window);
-    let panel_key = (shown(), world.resource::<Editor>().at, s.ui_scale, window);
+    // While the UI scale's slider is dragged, keep the scale the preview was built at.
+    let built = world.query::<&Preview>().iter(world).next().map(|p| p.0.0);
+    let ui_pct = match (world.resource::<Editor>().dragging, built) {
+        (Some(SCALE_SLIDER), Some(b)) => b,
+        _ => s.ui_scale,
+    };
+    let preview_key = (ui_pct, window);
+    let panel_key = (shown(), world.resource::<Editor>().at, ui_pct, window);
     let previews: Vec<(Entity, bool)> = world
         .query::<(Entity, &Preview)>()
         .iter(world)
@@ -335,6 +366,7 @@ fn draw(world: &mut World) {
         }
     }
     if !open {
+        world.resource_mut::<Editor>().dragging = None;
         // The screen's own scale back (its scale system waits while the editor is open).
         if let Some(before) = world.resource_mut::<Editor>().ui_before.take() {
             world.resource_mut::<UiScale>().0 = before;
@@ -348,7 +380,7 @@ fn draw(world: &mut World) {
         VIEW,
         Options {
             shown: true,
-            ui_scale: s.ui_scale as f32 / 100.0,
+            ui_scale: ui_pct as f32 / 100.0,
             integer: false,
         },
     );
@@ -385,7 +417,11 @@ pub fn is_open(world: &World) -> bool {
 
 /// Fades each element of the preview to its state (shown, or a ghost) and outlines the one under
 /// the pointer, or under the keys when the pointer is on none.
-#[allow(clippy::type_complexity, reason = "the preview's parts")]
+#[allow(
+    clippy::type_complexity,
+    clippy::too_many_arguments,
+    reason = "the preview's parts"
+)]
 fn parts(
     mut commands: Commands,
     editor: Res<Editor>,
@@ -399,9 +435,35 @@ fn parts(
         Option<&mut Tween<Opacity>>,
         Option<&mut Outline>,
     )>,
+    time: Res<Time>,
+    mut scaled: Query<(&HudScale, &mut UiTransform)>,
+    mut panels: Query<&mut Tween<Opacity>, (With<Panel>, Without<HudPart>, Without<GameFrame>)>,
+    mut frames: Query<&mut Tween<Opacity>, (With<GameFrame>, Without<HudPart>, Without<Panel>)>,
 ) {
     if !editor.open {
         return;
+    }
+    // A UI scale drag: the HUD scales in place, without a rebuild under the pointer.
+    let pct = settings::get().ui_scale;
+    for (HudScale(built), mut t) in &mut scaled {
+        let want = Vec2::splat(pct as f32 / (*built).max(1) as f32);
+        if t.scale != want {
+            t.scale = want;
+        }
+    }
+    // Setting the background dim: the options and the game's place step aside, so the whole
+    // window shows the art at the new dim (osu! fades its settings while you set the background
+    // dim before a play).
+    let dim_hovered = stops
+        .iter()
+        .any(|(stop, h)| *stop == Stop::Slider(DIM_SLIDER) && h.get());
+    let dim_key = editor.dim_key_at.is_some_and(|t| time.elapsed_secs() - t < 1.2);
+    let peek = dim_hovered || editor.dragging == Some(DIM_SLIDER) || dim_key;
+    for mut t in &mut panels {
+        t.retarget(if peek { 0.25 } else { 1.0 });
+    }
+    for mut t in &mut frames {
+        t.retarget(if peek { 0.0 } else { 1.0 });
     }
     let on = shown();
     let hovered = stops.iter().find_map(|(stop, h)| match stop {
@@ -532,14 +594,18 @@ fn build_preview(
         // The game's place: dark, framed, its corners marked like a viewfinder.
         c.spawn((
             at(game),
-            BackgroundColor(tokens::black(0.55)),
-            BoxShadow::new(
-                tokens::black(0.6),
-                Val::Px(0.0),
-                Val::Px(0.0),
-                Val::Px(0.0),
-                Val::Px(60.0),
-            ),
+            GameFrame,
+            crate::ui::shape::Shape {
+                shear: 0.0,
+                radius: 0.0,
+                ..crate::ui::shape::Shape::fill(tokens::black(0.55)).with_shadow(
+                    0.0,
+                    60.0,
+                    tokens::black(0.6),
+                )
+            },
+            UiOpacity(1.0),
+            Tween::<Opacity>::at_rest(1.0, tokens::motion::PANEL, Ease::OutQuint),
             Outline::new(Val::Px(1.0), Val::Px(0.0), tokens::white(0.08)),
         ))
         .with_children(|c| {
@@ -556,10 +622,14 @@ fn build_preview(
                 ..at(r)
             })
             .with_children(|c| {
-                c.spawn(Node {
-                    margin: UiRect::left(Val::Px(margin)),
-                    ..default()
-                })
+                c.spawn((
+                    Node {
+                        margin: UiRect::left(Val::Px(margin)),
+                        ..default()
+                    },
+                    HudScale(key.0),
+                    UiTransform::default(),
+                ))
                 .with_children(|c| panel(c));
             });
         };
@@ -653,6 +723,8 @@ fn build_panel(world: &mut World, key: (Vec<bool>, usize, u32, UVec2), game: Rec
         .min(1.0);
     world.spawn((
         Panel(key),
+        UiOpacity(1.0),
+        Tween::<Opacity>::at_rest(1.0, tokens::motion::PANEL, Ease::OutQuint),
         Node {
             justify_content: JustifyContent::Center,
             align_items: AlignItems::Center,
@@ -1013,6 +1085,19 @@ mod tests {
         );
         press(&mut app, KeyCode::ArrowLeft);
         assert_eq!(settings::get().ui_scale, scale);
+        // Down to the background dim: Right darkens the art around the run at once.
+        press(&mut app, KeyCode::ArrowDown);
+        let dim = settings::get().background_dim;
+        press(&mut app, KeyCode::ArrowRight);
+        assert_eq!(
+            settings::get().background_dim,
+            (dim + 5).min(settings::MAX_BACKGROUND_DIM)
+        );
+        assert_eq!(
+            app.world().resource::<crate::ui::backdrop::Backdrop>().dim,
+            settings::get().background_dim as f32 / 100.0,
+            "the backdrop follows while the editor is open"
+        );
         press(&mut app, KeyCode::Escape);
         assert!(!app.world().resource::<Editor>().open);
     }

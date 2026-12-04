@@ -93,7 +93,8 @@ shaders, and widgets on Bevy's headless widgets and `bevy_input_focus` (ADR 0003
 mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
 
 **Storage.** `storage.rs`: config and data files natively, `localStorage` on the web. Settings,
-saves, stats, replays, collections and imported packages each have their own file.
+saves (the template's three numbered slots per game), stats, replays, collections and imported
+packages each have their own file.
 
 The settings file is written once per edit, never per frame: a change updates memory
 (`settings::set_memory`), and the file is written when a slider is released, after 250 ms without a
