@@ -126,8 +126,10 @@ board reads, and the client's networking.
 
 `pkg check|fmt|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
 `replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
-`script api-docs`, `removals sign`, `dev-mode` (the resolved developer mode and its source;
-the same `--dev` / `--no-dev` flags). `iwbtg <command> --help` documents each.
+`script api-docs`, `assets index` (the content-hash asset index and its tags,
+[docs/format/assets.md](format/assets.md#tags)), `removals sign`, `dev-mode` (the resolved
+developer mode and its source; the same `--dev` / `--no-dev` flags). `iwbtg <command> --help`
+documents each.
 
 ## Testing
 
