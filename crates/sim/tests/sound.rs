@@ -287,6 +287,24 @@ fn sound_volume_is_output_only_and_skips_multimedia() {
 }
 
 #[test]
+fn music_volume_reaches_a_multimedia_sound() {
+    let mut g = rig(DllMode::Model);
+    let before = state_hash(&g.w);
+    g.with(|c| sound::music_volume(c, BGM, r(0.5)).unwrap());
+    assert_eq!(state_hash(&g.w), before);
+    assert_eq!(
+        g.sound_events(),
+        vec![SoundOutput::Volume {
+            target: SoundTarget::Builtin(BGM),
+            value: r(0.5),
+            tick: 0,
+        }]
+    );
+    assert!(g.with(|c| sound::music_volume(c, BGM, r(f64::NAN))).is_err());
+    assert!(g.with(|c| sound::music_volume(c, SoundId(99), r(0.5))).is_err());
+}
+
+#[test]
 fn what_plays_is_hashed() {
     let mut g = rig(DllMode::Model);
     let idle = state_hash(&g.w);
