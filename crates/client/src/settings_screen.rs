@@ -519,6 +519,9 @@ pub struct Overlay {
     frac: Option<(Id, f32)>,
     /// The last change is in memory and not yet written; the file is written after a short idle.
     changed_at: Option<std::time::Instant>,
+    /// Escape closed it this frame: [`keys`] applies it next frame, so the screen under the
+    /// overlay does not act on the same press (#1929).
+    closing: bool,
 }
 
 impl Overlay {
@@ -536,6 +539,7 @@ impl Overlay {
         self.query.clear();
         self.menu = None;
         self.frac = None;
+        self.closing = false;
     }
 }
 
@@ -692,6 +696,12 @@ fn keys(
         typed.clear();
         return;
     }
+    if std::mem::take(&mut overlay.closing) {
+        overlay.open = false;
+        settings::flush();
+        typed.clear();
+        return;
+    }
     let shown = rows(&settings::get(), &overlay.query);
     let n = shown.len();
     // An open value menu takes the keys first.
@@ -721,8 +731,7 @@ fn keys(
     }
     if keys.just_pressed(KeyCode::Escape) {
         if overlay.query.is_empty() {
-            overlay.open = false;
-            settings::flush();
+            overlay.closing = true;
         } else {
             overlay.query.clear();
             overlay.focus = 0;
@@ -2135,6 +2144,47 @@ mod tests {
             app.world().resource::<Overlay>().open,
             "Escape closes the menu first"
         );
+    }
+
+    /// #1929: Escape closes one layer per press. The stack is the pause menu, the settings
+    /// overlay over it and the overlay's value menu (the resolution list) on top; the menu closes,
+    /// then the overlay, then the pause menu, and no lower layer acts on the same press.
+    #[test]
+    fn escape_closes_only_the_top_layer() {
+        use crate::shell::RunScreen;
+        let mut scene = crate::testkit::scenes::build_layers_escape();
+        let at = rows(&settings::get(), "")
+            .iter()
+            .position(|r| r.id == Id::WindowSize)
+            .expect("the WindowSize row");
+        {
+            let mut o = scene.app.world_mut().resource_mut::<Overlay>();
+            o.focus = at;
+            o.menu = Some(at);
+        }
+        let screen =
+            |scene: &mut crate::testkit::Scene| *scene.app.world().resource::<State<RunScreen>>().get();
+        assert_eq!(screen(&mut scene), RunScreen::Paused);
+
+        scene.press(KeyCode::Escape);
+        assert!(scene.app.world().resource::<Overlay>().open, "the overlay stays");
+        assert_eq!(
+            scene.app.world().resource::<Overlay>().menu,
+            None,
+            "the sheet closed"
+        );
+        assert_eq!(screen(&mut scene), RunScreen::Paused, "pause stays");
+
+        scene.press(KeyCode::Escape);
+        assert!(
+            !scene.app.world().resource::<Overlay>().open,
+            "the overlay closed"
+        );
+        assert_eq!(screen(&mut scene), RunScreen::Paused, "pause stays");
+
+        scene.press(KeyCode::Escape);
+        scene.update();
+        assert_eq!(screen(&mut scene), RunScreen::Playing, "pause closed");
     }
 
     /// Twenty drag frames change the value in memory and write nothing; the release writes once.

@@ -281,7 +281,9 @@ impl Plugin for PausePlugin {
                     // the results.
                     keys.run_if(|s: Option<Res<State<RunScreen>>>| {
                         s.is_some_and(|s| matches!(s.get(), RunScreen::Playing | RunScreen::Paused))
-                    }),
+                    })
+                    // The settings overlay over it takes the keys first (#1929).
+                    .run_if(crate::settings_screen::closed),
                     mouse,
                     options::hover,
                     hold,

@@ -256,6 +256,50 @@ pub(crate) fn build_pause_continue() -> Scene {
     scene
 }
 
+/// The layer stack of #1929: a paused Classic run under the settings overlay with its value menu
+/// (the resolution list) open. Not a shot scene: the player cannot open Settings inside a run;
+/// the test presses Escape three times to prove each press closes one layer.
+pub(crate) fn build_layers_escape() -> Scene {
+    let mut scene = run_scene("layers.escape", 80);
+    scene.app.add_plugins(PausePlugin {
+        args: PauseArgs::default(),
+    });
+    crate::settings_screen::Registration::add(
+        &mut scene.app,
+        crate::settings_screen::SettingsScreenArgs::default(),
+        &Startup::default(),
+    );
+    // The settings overlay draws on the default UI camera; a run has one only with the HUD.
+    scene
+        .app
+        .world_mut()
+        .spawn((Camera2d, bevy::ui::IsDefaultUiCamera));
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<AppScreen>>()
+        .set(AppScreen::Run);
+    scene.update();
+    {
+        let mut menu = scene.app.world_mut().resource_mut::<Menu>();
+        menu.classic = true;
+        menu.selected = crate::pause::Item::Continue;
+    }
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<NextState<RunScreen>>()
+        .set(RunScreen::Paused);
+    scene.update();
+    scene
+        .app
+        .world_mut()
+        .resource_mut::<crate::settings_screen::Overlay>()
+        .show();
+    scene.update();
+    scene
+}
+
 /// The loading card (`loading.card`) of the `clear.pkg` run.
 pub(crate) fn build_loading_card() -> Scene {
     let mut scene = run_scene("loading.card", 40);
