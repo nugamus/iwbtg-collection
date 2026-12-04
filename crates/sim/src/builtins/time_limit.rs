@@ -12,11 +12,10 @@
 //! - `start_zone` (timelimitcollition): a kid touching it sets every timer's alarm 0 to one
 //!   clock second and destroys the zone.
 //!
-//! `on_expire`: `kill` kills the first kid and destroys the timer, `shake` spawns the `shake`
-//! kind and destroys the timer, `nothing` destroys the timer, `goto_room` goes to `room` and
-//! places or destroys the kid like a warp. The H:MM:SS display is the client's.
-//! OPEN (#356): the original kills player2 instead of player when `global.grav` is set; here the
-//! first kid is killed, whichever kind it is.
+//! `on_expire`: `kill` kills the kid `global.grav` selects (the flipped kid when it is set, the
+//! normal kid otherwise) and destroys the timer, `shake` spawns the `shake` kind and destroys the
+//! timer, `nothing` destroys the timer, `goto_room` goes to `room` and places or destroys the kid
+//! like a warp. The H:MM:SS display is the client's.
 
 use serde::{Deserialize, Serialize};
 
@@ -26,7 +25,7 @@ use super::{
     param_real, real, state_mut, state_of,
 };
 use crate::alarm;
-use crate::def::{KindDef, KindId, ParamValue, Params, RoomId};
+use crate::def::{ClassMask, KindDef, KindId, ParamValue, Params, RoomId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
 use crate::kid::api::{KillCause, kill};
@@ -212,7 +211,13 @@ fn step_borrow(ctx: &mut Ctx, me: InstId, s: &TimeLimitState) -> Result<Flow, Si
 fn expire(ctx: &mut Ctx, me: InstId, s: &TimeLimitState) -> Result<Flow, SimError> {
     match s.on_expire {
         Expire::Kill => {
-            if let Some(kid) = ctx.w.kid(&ctx.rules.tick) {
+            // The original: `if global.grav = 0 then with(player) killPlayer else with(player2)`.
+            let class = if ctx.w.engine.kid.grav {
+                ClassMask::KID_FLIPPED
+            } else {
+                ClassMask::KID
+            };
+            if let Some(kid) = ctx.w.first_of(class, &ctx.rules.tick) {
                 kill(ctx, kid, KillCause::Script)?;
             }
         }
