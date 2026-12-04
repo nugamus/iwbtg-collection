@@ -123,10 +123,14 @@ credentials answer 404), `GET /catalog.json` and
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
 `GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
 by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
-never in the server process. A soft-deleted account keeps its
-username reserved, so nobody can pose as it, but clears its email address, so the same person
-can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
-Cloudflare Tunnel). Not built yet: board reads and the client's networking.
+never in the server process. A ranked online run's RNG seed comes from the server, not the client:
+the server issues it signed, single-use and bound to the account, the map and the time. A run
+carrying the client's own seed (an offline run) is held pending for review instead of ranking at
+once, and seed reuse is flagged only within one player's runs (#164, #790). A soft-deleted account
+keeps its username reserved, so nobody can pose as it, but clears its email address, so the same
+person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
+Cloudflare Tunnel). Not built yet: board reads, server-issued ranked seeds and the client's
+networking.
 
 ## CLI (`iwbtg`)
 

@@ -21,6 +21,14 @@ fails its job, and its run stays `pending`. A replay over the package's `max_tic
 before the sim runs. Without `IWBTG_CATALOG_DIR` there is nothing to verify against and the worker
 stays off.
 
+## Ranked seeds
+
+A ranked online run's RNG seed comes from the server, not the client: the server issues it signed,
+single-use and bound to the account, the map and the time, and a submission ranks only with the
+seed it issued. A run carrying the client's own seed (an offline run) stays `pending` for review
+instead of ranking at once. Seed reuse is flagged only within one player's runs (#164). #790
+decided this policy; the issue route and the intake check are not built yet.
+
 ## Sign-in
 
 The native client signs in with `POST /auth/register` and `POST /auth/login` (JSON), or with the
