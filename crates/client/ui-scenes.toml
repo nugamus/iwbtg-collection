@@ -145,6 +145,12 @@ covers = [
 test = "testkit::scenes::settings_about"
 
 [[scenes]]
+id = "settings.room-check"
+state = { start = "menu", library = true }
+covers = ["crates/client/src/room_check.rs"]
+test = "testkit::scenes::settings_room_check"
+
+[[scenes]]
 id = "settings.calibrate"
 state = { start = "menu", library = true, calibrate = true }
 covers = ["crates/client/src/settings_screen/calibrate.rs"]

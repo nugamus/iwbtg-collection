@@ -52,6 +52,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "testkit::scenes::settings_about",
             build_settings_about,
         ),
+        (
+            "settings.room-check",
+            "testkit::scenes::settings_room_check",
+            build_settings_room_check,
+        ),
         ("results.pb", "testkit::scenes::results_pb", build_results_pb),
         (
             "results.not-clear",
@@ -280,6 +285,28 @@ pub(crate) fn build_settings_about() -> Scene {
     let mut scene = shell_menu(args);
     scene.id = "settings.about";
     scene.min_nodes = 30;
+    scene
+}
+
+/// The owner's room check over the menu (`settings.room-check`, developer mode): the client's
+/// test packages as the games, the first one's rooms listed, the first room waiting for a verdict.
+pub(crate) fn build_settings_room_check() -> Scene {
+    let mut scene = shell_menu(crate::settings_screen::SettingsScreenArgs::default());
+    scene.id = "settings.room-check";
+    scene.min_nodes = 40;
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    crate::room_check::add_to(&mut scene.app, Some(fixtures));
+    scene
+        .app
+        .add_systems(Update, |mut done: Local<bool>, mut commands: Commands| {
+            if !*done {
+                *done = true;
+                commands.queue(|world: &mut World| {
+                    crate::room_check::open(world);
+                    crate::room_check::preview_rate(world);
+                });
+            }
+        });
     scene
 }
 
@@ -811,6 +838,11 @@ mod tests {
     #[test]
     fn settings_about() {
         checked(build_settings_about()).finish();
+    }
+
+    #[test]
+    fn settings_room_check() {
+        checked(build_settings_room_check()).finish();
     }
 
     #[test]
