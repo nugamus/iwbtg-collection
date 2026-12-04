@@ -41,6 +41,8 @@ pub struct State {
     pub calibrate: bool,
     /// The settings' HUD editor open over the overlay.
     pub hud_editor: bool,
+    /// The first-launch notice open over the menu (m5 B2, #73).
+    pub about: bool,
     /// Game select on the maps fixture with sample stats: a stage strip and a ranking.
     pub ranked_sample: bool,
     pub results: Option<crate::results::Scenario>,
@@ -85,6 +87,7 @@ pub fn args(id: &str) -> Option<crate::Args> {
     args.shell.practice_preview = state.practice;
     args.settings_screen.settings_preview = state.settings;
     args.settings_screen.calibrate_preview = state.calibrate;
+    args.settings_screen.about_preview = state.about;
     args.results.results_preview = state.results;
     args.pause.pause_preview = state.pause;
     args.loading.loading_preview = state.loading;

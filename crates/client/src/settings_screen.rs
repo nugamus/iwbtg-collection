@@ -19,6 +19,7 @@
 //! volumes apply to the next start, and the row says so. Sections whose screens are not built yet
 //! (Online, Streaming and the audio calibration) are left out or say where they are tracked.
 
+mod about;
 mod calibrate;
 pub(crate) mod hud_editor;
 
@@ -85,6 +86,8 @@ pub enum Id {
     ProfileName,
     UpdateChannel,
     Updates,
+    /// The first-launch notice (m5 B2, #73).
+    About,
     Display,
     WindowSize,
     FrameLimit,
@@ -150,11 +153,12 @@ pub struct Row {
 impl Id {
     /// The rows, in order. The UI scale and the background dim are in the HUD editor, where
     /// their effect shows around a run (`hud_editor.rs`).
-    pub const ALL: [Id; 14] = [
+    pub const ALL: [Id; 15] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
         Id::Updates,
+        Id::About,
         Id::Display,
         Id::WindowSize,
         Id::FrameLimit,
@@ -169,7 +173,7 @@ impl Id {
 
     fn section(self) -> Section {
         match self {
-            Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates => Section::General,
+            Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates | Id::About => Section::General,
             Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackgroundDim | Id::UiScale => {
                 Section::Graphics
             }
@@ -186,6 +190,7 @@ impl Id {
             Id::ProfileName => ("set_profile_name", "set_profile_name_desc"),
             Id::UpdateChannel => ("set_update_channel", "set_update_channel_desc"),
             Id::Updates => ("set_updates", ""),
+            Id::About => ("set_about", "set_about_desc"),
             Id::Display => ("set_display", "set_display_desc"),
             Id::WindowSize => ("set_window_size", "set_window_size_desc"),
             Id::FrameLimit => ("set_frame_limit", "set_frame_limit_desc"),
@@ -235,6 +240,10 @@ impl Id {
             Id::Updates => Kind::Action {
                 value: String::new(),
                 button: locale::text("set_check_now").to_owned(),
+            },
+            Id::About => Kind::Action {
+                value: String::new(),
+                button: locale::text("set_about_show").to_owned(),
             },
             Id::Display => Kind::Chips {
                 options: names(&["set_windowed", "set_fullscreen", "set_exclusive"]),
@@ -473,7 +482,7 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::HudElements => {}
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::Binding(_) | Id::Updates => {}
+        Id::ProfileName | Id::AudioOffset | Id::Binding(_) | Id::Updates | Id::About => {}
     }
     s
 }
@@ -538,9 +547,9 @@ impl Overlay {
     }
 }
 
-/// Whether the overlay is closed (other screens' keys wait while it is open).
-pub fn closed(o: Option<Res<Overlay>>) -> bool {
-    !o.is_some_and(|o| o.open)
+/// Whether the overlay is closed (other screens' keys wait while it or the About page is open).
+pub fn closed(o: Option<Res<Overlay>>, about: Option<Res<about::About>>) -> bool {
+    !o.is_some_and(|o| o.open) && about::closed(about)
 }
 
 /// The toolbar's gear opens it.
@@ -571,6 +580,9 @@ pub struct SettingsScreenArgs {
     /// The `settings.calibrate` scene: open the audio offset calibration (m5 C7) with sample taps.
     #[arg(skip)]
     pub calibrate_preview: bool,
+    /// The `settings.about` scene: open the first-launch notice (m5 B2, #73).
+    #[arg(skip)]
+    pub about_preview: bool,
 }
 
 /// `--language`: the run's language, set before any module's startup checks so the standalone
@@ -621,11 +633,14 @@ impl crate::registration::ClientModule for Registration {
                     .run_if(|o: Res<Overlay>| o.open || o.is_changed())
                     .run_if(calibrate::closed)
                     .run_if(hud_editor::closed)
-                    .before(calibrate::Systems),
+                    .run_if(about::closed)
+                    .before(calibrate::Systems)
+                    .before(about::Systems),
             )
             .add_systems(Update, (flush_on_exit, hold_focus));
         calibrate::plugin(app, args.calibrate_preview);
         hud_editor::plugin(app);
+        about::plugin(app, args.about_preview);
     }
 }
 
@@ -1145,6 +1160,7 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
         // A new channel checks at once; the Updates button checks or shows the ready build.
         Id::UpdateChannel => crate::updater::check_now(world),
         Id::Updates => crate::updater::press(world),
+        Id::About => about::open(world),
         Id::AudioOffset => {
             if let Some(mut c) = world.get_resource_mut::<calibrate::Calibrate>() {
                 c.open();
@@ -2516,6 +2532,20 @@ mod tests {
             world.resource::<Overlay>().frac.is_none(),
             "the drag frame was consumed"
         );
+    }
+
+    #[test]
+    fn the_about_row_shows_the_first_launch_notice() {
+        crate::testkit::init();
+        let shown = rows(&settings::Settings::default(), "");
+        let row = shown.iter().find(|r| r.id == Id::About).expect("the About row");
+        assert_eq!(row.section, Section::General);
+        assert_eq!(row.label, locale::text("set_about"));
+        assert_eq!(row.desc, locale::text("set_about_desc"));
+        match &row.kind {
+            Kind::Action { button, .. } => assert_eq!(button, locale::text("set_about_show")),
+            other => panic!("the About row is an action, not {other:?}"),
+        }
     }
 
     #[test]
