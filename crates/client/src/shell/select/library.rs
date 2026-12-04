@@ -13,7 +13,7 @@ use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use bevy::prelude::*;
 use iwbtg_format::PackageFiles;
 use iwbtg_format::key_art;
-use iwbtg_format::manifest::Manifest;
+use iwbtg_format::manifest::{Manifest, TrickSetting};
 use iwbtg_sim::mods::ModSet;
 
 use crate::package::{self, SpriteImage, decode_png};
@@ -41,6 +41,20 @@ pub struct MapInfo {
     pub stage_rooms: Vec<Option<String>>,
 }
 
+/// One trick a package declares in `[tricks]`: the key (its display name) and its setting.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Trick {
+    pub key: String,
+    pub setting: TrickSetting,
+}
+
+impl Trick {
+    /// Whether the game allows the trick: `on` or `required`. An `off` switch is disabled.
+    pub fn allowed(&self) -> bool {
+        self.setting != TrickSetting::Off
+    }
+}
+
 /// One package of the folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GameInfo {
@@ -54,6 +68,8 @@ pub struct GameInfo {
     /// In `[[maps]]` order; one map for a package without `[[maps]]`, none when `game.toml`
     /// does not read.
     pub maps: Vec<MapInfo>,
+    /// The `[tricks]` the package declares, by key; empty when it declares none.
+    pub tricks: Vec<Trick>,
 }
 
 /// The file or folder name of `path`.
@@ -97,7 +113,21 @@ impl GameInfo {
                         .collect(),
                 })
                 .collect(),
+            tricks: manifest
+                .tricks
+                .iter()
+                .map(|(key, setting)| Trick {
+                    key: key.get_ref().clone(),
+                    setting: *setting.get_ref(),
+                })
+                .collect(),
         }
+    }
+
+    /// Whether the package allows or requires `key`; a trick it does not declare, or declares
+    /// `off`, is not one it allows.
+    pub fn allows_trick(&self, key: &str) -> bool {
+        self.tricks.iter().any(|t| t.key == key && t.allowed())
     }
 
     /// A package whose `game.toml` does not read: listed by its file name, without maps (Enter
@@ -109,6 +139,7 @@ impl GameInfo {
             title: file_name(path),
             creator: String::new(),
             maps: Vec::new(),
+            tricks: Vec::new(),
         }
     }
 }
@@ -647,6 +678,37 @@ mod tests {
             files.contains("rooms/goal.toml") && files.contains("art/key.png"),
             "the ranked start room, which the key art falls back to (#43)"
         );
+    }
+
+    #[test]
+    fn a_package_carries_its_declared_tricks() {
+        let (info, _) = read(&fixture("maps.pkg"));
+        assert_eq!(
+            info.tricks,
+            [
+                Trick {
+                    key: "ad_align".into(),
+                    setting: TrickSetting::On
+                },
+                Trick {
+                    key: "coyote_time".into(),
+                    setting: TrickSetting::Off
+                },
+                Trick {
+                    key: "dual_shift".into(),
+                    setting: TrickSetting::Required
+                },
+                Trick {
+                    key: "h_align".into(),
+                    setting: TrickSetting::Required
+                },
+            ]
+        );
+        assert!(info.allows_trick("ad_align") && info.allows_trick("h_align"));
+        assert!(!info.allows_trick("coyote_time"), "off is disabled");
+        assert!(!info.allows_trick("jump_buffer"), "not declared");
+        let (clear, _) = read(&fixture("clear.pkg"));
+        assert!(clear.tricks.is_empty(), "no [tricks] declares none");
     }
 
     #[test]

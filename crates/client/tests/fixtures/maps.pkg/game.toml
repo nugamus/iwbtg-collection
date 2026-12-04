@@ -56,6 +56,13 @@ stages = [
   { id = "goal", name = "Goal room", trigger = "enter_room", room = "goal" },
 ]
 
+# For game select's trick list and filter (#1902): one allowed, one required, one disabled.
+[tricks]
+ad_align = "on"
+coyote_time = "off"
+dual_shift = "required"
+h_align = "required"
+
 
 [key_art]
 # Original art drawn for this fixture.

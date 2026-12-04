@@ -37,6 +37,7 @@ pub(super) enum Control {
     Group,
     Sort,
     Creator,
+    Trick,
     Collections,
     Cleared,
     Uncleared,
@@ -70,6 +71,7 @@ pub(super) enum Pick {
     Group(Field),
     Sort(Field),
     Creator(Option<String>),
+    Trick(Option<String>),
     Collection(Option<collections::Pick>),
     /// Rename a named collection: the name goes into the left side's field (#1495).
     Rename(String),
@@ -86,6 +88,10 @@ fn value(control: Control, f: &Filters) -> String {
         Control::Creator => format!(
             "{} ▾",
             f.creator.as_deref().unwrap_or(crate::locale::text("filter_any"))
+        ),
+        Control::Trick => format!(
+            "{} ▾",
+            f.trick.as_deref().unwrap_or(crate::locale::text("filter_any"))
         ),
         Control::Collections => f.collection.as_ref().map_or_else(
             || crate::locale::text("filter_collections").to_owned(),
@@ -185,6 +191,7 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, f: &
                         crate::locale::text("filter_any_open")
                     ),
                     dropdown(Control::Creator, crate::locale::text("filter_creator")),
+                    dropdown(Control::Trick, crate::locale::text("filter_tricks")),
                     control_off(
                         crate::locale::text("filter_year"),
                         crate::locale::text("filter_any_open")
@@ -225,6 +232,16 @@ fn options(
                     .unwrap_or_else(|| crate::locale::text("filter_any").to_owned());
                 let on = f.creator == c;
                 (label, Pick::Creator(c), on, true)
+            })
+            .collect(),
+        Control::Trick => std::iter::once(None)
+            .chain(filters::tricks(&lib.games).into_iter().map(Some))
+            .map(|t| {
+                let label = t
+                    .clone()
+                    .unwrap_or_else(|| crate::locale::text("filter_any").to_owned());
+                let on = f.trick == t;
+                (label, Pick::Trick(t), on, true)
             })
             .collect(),
         Control::Collections => {
@@ -366,6 +383,7 @@ pub(super) fn on_activate(
             Pick::Group(field) => f.group = field,
             Pick::Sort(field) => f.sort = field,
             Pick::Creator(c) => f.creator = c,
+            Pick::Trick(t) => f.trick = t,
             Pick::Collection(c) => f.collection = c,
             Pick::Rename(name) => {
                 if let Some(renaming) = renaming.as_mut() {
@@ -466,11 +484,14 @@ mod tests {
         assert_eq!(value(Control::Group, &f), "Game");
         assert_eq!(value(Control::Sort, &f), "Stars ▾");
         assert_eq!(value(Control::Creator, &f), "Any ▾");
+        assert_eq!(value(Control::Trick, &f), "Any ▾");
         let f = Filters {
             creator: Some("Kira".into()),
+            trick: Some("ad_align".into()),
             ..default()
         };
         assert_eq!(value(Control::Creator, &f), "Kira ▾");
+        assert_eq!(value(Control::Trick, &f), "ad_align ▾");
         assert_eq!(value(Control::Collections, &f), "Collections ▾");
         let f = Filters {
             collection: Some(collections::Pick::Favorites),
