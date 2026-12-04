@@ -834,6 +834,142 @@ mod particle_system {
     }
 }
 
+/// eat-the-lemon's NUM-PART-RNG-3 run l1 (#828): rHub's `docobj2` particle system (stream 2 of a
+/// 7-draw type from a linear rectangle) plus the bloodEmitter made at frame 55, replayed against
+/// the recorder's seed column.
+mod n10_3_l1 {
+    use iwbtg_sim::def::{PartEmitterDef, PartSystemDef, PartTypeDef};
+    use iwbtg_sim::particles::{PartColor, PartRange, PartType, Particles, Region, RegionDistr, RegionShape};
+    use iwbtg_sim::rng::Rng;
+
+    /// eat-the-lemon num-part-rng-3-l1.csv (research trace): frame, random_get_seed(), global.NS
+    /// particle systems and global.NE emitters.
+    const L1: &str = include_str!("fixtures/eat_the_lemon_num_part_rng_3_l1.csv");
+
+    fn seed(signed: i64) -> u32 {
+        u32::try_from(signed.rem_euclid(1 << 32)).expect("fits")
+    }
+
+    /// `(frame, seed, systems, emitters)` rows, frames 2 to 75.
+    fn rows() -> Vec<(u32, u32, usize, usize)> {
+        L1.lines()
+            .filter(|l| !l.starts_with('#') && !l.starts_with("frame"))
+            .map(|l| {
+                let f: Vec<&str> = l.split(',').collect();
+                (
+                    f[0].parse().expect("frame"),
+                    seed(f[1].parse().expect("seed")),
+                    f[2].parse().expect("systems"),
+                    f[3].parse().expect("emitters"),
+                )
+            })
+            .collect()
+    }
+
+    /// rHub's `docobj2` (`particles/docobj2.toml`): one type with size, speed, direction,
+    /// orientation and life ranges and a colour mix (7 draws: 1 + 5 ranges + the mix), one linear
+    /// rectangle emitter streaming 2 (2 region draws more).
+    fn docobj2() -> PartSystemDef {
+        PartSystemDef {
+            name: "docobj2".into(),
+            types: vec![PartTypeDef {
+                name: "t01".into(),
+                draws: PartType {
+                    size: PartRange::new(0.2592, 0.46580000000000005),
+                    speed: PartRange::new(0.3416, 0.6893),
+                    direction: PartRange::new(0.0, 360.0),
+                    orientation: PartRange::new(0.0, 360.0),
+                    life: PartRange::new(40.0, 50.0),
+                    color: PartColor::Mix,
+                    ..PartType::default()
+                },
+                ..PartTypeDef::default()
+            }],
+            emitters: vec![PartEmitterDef {
+                region: Region {
+                    shape: RegionShape::Rectangle,
+                    distr: RegionDistr::Linear,
+                },
+                stream: Some((0, 2)),
+                ..PartEmitterDef::default()
+            }],
+            ..PartSystemDef::default()
+        }
+    }
+
+    /// The bloodEmitter's system (`mode = "particles"`, `builtins::blood_emitter`): a 4-draw type
+    /// on a linear rectangle streaming 15 (90 draws a tick).
+    fn blood(p: &mut Particles) {
+        let ty = p.add_type(PartType {
+            size: PartRange::new(0.0, 1.0),
+            speed: PartRange::new(1.0, 5.0),
+            direction: PartRange::new(0.0, 360.0),
+            life: PartRange::fixed(50.0),
+            ..PartType::default()
+        });
+        let s = p.add_system();
+        let e = p
+            .add_emitter(
+                s,
+                Region {
+                    shape: RegionShape::Rectangle,
+                    distr: RegionDistr::Linear,
+                },
+            )
+            .unwrap();
+        p.stream(e, ty, 15).unwrap();
+    }
+
+    /// The recorder's begin_step seed for frame 61, after the restart (l1 phases trace). The
+    /// restart itself draws gameplay RNG outside the particle model, so the replay resumes here.
+    const RESTART_BEGIN: i64 = -1_220_686_304;
+
+    /// Replays the seed column: docobj2's update every frame from 2; the blood system is built
+    /// before frame 55's update; R on frame 60 restarts the room, so nothing draws in frame 60
+    /// and the new room's docobj2 draws from frame 61 on. The seed before frame 2's update is the
+    /// trace's begin_step row, so the replay starts from the frame 2 draw seed and checks 3 on.
+    #[test]
+    fn l1_seed_column_replays_bit_for_bit() {
+        let rows = rows();
+        assert_eq!(rows.first().map(|r| r.0), Some(2));
+        assert_eq!(rows.last().map(|r| r.0), Some(75));
+        let mut p = Particles::default();
+        let mut rng = Rng::new(rows[0].1);
+        p.build(&mut rng, &docobj2()).unwrap();
+        for &(frame, want, systems, emitters) in &rows[1..58] {
+            if frame == 55 {
+                blood(&mut p);
+            }
+            p.update(&mut rng).unwrap();
+            assert_eq!(rng.seed, want, "frame {frame}: seed");
+            assert_eq!(p.systems.len(), systems, "frame {frame}: systems");
+            assert_eq!(
+                p.systems.iter().map(|s| s.emitters.len()).sum::<usize>(),
+                emitters,
+                "frame {frame}: emitters"
+            );
+        }
+        // Frame 60: the R press restarts the room before the update, so the seed stays.
+        assert_eq!(rows[57].0, 59);
+        assert_eq!(rows[58].0, 60);
+        assert_eq!(rows[58].1, rows[57].1, "frame 60: nothing draws on the restart");
+        // Frame 61 on: the restarted room's docobj2, one update a frame.
+        let mut p = Particles::default();
+        let mut rng = Rng::new(seed(RESTART_BEGIN));
+        p.build(&mut rng, &docobj2()).unwrap();
+        for &(frame, want, systems, emitters) in &rows[59..] {
+            p.update(&mut rng).unwrap();
+            assert_eq!(rng.seed, want, "frame {frame}: seed");
+            assert_eq!(p.systems.len(), systems, "frame {frame}: systems");
+            assert_eq!(
+                p.systems.iter().map(|s| s.emitters.len()).sum::<usize>(),
+                emitters,
+                "frame {frame}: emitters"
+            );
+        }
+    }
+}
+
 /// `blood_emitter` mode `particles` (#766): with the switch on, Create builds the blood system
 /// (one type of 4 draws, one linear rectangle emitter streaming 15) and the tick streams it until
 /// the emitter goes; kaenbyou's NUM-PART-RNG-3 run k1 (research#170) replays bit for bit.

@@ -414,9 +414,13 @@ fn play_mode(mode: Option<&Mode>) -> PlayMode {
 /// A staged start that did not commit: the run on screen (if any) is unchanged, and the notice
 /// says why.
 fn failed(mut failed: MessageReader<super::StartFailed>) {
-    for super::StartFailed(e) in failed.read() {
-        eprintln!("{e}");
-        notice::post(notice::Kind::Drop, &e.to_string());
+    for start in failed.read() {
+        // A dropped package's notice names the file (`import::drop_failed`): one notice each.
+        if start.source != super::StartSource::Select {
+            continue;
+        }
+        eprintln!("{}", start.error);
+        notice::post(notice::Kind::Drop, &start.error.to_string());
     }
 }
 
@@ -747,6 +751,7 @@ mod tests {
             map: None,
             mode: PlayMode::Original,
             start: None,
+            source: super::super::StartSource::Select,
             practice: false,
             rx: std::sync::Mutex::new(rx),
         });

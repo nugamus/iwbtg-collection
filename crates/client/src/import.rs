@@ -5,11 +5,13 @@
 //!   select lists the library beside its folder ([`library_packages`]; a `Delete` there removes
 //!   the copied file, [`forget`]).
 //! - A package dropped on the window (an `.iwbz` file or a package folder) opens in the same
-//!   window, from the select screen or during a run (`shell::start`, #841): a run in progress
-//!   ends as when it is left (its replay and stats are finished on `OnExit(Run)`), and the
-//!   client keeps the flags it started with. A drop that does not open shows a notice with the
-//!   file's name and why (`ui::notice`, #648) and nothing changes. While a file is held over the
-//!   window, a card says what dropping it does. An isolated test run keeps and shows nothing.
+//!   window, from the select screen or during a run (`shell::start_drop`, #841, #1444): the
+//!   package opens and its sprites decode on a worker, so the run in progress keeps ticking
+//!   until the new one commits, and then it ends as when it is left (its replay and stats are
+//!   finished on `OnExit(Run)`); the client keeps the flags it started with. A drop that does
+//!   not open shows a notice with the file's name and why (`ui::notice`, #648) and nothing
+//!   changes. While a file is held over the window, a card says what dropping it does. An
+//!   isolated test run keeps and shows nothing.
 
 use std::path::{Path, PathBuf};
 
@@ -17,7 +19,9 @@ use bevy::prelude::*;
 use bevy::window::FileDragAndDrop;
 
 use crate::package::{self, OpenError};
-use crate::shell::{self, AppScreen, InRun, LoadedPackage, StartError, StartFailure};
+use crate::shell::{
+    self, AppScreen, InRun, LoadedPackage, StartError, StartFailed, StartFailure, StartSource,
+};
 use crate::storage::{self, Store};
 use crate::ui::notice;
 use crate::ui::widgets::text;
@@ -53,7 +57,20 @@ impl Plugin for ImportPlugin {
             app.add_systems(OnEnter(AppScreen::Run), keep_opened.in_set(InRun));
         }
         app.init_resource::<Hovering>()
-            .add_systems(Update, (track_hover, draw_hover.after(track_hover), open_dropped));
+            // `drop_failed` reads it; tests add this plugin without `ShellPlugin`.
+            .add_message::<StartFailed>()
+            .add_systems(
+                Update,
+                (
+                    track_hover,
+                    draw_hover.after(track_hover),
+                    open_dropped,
+                    drop_failed,
+                ),
+            );
+        // A second launch hands its file to this instance (#647); the browser has no such launch.
+        #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+        app.add_systems(Update, open_handed_over);
     }
 }
 
@@ -221,13 +238,44 @@ fn open_dropped(mut drops: MessageReader<FileDragAndDrop>, mut commands: Command
     }
 }
 
-/// Checks that `path` is a package, then plays it in place of what is on screen
-/// (`shell::start`). On an error nothing changed.
+/// Opens a package a second launch handed over, as a drop does (#647).
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn open_handed_over(mut commands: Commands) {
+    for path in crate::instance::take_pending() {
+        commands.queue(move |world: &mut World| {
+            if let Err(refused) = open_in_place(world, &path) {
+                storage::console_warn(&refused.log);
+                notice::post(notice::Kind::Drop, &refused.notice);
+            }
+        });
+    }
+}
+
+/// Checks that `path` is a package, then asks the shell to stage and play it in place of what is
+/// on screen (`shell::start_drop`): the open and sprite decode run off the UI thread, so the run
+/// playing keeps ticking until the new one commits. A start that fails arrives as a
+/// [`shell::StartFailed`] message and [`drop_failed`] posts the notice; a path that is not a
+/// package is refused at once, so nothing changes.
 fn open_in_place(world: &mut World, path: &Path) -> Result<(), Refused> {
     if !(package::is_iwbz(path) || path.join("game.toml").is_file()) {
         return Err(Refused::not_a_package(path));
     }
-    shell::start(world, path).map_err(|e| Refused::not_started(&e))
+    shell::start_drop(world, path);
+    Ok(())
+}
+
+/// A dropped package that was staged and then did not open or start: the run on screen is
+/// unchanged (the shell never committed the start), and the notice says what a drop refused at
+/// once says, naming the file rather than its path.
+fn drop_failed(mut failed: MessageReader<StartFailed>) {
+    for start in failed.read() {
+        if start.source != StartSource::Drop {
+            continue;
+        }
+        let refused = Refused::not_started(&start.error);
+        storage::console_warn(&refused.log);
+        notice::post(notice::Kind::Drop, &refused.notice);
+    }
 }
 
 /// Why a dropped path did not open.

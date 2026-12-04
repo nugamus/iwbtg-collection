@@ -42,7 +42,7 @@ Boundary events follow `events.boundary` (A1: Intersect Boundary kills or warps,
 
 Sounds: the `[sounds]` roles play from `jump`, `shoot`, `vines` and the death step. OPEN: Kaenbyou engine's delayed death sound object with the music fade (#330).
 
-Xia engine (xia, client#295): key C (`teleport_to_start`, `extra1`) is built. The restart through `scrLoadGame` is the `recreate_in_place` restart model (`[engine.restart]`, the saved grav picks the kid object); its death music, fade and pause steps belong to the `world` built-in. The jump, vine and flip rows for `slide_block`, `slope_c` and slip blocks are tier 3 and not built, because no xia room places them (a profile listing them does not load). The `objMovingPlatform` yspeed carry check against the flipped platform rule needs the T-platform trace (kid/xia.md, not recorded yet). Tracked in #337.
+Xia engine (xia, client#295): key C (`teleport_to_start`, `extra1`) is built, as are the Step rows for slip blocks (`[ice]` with a 1 px probe and read, C-040/C-042.2/C-043), slide blocks (`slide_block`, C-045) and slopes (`slope_c`, C-050). The restart through `scrLoadGame` is the `recreate_in_place` restart model (`[engine.restart]`, the saved grav picks the kid object); its death music, fade and pause steps belong to the `world` built-in. The `objMovingPlatform` yspeed carry check against the flipped platform rule is pinned by the sim tests (kid/xia.md C-074).
 
 Known gaps of families A2 to A5 (client#286):
 

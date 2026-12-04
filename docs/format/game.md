@@ -6,6 +6,7 @@ Part of [format v0](v0.md); format 1 changes are in [v1](v1.md). Game-page metad
 #:schema ../../client/docs/format/schema/v1/game.schema.json
 format = 1                       # format major version (integer)
 id = "rely_the_needle"
+previous_ids = ["old_id"]        # optional; ids this package was published under before a rename (#1187)
 title = "I Wanna Rely The Needle"
 version = "1.0.0"                # version of our port (semver)
 source_version = "4.2"           # version of the original we ported
@@ -162,6 +163,7 @@ Field rules:
 |---|---|---|
 | `format` | yes | Format major version. The client reads every version up to its own. |
 | `id` | yes | Package id, snake_case. Stable forever; leaderboards key on it. |
+| `previous_ids` | no | Ids this package was published under before a rename, in the order the client tries them. The client keys the save file on `id`, so it finds a save written under one of these and moves it to `id` (#1187). Not part of the `gameplay_hash`. |
 | `title` | yes | Display title. |
 | `version` | yes | Semver of our port. For humans. |
 | `source_version` | no | Version of the original. |
@@ -187,7 +189,7 @@ Field rules:
 | `[[maps]]` | no | `id`, `name`, optional `difficulty`, `category`, `version`, optional `start`, `end`, `stages`, `require_stages`, `required` that override `[timing]`, and optional `stripped_start` that overrides `[stripped].start`. See [Maps](#maps). |
 | `[stripped]` | no | Ranked (stripped) mode: `start` (room and globals), `cut` (rooms, kinds, instances), `cutscenes` and `dialogues`. See [Stripped mode](#stripped-mode). |
 | `[save]` | no | `globals`: the package globals the save file persists across a reload, by name. See [Save globals](#save-globals). Counts for the `gameplay_hash`. |
-| `[tricks]` | no | Trick switches and labels. The keys are the table in `research/specs/tricks.md`, section Format keys (`[tricks]`): a trick id without its `trick.`, `input.` or `bug.` prefix (`restart_glitch`, `ad_align`, `drift_28_second`). Each key has a type. A `switch` key is an engine behavior the package declares `on` or `off`. An `emergent` key follows from the physics profile, kid family and objects, so `on` and `required` only label it, and `off` is an error. A key that is not in the table, and a key of type `unknown` (`shift_buffering`), is an error. A switch marked `required` needs its switch on in the physics profile: the loader checks `dual_shift` and `restart_glitch`; the switches of `ad_align`, `disable_cancels`, `sub_frame_tap` are not in the profile yet, and `vdiet`, `coyote_time`, `jump_buffer`, `numpad_cancel`, `cactus_phantom_release`, `water_full_jump_1f`, `water1_low_check`, `restart_f2_same_frame` are never on. |
+| `[tricks]` | no | Trick switches and labels. The keys are the table in `research/specs/tricks.md`, section Format keys (`[tricks]`): a trick id without its `trick.`, `input.` or `bug.` prefix (`restart_glitch`, `ad_align`, `drift_28_second`). Each key has a type. A `switch` key is an engine behavior the package declares `on` or `off`. An `emergent` key follows from the physics profile, kid family and objects, so `on` and `required` only label it, and `off` is an error. A key that is not in the table, and a key of type `unknown` (`shift_buffering`), is an error. A switch marked `required` needs its switch on in the physics profile: the loader checks `dual_shift`, `restart_glitch` and `sub_frame_tap`, the last two needing `[input] walk = "direct_latch"`; the switches of `ad_align` and `disable_cancels` are not in the profile yet, and `vdiet`, `coyote_time`, `jump_buffer`, `numpad_cancel`, `cactus_phantom_release`, `water_full_jump_1f`, `water1_low_check`, `restart_f2_same_frame` are never on. |
 | `[key_art]` | no | `image` (the game's key art) and `maps` (per-map overrides, map id to path). See [Key art](#key-art). |
 | `tags` | no | 1 to 3 core genre tags from the closed set `needle`, `avoidance`, `adventure`, `boss_rush`, `gimmick`, `trap`, `puzzle`, `medley` ([game metadata](game-metadata.md#core-tags)). Display-only. |
 | `[[changelog]]` | no | The port's history, newest first: `version` (semver, unique, the first entry is the package `version`), `date` (without a time) and `notes` (one line). See [Changelog](#changelog). Display-only. |

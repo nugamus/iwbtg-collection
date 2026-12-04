@@ -3,7 +3,8 @@
 use super::*;
 
 /// `game.toml` keys that cannot change the sim (docs/format/versioning.md).
-const COSMETIC_MANIFEST_KEYS: [&str; 13] = [
+const COSMETIC_MANIFEST_KEYS: [&str; 14] = [
+    "previous_ids",
     "title",
     "version",
     "source_version",
@@ -68,7 +69,7 @@ pub fn gameplay_hash(files: &PackageFiles, manifest: &Manifest, def: &GameDef) -
                 for k in COSMETIC_MANIFEST_KEYS {
                     table.remove(k);
                 }
-                normalize_compat(&mut table, *manifest.format.get_ref());
+                canonicalize_manifest(&mut table, def.engine_rev);
                 if let Some(toml::Value::Array(maps)) = table.get_mut("maps") {
                     for map in maps.iter_mut().filter_map(toml::Value::as_table_mut) {
                         for k in COSMETIC_MAP_KEYS {
@@ -76,6 +77,12 @@ pub fn gameplay_hash(files: &PackageFiles, manifest: &Manifest, def: &GameDef) -
                         }
                     }
                 }
+            }
+            // The `[collider]` table is derived from the PNG and validated against the sampled
+            // mask, which is hashed from `def.masks` below; adding the derived table moves
+            // nothing (#1181, #1216).
+            if path.starts_with("sprites/") || crate::engine_pack::sprite_sidecar(path).is_some() {
+                table.remove("collider");
             }
             hash_bytes(&mut h, path.as_bytes());
             canonical(&mut h, &toml::Value::Table(table));
@@ -116,17 +123,21 @@ pub fn gameplay_hash(files: &PackageFiles, manifest: &Manifest, def: &GameDef) -
     *h.finalize().as_bytes()
 }
 
-/// Removes `ruleset` and `[compat]` from a manifest table **only in format 0**. There the loader
-/// rejects any declaration that does not resolve to the package's existing behavior (`gm8` at
-/// `engine_rev`, the physics preset's family, a deviation equal to the physics value), so the
-/// explicit form must keep the absent-field hash. A declaration that changes behavior cannot
-/// reach the hash in format 0 because it is an error; at format 1 it must be hashed (user
-/// decision 2, decision 0005), which is the format-1 path still in #1160.
-fn normalize_compat(table: &mut toml::Table, format: u32) {
-    if format == 0 {
-        table.remove("ruleset");
-        table.remove("compat");
-    }
+/// Puts a `game.toml` table in the one shape `gameplay_hash` reads, whatever its `format`: the
+/// format-0 spelling, `format = 0` and `engine_rev = <rev>`, without `ruleset` or `[compat]`.
+/// The loader rejects a declaration that does not resolve to the package's existing behavior
+/// (`gm8` at `engine_rev`, the preset's family, a deviation equal to the physics value) in every
+/// format, so the explicit form must keep the absent-field hash and `pkg upgrade` cannot move it
+/// (#928). A declaration that changes behavior must enter the hash once a profile can apply it
+/// (user decision 2, decision 0005; #1160).
+fn canonicalize_manifest(table: &mut toml::Table, engine_rev: u16) {
+    table.insert("format".to_owned(), toml::Value::Integer(0));
+    table.insert(
+        "engine_rev".to_owned(),
+        toml::Value::Integer(i64::from(engine_rev)),
+    );
+    table.remove("ruleset");
+    table.remove("compat");
 }
 
 fn hash_bytes(h: &mut blake3::Hasher, b: &[u8]) {
@@ -181,27 +192,23 @@ fn canonical(h: &mut blake3::Hasher, v: &toml::Value) {
 
 #[cfg(test)]
 mod tests {
-    use super::normalize_compat;
+    use super::canonicalize_manifest;
 
-    /// The hash boundary: format 0 normalizes only declarations that must resolve to the
-    /// package's existing behavior; format 1 must hash them (decision 0005, user decision 2).
+    /// #928: both formats reach the one format-0 spelling, so `pkg upgrade` cannot move the hash.
     #[test]
-    fn compat_is_normalized_only_in_format_zero() {
-        let mut table: toml::Table =
-            toml::from_str("format = 0\nruleset = \"gm8@0\"\n[compat]\nprofile = \"gm8/a1@1\"\n")
-                .expect("table");
-        normalize_compat(&mut table, 0);
-        assert!(!table.contains_key("ruleset"));
-        assert!(!table.contains_key("compat"));
+    fn both_formats_canonicalize_to_the_format_zero_spelling() {
+        let mut zero: toml::Table =
+            toml::from_str("format = 0\nengine_rev = 0\nid = \"x\"\n").expect("table");
+        canonicalize_manifest(&mut zero, 0);
+        assert_eq!(zero["format"].as_integer(), Some(0));
+        assert_eq!(zero["engine_rev"].as_integer(), Some(0));
 
-        let mut table: toml::Table =
-            toml::from_str("format = 1\nruleset = \"gm8@1\"\n[compat]\nprofile = \"gm8/a1@1\"\n")
+        let mut one: toml::Table =
+            toml::from_str("format = 1\nid = \"x\"\nruleset = \"gm8@0\"\n[compat]\nprofile = \"gm8/a1@1\"\n")
                 .expect("table");
-        normalize_compat(&mut table, 1);
-        assert!(table.contains_key("ruleset"), "format 1 hashes the ruleset");
-        assert!(
-            table.contains_key("compat"),
-            "format 1 hashes the profile and its deviations"
-        );
+        canonicalize_manifest(&mut one, 0);
+        assert!(!one.contains_key("ruleset"));
+        assert!(!one.contains_key("compat"));
+        assert_eq!(zero, one);
     }
 }
