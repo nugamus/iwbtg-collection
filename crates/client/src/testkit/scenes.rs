@@ -38,6 +38,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_select_time_attack,
         ),
         (
+            "select.ranked",
+            "testkit::scenes::select_ranked",
+            build_select_ranked,
+        ),
+        (
             "settings.overlay",
             "testkit::scenes::settings_overlay",
             build_settings_overlay,
@@ -167,6 +172,60 @@ pub(crate) fn build_select_time_attack() -> Scene {
         },
         crate::shell::select::SelectPlugin(Some(library()), false, false, false),
     ));
+    scene
+}
+
+/// Game select on the maps fixture's first map with sample stats (`select.ranked`): deaths per
+/// stage in the strip and five of your runs on the board, the fastest your PB.
+pub(crate) fn build_select_ranked() -> Scene {
+    let mut scene = build_select_time_attack();
+    scene.id = "select.ranked";
+    if !state("select.ranked").ranked_sample {
+        return scene;
+    }
+    let mut stats = crate::stats::Stats::open(None);
+    let map = stats.book.map_mut("demo_maps/medium", "demo_maps", 50);
+    map.deaths = 1_284;
+    map.clears = 5;
+    map.play_seconds = 7.5 * 3600.0;
+    map.segment_deaths = vec![1_002, 282];
+    let board = map.boards.entry(crate::stats::board_key(true, "NM")).or_default();
+    for (i, (ticks, deaths)) in [
+        (118_000u64, 212u32),
+        (121_500, 260),
+        (127_250, 301),
+        (133_900, 288),
+        (140_100, 223),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        board.add(crate::stats::Run {
+            ticks,
+            deaths,
+            splits: vec![ticks * 2 / 3, ticks],
+            segment_deaths: vec![deaths * 3 / 4, deaths / 4],
+            finished_at: 1_762_000_000 - i as u64 * 86_400 * 3,
+            replay: None,
+            death_log: Default::default(),
+        });
+    }
+    scene.app.world_mut().insert_resource(stats);
+    // Pick the maps fixture once the library is read.
+    scene.app.add_systems(
+        Update,
+        |lib: Option<Res<crate::shell::select::library::Library>>,
+         mut sel: ResMut<crate::shell::select::list::Selection>,
+         mut done: Local<bool>| {
+            if *done {
+                return;
+            }
+            if let Some(game) = lib.and_then(|l| l.games.iter().position(|g| g.id == "demo_maps")) {
+                *sel = crate::shell::select::list::Selection { game, map: 0 };
+                *done = true;
+            }
+        },
+    );
     scene
 }
 
@@ -731,6 +790,11 @@ mod tests {
     #[test]
     fn select_classic() {
         checked(build_select_classic()).finish();
+    }
+
+    #[test]
+    fn select_ranked() {
+        checked(build_select_ranked()).finish();
     }
 
     #[test]

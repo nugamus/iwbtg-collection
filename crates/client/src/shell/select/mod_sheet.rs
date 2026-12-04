@@ -8,7 +8,7 @@
 //! Auto-retry switch is the settings file's `[retry] auto` (#773).
 
 use bevy::input_focus::{FocusCause, InputFocus};
-use bevy::picking::events::PointerClick;
+use bevy::picking::events::{PointerClick, PointerPress};
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 use iwbtg_sim::mods::{MODS, Mod, ModDef, ModKind, ModSet};
@@ -18,13 +18,13 @@ use super::library::{Library, file_name};
 use super::list::Selection;
 use crate::loading::{RunKind, Standing, standing};
 use crate::mods::{BUILT, RunMods};
-use crate::practice::{SLOW_SPEEDS, SlowSpeed};
+use crate::practice::{SLOW_MAX, SLOW_MIN, SLOW_STEP, SlowSpeed};
 use crate::ui::fonts::Type;
 use crate::ui::motion::{Ease, OffsetY, Opacity, Tween};
 use crate::ui::shape::{Shape, UiOpacity, Veil};
 use crate::ui::tokens;
 use crate::ui::widgets::{
-    ButtonKind, Chip, ModCard, ModOption, SearchField, Switch, button_with, chip, mod_card, mod_card_off,
+    ButtonKind, Chip, ModCard, SearchField, Switch, button_with, chip, mod_card, mod_card_off,
     pill, rich, selected_mod_pill, switch, text,
 };
 
@@ -347,20 +347,192 @@ fn spawn_card(c: &mut ChildSpawnerCommands, d: &ModDef, color: Color, on: bool, 
         ));
         return;
     }
-    let options: Vec<(String, bool)> = if d.id == Mod::SlowMotion {
-        SLOW_SPEEDS
-            .iter()
-            .map(|s| (format!("{s}%"), *s == slow_speed))
-            .collect()
-    } else {
-        Vec::new()
-    };
     // Flashlight is new with the m5 sheet (D9).
     let tag = (d.id == Mod::Flashlight).then_some(crate::locale::text("mods_new"));
-    c.spawn((
-        mod_card(d.code, d.name, d.description, color, on, &options, tag),
-        Card(d.id),
-    ));
+    let mut card = c.spawn((mod_card(d.code, d.name, d.description, color, on, &[], tag), Card(d.id)));
+    // Slow motion's speed is a slider at the card's right end (osu!'s rate mods: a speed slider
+    // in the mod's own settings).
+    if d.id == Mod::SlowMotion {
+        card.with_children(|c| {
+            c.spawn(slow_slider(slow_speed, color));
+        });
+    }
+}
+
+/// The slow motion slider's track (click or drag it).
+#[derive(Component)]
+pub(super) struct SlowTrack;
+
+/// The parts of the slider that follow the speed.
+#[derive(Component, Clone, Copy, PartialEq, Eq)]
+pub(super) enum SlowPart {
+    Fill,
+    Knob,
+    Value,
+}
+
+/// The slider is being dragged (a press on its track until the button is released).
+#[derive(Resource, Default)]
+pub(super) struct SlowDrag(bool);
+
+/// Where `speed` sits on the track, 0 to 1.
+fn slow_fraction(speed: u8) -> f32 {
+    f32::from(speed.clamp(SLOW_MIN, SLOW_MAX) - SLOW_MIN) / f32::from(SLOW_MAX - SLOW_MIN)
+}
+
+/// The speed at `f` (0 to 1) along the track, on a step.
+fn slow_at(f: f32) -> u8 {
+    let steps = f32::from((SLOW_MAX - SLOW_MIN) / SLOW_STEP);
+    SLOW_MIN + (f.clamp(0.0, 1.0) * steps).round() as u8 * SLOW_STEP
+}
+
+/// The slider: a track in the column's colour with a knob, and the speed.
+fn slow_slider(speed: u8, color: Color) -> impl Bundle {
+    let f = slow_fraction(speed);
+    (
+        Node {
+            width: Val::Px(210.0),
+            flex_shrink: 0.0,
+            column_gap: Val::Px(12.0),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        children![
+            (
+                SlowTrack,
+                bevy::ui::RelativeCursorPosition::default(),
+                Node {
+                    flex_grow: 1.0,
+                    height: Val::Px(28.0),
+                    align_items: AlignItems::Center,
+                    ..default()
+                },
+                children![(
+                    Node {
+                        width: Val::Percent(100.0),
+                        height: Val::Px(6.0),
+                        border_radius: BorderRadius::all(Val::Px(3.0)),
+                        ..default()
+                    },
+                    BackgroundColor(tokens::white(0.16)),
+                    Pickable::IGNORE,
+                    children![
+                        (
+                            SlowPart::Fill,
+                            Node {
+                                width: Val::Percent(100.0 * f),
+                                height: Val::Percent(100.0),
+                                border_radius: BorderRadius::all(Val::Px(3.0)),
+                                ..default()
+                            },
+                            BackgroundColor(color),
+                            Pickable::IGNORE,
+                        ),
+                        (
+                            SlowPart::Knob,
+                            Node {
+                                position_type: PositionType::Absolute,
+                                left: Val::Percent(100.0 * f),
+                                top: Val::Px(-7.0),
+                                margin: UiRect::left(Val::Px(-7.0)),
+                                width: Val::Px(14.0),
+                                height: Val::Px(20.0),
+                                border_radius: BorderRadius::all(Val::Px(5.0)),
+                                ..default()
+                            },
+                            BackgroundColor(Color::WHITE),
+                            BoxShadow::new(tokens::black(0.4), Val::ZERO, Val::Px(2.0), Val::ZERO, Val::Px(4.0)),
+                            Pickable::IGNORE,
+                        ),
+                    ],
+                )],
+            ),
+            (
+                Node {
+                    width: Val::Px(44.0),
+                    justify_content: JustifyContent::FlexEnd,
+                    flex_shrink: 0.0,
+                    ..default()
+                },
+                Pickable::IGNORE,
+                children![(SlowPart::Value, text(&format!("{speed}%"), Type::barlow(16.0, 700), tokens::INK))],
+            ),
+        ],
+    )
+}
+
+/// A press on the slider's track starts a drag there; neither it nor its click reaches the card
+/// under it (which would flip the mod).
+pub(super) fn on_slow_press(
+    mut press: On<PointerPress>,
+    tracks: Query<(), With<SlowTrack>>,
+    drag: Option<ResMut<SlowDrag>>,
+) {
+    if tracks.contains(press.entity) {
+        press.propagate(false);
+        if let Some(mut drag) = drag {
+            drag.0 = true;
+        }
+    }
+}
+
+pub(super) fn on_slow_click(mut click: On<PointerClick>, tracks: Query<(), With<SlowTrack>>) {
+    if tracks.contains(click.entity) {
+        click.propagate(false);
+    }
+}
+
+/// While dragged the speed follows the pointer (and slow motion turns on); the release writes
+/// `[practice] slow_speed`, so the next start keeps it (#904).
+pub(super) fn slow_drag(
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
+    mut drag: ResMut<SlowDrag>,
+    tracks: Query<&bevy::ui::RelativeCursorPosition, With<SlowTrack>>,
+    mut speed: ResMut<SlowSpeed>,
+    mut mods: ResMut<RunMods>,
+) {
+    if !drag.0 {
+        return;
+    }
+    if let Some(p) = tracks.iter().find_map(|r| r.normalized) {
+        let s = slow_at(p.x + 0.5);
+        if speed.0 != s {
+            speed.0 = s;
+        }
+    }
+    if !mods.0.contains(Mod::SlowMotion) {
+        mods.0 = toggle(mods.0, Mod::SlowMotion);
+    }
+    if !mouse.is_some_and(|m| m.pressed(MouseButton::Left)) {
+        drag.0 = false;
+        let s = speed.0;
+        crate::settings::update(|settings| settings.slow_speed = s);
+    }
+}
+
+/// The slider follows the speed.
+pub(super) fn slow_looks(
+    speed: Res<SlowSpeed>,
+    mut nodes: Query<(&SlowPart, &mut Node)>,
+    mut texts: Query<(&SlowPart, &mut Text), Without<Node>>,
+) {
+    if !speed.is_changed() {
+        return;
+    }
+    let f = Val::Percent(100.0 * slow_fraction(speed.0));
+    for (part, mut node) in &mut nodes {
+        match part {
+            SlowPart::Fill if node.width != f => node.width = f,
+            SlowPart::Knob if node.left != f => node.left = f,
+            _ => {}
+        }
+    }
+    let want = format!("{}%", speed.0);
+    for (_, mut t) in &mut texts {
+        if t.0 != want {
+            t.0 = want.clone();
+        }
+    }
 }
 
 fn spawn_footer(p: &mut ChildSpawnerCommands, auto_retry: bool) {
@@ -552,23 +724,6 @@ pub(super) fn on_activate(
     }
 }
 
-/// A click on a slow motion speed picks it (and does not flip the card under it) and writes
-/// `[practice] slow_speed`, so the next start keeps it (#904).
-pub(super) fn on_option(
-    mut click: On<PointerClick>,
-    options: Query<&ModOption>,
-    speed: Option<ResMut<SlowSpeed>>,
-) {
-    let Ok(option) = options.get(click.entity) else {
-        return;
-    };
-    click.propagate(false);
-    if let (Some(mut speed), Some(&s)) = (speed, SLOW_SPEEDS.get(option.index)) {
-        speed.0 = s;
-        crate::settings::update(|settings| settings.slow_speed = s);
-    }
-}
-
 /// Escape on the open sheet is Back.
 pub(super) fn keys(keys: Res<ButtonInput<KeyCode>>, mut sheet: ResMut<Sheet>, mut mods: ResMut<RunMods>) {
     if sheet.open && keys.just_pressed(KeyCode::Escape) {
@@ -582,11 +737,22 @@ pub(super) fn closed(sheet: Option<Res<Sheet>>) -> bool {
     sheet.is_none_or(|s| !s.open)
 }
 
+/// What a part of the overlay took clicks with before the sheet closed (`None`: the default).
+#[derive(Component)]
+pub(super) struct WasPickable(Option<Pickable>);
+
 /// Slides the sheet in or out and fades the dim; hides the overlay once it is out. Opening
-/// takes the keyboard focus from the search field, closing gives it back.
-#[allow(clippy::type_complexity, reason = "one query per part")]
+/// takes the keyboard focus from the search field, closing gives it back. A closing sheet takes
+/// no clicks: while it slides away, a click goes to game select under it (a click on Mods right
+/// after Done used to land on the leaving dim and do nothing).
+#[allow(clippy::type_complexity, clippy::too_many_arguments, reason = "one query per part")]
 pub(super) fn slide(
+    mut commands: Commands,
     sheet: Res<Sheet>,
+    roots: Query<Entity, With<Overlay>>,
+    children: Query<&Children>,
+    picks: Query<Option<&Pickable>>,
+    was: Query<&WasPickable>,
     mut overlay: Query<&mut Visibility, With<Overlay>>,
     mut dim: Query<&mut Tween<Opacity>, With<Dim>>,
     mut panel: Query<&mut Tween<OffsetY>, With<Panel>>,
@@ -594,6 +760,29 @@ pub(super) fn slide(
     mut focus: ResMut<InputFocus>,
 ) {
     if sheet.is_changed() {
+        for root in &roots {
+            for e in std::iter::once(root).chain(children.iter_descendants(root)) {
+                match (sheet.open, was.get(e)) {
+                    (true, Ok(WasPickable(old))) => {
+                        let mut entity = commands.entity(e);
+                        entity.remove::<WasPickable>();
+                        match old {
+                            Some(p) => {
+                                entity.insert(*p);
+                            }
+                            None => {
+                                entity.remove::<Pickable>();
+                            }
+                        }
+                    }
+                    (false, Err(_)) => {
+                        let old = picks.get(e).ok().flatten().copied();
+                        commands.entity(e).insert((WasPickable(old), Pickable::IGNORE));
+                    }
+                    _ => {}
+                }
+            }
+        }
         for mut d in &mut dim {
             d.retarget(if sheet.open { 1.0 } else { 0.0 });
         }
@@ -626,7 +815,6 @@ pub(super) fn follow(
     sel: Res<Selection>,
     lib: Res<Library>,
     mut cards: Query<(&Card, &mut ModCard)>,
-    mut options: Query<&mut ModOption>,
     standing_box: Query<Entity, With<StandingBox>>,
     chosen: Query<Entity, With<Chosen>>,
     mut value_text: Query<&mut Text, With<ModsValue>>,
@@ -640,12 +828,6 @@ pub(super) fn follow(
         let on = set.contains(card.0);
         if look.on != on {
             look.on = on;
-        }
-    }
-    for mut o in &mut options {
-        let on = SLOW_SPEEDS.get(o.index) == Some(&speed.0);
-        if o.on != on {
-            o.on = on;
         }
     }
     let map = lib
@@ -729,6 +911,18 @@ pub(super) fn auto_retry(switches: Query<&Switch, (With<AutoRetry>, Changed<Swit
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_slow_slider_maps_its_track_to_steps() {
+        assert_eq!(slow_at(0.0), SLOW_MIN);
+        assert_eq!(slow_at(1.0), SLOW_MAX);
+        assert_eq!(slow_at(-3.0), SLOW_MIN, "past the left end");
+        assert_eq!(slow_at(0.4), 70, "rounded to the nearest step");
+        for s in (SLOW_MIN..=SLOW_MAX).step_by(usize::from(SLOW_STEP)) {
+            assert_eq!(slow_at(slow_fraction(s)), s, "{s}% sits where it reads back");
+            assert!(crate::practice::is_slow_speed(s));
+        }
+    }
 
     #[test]
     fn the_header_follows_the_ranked_rule() {

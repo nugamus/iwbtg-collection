@@ -411,7 +411,7 @@ pub(crate) fn apply(
 /// and the results set theirs on entering (#839).
 fn gameplay_dim(backdrop: Option<ResMut<Backdrop>>) {
     if let Some(mut b) = backdrop {
-        b.dim = backdrop::dim::GAMEPLAY;
+        b.dim = settings::get().background_dim as f32 / 100.0;
     }
 }
 

@@ -12,20 +12,16 @@
 use bevy::prelude::*;
 use bevy::ui_widgets::Activate;
 
-use super::AppScreen;
 use super::library::Library;
 use super::list::Selection;
 use crate::ui::fonts::Type;
 use crate::ui::tokens;
-use crate::ui::widgets::{ButtonKind, button_with, ellipsis_text, text};
+use crate::ui::widgets::{ellipsis_text, text};
 
-/// The tabs' top, design px.
-pub(super) const TOP: f32 = 566.0;
-/// A ranking row's height and the gap under it.
-const ROW_H: f32 = 48.0;
+/// A ranking row's height and the gap under it (osu!'s leaderboard scores: a rounded panel
+/// each, rank, avatar, name over the date, the time big on the right over the deaths).
+const ROW_H: f32 = 54.0;
 const ROW_GAP: f32 = 6.0;
-/// The board's card reaches this far round the rows.
-const PAD: f32 = 12.0;
 /// The most rows the tab shows (the board keeps more).
 const MAX_ROWS: usize = 6;
 
@@ -93,13 +89,18 @@ pub fn rows(runs: &[crate::stats::Run], rate: u32, name: &str) -> Board {
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub(in crate::shell) enum Part {
     TabButton(Tab),
-    ScopeButton,
+    /// The Local / Global switch, and each of its two choices.
+    ScopeSwitch,
+    ScopeChoice(Scope),
     RankingPanel,
     DetailsPanel,
 }
 
-/// Spawns the tab row and the Ranking panel; `details` is the Details panel's content.
-pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundle) {
+/// Spawns the tab bar and the two panels into `side`, the left side's column under the stage
+/// strip; `details` is the Details panel's content. The bar: the tabs on the left (an accent
+/// line under the shown one) and the scope as a two-way switch on the right, both centred on one
+/// 36 px line. The panel takes the rest of the column; only the shown one is laid out.
+pub(super) fn spawn(commands: &mut Commands, side: Entity, details: impl Bundle) {
     let tab = |t: Tab, label: &'static str| {
         (
             Part::TabButton(t),
@@ -107,8 +108,9 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
             bevy::picking::hover::Hovered::default(),
             Node {
                 flex_direction: FlexDirection::Column,
-                row_gap: Val::Px(6.0),
-                padding: UiRect::vertical(Val::Px(4.0)),
+                justify_content: JustifyContent::Center,
+                row_gap: Val::Px(5.0),
+                height: Val::Px(36.0),
                 ..default()
             },
             children![
@@ -126,45 +128,49 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
             ],
         )
     };
-    let column = |part: Part| {
+    let choice = |s: Scope, label: &'static str| {
+        (
+            Part::ScopeChoice(s),
+            bevy::ui_widgets::Button,
+            bevy::picking::hover::Hovered::default(),
+            Node {
+                height: Val::Px(28.0),
+                padding: UiRect::horizontal(Val::Px(14.0)),
+                align_items: AlignItems::Center,
+                ..default()
+            },
+            crate::ui::shape::Shape {
+                shear: 0.0,
+                radius: 7.0,
+                ..crate::ui::shape::Shape::fill(Color::NONE)
+            },
+            children![(text(label, Type::barlow(14.0, 600), tokens::MUTED), ScopeLabel(s))],
+        )
+    };
+    let panel = |part: Part, display: Display| {
         (
             part,
             Node {
-                position_type: PositionType::Absolute,
-                left: Val::Px(64.0 - PAD),
-                top: Val::Px(TOP + 48.0),
-                right: Val::Px(super::list::FROM_RIGHT + 60.0 - PAD),
-                max_width: Val::Px(850.0 + 2.0 * PAD),
+                display,
+                flex_grow: 1.0,
+                min_height: Val::Px(0.0),
                 flex_direction: FlexDirection::Column,
                 row_gap: Val::Px(ROW_GAP),
-                padding: UiRect::all(Val::Px(PAD)),
+                overflow: Overflow::clip(),
                 ..default()
             },
-            // A dark glass card under the board, so it reads over bright art.
-            crate::ui::shape::Shape {
-                shear: 0.0,
-                radius: 12.0,
-                ..crate::ui::shape::Shape::fill(tokens::dark(tokens::GROUND, 0.62))
-                    .with_ring(1.0, tokens::white(0.06))
-            },
-            UiTargetCamera(camera),
-            DespawnOnExit(AppScreen::Select),
         )
     };
-    commands.spawn((
-        Node {
-            position_type: PositionType::Absolute,
-            left: Val::Px(64.0),
-            top: Val::Px(TOP),
-            right: Val::Px(super::list::FROM_RIGHT + 60.0),
-            max_width: Val::Px(850.0),
-            align_items: AlignItems::FlexStart,
+    commands.entity(side).with_children(|c| {
+        c.spawn(Node {
+            align_items: AlignItems::Center,
             column_gap: Val::Px(28.0),
+            // The tabs line up with the cards' content.
+            padding: UiRect::left(Val::Px(18.0)),
+            flex_shrink: 0.0,
             ..default()
-        },
-        UiTargetCamera(camera),
-        DespawnOnExit(AppScreen::Select),
-        Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
+        })
+        .with_children(|c| {
             c.spawn(tab(Tab::Details, crate::locale::text("select_tab_details")));
             c.spawn(tab(Tab::Ranking, crate::locale::text("select_tab_ranking")));
             c.spawn(Node {
@@ -172,28 +178,37 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
                 ..default()
             });
             c.spawn((
-                button_with(
-                    ButtonKind::Control,
-                    34.0,
-                    14.0,
-                    (
-                        Node {
-                            column_gap: Val::Px(6.0),
-                            align_items: AlignItems::Baseline,
-                            ..default()
-                        },
-                        children![
-                            text(crate::locale::text("select_scope"), Type::barlow(14.0, 400), tokens::MUTED),
-                            (text(crate::locale::text("select_scope_local"), Type::barlow(14.0, 600), tokens::INK), ScopeLabel),
-                        ],
-                    ),
-                ),
-                Part::ScopeButton,
+                Part::ScopeSwitch,
+                Node {
+                    padding: UiRect::all(Val::Px(3.0)),
+                    column_gap: Val::Px(2.0),
+                    ..default()
+                },
+                crate::ui::shape::Shape {
+                    shear: 0.0,
+                    radius: 9.0,
+                    ..crate::ui::shape::Shape::fill(tokens::black(0.3)).with_ring(1.0, tokens::white(0.06))
+                },
+                children![
+                    choice(Scope::Local, crate::locale::text("select_scope_local")),
+                    choice(Scope::Global, crate::locale::text("select_scope_global")),
+                ],
             ));
-        })),
-    ));
-    commands.spawn(column(Part::RankingPanel));
-    commands.spawn((column(Part::DetailsPanel), Visibility::Hidden, children![details]));
+        });
+        c.spawn(panel(Part::RankingPanel, Display::Flex));
+        c.spawn((
+            panel(Part::DetailsPanel, Display::None),
+            children![(
+                Node {
+                    padding: UiRect::axes(Val::Px(18.0), Val::Px(14.0)),
+                    flex_direction: FlexDirection::Column,
+                    ..default()
+                },
+                super::hero::card(),
+                children![details],
+            )],
+        ));
+    });
 }
 
 /// A tab's label and the accent line under the shown one.
@@ -201,9 +216,9 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, details: impl Bundl
 pub(super) struct TabLabel(Tab);
 #[derive(Component, Clone, Copy)]
 pub(super) struct TabLine(Tab);
-/// The scope switch's value.
+/// A scope choice's label.
 #[derive(Component)]
-pub(super) struct ScopeLabel;
+pub(super) struct ScopeLabel(Scope);
 
 /// A click on a tab shows it; on the scope switch flips Local and Global.
 pub(super) fn on_activate(
@@ -220,12 +235,11 @@ pub(super) fn on_activate(
                 *tab = *t;
             }
         }
-        Ok(Part::ScopeButton) => {
-            if let Some(mut s) = scope {
-                *s = match *s {
-                    Scope::Local => Scope::Global,
-                    Scope::Global => Scope::Local,
-                };
+        Ok(Part::ScopeChoice(to)) => {
+            if let Some(mut s) = scope
+                && *s != *to
+            {
+                *s = *to;
             }
         }
         _ => {}
@@ -244,8 +258,8 @@ pub(super) fn follow(
     mode: Option<Res<crate::ui::mode::Mode>>,
     mut labels: Query<(&TabLabel, &mut TextColor, &mut crate::ui::shape::Ink)>,
     mut lines: Query<(&TabLine, &mut BackgroundColor)>,
-    mut scope_label: Query<&mut Text, With<ScopeLabel>>,
-    mut panels: Query<(Entity, &Part, &mut Visibility, &mut Node)>,
+    mut scope_labels: Query<(&ScopeLabel, &mut TextColor, &mut crate::ui::shape::Ink), Without<TabLabel>>,
+    mut panels: Query<(Entity, &Part, &mut Node, Option<&mut crate::ui::shape::Shape>)>,
     mut commands: Commands,
 ) {
     let stats_changed = stats.as_ref().is_some_and(|s| s.is_changed());
@@ -265,14 +279,10 @@ pub(super) fn follow(
     for (TabLine(t), mut bg) in &mut lines {
         bg.0 = if *t == tab { accent } else { Color::NONE };
     }
-    for mut t in &mut scope_label {
-        let want = Type::barlow(14.0, 600).set(match *scope {
-            Scope::Local => crate::locale::text("select_scope_local"),
-            Scope::Global => crate::locale::text("select_scope_global"),
-        });
-        if t.0 != want {
-            t.0 = want;
-        }
+    for (ScopeLabel(s), mut color, mut ink) in &mut scope_labels {
+        let want = if *s == *scope { tokens::INK } else { tokens::MUTED };
+        color.0 = want;
+        ink.0 = want;
     }
     let board = match *scope {
         _ if super::is_classic(mode.as_deref()) => Board::Classic,
@@ -292,88 +302,55 @@ pub(super) fn follow(
                 .unwrap_or(Board::Empty)
         }
     };
-    for (e, part, mut vis, mut node) in &mut panels {
+    for (e, part, mut node, shape) in &mut panels {
         let shown = match part {
             Part::RankingPanel => tab == Tab::Ranking,
             Part::DetailsPanel => tab == Tab::Details,
-            Part::TabButton(Tab::Ranking) | Part::ScopeButton => {
-                let want = if classic { Display::None } else { Display::Flex };
-                if node.display != want {
-                    node.display = want;
+            Part::TabButton(Tab::Ranking) | Part::ScopeSwitch => !classic,
+            Part::ScopeChoice(s) => {
+                // The scope picked sits on a lit pill.
+                if let Some(mut shape) = shape {
+                    let want = if *s == *scope { tokens::white(0.14) } else { Color::NONE };
+                    if shape.fill != want {
+                        shape.fill = want;
+                    }
                 }
                 continue;
             }
             _ => continue,
         };
-        vis.set_if_neq(if shown { Visibility::Inherited } else { Visibility::Hidden });
+        let want = if shown { Display::Flex } else { Display::None };
+        if node.display != want {
+            node.display = want;
+        }
         if *part == Part::RankingPanel {
             crate::ui::live::queue_refresh(&mut commands, e, board.clone(), panel);
         }
     }
 }
 
-/// The Ranking panel: the rows, or why there are none.
+/// The Ranking panel: the rows, or why there are none (on a card, as the rows would be).
 fn panel(c: &mut ChildSpawner, board: &Board) {
+    let note = |c: &mut ChildSpawner, key: &str, style: Type, ink: Color| {
+        c.spawn((
+            Node {
+                padding: UiRect::axes(Val::Px(18.0), Val::Px(16.0)),
+                ..default()
+            },
+            super::hero::card(),
+            children![text(crate::locale::text(key), style, ink)],
+        ));
+    };
     match board {
-        Board::Classic => {
-            c.spawn(text(
-                crate::locale::text("select_classic_unranked"),
-                Type::barlow(15.0, 500),
-                tokens::SOFT,
-            ));
-        }
-        Board::Offline => {
-            c.spawn(text(
-                crate::locale::text("select_global_later"),
-                Type::barlow(15.0, 500),
-                tokens::MUTED,
-            ));
-        }
-        Board::Empty => {
-            c.spawn(text(
-                crate::locale::text("select_no_clears"),
-                Type::barlow(17.0, 600),
-                tokens::SOFT,
-            ));
-        }
+        Board::Classic => note(c, "select_classic_unranked", Type::barlow(15.0, 500), tokens::SOFT),
+        Board::Offline => note(c, "select_global_later", Type::barlow(15.0, 500), tokens::MUTED),
+        Board::Empty => note(c, "select_no_clears", Type::barlow(17.0, 600), tokens::SOFT),
         Board::Rows(rows) => {
-            c.spawn(header());
             for r in rows {
                 c.spawn(row(r));
             }
         }
     }
-}
-
-/// The board's column names, over the rows' cells.
-fn header() -> impl Bundle {
-    let cell = |w: Option<f32>, key: &'static str, end: bool| {
-        (
-            Node {
-                width: w.map_or(Val::Auto, Val::Px),
-                flex_grow: if w.is_none() { 1.0 } else { 0.0 },
-                flex_shrink: 0.0,
-                justify_content: if end { JustifyContent::FlexEnd } else { JustifyContent::FlexStart },
-                ..default()
-            },
-            children![text(crate::locale::text(key), crate::ui::notice::HEADING, tokens::MUTED)],
-        )
-    };
-    (
-        Node {
-            padding: UiRect::horizontal(Val::Px(18.0)),
-            column_gap: Val::Px(10.0),
-            margin: UiRect::bottom(Val::Px(2.0)),
-            ..default()
-        },
-        children![
-            cell(Some(108.0), "select_col_rank", false),
-            cell(None, "select_col_player", false),
-            cell(Some(130.0), "select_col_time", false),
-            cell(Some(90.0), "select_col_deaths", false),
-            cell(Some(70.0), "select_col_date", true),
-        ],
-    )
 }
 
 /// The medal colour of the top three ranks (gold, silver, bronze), others none.
@@ -386,15 +363,22 @@ fn medal(rank: usize) -> Option<Color> {
     }
 }
 
-/// One ranking row: rank, avatar, name (and YOUR PB), time, deaths and date. The top three carry
-/// their medal's colour on the rank and a band on the left edge.
+/// One score row, after osu!'s leaderboard: the rank (medal coloured for the top three), a square
+/// avatar, the name over the date, and on the right the time, big, over the deaths. Your PB's
+/// row is lit and edged in the accent.
 fn row(r: &RankRow) -> impl Bundle + use<> {
     let medal = medal(r.rank);
-    let fill = match medal {
-        Some(m) if r.rank == 1 => tokens::over(m, 0.14, tokens::CARD_SOLID),
-        _ => tokens::over(Color::WHITE, 0.05, tokens::CARD_SOLID),
+    let accent = tokens::ACCENT;
+    let shape = crate::ui::shape::Shape {
+        shear: 0.0,
+        radius: 10.0,
+        ..if r.pb {
+            crate::ui::shape::Shape::fill(tokens::over(accent, 0.16, tokens::CARD_SOLID))
+                .with_ring(1.0, accent.with_alpha(0.55))
+        } else {
+            crate::ui::shape::Shape::fill(tokens::dark(tokens::GROUND, 0.7)).with_ring(1.0, tokens::white(0.06))
+        }
     };
-    let rank_ink = medal.unwrap_or(tokens::SOFT);
     let initial = r
         .name
         .chars()
@@ -402,87 +386,105 @@ fn row(r: &RankRow) -> impl Bundle + use<> {
         .map_or_else(|| "?".to_owned(), |c| c.to_uppercase().collect());
     let r = r.clone();
     (
-        crate::ui::widgets::sheared(
-            ROW_H,
-            18.0,
-            match medal {
-                Some(m) => crate::ui::shape::Shape::fill(fill).with_band(crate::ui::shape::Band {
-                    side: crate::ui::shape::Side::Left,
-                    width: 4.0,
-                    color: m,
-                    fade_to: 0.0,
-                }),
-                None => crate::ui::shape::Shape::fill(fill),
-            }
-            .with_ring(1.0, tokens::white(0.06)),
-        ),
+        Node {
+            height: Val::Px(ROW_H),
+            flex_shrink: 0.0,
+            padding: UiRect::horizontal(Val::Px(14.0)),
+            column_gap: Val::Px(12.0),
+            align_items: AlignItems::Center,
+            ..default()
+        },
+        shape,
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
-            let cell = |w: f32| Node {
-                width: Val::Px(w),
-                flex_shrink: 0.0,
-                ..default()
-            };
-            c.spawn((cell(56.0), children![text(&format!("#{}", r.rank), Type::condensed(22.0, 700).italic(), rank_ink)]));
             c.spawn((
                 Node {
-                    width: Val::Px(30.0),
-                    height: Val::Px(30.0),
-                    border_radius: BorderRadius::all(Val::Px(6.0)),
+                    width: Val::Px(44.0),
+                    flex_shrink: 0.0,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                children![text(
+                    &format!("#{}", r.rank),
+                    Type::condensed(24.0, 700).italic(),
+                    medal.unwrap_or(tokens::SOFT)
+                )],
+            ));
+            c.spawn((
+                Node {
+                    width: Val::Px(38.0),
+                    height: Val::Px(38.0),
+                    flex_shrink: 0.0,
                     align_items: AlignItems::Center,
                     justify_content: JustifyContent::Center,
-                    flex_shrink: 0.0,
                     ..default()
                 },
-                BackgroundColor(tokens::ACCENT),
-                children![text(&initial, Type::barlow(14.0, 700), tokens::INK)],
+                crate::ui::shape::Shape {
+                    shear: 0.0,
+                    radius: 8.0,
+                    ..crate::ui::shape::Shape::fill(tokens::AVATAR_FROM)
+                },
+                children![text(&initial, Type::barlow(16.0, 700), tokens::INK)],
             ));
-            c.spawn((
-                Node {
-                    flex_grow: 1.0,
-                    min_width: Val::Px(0.0),
-                    column_gap: Val::Px(10.0),
-                    align_items: AlignItems::Baseline,
-                    margin: UiRect::left(Val::Px(12.0)),
+            // The name (and YOUR PB) over the date. The name's box takes the spare width, so its
+            // width never depends on the text it shows (a box sized to its own cut text
+            // flickered between whole and cut).
+            c.spawn(Node {
+                flex_grow: 1.0,
+                min_width: Val::Px(0.0),
+                flex_direction: FlexDirection::Column,
+                row_gap: Val::Px(2.0),
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn(ellipsis_text(&r.name, Type::barlow(17.0, 700), tokens::INK))
+                    .insert(Node {
+                        min_width: Val::Px(0.0),
+                        overflow: Overflow::clip_x(),
+                        ..default()
+                    });
+                // The date, and YOUR PB beside it on your best run.
+                c.spawn(Node {
+                    column_gap: Val::Px(8.0),
+                    align_items: AlignItems::Center,
                     ..default()
-                },
-                Children::spawn(SpawnWith({
-                    let name = r.name.clone();
-                    let pb = r.pb;
-                    move |c: &mut ChildSpawner| {
-                        // The name's box takes the cell's spare width, so its width never depends
-                        // on the text it shows: a box sized to its own shortened text shrank and
-                        // grew every frame, and the name flickered between whole and cut.
-                        c.spawn(ellipsis_text(&name, Type::barlow(17.0, 600), tokens::ROW_NAME))
-                            .insert(Node {
-                                flex_grow: 1.0,
-                                min_width: Val::Px(0.0),
-                                overflow: Overflow::clip_x(),
+                })
+                .with_children(|c| {
+                    c.spawn(text(&r.date, Type::barlow(13.0, 500), tokens::MUTED));
+                    if r.pb {
+                        c.spawn((
+                            Node {
+                                flex_shrink: 0.0,
+                                padding: UiRect::axes(Val::Px(6.0), Val::Px(1.0)),
                                 ..default()
-                            });
-                        if pb {
-                            c.spawn((
-                                text(crate::locale::text("select_your_pb_tag"), Type::LABEL, tokens::MUTED),
+                            },
+                            crate::ui::shape::Shape {
+                                shear: 0.0,
+                                radius: 4.0,
+                                ..crate::ui::shape::Shape::fill(accent)
+                            },
+                            children![(
+                                text(crate::locale::text("select_your_pb_tag"), Type::PILL_CAPS, tokens::INK),
                                 TextLayout::no_wrap(),
-                                Node {
-                                    flex_shrink: 0.0,
-                                    ..default()
-                                },
-                            ));
-                        }
+                            )],
+                        ));
                     }
-                })),
-            ));
-            c.spawn((cell(130.0), children![text(&r.time, Type::barlow(18.0, 700), tokens::INK)]));
-            c.spawn((cell(90.0), children![text(&r.deaths, Type::barlow(15.0, 500), tokens::SOFT)]));
-            c.spawn((
-                Node {
-                    width: Val::Px(70.0),
-                    justify_content: JustifyContent::FlexEnd,
-                    flex_shrink: 0.0,
-                    ..default()
-                },
-                children![text(&r.date, Type::barlow(14.0, 500), tokens::MUTED)],
-            ));
+                });
+            });
+            c.spawn(Node {
+                flex_shrink: 0.0,
+                flex_direction: FlexDirection::Column,
+                align_items: AlignItems::FlexEnd,
+                row_gap: Val::Px(1.0),
+                ..default()
+            })
+            .with_children(|c| {
+                c.spawn(text(&r.time, Type::condensed(24.0, 700), tokens::INK));
+                c.spawn(text(
+                    &crate::locale::format("select_row_deaths", &[("n", &r.deaths)]),
+                    Type::barlow(13.0, 500),
+                    tokens::SOFT,
+                ));
+            });
         })),
     )
 }

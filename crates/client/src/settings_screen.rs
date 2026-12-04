@@ -84,7 +84,7 @@ pub enum Id {
     Display,
     WindowSize,
     FrameLimit,
-    BackdropBlur,
+    BackgroundDim,
     UiScale,
     Master,
     Music,
@@ -137,7 +137,7 @@ pub struct Row {
 }
 
 impl Id {
-    /// The rows, in order. The UI scale and the backdrop blur are in the HUD editor, where
+    /// The rows, in order. The UI scale and the background dim are in the HUD editor, where
     /// their effect shows around a run (`hud_editor.rs`).
     pub const ALL: [Id; 14] = [
         Id::Language,
@@ -159,7 +159,7 @@ impl Id {
     fn section(self) -> Section {
         match self {
             Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates => Section::General,
-            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackdropBlur | Id::UiScale => Section::Graphics,
+            Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackgroundDim | Id::UiScale => Section::Graphics,
             Id::Master | Id::Music | Id::Sounds | Id::AudioOffset => Section::Audio,
             Id::HudElements | Id::Shake | Id::Flashes => Section::Gameplay,
         }
@@ -175,7 +175,7 @@ impl Id {
             Id::Display => ("set_display", "set_display_desc"),
             Id::WindowSize => ("set_window_size", "set_window_size_desc"),
             Id::FrameLimit => ("set_frame_limit", "set_frame_limit_desc"),
-            Id::BackdropBlur => ("set_backdrop_blur", "set_backdrop_blur_desc"),
+            Id::BackgroundDim => ("set_background_dim", "set_background_dim_desc"),
             Id::UiScale => ("set_ui_scale", "set_ui_scale_desc"),
             Id::Master => ("set_master", "set_volume_desc"),
             Id::Music => ("set_music", "set_volume_desc"),
@@ -235,8 +235,8 @@ impl Id {
                 }
             }
             Id::FrameLimit => Kind::Stepper(frame_label(s.frame_limit)),
-            Id::BackdropBlur => {
-                let (f, t) = pct(s.backdrop_blur, settings::MAX_BACKDROP_BLUR);
+            Id::BackgroundDim => {
+                let (f, t) = pct(s.background_dim, settings::MAX_BACKGROUND_DIM);
                 Kind::Slider(f, t)
             }
             Id::UiScale => {
@@ -395,8 +395,8 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
             let by = if step == 0 { 1 } else { step.signum() };
             s.frame_limit = all[(at + by).clamp(0, all.len() as i32 - 1) as usize];
         }
-        Id::BackdropBlur => {
-            s.backdrop_blur = nudge(s.backdrop_blur, step * 10, settings::MAX_BACKDROP_BLUR);
+        Id::BackgroundDim => {
+            s.background_dim = nudge(s.background_dim, step * 5, settings::MAX_BACKGROUND_DIM);
         }
         Id::UiScale => {
             let r = crate::hud::layout::UI_SCALE_RANGE;
@@ -538,7 +538,7 @@ impl crate::registration::ClientModule for Registration {
             .add_observer(on_gear)
             .add_systems(
                 Update,
-                (keys, hover_focus, wheel, slide, act, draw, settings_looks, ease_scroll, save_later)
+                (keys, hover_focus, wheel, slide, act, draw, settings_looks, size_preview, ease_scroll, save_later)
                     .chain()
                     .run_if(|o: Res<Overlay>| o.open || o.is_changed())
                     .run_if(calibrate::closed)
@@ -938,7 +938,7 @@ pub fn change_fraction(mut s: settings::Settings, id: Id, f: f32) -> settings::S
     let f = f.clamp(0.0, 1.0);
     let n = |max: u32| (f * max as f32).round() as u32;
     match id {
-        Id::BackdropBlur => s.backdrop_blur = n(settings::MAX_BACKDROP_BLUR),
+        Id::BackgroundDim => s.background_dim = n(settings::MAX_BACKGROUND_DIM),
         Id::UiScale => {
             let r = crate::hud::layout::UI_SCALE_RANGE;
             let (lo, hi) = (*r.start(), *r.end());
@@ -986,9 +986,13 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
                 hud.0.ui_scale = s.ui_scale as f32 / 100.0;
             }
         }
-        Id::BackdropBlur => {
-            if let Some(mut b) = world.get_resource_mut::<crate::ui::backdrop::Backdrop>() {
-                b.blur = s.backdrop_blur as f32 / 100.0;
+        // Shown live in the HUD editor (its backdrop wears the run's dim); a run takes it when
+        // it starts.
+        Id::BackgroundDim => {
+            if hud_editor::is_open(world)
+                && let Some(mut b) = world.get_resource_mut::<crate::ui::backdrop::Backdrop>()
+            {
+                b.dim = s.background_dim as f32 / 100.0;
             }
         }
         Id::Master | Id::Music | Id::Sounds => crate::audio::apply_levels(world),
@@ -1549,18 +1553,46 @@ fn size_step(options: &[String], at: usize, by: i32) -> usize {
 #[derive(Component)]
 struct MenuTab;
 
-/// The monitor drawn to its shape, 150 px wide, with the window `now` inside it to scale and its
-/// size and shape under the stand.
+/// The window drawn on the monitor: the screen's size in UI px per monitor px, and the size it
+/// shows when no size is under the pointer.
+#[derive(Component, Clone, Copy)]
+struct MonitorWindow {
+    scale: Vec2,
+    now: Option<(u32, u32)>,
+}
+
+/// The line under the monitor: the size shown and its shape.
+#[derive(Component)]
+struct MonitorCaption;
+
+/// A size chip: the size it picks (the monitor previews it while the pointer is on it).
+#[derive(Component, Clone, Copy)]
+struct SizeChip(u32, u32);
+
+/// `1920 × 1080 · 16:9`.
+fn size_caption(w: u32, h: u32) -> String {
+    match crate::screen::aspect_name(w, h) {
+        Some(name) => format!("{} · {name}", size_label(w, h)),
+        None => size_label(w, h),
+    }
+}
+
+/// The monitor drawn to its shape (a bezel round its screen, a stand under it) with the window
+/// `now` on its screen to exact scale: the monitor's own size fills the screen, so a size that
+/// matches the desktop looks it. Its size and shape are written under the stand.
 fn monitor(now: Option<(u32, u32)>, accent: Color) -> impl Bundle {
     let (mw, mh) = crate::screen::monitor_size().unwrap_or((1920, 1080));
     let (mw, mh) = (mw.max(1) as f32, mh.max(1) as f32);
-    const W: f32 = 150.0;
-    let h = (W * mh / mw).clamp(42.0, 112.0);
-    let (ww, wh) = now.map_or((W, h), |(w, hh)| ((w as f32 / mw * W).min(W - 6.0), (hh as f32 / mh * h).min(h - 6.0)));
-    let caption = now.map(|(w, h)| match crate::screen::aspect_name(w, h) {
-        Some(name) => format!("{} · {name}", size_label(w, h)),
-        None => size_label(w, h),
-    });
+    // The widest it may be, and the tallest: a 32:9 monitor is wide and flat, a 4:3 one narrower.
+    let (max_w, max_h) = (190.0_f32, 110.0_f32);
+    let w = max_w.min(max_h * mw / mh);
+    let h = w * mh / mw;
+    const BEZEL: f32 = 4.0;
+    let screen = Vec2::new(w - 2.0 * BEZEL, h - 2.0 * BEZEL);
+    let scale = Vec2::new(screen.x / mw, screen.y / mh);
+    let size = |(ww, hh): (u32, u32)| Vec2::new(ww as f32 * scale.x, hh as f32 * scale.y).min(screen).max(Vec2::splat(3.0));
+    let window = now.map_or(screen, size);
+    let caption = now.map(|(w, h)| size_caption(w, h));
     let upright = |fill: Color, radius: f32| Shape {
         shear: 0.0,
         radius,
@@ -1577,20 +1609,30 @@ fn monitor(now: Option<(u32, u32)>, accent: Color) -> impl Bundle {
         Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
             c.spawn((
                 Node {
-                    width: Val::Px(W),
+                    width: Val::Px(w),
                     height: Val::Px(h),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
+                    padding: UiRect::all(Val::Px(BEZEL)),
                     ..default()
                 },
-                upright(tokens::black(0.32), 6.0).with_ring(2.0, tokens::white(0.24)),
+                upright(tokens::white(0.2), 6.0),
                 children![(
                     Node {
-                        width: Val::Px(ww.max(4.0)),
-                        height: Val::Px(wh.max(4.0)),
+                        width: Val::Px(screen.x),
+                        height: Val::Px(screen.y),
+                        align_items: AlignItems::Center,
+                        justify_content: JustifyContent::Center,
                         ..default()
                     },
-                    upright(tokens::over(accent, 0.4, PANEL_FILL), 3.0).with_ring(1.5, accent),
+                    upright(tokens::black(0.55), 3.0),
+                    children![(
+                        MonitorWindow { scale, now },
+                        Node {
+                            width: Val::Px(window.x),
+                            height: Val::Px(window.y),
+                            ..default()
+                        },
+                        upright(tokens::over(accent, 0.4, PANEL_FILL), 2.0).with_ring(1.5, accent),
+                    )],
                 )],
             ));
             c.spawn((
@@ -1611,10 +1653,41 @@ fn monitor(now: Option<(u32, u32)>, accent: Color) -> impl Bundle {
                 upright(tokens::white(0.2), 2.0),
             ));
             if let Some(caption) = caption {
-                c.spawn(text(&caption, Type::barlow(13.0, 600), tokens::SOFT));
+                c.spawn((text(&caption, Type::barlow(13.0, 600), tokens::SOFT), MonitorCaption));
             }
         })),
     )
+}
+
+/// The monitor shows the size under the pointer (its outline white), else the window's own.
+fn size_preview(
+    chips: Query<(&SizeChip, &Hovered)>,
+    mut windows: Query<(&MonitorWindow, &mut Node, &mut Shape)>,
+    mut captions: Query<&mut Text, With<MonitorCaption>>,
+    mode: Option<Res<crate::ui::mode::Mode>>,
+) {
+    let hovered = chips.iter().find(|(_, h)| h.get()).map(|(c, _)| (c.0, c.1));
+    let accent = crate::ui::mode::accent(mode.as_deref());
+    for (win, mut node, mut shape) in &mut windows {
+        let Some((w, h)) = hovered.or(win.now) else {
+            continue;
+        };
+        let (ww, wh) = (Val::Px((w as f32 * win.scale.x).max(3.0)), Val::Px((h as f32 * win.scale.y).max(3.0)));
+        if node.width != ww || node.height != wh {
+            node.width = ww;
+            node.height = wh;
+        }
+        let ring = Some((1.5, if hovered.is_some() { Color::WHITE } else { accent }));
+        if shape.ring != ring {
+            shape.ring = ring;
+        }
+        let want = size_caption(w, h);
+        for mut t in &mut captions {
+            if t.0 != want {
+                t.0 = want.clone();
+            }
+        }
+    }
 }
 
 /// `"W × H"` as numbers.
@@ -2031,7 +2104,10 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                         } else {
                             tokens::white(0.07)
                         };
-                        c.spawn(option_button(Hit::MenuPick(i, *j), label, fill, lit));
+                        let mut chip = c.spawn(option_button(Hit::MenuPick(i, *j), label, fill, lit));
+                        if let Some((w, h)) = size_of(label) {
+                            chip.insert(SizeChip(w, h));
+                        }
                     }
                 });
             });
@@ -2478,8 +2554,8 @@ mod tests {
         assert_eq!(s.master_volume, 50);
         let s = change_fraction(s, Id::Music, 1.0);
         assert_eq!(s.music_volume, 100);
-        let s = change_fraction(s, Id::BackdropBlur, 0.25);
-        assert_eq!(s.backdrop_blur, 25);
+        let s = change_fraction(s, Id::BackgroundDim, 0.5);
+        assert_eq!(s.background_dim, 45);
         let r = crate::hud::layout::UI_SCALE_RANGE;
         let s = change_fraction(s, Id::UiScale, 0.0);
         assert_eq!(s.ui_scale, *r.start());
@@ -2637,7 +2713,7 @@ mod tests {
             (Id::Display, 0, Some(1)),
             (Id::WindowSize, 0, Some(2)),
             (Id::FrameLimit, 1, None),
-            (Id::BackdropBlur, -1, None),
+            (Id::BackgroundDim, -1, None),
             (Id::UiScale, -1, None),
             (Id::Master, -1, None),
             (Id::Music, -1, None),

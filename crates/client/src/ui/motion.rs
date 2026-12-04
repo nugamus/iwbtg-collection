@@ -26,7 +26,31 @@ pub(super) fn plugin(app: &mut App) {
             run::<Opacity>,
         )
             .in_set(Motion),
+    )
+    // A tween added after the tweens ran this frame (a part built in Update) still draws its first
+    // frame at its start, not at the bundle's resting values: a new part never flashes in place
+    // before it slides, grows or fades in.
+    .add_systems(
+        PostUpdate,
+        (
+            first::<OffsetX>,
+            first::<OffsetY>,
+            first::<Scale>,
+            first::<Width>,
+            first::<Height>,
+            first::<TopPercent>,
+            first::<Opacity>,
+        )
+            .before(bevy::ui::UiSystems::Prepare),
     );
+}
+
+#[allow(clippy::type_complexity, reason = "the tween and its target")]
+fn first<P: Prop>(reduced: Res<ReducedMotion>, mut tweens: Query<(&Tween<P>, &mut P::Target), Added<Tween<P>>>) {
+    for (tween, mut target) in &mut tweens {
+        let value = if reduced.0 { tween.to } else { tween.value() };
+        P::set(&mut target, value);
+    }
 }
 
 /// The tweens' systems: a system that adds to what a tween wrote runs after them.
