@@ -268,6 +268,7 @@ These stay in the kind until the shared script library (#797) can carry the diff
 | `bow.destroy_in_select` | bool | true | - | - | keep |
 | `bow.follow` | `step`, `begin_step`, `end_step` | `step` | - | eat-the-lemon, keep-celebrating-for-xia, wanna | keep |
 | `bow.medium_only` | bool | true | - | - | keep |
+| `bow.no_kid` | `zero`, `keep` | `zero` | - | keep-celebrating-for-xia, machinary | keep |
 | `game_over.delay` | real | 0 | animus, be-fed-up-with-path-w, clear-the-easy-miku-2, deride-kotaro-from-aslant, eat-the-lemon, eat-the-new-year, kaenbyou, little-runner, machinary, wanna | deride-kotaro-from-aslant | keep |
 | `game_over.offset_x` | real | 400, 304 | animus, be-fed-up-with-path-w, clear-the-easy-miku-2, deride-kotaro-from-aslant, eat-the-lemon, eat-the-new-year, get-the-rainbow-feather, go-the-jun-g-world, kaenbyou, little-runner, little-trap, machinary, poronkusema, wanna | deride-kotaro-from-aslant, poronkusema, rely-the-needle-4-2 | keep |
 | `game_over.offset_y` | real | 400, 304 | animus, be-fed-up-with-path-w, clear-the-easy-miku-2, deride-kotaro-from-aslant, eat-the-lemon, eat-the-new-year, get-the-rainbow-feather, go-the-jun-g-world, kaenbyou, little-runner, little-trap, machinary, poronkusema, wanna | deride-kotaro-from-aslant, poronkusema, rely-the-needle-4-2 | keep |

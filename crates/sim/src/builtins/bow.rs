@@ -7,10 +7,11 @@
 //! alpha through `kid::api::bow_snapshot`; the 1-tick lag the traces show (Inferred) comes from
 //! the dispatch order (the bow's rank against the kid's), not from a stored copy. `follow`:
 //! `step` (rely, kaenbyou, LR), `begin_step` (wanna, A3), `end_step` (eat-the-lemon, xia, which
-//! also snaps in Step). With no kid it keeps its last place. OPEN: the destroy check runs in all
-//! three phases here (A3 does; the others only name Step), which differs only if the difficulty
-//! changes mid-tick; the flipped kid's `y + 1` and scale handling (xia) and the lemon sprite
-//! swap are not done.
+//! also snaps in Step). With no kid it goes to (0, 0) at zero scales and alpha, as the originals
+//! read the player's fields as 0, unless `no_kid = "keep"` (xia, machinary), which keeps its last
+//! copy. OPEN: the destroy check runs in all three phases here (A3 does; the others only name
+//! Step), which differs only if the difficulty changes mid-tick; the flipped kid's `y + 1` and
+//! scale handling (xia) and the lemon sprite swap are not done.
 
 use serde::{Deserialize, Serialize};
 
@@ -22,11 +23,13 @@ use crate::kid::api::bow_snapshot;
 use crate::world::{Ctx, Flow, InstId};
 
 const FOLLOW: &[&str] = &["step", "begin_step", "end_step"];
+const NO_KID: &[&str] = &["zero", "keep"];
 
 const SPECS: &[ParamSpec] = &[
     enumerated("follow", FOLLOW),
     flag("medium_only"),
     flag("destroy_in_select"),
+    enumerated("no_kid", NO_KID),
 ];
 
 /// The phase in which the bow copies the kid.
@@ -49,6 +52,8 @@ pub struct BowState {
     pub medium_only: bool,
     /// Destroyed in a Select-role room.
     pub destroy_in_select: bool,
+    /// With no kid, keep the last copy instead of going to (0, 0) at zero scales.
+    pub keep_without_kid: bool,
 }
 
 /// The params this built-in accepts (`builtins::param_specs` routes here).
@@ -77,6 +82,7 @@ pub fn init_state(params: &Params) -> Result<BuiltinState, ParamError> {
         follow,
         medium_only: param_bool(params, "medium_only")?.unwrap_or(true),
         destroy_in_select: param_bool(params, "destroy_in_select")?.unwrap_or(true),
+        keep_without_kid: param_enum(params, "no_kid", NO_KID)? == Some("keep"),
     }))
 }
 
@@ -103,9 +109,10 @@ pub fn on_event(ctx: &mut Ctx, me: InstId, ev: &EventKind) -> Result<Flow, SimEr
         return Ok(Flow::Continue);
     }
     let rules = ctx.rules;
-    let Some(kid) = ctx.w.kid(&rules.tick) else {
+    let kid = ctx.w.kid(&rules.tick);
+    if kid.is_none() && s.keep_without_kid {
         return Ok(Flow::Continue);
-    };
+    }
     let snap = bow_snapshot(ctx.w, kid);
     if let Some(inst) = ctx.w.get_mut(me) {
         inst.m.set_x(snap.x)?;
