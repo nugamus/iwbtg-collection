@@ -202,6 +202,14 @@ fn get sprite_index(_: Instance) -> ?;
 
 fn get tempHspeed(_: Instance) -> float;
 
+fn get timeline_loop(_: Instance) -> bool;
+
+fn get timeline_position(_: Instance) -> float;
+
+fn get timeline_running(_: Instance) -> bool;
+
+fn get timeline_speed(_: Instance) -> float;
+
 fn get tjump(_: Instance) -> bool;
 
 fn get visible(_: Instance) -> bool;
@@ -451,6 +459,14 @@ fn set speed(_: Instance, _: ?) -> ();
 fn set sprite_index(_: Instance, _: ?) -> ();
 
 fn set tempHspeed(_: Instance, _: ?) -> ();
+
+fn set timeline_loop(_: Instance, _: bool) -> ();
+
+fn set timeline_position(_: Instance, _: ?) -> ();
+
+fn set timeline_running(_: Instance, _: bool) -> ();
+
+fn set timeline_speed(_: Instance, _: ?) -> ();
 
 fn set tjump(_: Instance, _: bool) -> ();
 
