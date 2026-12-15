@@ -25,8 +25,8 @@ use iwbtg_sim::stripped::PlayMode;
 
 use crate::package::{self, OpenError, Package, SpriteImage};
 
-pub mod classic;
 pub mod browse;
+pub mod classic;
 pub mod menu;
 pub mod select;
 

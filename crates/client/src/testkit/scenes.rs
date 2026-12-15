@@ -192,6 +192,7 @@ pub(crate) fn build_browse_catalog() -> Scene {
             library: Some(library()),
             trace_mode: false,
             start: AppScreen::Browse,
+            exit_after_run: false,
         },
         crate::catalog::CatalogPlugin {
             url: None,

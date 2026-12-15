@@ -214,8 +214,8 @@ fn enter(
                         left.spawn(hints(&[
                             ("Type", crate::locale::text("browse_hint_search")),
                             ("↑↓←→", crate::locale::text("browse_hint_pick")),
-                            ("Enter", crate::locale::text("browse_hint_get")),
-                            ("Esc", crate::locale::text("browse_hint_back")),
+                            (crate::ui::hints::ENTER, crate::locale::text("browse_hint_get")),
+                            (crate::ui::hints::ESC, crate::locale::text("browse_hint_back")),
                         ]));
                     });
                 // The focused game.
@@ -712,10 +712,18 @@ fn detail_action(c: &mut ChildSpawner, data: &DetailData) {
                     ButtonKind::Primary,
                     64.0,
                     28.0,
-                    children![
-                        text(&data.status_name, Type::barlow(22.0, 700), tokens::INK),
-                        text(&size_line(data.size), Type::barlow(15.0, 600), tokens::MUTED),
-                    ],
+                    // A content node of its own: bare `children!` would hang outside the layout.
+                    (
+                        Node {
+                            align_items: AlignItems::Center,
+                            column_gap: Val::Px(14.0),
+                            ..default()
+                        },
+                        children![
+                            text(&data.status_name, Type::barlow(22.0, 700), tokens::INK),
+                            text(&size_line(data.size), Type::barlow(15.0, 600), tokens::MUTED),
+                        ],
+                    ),
                 ),
                 DetailAction,
             ));
