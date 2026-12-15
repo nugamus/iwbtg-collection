@@ -1591,6 +1591,43 @@ mod tests {
         );
     }
 
+    /// The arrows move the focus over the open sheet's cards, by column and row; Left and Right
+    /// on Slow motion step its speed (#2090).
+    #[test]
+    fn the_arrows_walk_the_mod_cards() {
+        use iwbtg_sim::mods::Mod;
+        use mod_sheet::{Card, SheetButton};
+        let mut app = screen();
+        activate::<SheetButton>(&mut app, |b| *b == SheetButton::Mods);
+        app.update();
+        let focused = |app: &mut App| {
+            let e = app.world().resource::<bevy::input_focus::InputFocus>().get()?;
+            app.world().get::<Card>(e).map(|c| c.0)
+        };
+        tap(&mut app, KeyCode::ArrowDown);
+        let first = focused(&mut app).expect("a card has the focus");
+        tap(&mut app, KeyCode::ArrowRight);
+        let next = focused(&mut app).unwrap();
+        assert_ne!(first, next, "Right goes to the next column");
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(focused(&mut app), Some(first));
+        // Walk to Slow motion: the Practice column.
+        for _ in 0..2 {
+            tap(&mut app, KeyCode::ArrowRight);
+        }
+        for _ in 0..6 {
+            if focused(&mut app) == Some(Mod::SlowMotion) {
+                break;
+            }
+            tap(&mut app, KeyCode::ArrowDown);
+        }
+        assert_eq!(focused(&mut app), Some(Mod::SlowMotion));
+        let before = app.world().resource::<crate::practice::SlowSpeed>().0;
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert!(app.world().resource::<crate::practice::SlowSpeed>().0 < before);
+        assert_eq!(focused(&mut app), Some(Mod::SlowMotion), "the focus stays");
+    }
+
     /// Delete on a game in the player's folder removes nothing and says why, in the player's
     /// language; game select stays open (#2094).
     #[test]

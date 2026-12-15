@@ -771,10 +771,96 @@ pub(super) fn on_activate(
     }
 }
 
-/// Escape on the open sheet closes it and keeps the picks; a mod's key flips it (#2090).
-pub(super) fn keys(keys: Res<ButtonInput<KeyCode>>, mut sheet: ResMut<Sheet>, mut mods: ResMut<RunMods>) {
+/// A card's place in the grid: its kind's column and its row in that column.
+fn grid_place(m: Mod) -> Option<(usize, usize)> {
+    let kinds = [ModKind::Challenge, ModKind::Visual, ModKind::Practice];
+    kinds.iter().enumerate().find_map(|(col, kind)| {
+        MODS.iter()
+            .filter(|d| d.kind == *kind && BUILT.contains(&d.id))
+            .position(|d| d.id == m)
+            .map(|row| (col, row))
+    })
+}
+
+/// Where an arrow goes from `at` in a grid whose columns hold `lens` cards: Up and Down in the
+/// column, Left and Right to the next column with cards, at the nearest row.
+fn grid_step(at: (usize, usize), lens: [usize; 3], dx: i32, dy: i32) -> (usize, usize) {
+    let (mut col, row) = at;
+    if dx != 0 {
+        let mut c = col as i32;
+        loop {
+            c += dx;
+            if !(0..3).contains(&c) {
+                break;
+            }
+            if lens[c as usize] > 0 {
+                col = c as usize;
+                break;
+            }
+        }
+        return (col, row.min(lens[col].saturating_sub(1)));
+    }
+    let last = lens[col].saturating_sub(1) as i32;
+    (col, (row as i32 + dy).clamp(0, last) as usize)
+}
+
+/// Escape on the open sheet closes it and keeps the picks; a mod's key flips it; the arrows move
+/// the focus over the cards (Enter or Space flips the focused one, through its `Button`), and
+/// Left and Right on the slow motion card step its speed (#2090).
+#[allow(clippy::too_many_arguments, reason = "the sheet's keys")]
+pub(super) fn keys(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut sheet: ResMut<Sheet>,
+    mut mods: ResMut<RunMods>,
+    cards: Query<(Entity, &Card)>,
+    focus: Option<ResMut<InputFocus>>,
+    visible: Option<ResMut<bevy::input_focus::InputFocusVisible>>,
+    mut speed: Option<ResMut<SlowSpeed>>,
+) {
     if !sheet.open {
         return;
+    }
+    let (dx, dy) = (
+        i32::from(keys.just_pressed(KeyCode::ArrowRight)) - i32::from(keys.just_pressed(KeyCode::ArrowLeft)),
+        i32::from(keys.just_pressed(KeyCode::ArrowDown)) - i32::from(keys.just_pressed(KeyCode::ArrowUp)),
+    );
+    if (dx, dy) != (0, 0)
+        && let Some(mut focus) = focus
+    {
+        let on = focus.get().and_then(|e| cards.get(e).ok()).map(|(_, c)| c.0);
+        if dx != 0
+            && dy == 0
+            && on == Some(Mod::SlowMotion)
+            && let Some(speed) = speed.as_mut()
+        {
+            let s = (i32::from(speed.0) + dx * i32::from(SLOW_STEP))
+                .clamp(i32::from(SLOW_MIN), i32::from(SLOW_MAX)) as u8;
+            if speed.0 != s {
+                speed.0 = s;
+                crate::settings::update(|settings| settings.slow_speed = s);
+                crate::audio::ui::post(crate::audio::ui::UiSound::Move);
+            }
+        } else {
+            let mut lens = [0; 3];
+            for (_, c) in &cards {
+                if let Some((col, _)) = grid_place(c.0) {
+                    lens[col] += 1;
+                }
+            }
+            let to = match on.and_then(grid_place) {
+                Some(at) => grid_step(at, lens, dx, dy),
+                None => (lens.iter().position(|n| *n > 0).unwrap_or(0), 0),
+            };
+            if let Some((e, _)) = cards.iter().find(|(_, c)| grid_place(c.0) == Some(to))
+                && focus.get() != Some(e)
+            {
+                focus.set(e, FocusCause::Navigated);
+                crate::audio::ui::post(crate::audio::ui::UiSound::Move);
+            }
+            if let Some(mut v) = visible {
+                v.0 = true;
+            }
+        }
     }
     if keys.just_pressed(KeyCode::Escape) {
         crate::audio::ui::post(crate::audio::ui::UiSound::Back);
