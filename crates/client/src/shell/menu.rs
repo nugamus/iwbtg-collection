@@ -1113,12 +1113,14 @@ fn keys(
         let f = step(menu.focus, 1);
         if f != menu.focus {
             menu.focus = f;
+            crate::audio::ui::post(crate::audio::ui::UiSound::Move);
         }
     }
     if keys.just_pressed(KeyCode::ArrowLeft) {
         let f = step(menu.focus, -1);
         if f != menu.focus {
             menu.focus = f;
+            crate::audio::ui::post(crate::audio::ui::UiSound::Move);
         }
     }
     // Enter on a focused widget (a toolbar tab) is the widget's.

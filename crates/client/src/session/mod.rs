@@ -156,9 +156,10 @@ fn open_on_finish(
     }
 }
 
-/// Escape goes back to the shelf; Enter is the primary button.
+/// Escape goes back to game select; Enter is the primary button.
 fn keys(keys: Res<ButtonInput<KeyCode>>, mut session: ResMut<Session>) {
     if keys.just_pressed(KeyCode::Escape) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         session.picked = Some(Action::Back);
     } else if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
         session.picked = Some(Action::Primary);

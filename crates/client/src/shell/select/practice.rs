@@ -178,6 +178,7 @@ pub(super) fn keys(
     mut commands: Commands,
 ) {
     if keys.just_pressed(KeyCode::Escape) && sheet.open {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         sheet.open = false;
         close(&mut commands, &panels);
     }

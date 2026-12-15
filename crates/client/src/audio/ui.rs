@@ -22,7 +22,7 @@ use super::{Levels, Muted};
 /// or lower), not an exact pitch.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum UiSound {
-    /// The pointer enters a button or a list row.
+    /// The pointer moves onto a button or a list row (never a row sliding under a still pointer).
     Hover,
     /// Enter, A or a click picks something.
     Select,
@@ -56,11 +56,17 @@ pub enum UiSound {
     PaceFlash,
     /// A new personal best shows on the results page.
     NewPb,
+    /// A key, controller or wheel moves a focus or selection one step: softer than
+    /// [`UiSound::Hover`], at most [`MOVE_RATE`] a second while a key repeats (#2099).
+    Move,
 }
+
+/// The most [`UiSound::Move`] ticks a second.
+pub const MOVE_RATE: f64 = 30.0;
 
 /// Every sound, for the tone-table test.
 #[cfg(test)]
-pub const ALL: [UiSound; 17] = [
+pub const ALL: [UiSound; 18] = [
     UiSound::Hover,
     UiSound::Select,
     UiSound::Back,
@@ -78,6 +84,7 @@ pub const ALL: [UiSound; 17] = [
     UiSound::HudPass,
     UiSound::PaceFlash,
     UiSound::NewPb,
+    UiSound::Move,
 ];
 
 /// One note: a sine gliding from `from` to `to` hertz over `ms`.
@@ -112,6 +119,7 @@ const DROPDOWN_OPEN: Tone = tone(&[n(900.0, 900.0, 45), n(1300.0, 1300.0, 55)], 
 const DROPDOWN_CLOSE: Tone = tone(&[n(1300.0, 1300.0, 45), n(900.0, 900.0, 55)], 0.2);
 const TOGGLE_ON: Tone = tone(&[n(800.0, 800.0, 45), n(1300.0, 1300.0, 55)], 0.2);
 const TOGGLE_OFF: Tone = tone(&[n(1300.0, 1300.0, 45), n(800.0, 800.0, 55)], 0.2);
+const MOVE: Tone = tone(&[n(1500.0, 1500.0, 14)], 0.09);
 const SLIDER_TICK: Tone = tone(&[n(2000.0, 2000.0, 12)], 0.1);
 const NOTICE: Tone = tone(&[n(1400.0, 1400.0, 80), n(1850.0, 1850.0, 110)], 0.22);
 const NOTICE_ERROR: Tone = tone(&[n(700.0, 700.0, 90), n(520.0, 520.0, 130)], 0.25);
@@ -153,6 +161,7 @@ impl UiSound {
             UiSound::HudPass => HUD_PASS,
             UiSound::PaceFlash => PACE_FLASH,
             UiSound::NewPb => NEW_PB,
+            UiSound::Move => MOVE,
         }
     }
 }
@@ -272,15 +281,27 @@ pub(super) fn plugin(app: &mut App) {
     if !app.is_plugin_added::<bevy::audio::AudioPlugin>() {
         return;
     }
-    app.add_audio_source::<UiTone>()
+    app.add_message::<bevy::window::CursorMoved>()
+        .add_audio_source::<UiTone>()
         .add_systems(Update, (hover_ticks, play))
         .add_observer(select_on_activate);
 }
 
-/// A tick when the pointer enters a button or a list row (the only nodes given `Hovered`). The
-/// change filter means a held hover ticks once, not every frame.
-fn hover_ticks(hovers: Query<&Hovered, Changed<Hovered>>) {
-    if hovers.iter().any(Hovered::get) {
+/// A tick when the pointer moves onto a button or a list row (the only nodes given `Hovered`).
+/// The change filter means a held hover ticks once, not every frame. A row that slides under a
+/// still pointer (game select's list after Down) does not tick: the pointer must have moved this
+/// frame or the one before (#2099).
+fn hover_ticks(
+    hovers: Query<&Hovered, Changed<Hovered>>,
+    mut moved: MessageReader<bevy::window::CursorMoved>,
+    mut recent: Local<u8>,
+) {
+    if moved.read().count() > 0 {
+        *recent = 2;
+    } else {
+        *recent = recent.saturating_sub(1);
+    }
+    if *recent > 0 && hovers.iter().any(Hovered::get) {
         post(UiSound::Hover);
     }
 }
@@ -310,6 +331,23 @@ fn select_on_activate(
     }
 }
 
+/// Keeps at most one [`UiSound::Move`] a frame and [`MOVE_RATE`] a second (`last`: when the last
+/// one played).
+fn limit_moves(posted: &mut Vec<UiSound>, now: f64, last: &mut Option<f64>) {
+    let mut moved = false;
+    posted.retain(|s| {
+        if *s != UiSound::Move {
+            return true;
+        }
+        let keep = !moved && last.is_none_or(|t| now - t >= 1.0 / MOVE_RATE - 1e-6);
+        moved |= keep;
+        keep
+    });
+    if moved {
+        *last = Some(now);
+    }
+}
+
 /// Plays what was posted, at the settings' sound volume, unless muted or still locked.
 fn play(
     mut commands: Commands,
@@ -317,11 +355,14 @@ fn play(
     holds: Query<Entity, With<HoldTone>>,
     mute: Option<Res<Muted>>,
     lock: Option<Res<Lock>>,
+    time: Res<Time<Real>>,
+    mut last_move: Local<Option<f64>>,
 ) {
-    let posted = take();
+    let mut posted = take();
     if posted.is_empty() {
         return;
     }
+    limit_moves(&mut posted, time.elapsed_secs_f64(), &mut last_move);
     let muted = mute.is_some_and(|m| m.0) || crate::settings::isolated();
     let gain = gain(&crate::settings::get(), muted);
     for sound in posted {
@@ -356,6 +397,52 @@ mod tests {
     /// The first and last note of a tone, for the rising/falling pairs.
     fn rise(t: Tone) -> f32 {
         t.notes.last().expect("a note").to - t.notes.first().expect("a note").from
+    }
+
+    /// Move ticks: one a frame, at most `MOVE_RATE` a second, whatever else plays (#2099).
+    #[test]
+    fn move_ticks_are_rate_limited() {
+        let mut last = None;
+        let mut posted = vec![UiSound::Move, UiSound::Move, UiSound::Select];
+        limit_moves(&mut posted, 1.0, &mut last);
+        assert_eq!(posted, [UiSound::Move, UiSound::Select]);
+        let mut posted = vec![UiSound::Move];
+        limit_moves(&mut posted, 1.01, &mut last);
+        assert!(posted.is_empty(), "10 ms later: too soon");
+        let mut posted = vec![UiSound::Move];
+        limit_moves(&mut posted, 1.0 + 1.0 / MOVE_RATE, &mut last);
+        assert_eq!(posted, [UiSound::Move]);
+    }
+
+    /// A row that slides under a still pointer does not tick; moving onto one does (#2099).
+    #[test]
+    fn hover_ticks_only_when_the_pointer_moved() {
+        let mut app = App::new();
+        app.add_message::<bevy::window::CursorMoved>()
+            .add_systems(Update, hover_ticks);
+        clear_queue_for_tests();
+        let row = app.world_mut().spawn(Hovered(false)).id();
+        app.update();
+        for _ in 0..5 {
+            app.world_mut().entity_mut(row).insert(Hovered(false));
+            app.update();
+            app.world_mut().entity_mut(row).insert(Hovered(true));
+            app.update();
+        }
+        assert!(!take_for_tests().contains(&UiSound::Hover), "a still pointer");
+        app.world_mut().entity_mut(row).insert(Hovered(false));
+        app.update();
+        app.world_mut().write_message(bevy::window::CursorMoved {
+            window: Entity::PLACEHOLDER,
+            position: Vec2::ZERO,
+            delta: None,
+        });
+        app.world_mut().entity_mut(row).insert(Hovered(true));
+        app.update();
+        assert!(
+            take_for_tests().contains(&UiSound::Hover),
+            "the pointer moved onto it"
+        );
     }
 
     /// Every interaction maps to a non-empty tone, and the pairs the note names rise or fall.
