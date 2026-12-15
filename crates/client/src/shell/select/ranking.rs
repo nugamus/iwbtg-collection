@@ -188,6 +188,34 @@ pub fn detail_data(
     if !port.is_empty() {
         facts.push((crate::locale::text("select_details_port").to_owned(), port));
     }
+    // The game's extra actions and the keys bound to them now (#2102): rebinding is in settings.
+    if game.details.controls.iter().any(Option::is_some) {
+        let bindings = crate::bindings::Bindings::from_config(&crate::bindings::config_from_settings())
+            .unwrap_or_default();
+        let lines = game
+            .details
+            .controls
+            .iter()
+            .zip(crate::controls::EXTRA_ACTIONS)
+            .filter_map(|(label, action)| {
+                let label = label.as_deref()?;
+                let keys: Vec<String> = bindings
+                    .keys_of(action)
+                    .into_iter()
+                    .map(crate::bindings::key_name)
+                    .collect();
+                Some(if keys.is_empty() {
+                    crate::locale::format("controls_notice_unbound", &[("label", &label)])
+                } else {
+                    crate::locale::format(
+                        "controls_notice_keys",
+                        &[("label", &label), ("keys", &keys.join(" / "))],
+                    )
+                })
+            })
+            .collect();
+        facts.push((crate::locale::text("select_details_controls").to_owned(), lines));
+    }
     DetailData {
         stages,
         map: game.maps.get(map).map_or_else(String::new, |m| m.name.clone()),
@@ -940,6 +968,7 @@ mod tests {
                 version: "1.2".into(),
                 source_version: Some("1.0".into()),
                 source: Some("https://example.invalid".into()),
+                controls: [Some("Shoot twice".into()), None, None, None],
             },
         }
     }
@@ -977,8 +1006,11 @@ mod tests {
             "the best segments add up"
         );
         let headings: Vec<&str> = d.facts.iter().map(|(h, _)| h.as_str()).collect();
-        assert_eq!(headings, ["Made by", "Music", "Art", "Port"]);
+        assert_eq!(headings, ["Made by", "Music", "Art", "Port", "Controls"]);
         assert_eq!(d.facts[2].1, ["Sprites — Artist"]);
+        // The game's extra action with the key bound to it now (#2102).
+        assert_eq!(d.facts[4].1.len(), 1);
+        assert!(d.facts[4].1[0].starts_with("Shoot twice"), "{:?}", d.facts[4].1);
         assert_eq!(
             d.facts[3].1,
             [

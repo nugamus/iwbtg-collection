@@ -859,7 +859,10 @@ mod tests {
                 world
                     .query::<(Entity, &ranking::Part)>()
                     .iter(world)
-                    .filter(|(_, p)| **p == ranking::Part::RankingPanel)
+                    // The Details tab follows the pick's data too (a game's controls, #2102).
+                    .filter(|(_, p)| {
+                        matches!(**p, ranking::Part::RankingPanel | ranking::Part::DetailsContent)
+                    })
                     .map(|(e, _)| e),
             );
             let mut inside = std::collections::BTreeSet::new();
