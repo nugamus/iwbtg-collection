@@ -1,5 +1,7 @@
 //! The pointer's shape (#2085): a hand over what you can click, a text bar over what you can type
-//! into, the arrow elsewhere. This is the only system that writes the window's [`CursorIcon`].
+//! into, a sideways or up-down resize arrow over what you drag ([`Drags`]: a slider's track, a
+//! scrollbar's thumb), the arrow elsewhere. This is the only system that writes the window's
+//! [`CursorIcon`].
 
 use bevy::picking::hover::HoverMap;
 use bevy::picking::pointer::PointerId;
@@ -7,6 +9,13 @@ use bevy::prelude::*;
 use bevy::text::EditableText;
 use bevy::ui_widgets::Button;
 use bevy::window::{CursorIcon, PrimaryWindow, SystemCursorIcon};
+
+/// A control the pointer drags along one axis: the cursor says which way.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Drags {
+    Sideways,
+    UpDown,
+}
 
 pub(super) fn plugin(app: &mut App) {
     app.add_systems(PostUpdate, follow_hover);
@@ -16,26 +25,32 @@ pub(super) fn plugin(app: &mut App) {
 fn shape(
     hovered: impl Iterator<Item = Entity>,
     parents: &Query<&ChildOf>,
-    kinds: &Query<(Has<Button>, Has<EditableText>)>,
+    kinds: &Query<(Has<Button>, Has<EditableText>, Option<&Drags>)>,
 ) -> SystemCursorIcon {
     let mut icon = SystemCursorIcon::Default;
+    let mut drags = None;
     for hit in hovered {
         for e in std::iter::once(hit).chain(parents.iter_ancestors(hit)) {
             match kinds.get(e) {
-                Ok((_, true)) => return SystemCursorIcon::Text,
-                Ok((true, _)) => icon = SystemCursorIcon::Pointer,
+                Ok((_, true, _)) => return SystemCursorIcon::Text,
+                Ok((_, _, Some(d))) => drags = Some(*d),
+                Ok((true, _, _)) => icon = SystemCursorIcon::Pointer,
                 _ => {}
             }
         }
     }
-    icon
+    match drags {
+        Some(Drags::Sideways) => SystemCursorIcon::EwResize,
+        Some(Drags::UpDown) => SystemCursorIcon::NsResize,
+        None => icon,
+    }
 }
 
 fn follow_hover(
     mut commands: Commands,
     hover: Option<Res<HoverMap>>,
     parents: Query<&ChildOf>,
-    kinds: Query<(Has<Button>, Has<EditableText>)>,
+    kinds: Query<(Has<Button>, Has<EditableText>, Option<&Drags>)>,
     windows: Query<(Entity, Option<&CursorIcon>), With<PrimaryWindow>>,
 ) {
     let Ok((window, current)) = windows.single() else {
@@ -101,6 +116,12 @@ mod tests {
         assert_eq!(
             hover(&mut app, None),
             CursorIcon::System(SystemCursorIcon::Default)
+        );
+        // A slider's track is a button you drag: the resize arrow wins over the hand.
+        let track = app.world_mut().spawn((Button, Drags::Sideways)).id();
+        assert_eq!(
+            hover(&mut app, Some(track)),
+            CursorIcon::System(SystemCursorIcon::EwResize)
         );
     }
 }

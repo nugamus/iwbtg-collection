@@ -1089,14 +1089,24 @@ fn max_scroll(node: &ComputedNode) -> f32 {
 fn ease_scroll(
     time: Res<Time<Real>>,
     reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
-    mut lists: Query<(&mut List, &ComputedNode, &mut ScrollPosition)>,
+    mut lists: Query<(
+        &mut List,
+        &ComputedNode,
+        &mut ScrollPosition,
+        Option<&crate::ui::scrollbar::Scrollbar>,
+    )>,
 ) {
     let k = if reduced.is_some_and(|r| r.0) {
         1.0
     } else {
         1.0 - (-time.delta_secs() * 18.0).exp()
     };
-    for (mut list, node, mut pos) in &mut lists {
+    for (mut list, node, mut pos, bar) in &mut lists {
+        // The scrollbar's thumb is being dragged: the list goes where it puts it.
+        if bar.is_some_and(|b| b.dragged) {
+            list.bypass_change_detection().target = pos.y;
+            continue;
+        }
         let max = max_scroll(node);
         if list.target > max {
             list.bypass_change_detection().target = max;
@@ -2596,6 +2606,7 @@ fn control(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color, wide: bool)
                 look(rest),
                 Hit::Slider(i),
                 SliderTrack(row.id),
+                crate::ui::cursor::Drags::Sideways,
                 RelativeCursorPosition::default(),
                 Node {
                     width: Val::Px(170.0),

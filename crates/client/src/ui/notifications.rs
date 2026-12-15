@@ -252,6 +252,9 @@ fn draw(mut commands: Commands, list: Res<Notifications>, roots: Query<(Entity, 
                     overflow: Overflow::scroll_y(),
                     ..default()
                 },
+                ScrollPosition::default(),
+                super::scrollbar::Scrollbar::default(),
+                super::scrollbar::WheelScroll,
                 BackgroundColor(PANEL),
                 BoxShadow::new(
                     tokens::black(0.5),
