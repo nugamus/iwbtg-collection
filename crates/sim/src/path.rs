@@ -162,6 +162,7 @@ fn curve_piece(out: &mut Vec<Point>, depth: u32, a: Point, b: Point, c: Point) {
 }
 
 /// Whether two points are at the same place (exact: a repeated path point).
+#[allow(clippy::float_cmp, reason = "a repeated point is bit-identical")]
 fn same_spot(a: Point, b: Point) -> bool {
     // gm-compare: ok (a repeated point is bit-identical)
     a.0.get() == b.0.get() && a.1.get() == b.1.get()
@@ -319,11 +320,17 @@ pub fn advance(run: &mut PathRun, m: &mut Motion, def: &GameDef) -> Result<bool,
     // and vspeed follow it at the unchanged speed (signed zeros at speed 0; Confirmed (recorder),
     // traces/kaenbyou/num-alarm-half.csv). shortcut: a tick that does not move keeps the old
     // direction (no trace shows one); confirm with a paused path trace.
-    // gm-compare: ok (exact "did not move")
-    if x.get() != ox.get() || y.get() != oy.get() {
+    if moved(ox, oy, x, y) {
         m.set_direction(num::point_direction(ox, oy, x, y))?;
     }
     Ok(fired)
+}
+
+/// Whether the follower left `(ox, oy)` (exact: any change counts).
+#[allow(clippy::float_cmp, reason = "exact \"did not move\"")]
+fn moved(ox: Real, oy: Real, x: Real, y: Real) -> bool {
+    // gm-compare: ok (exact "did not move")
+    x.get() != ox.get() || y.get() != oy.get()
 }
 
 /// Rotates a path offset by GM `path_orientation` (degrees, counter-clockwise with y down).
