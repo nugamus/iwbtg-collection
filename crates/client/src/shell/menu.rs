@@ -251,6 +251,8 @@ impl Plugin for MenuPlugin {
             app.insert_resource(mode);
         }
         app.add_systems(OnEnter(AppScreen::Menu), enter)
+            .init_resource::<MenuArt>()
+            .add_systems(Update, art_arrives.run_if(in_state(AppScreen::Menu)))
             .add_observer(on_activate)
             .add_systems(
                 Update,
@@ -323,7 +325,7 @@ fn enter(
     mode: Option<Res<Mode>>,
     shell: Option<Res<super::Shell>>,
     stats: Option<Res<crate::stats::Stats>>,
-    mut art: Local<Option<Option<Handle<Image>>>>,
+    mut art: ResMut<MenuArt>,
     mut images: ResMut<Assets<Image>>,
 ) {
     let paths = shell
@@ -336,13 +338,27 @@ fn enter(
         games: paths.len(),
         cleared,
     });
-    // Behind the menu, a game from the library: its key art, picked once a session.
-    let art = art
-        .get_or_insert_with(|| {
-            let start = chrono::Local::now().timestamp().unsigned_abs() as usize;
-            pick_art(&paths, start).map(|image| images.add(image))
-        })
-        .clone();
+    // Behind the menu, a game from the library: its key art, picked once a session, read on a
+    // worker so the first entry does not wait on unzipping packages (#2083).
+    if !art.started {
+        art.started = true;
+        let start = chrono::Local::now().timestamp().unsigned_abs() as usize;
+        let (tx, rx) = std::sync::mpsc::channel();
+        let job = paths.clone();
+        let spawned = std::thread::Builder::new()
+            .name("iwbtg-menu-art".to_owned())
+            .spawn(move || {
+                let _ = tx.send(pick_art(&job, start));
+            })
+            .is_ok();
+        if spawned {
+            art.arriving = Some(std::sync::Mutex::new(rx));
+        } else {
+            // No threads (the browser): read it here, as before.
+            art.handle = pick_art(&paths, start).map(|image| images.add(image));
+        }
+    }
+    let art = art.handle.clone();
     commands.spawn((
         Camera2d,
         Camera {
@@ -366,6 +382,34 @@ fn enter(
         menu.focus = index_of(Level::Play, Action::Mode(mode));
     }
     menu.set_changed();
+}
+
+/// The menu's backdrop art: read once a session on a worker; `handle` once it has arrived.
+#[derive(Resource, Default)]
+struct MenuArt {
+    started: bool,
+    arriving: Option<std::sync::Mutex<std::sync::mpsc::Receiver<Option<Image>>>>,
+    handle: Option<Handle<Image>>,
+}
+
+/// The worker's art, when it comes, goes behind the menu (the backdrop cross-fades to it).
+fn art_arrives(mut art: ResMut<MenuArt>, mut images: ResMut<Assets<Image>>, mut backdrop: ResMut<Backdrop>) {
+    let Some(rx) = &art.arriving else {
+        return;
+    };
+    let got = rx.lock().ok().and_then(|rx| match rx.try_recv() {
+        Ok(image) => Some(image),
+        Err(std::sync::mpsc::TryRecvError::Empty) => None,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+    });
+    let Some(image) = got else {
+        return;
+    };
+    art.arriving = None;
+    art.handle = image.map(|image| images.add(image));
+    if art.handle.is_some() {
+        backdrop.art = art.handle.clone();
+    }
 }
 
 /// The key art of a game in `paths`, trying up to [`ART_TRIES`] of them from `start` on (a game
@@ -1383,6 +1427,24 @@ fn bob(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The menu's art is read off the UI thread and goes behind the menu when it comes (#2083).
+    #[test]
+    fn the_menu_art_arrives_from_its_worker() {
+        let mut app = App::new();
+        app.init_resource::<Assets<Image>>()
+            .init_resource::<MenuArt>()
+            .insert_resource(Backdrop::default())
+            .add_systems(Update, art_arrives);
+        let (tx, rx) = std::sync::mpsc::channel();
+        app.world_mut().resource_mut::<MenuArt>().arriving = Some(std::sync::Mutex::new(rx));
+        app.update();
+        assert!(app.world().resource::<Backdrop>().art.is_none(), "not yet");
+        tx.send(Some(Image::default())).unwrap();
+        app.update();
+        assert!(app.world().resource::<Backdrop>().art.is_some());
+        assert!(app.world().resource::<MenuArt>().arriving.is_none(), "read once");
+    }
 
     fn app() -> App {
         let mut app = App::new();
