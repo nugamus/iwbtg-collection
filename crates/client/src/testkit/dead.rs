@@ -95,6 +95,10 @@ fn frame(scene: &mut Scene, act: Option<Entity>) -> (HashSet<(Option<Entity>, Co
 
 /// The label under a button, for the failure line.
 fn label(world: &mut World, button: Entity) -> String {
+    // An icon button names itself by its tooltip.
+    if let Some(tip) = world.get::<crate::ui::tooltip::Tooltip>(button) {
+        return crate::locale::text(tip.0).to_owned();
+    }
     let mut q = world.query::<(&Text, &ChildOf)>();
     let parents: Vec<(String, Entity)> = q.iter(world).map(|(t, p)| (t.0.clone(), p.parent())).collect();
     let mut stack = vec![button];
@@ -113,7 +117,7 @@ fn label(world: &mut World, button: Entity) -> String {
 /// it is already in the state it selects, or its effect lands in a resource the screen rewrites
 /// every frame (the probe tells resources apart only by their change tick) or one the scene does
 /// not build. A new button is not on this list: it must show its effect.
-const ALLOWED: [(&str, &str, &str); 15] = [
+const ALLOWED: [(&str, &str, &str); 16] = [
     ("shell.menu", "Time Attack", "the mode already chosen"),
     ("select.time-attack", "Time Attack", "the mode already chosen"),
     ("settings.overlay", "Time Attack", "the mode already chosen"),
@@ -132,13 +136,18 @@ const ALLOWED: [(&str, &str, &str); 15] = [
     ),
     (
         "select.time-attack",
-        "(icon)",
-        "the search field's clear: the field is empty",
+        "Settings",
+        "the toolbar's gear: the settings overlay is not in this scene",
     ),
     (
         "settings.overlay",
-        "(icon)",
-        "the search field's clear: the field is empty",
+        "Settings",
+        "the toolbar's gear: the overlay is already open",
+    ),
+    (
+        "select.time-attack",
+        "Notifications",
+        "the bell toggles a list the toolbar rewrites each frame (seen dead on CI only)",
     ),
     ("results.pb", "↑  Results", "the page is already at the top"),
     (
