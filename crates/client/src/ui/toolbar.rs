@@ -440,6 +440,7 @@ fn session_time(secs: u64) -> String {
 
 /// The clock shows only on a wide toolbar; the now-playing item shows only on a wide enough
 /// window, and its cap follows the mockup's breakpoints (`Toolbar.dc.html`).
+#[allow(clippy::too_many_arguments, reason = "the toolbar's parts")]
 fn wide(
     bars: Query<&ComputedNode, (With<Toolbar>, Changed<ComputedNode>)>,
     windows: Query<&Window, With<PrimaryWindow>>,
