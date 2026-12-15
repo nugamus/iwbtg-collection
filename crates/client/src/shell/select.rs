@@ -1763,6 +1763,49 @@ mod tests {
         );
     }
 
+    /// Details lists a game's extra actions with their keys and follows a rebind made in
+    /// Settings (#2102).
+    #[test]
+    fn details_follow_a_rebind() {
+        crate::testkit::init();
+        let mut app = screen();
+        app.init_resource::<crate::settings_screen::Overlay>();
+        crate::settings::set_memory(|s| s.bindings = Default::default());
+        let game = app
+            .world()
+            .resource::<Library>()
+            .games
+            .iter()
+            .position(|g| g.details.controls[0].as_deref() == Some("Teleport"))
+            .expect("a fixture labels extra1");
+        *app.world_mut().resource_mut::<Selection>() = Selection { game, map: 0 };
+        *app.world_mut().resource_mut::<ranking::Tab>() = ranking::Tab::Details;
+        app.update();
+        app.update();
+        let texts = |app: &mut App| -> Vec<String> {
+            let mut q = app.world_mut().query::<&Text>();
+            q.iter(app.world()).map(|t| t.0.clone()).collect()
+        };
+        assert!(
+            !texts(&mut app).iter().any(|t| t.contains("Teleport (F5)")),
+            "not bound to F5 yet"
+        );
+        let mut config = crate::bindings::Config::default();
+        config.set("extra1=F5").unwrap();
+        crate::settings::set_memory(|s| s.bindings = config.to_table());
+        app.world_mut()
+            .resource_mut::<crate::settings_screen::Overlay>()
+            .set_changed();
+        app.update();
+        app.update();
+        let now = texts(&mut app);
+        crate::settings::set_memory(|s| s.bindings = Default::default());
+        assert!(
+            now.iter().any(|t| t.contains("Teleport (F5)")),
+            "the new key shows: {now:?}"
+        );
+    }
+
     fn game_menu_open(app: &mut App) -> bool {
         app.world_mut()
             .query_filtered::<(), With<game_menu::GameMenu>>()

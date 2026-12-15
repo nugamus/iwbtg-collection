@@ -17,6 +17,7 @@
 // with every group's default, so the CLI path is compiled there but not called.
 #![cfg_attr(target_arch = "wasm32", allow(dead_code, unused_imports))]
 
+mod controls;
 mod input;
 #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
 mod instance;
@@ -48,7 +49,6 @@ client_modules! {
     shell,
     developer,
     bindings,
-    controls,
     perf,
     screen,
     hud,
@@ -101,7 +101,6 @@ pub fn run() -> ExitCode {
     let standalone = args.ui.ui_gallery
         || args.ui.route_preview
         || args.card.card_preview.is_some()
-        || args.controls.controls.is_some()
         || !args.bindings.bind.is_empty()
         || args.bindings.show_bindings;
     if args.package.package.is_none()

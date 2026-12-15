@@ -670,7 +670,7 @@ pub struct SettingsScreenArgs {
 }
 
 /// `--language`: the run's language, set before any module's startup checks so the standalone
-/// modes (`--controls`, `--ui-gallery`) draw in it too (main.rs calls it first).
+/// modes (`--ui-gallery`) draw in it too (main.rs calls it first).
 pub fn apply_language(args: &SettingsScreenArgs) -> Result<(), String> {
     let Some(code) = &args.language else {
         return Ok(());
