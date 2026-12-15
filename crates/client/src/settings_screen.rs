@@ -2031,6 +2031,7 @@ fn panel(
                 ..default()
             },
             ScrollPosition(Vec2::new(0.0, keep_scroll.unwrap_or(0.0))),
+            crate::ui::scrollbar::Scrollbar::default(),
         ));
         list.with_children(|c| {
             let mut last = None;
