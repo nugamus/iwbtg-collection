@@ -90,6 +90,7 @@ pub enum Id {
     About,
     /// The owner's room check (`room_check.rs`): developer mode only.
     RoomCheck,
+    ResetAll,
     Display,
     WindowSize,
     FrameLimit,
@@ -158,13 +159,14 @@ pub struct Row {
 impl Id {
     /// The rows, in order. The UI scale and the background dim are in the HUD editor, where
     /// their effect shows around a run (`hud_editor.rs`).
-    pub const ALL: [Id; 19] = [
+    pub const ALL: [Id; 20] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
         Id::Updates,
         Id::About,
         Id::RoomCheck,
+        Id::ResetAll,
         Id::Display,
         Id::WindowSize,
         Id::FrameLimit,
@@ -182,9 +184,13 @@ impl Id {
 
     fn section(self) -> Section {
         match self {
-            Id::Language | Id::ProfileName | Id::UpdateChannel | Id::Updates | Id::About | Id::RoomCheck => {
-                Section::General
-            }
+            Id::Language
+            | Id::ProfileName
+            | Id::UpdateChannel
+            | Id::Updates
+            | Id::About
+            | Id::RoomCheck
+            | Id::ResetAll => Section::General,
             Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackgroundDim | Id::UiScale => {
                 Section::Graphics
             }
@@ -205,6 +211,7 @@ impl Id {
             Id::Updates => ("set_updates", ""),
             Id::About => ("set_about", "set_about_desc"),
             Id::RoomCheck => ("room_check_title", "room_check_desc"),
+            Id::ResetAll => ("set_reset_all", "set_reset_all_desc"),
             Id::Display => ("set_display", "set_display_desc"),
             Id::WindowSize => ("set_window_size", "set_window_size_desc"),
             Id::FrameLimit => ("set_frame_limit", "set_frame_limit_desc"),
@@ -261,6 +268,10 @@ impl Id {
             Id::About => Kind::Action {
                 value: String::new(),
                 button: locale::text("set_about_show").to_owned(),
+            },
+            Id::ResetAll => Kind::Action {
+                value: String::new(),
+                button: locale::text("set_reset_all_button").to_owned(),
             },
             Id::RoomCheck => Kind::Action {
                 value: std::env::var(crate::room_check::GAMES_VAR)
@@ -524,7 +535,13 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::HudElements => {}
         Id::Shake => s.shake = !s.shake,
         Id::Flashes => s.flashes = !s.flashes,
-        Id::ProfileName | Id::AudioOffset | Id::Binding(_) | Id::Updates | Id::About | Id::RoomCheck => {}
+        Id::ProfileName
+        | Id::AudioOffset
+        | Id::Binding(_)
+        | Id::Updates
+        | Id::About
+        | Id::RoomCheck
+        | Id::ResetAll => {}
     }
     s
 }
@@ -544,6 +561,8 @@ pub struct Overlay {
     pending: Option<(Id, i32, Option<usize>)>,
     /// A section to jump to.
     jump: Option<Section>,
+    /// A row to put back to its default (Backspace, #2112).
+    reset: Option<Id>,
     /// The row whose other group of options is showing (a click on its tab), and an option in it.
     menu: Option<usize>,
     menu_at: usize,
@@ -845,6 +864,13 @@ fn keys(
         return;
     }
     let focus_before = overlay.focus;
+    // Backspace puts the focused row back to its default; while searching it edits the search.
+    if keys.just_pressed(KeyCode::Backspace)
+        && overlay.query.is_empty()
+        && let Some(row) = shown.get(overlay.focus)
+    {
+        overlay.reset = Some(row.id);
+    }
     if fired(&keys, KeyCode::ArrowDown) && n > 0 {
         overlay.focus = (overlay.focus + 1) % n;
         overlay.chip = 0;
@@ -1144,16 +1170,27 @@ fn act(world: &mut World) {
     // Read first: taking from the overlay marks it changed, which makes `draw` read the rows.
     let quiet = {
         let o = world.resource::<Overlay>();
-        o.pending.is_none() && o.jump.is_none() && o.frac.is_none()
+        o.pending.is_none() && o.jump.is_none() && o.frac.is_none() && o.reset.is_none()
     };
     if quiet {
         return;
     }
-    let (pending, jump, frac) = {
+    let (pending, jump, frac, reset) = {
         let mut o = world.resource_mut::<Overlay>();
-        (o.pending.take(), o.jump.take(), o.frac.take())
+        (o.pending.take(), o.jump.take(), o.frac.take(), o.reset.take())
     };
     let before = settings::get();
+    if let Some(id) = reset {
+        let new = reset_row(before.clone(), id);
+        if new != before {
+            settings::set_memory(|s| *s = new.clone());
+            if LIVE_VALUES.contains(&id) || id == Id::Language {
+                apply_live(world, &new, id);
+            }
+            mark_changed(world);
+            crate::audio::ui::post(crate::audio::ui::UiSound::Back);
+        }
+    }
     if let Some(section) = jump {
         let shown = rows(&settings::get(), &world.resource::<Overlay>().query);
         if let Some(i) = shown.iter().position(|r| r.section == section) {
@@ -1312,7 +1349,74 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
                 c.open();
             }
         }
+        Id::ResetAll => {
+            let mut commands = world.commands();
+            crate::ui::confirm::ask(
+                &mut commands,
+                locale::text("set_reset_all_ask").to_owned(),
+                locale::text("set_reset_all_desc").to_owned(),
+                locale::text("set_reset_all_button").to_owned(),
+                reset_all,
+            );
+        }
         _ => {}
+    }
+}
+
+/// Every setting back to its default but the language, the profile name and the bindings,
+/// which say who the player is and have their own rows (#2112).
+pub fn reset_all_of(s: &settings::Settings) -> settings::Settings {
+    settings::Settings {
+        language: s.language,
+        name: s.name.clone(),
+        bindings: s.bindings.clone(),
+        ..settings::Settings::default()
+    }
+}
+
+/// `id`'s setting back to its default; the rest of `s` as it is (Backspace on a row, #2112).
+pub fn reset_row(mut s: settings::Settings, id: Id) -> settings::Settings {
+    let d = settings::Settings::default();
+    match id {
+        Id::Language => s.language = d.language,
+        Id::ProfileName => s.name = d.name,
+        Id::UpdateChannel => s.update_channel = d.update_channel,
+        Id::Display => {
+            s.fullscreen = d.fullscreen;
+            s.exclusive = d.exclusive;
+        }
+        Id::WindowSize => s.window = d.window,
+        Id::FrameLimit => s.frame_limit = d.frame_limit,
+        Id::BackgroundDim => s.background_dim = d.background_dim,
+        Id::UiScale => s.ui_scale = d.ui_scale,
+        Id::Master => s.master_volume = d.master_volume,
+        Id::Music => s.music_volume = d.music_volume,
+        Id::Sounds => s.sound_volume = d.sound_volume,
+        Id::Interface => s.interface_volume = d.interface_volume,
+        Id::AudioOffset => s.audio_offset_ms = d.audio_offset_ms,
+        Id::HudElements => s.hud_show = d.hud_show,
+        Id::Shake => s.shake = d.shake,
+        Id::Flashes => s.flashes = d.flashes,
+        Id::ReducedMotion => s.reduced_motion = d.reduced_motion,
+        Id::MenuScale => s.menu_scale = d.menu_scale,
+        Id::Binding(_) | Id::Updates | Id::About | Id::RoomCheck | Id::ResetAll => {}
+    }
+    s
+}
+
+/// Rows whose value the running client applies itself (`apply_live`) when it changes.
+const LIVE_VALUES: [Id; 4] = [Id::Display, Id::WindowSize, Id::UiScale, Id::BackgroundDim];
+
+/// Puts every setting back (after the confirm) and applies what shows at once.
+fn reset_all(world: &mut World) {
+    let new = reset_all_of(&settings::get());
+    settings::set_memory(|s| *s = new.clone());
+    for id in LIVE_VALUES {
+        apply_live(world, &new, id);
+    }
+    mark_changed(world);
+    if let Some(mut o) = world.get_resource_mut::<Overlay>() {
+        o.refresh();
     }
 }
 
@@ -2820,6 +2924,41 @@ mod tests {
         app.world_mut().resource_mut::<Overlay>().show();
         app.update();
         app
+    }
+
+    /// Backspace's reset puts one row back to its default; Reset all puts back everything but
+    /// the language, the profile name and the bindings (#2112).
+    #[test]
+    fn rows_and_everything_reset_to_their_defaults() {
+        let d = settings::Settings::default();
+        let s = settings::Settings {
+            master_volume: 30,
+            shake: false,
+            language: Language::Ja,
+            name: "Kid".into(),
+            ..settings::Settings::default()
+        };
+        let back = reset_row(s.clone(), Id::Master);
+        assert_eq!(back.master_volume, d.master_volume);
+        assert!(!back.shake, "only that row");
+        assert_eq!(reset_row(s.clone(), Id::About), s, "an action row has no value");
+        let all = reset_all_of(&s);
+        assert_eq!((all.master_volume, all.shake), (d.master_volume, d.shake));
+        assert_eq!(
+            (all.language, all.name.as_str()),
+            (Language::Ja, "Kid"),
+            "who you are stays"
+        );
+        for id in Id::ALL
+            .into_iter()
+            .filter(|id| !matches!(id, Id::Language | Id::ProfileName))
+        {
+            assert_eq!(
+                reset_row(reset_all_of(&s), id),
+                reset_all_of(&s),
+                "{id:?} is at its default"
+            );
+        }
     }
 
     /// Holding Down runs through the rows; Page Down, End and Home jump (#2081).
