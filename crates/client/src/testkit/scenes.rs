@@ -53,6 +53,16 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             build_settings_about,
         ),
         (
+            "settings.scrolled",
+            "testkit::scenes::settings_scrolled",
+            build_settings_scrolled,
+        ),
+        (
+            "select.tooltip",
+            "testkit::scenes::select_tooltip",
+            build_select_tooltip,
+        ),
+        (
             "settings.room-check",
             "testkit::scenes::settings_room_check",
             build_settings_room_check,
@@ -281,6 +291,61 @@ pub(crate) fn build_settings_overlay() -> Scene {
     let mut scene = shell_menu(args);
     scene.id = "settings.overlay";
     scene.min_nodes = 200;
+    scene
+}
+
+/// The settings list scrolled down by its scrollbar's thumb (`settings.scrolled`, #2085): the
+/// thumb shows, held, a third of the way down.
+pub(crate) fn build_settings_scrolled() -> Scene {
+    let args = crate::settings_screen::SettingsScreenArgs {
+        settings_preview: state("settings.scrolled").settings,
+        ..default()
+    };
+    let mut scene = shell_menu(args);
+    scene.id = "settings.scrolled";
+    scene.min_nodes = 200;
+    scene.app.add_systems(
+        Update,
+        |mut areas: Query<(&mut crate::ui::scrollbar::Scrollbar, &mut ScrollPosition)>| {
+            for (mut bar, mut pos) in &mut areas {
+                bar.dragged = true;
+                if (pos.y - 600.0).abs() > 0.5 {
+                    pos.y = 600.0;
+                }
+            }
+        },
+    );
+    scene
+}
+
+/// Game select with the pointer resting on the toolbar's gear (`select.tooltip`, #2085): its
+/// tooltip names it.
+pub(crate) fn build_select_tooltip() -> Scene {
+    let mut scene = build_select_time_attack();
+    scene.id = "select.tooltip";
+    // Frames long enough that the rest passes the tooltip's delay while the scene settles.
+    scene
+        .app
+        .insert_resource(bevy::time::TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_millis(300),
+        ));
+    scene.app.add_systems(
+        PreUpdate,
+        (|buttons: Query<(
+            Entity,
+            &crate::ui::toolbar::ToolbarButton,
+            &bevy::picking::hover::Hovered,
+        )>,
+          mut commands: Commands| {
+            for (e, b, h) in &buttons {
+                let want = *b == crate::ui::toolbar::ToolbarButton::Settings;
+                if h.0 != want {
+                    commands.entity(e).insert(bevy::picking::hover::Hovered(want));
+                }
+            }
+        })
+        .after(bevy::picking::PickingSystems::Last),
+    );
     scene
 }
 
@@ -893,6 +958,16 @@ mod tests {
     #[test]
     fn settings_overlay() {
         checked(build_settings_overlay()).finish();
+    }
+
+    #[test]
+    fn settings_scrolled() {
+        checked(build_settings_scrolled()).finish();
+    }
+
+    #[test]
+    fn select_tooltip() {
+        checked(build_select_tooltip()).finish();
     }
 
     #[test]

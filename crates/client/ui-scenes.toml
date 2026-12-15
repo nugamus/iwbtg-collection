@@ -155,6 +155,21 @@ covers = [
 test = "testkit::scenes::settings_about"
 
 [[scenes]]
+id = "settings.scrolled"
+state = { start = "menu", library = true, settings = "" }
+covers = ["crates/client/src/ui/scrollbar.rs"]
+test = "testkit::scenes::settings_scrolled"
+
+[[scenes]]
+id = "select.tooltip"
+state = { start = "select", library = true, select = "time_attack" }
+covers = ["crates/client/src/ui/tooltip.rs"]
+test = "testkit::scenes::select_tooltip"
+allow.overlap = [
+    ["TextInput", "Search ", "the placeholder sits under the empty editable line"],
+]
+
+[[scenes]]
 id = "settings.room-check"
 state = { start = "menu", library = true }
 covers = ["crates/client/src/room_check.rs"]

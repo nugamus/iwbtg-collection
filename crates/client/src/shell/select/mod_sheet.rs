@@ -401,6 +401,7 @@ fn slow_slider(speed: u8, color: Color) -> impl Bundle {
         children![
             (
                 SlowTrack,
+                crate::ui::cursor::Drags::Sideways,
                 bevy::ui::RelativeCursorPosition::default(),
                 Node {
                     flex_grow: 1.0,
