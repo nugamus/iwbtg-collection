@@ -42,7 +42,7 @@ const LINE: f32 = 3.0;
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Mode>()
         .init_resource::<NowPlaying>()
-        .add_systems(Update, (tabs, save_line_follows, clock, wide))
+        .add_systems(Update, (tabs, save_line_follows, clock, wide.after(clock)))
         .add_observer(on_activate);
 }
 
@@ -256,6 +256,8 @@ fn clock_block() -> impl Bundle {
     (
         Clock,
         Node {
+            // `wide` shows it, in the frame it is spawned, on a wide enough window.
+            display: Display::None,
             flex_direction: FlexDirection::Column,
             justify_content: JustifyContent::Center,
             align_items: AlignItems::FlexEnd,
@@ -405,10 +407,12 @@ fn session_time(secs: u64) -> String {
 
 /// The clock shows only on a wide toolbar; the now-playing item shows only on a wide enough
 /// window, and its cap follows the mockup's breakpoints (`Toolbar.dc.html`).
+/// The clock reads the window's logical width over [`UiScale`] (the bar spans it), not the
+/// laid-out bar, so a toolbar spawned on a screen change is right on its first frame (#2076).
 #[allow(clippy::too_many_arguments, reason = "the toolbar's parts")]
 fn wide(
-    bars: Query<&ComputedNode, (With<Toolbar>, Changed<ComputedNode>)>,
     windows: Query<&Window, With<PrimaryWindow>>,
+    scale: Option<Res<UiScale>>,
     np: Res<NowPlaying>,
     mode: Option<Res<Mode>>,
     mut clocks: Query<&mut Node, (With<Clock>, Without<NowPlayingSlot>)>,
@@ -416,23 +420,21 @@ fn wide(
     mut details: Query<&mut Text, With<NowPlayingDetail>>,
     mut icons: Query<&mut ImageNode, With<NowPlayingIcon>>,
 ) {
-    for bar in &bars {
-        let w = bar.size().x * bar.inverse_scale_factor();
-        let clock = if w >= CLOCK_FROM {
-            Display::Flex
-        } else {
-            Display::None
-        };
-        for mut node in &mut clocks {
-            if node.display != clock {
-                node.display = clock;
-            }
-        }
-    }
     let Some(window) = windows.iter().next() else {
         return;
     };
     let width = window.size().x;
+    let bar = width / scale.map_or(1.0, |s| s.0).max(0.01);
+    let clock = if bar >= CLOCK_FROM {
+        Display::Flex
+    } else {
+        Display::None
+    };
+    for mut node in &mut clocks {
+        if node.display != clock {
+            node.display = clock;
+        }
+    }
     let show = np.0.is_some() && width >= NP_FROM;
     let display = if show { Display::Flex } else { Display::None };
     let cap = Val::Px(if width >= CLOCK_FROM { NP_WIDE } else { NP_NARROW });
@@ -466,6 +468,36 @@ mod tests {
     fn the_session_time_reads_hours_minutes_seconds() {
         assert_eq!(session_time(0), "0:00:00");
         assert_eq!(session_time(4325), "1:12:05");
+    }
+
+    /// A toolbar is settled on its first frame: the clock hidden on a 1280 px window, shown on a
+    /// 1920 px one, and its texts filled (#2076).
+    #[test]
+    fn the_clock_is_settled_on_the_first_frame() {
+        for (width, shown) in [(1280.0, false), (1920.0, true)] {
+            let mut app = App::new();
+            app.add_plugins(MinimalPlugins).add_plugins(plugin);
+            let mut window = Window::default();
+            window.resolution.set(width, 720.0);
+            app.world_mut().spawn((window, PrimaryWindow));
+            app.world_mut().spawn(toolbar(Mode::TimeAttack));
+            app.update();
+            let display = app
+                .world_mut()
+                .query_filtered::<&Node, With<Clock>>()
+                .single(app.world())
+                .unwrap()
+                .display;
+            assert_eq!(display == Display::Flex, shown, "{width}");
+            let time = app
+                .world_mut()
+                .query_filtered::<&Text, With<ClockTime>>()
+                .single(app.world())
+                .unwrap()
+                .0
+                .clone();
+            assert!(!time.is_empty());
+        }
     }
 
     /// A click on a mode tab picks the mode, and the tabs follow.
