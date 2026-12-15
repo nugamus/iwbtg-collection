@@ -139,6 +139,18 @@ pub fn forget(id: &str) -> Result<(), String> {
     store.remove(&library_name(id))
 }
 
+/// The bytes of package `id`'s copy in the data library, read before [`forget`] so a removal can
+/// be undone.
+pub fn library_bytes(id: &str) -> Option<Vec<u8>> {
+    Store::data()?.read(&library_name(id)).ok().flatten()
+}
+
+/// Puts back a copy [`forget`] removed.
+pub fn restore(id: &str, bytes: &[u8]) -> Result<(), String> {
+    let store = Store::data().ok_or("there is no data folder")?;
+    store.write(&library_name(id), bytes)
+}
+
 /// A file is held over the window.
 #[derive(Resource, Default, Debug)]
 struct Hovering(bool);
