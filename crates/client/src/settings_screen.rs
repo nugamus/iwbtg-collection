@@ -712,7 +712,10 @@ impl crate::registration::ClientModule for Registration {
                     save_later,
                 )
                     .chain()
-                    .run_if(|o: Res<Overlay>| o.open || o.is_changed())
+                    // A closed drawer still slides out (`close`).
+                    .run_if(|o: Res<Overlay>, leaving: Query<(), With<Closing>>| {
+                        o.open || o.is_changed() || !leaving.is_empty()
+                    })
                     .run_if(calibrate::closed)
                     .run_if(hud_editor::closed)
                     .run_if(about::closed)
