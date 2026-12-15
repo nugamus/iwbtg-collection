@@ -739,6 +739,7 @@ pub(super) fn on_activate(
 /// Escape on the open sheet is Back.
 pub(super) fn keys(keys: Res<ButtonInput<KeyCode>>, mut sheet: ResMut<Sheet>, mut mods: ResMut<RunMods>) {
     if sheet.open && keys.just_pressed(KeyCode::Escape) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         mods.0 = sheet.before;
         set_open(&mut sheet, mods.0, false);
     }

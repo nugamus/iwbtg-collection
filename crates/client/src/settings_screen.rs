@@ -807,6 +807,7 @@ fn keys(
         typed.clear();
         return;
     }
+    let focus_before = overlay.focus;
     if fired(&keys, KeyCode::ArrowDown) && n > 0 {
         overlay.focus = (overlay.focus + 1) % n;
         overlay.chip = 0;
@@ -847,6 +848,9 @@ fn keys(
             overlay.focus = 0;
         }
         overlay.chip = 0;
+    }
+    if overlay.focus != focus_before {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Move);
     }
     if let Some(row) = shown.get(overlay.focus.min(n.saturating_sub(1))) {
         let step = i32::from(fired(&keys, KeyCode::ArrowRight)) - i32::from(fired(&keys, KeyCode::ArrowLeft));

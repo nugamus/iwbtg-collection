@@ -534,6 +534,7 @@ fn keys(
             let next = list::jump(&order, &maps, *sel, key);
             if next != *sel {
                 *sel = next;
+                crate::audio::ui::post(crate::audio::ui::UiSound::Move);
             }
         }
     }
@@ -641,6 +642,7 @@ fn on_wheel(
     }
     if next != *sel {
         *sel = next;
+        crate::audio::ui::post(crate::audio::ui::UiSound::Move);
     }
 }
 
@@ -1051,7 +1053,13 @@ mod tests {
         ));
         let pick = |app: &App| *app.world().resource::<Selection>();
         let start = pick(&app);
+        crate::audio::ui::clear_queue_for_tests();
         tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(
+            crate::audio::ui::take_for_tests(),
+            [crate::audio::ui::UiSound::Move],
+            "a key step ticks once (#2099)"
+        );
         for _ in 0..30 {
             app.update();
         }

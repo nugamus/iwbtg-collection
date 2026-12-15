@@ -121,6 +121,7 @@ fn on_activate(
 /// Escape closes the panel.
 fn keys(keys: Res<ButtonInput<KeyCode>>, mut list: ResMut<Notifications>) {
     if list.open && keys.just_pressed(KeyCode::Escape) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         list.toggle();
     }
 }
