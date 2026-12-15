@@ -30,6 +30,7 @@ use crate::ui::tokens;
 
 pub mod collections;
 pub mod controls;
+pub mod empty;
 pub mod filters;
 pub mod footer;
 pub mod hero;
@@ -57,12 +58,9 @@ pub const UNDER_TOOLBAR: f32 = 48.0;
 #[derive(Component)]
 pub(super) struct HintText;
 
-/// The keys hint, and the hint when the folder holds no packages.
+/// The keys hint. An empty library says so in the list's place (`empty`, #2104).
 fn hint_line() -> &'static str {
     crate::locale::text("select_hint")
-}
-fn no_packages() -> &'static str {
-    crate::locale::text("select_no_packages")
 }
 
 /// The select screen: added by main.rs with the window (it needs the UI kit). The flag is
@@ -220,6 +218,7 @@ impl Plugin for SelectPlugin {
                 },
             )
             .add_observer(on_click)
+            .add_observer(empty::on_activate)
             .add_observer(on_wheel)
             .add_observer(on_press)
             .add_observer(on_drag)
@@ -271,7 +270,7 @@ impl Plugin for SelectPlugin {
                         )
                             .chain(),
                         (list::arrange, list::follow_scroll).chain(),
-                        list::settle,
+                        (list::settle, empty::follow),
                         list::dim,
                         list::want_previews,
                         list::previews,
@@ -382,11 +381,7 @@ fn enter(
         map: sel.map.min(maps.saturating_sub(1)),
     };
     let where_ = folder.map_or_else(String::new, |f| f.display().to_string());
-    let hint = if lib.games.is_empty() {
-        no_packages()
-    } else {
-        hint_line()
-    };
+    let hint = hint_line();
     // The left side (#148): the title wedge, the stats and the stage strip, then the Details
     // and Ranking tabs (#151); Details holds the folder and the collections until #498.
     let side = hero::spawn(commands, camera);
@@ -406,6 +401,7 @@ fn enter(
         ),
     );
     footer::hint(commands, camera, hint);
+    empty::spawn(commands, camera);
     controls::spawn(commands, camera, lib, filters);
     list::spawn(commands, camera, lib, sel, shown, classic);
     sel
@@ -463,17 +459,13 @@ fn failed(mut failed: MessageReader<super::StartFailed>) {
 /// Shows `Opening <name>…` while a start is preparing, and the keys hint otherwise.
 fn opening(
     pending: Option<Res<super::PendingStart>>,
-    lib: Option<Res<Library>>,
     mut last: Local<String>,
     mut hint: Query<&mut Text, With<HintText>>,
 ) {
-    let empty = lib.as_deref().is_none_or(|l| l.games.is_empty());
     // Nothing to write unless the pending start appeared or went away; the base hint does not
     // allocate the common path.
     let opening = pending.as_deref().map(super::PendingStart::opening);
-    let text = opening
-        .as_deref()
-        .unwrap_or(if empty { no_packages() } else { hint_line() });
+    let text = opening.as_deref().unwrap_or(hint_line());
     if last.as_str() == text {
         return;
     }
@@ -1071,6 +1063,58 @@ mod tests {
             Selection { game: 2, map: 0 }
         );
         assert!(!app.world().contains_resource::<OpenedGame>(), "picked once");
+    }
+
+    /// A search that matches nothing says so and offers Clear search; filters that hide every
+    /// game offer Reset filters; both put the list back (#2104).
+    #[test]
+    fn empty_lists_say_why_and_offer_the_way_back() {
+        use empty::EmptyButton;
+        let mut app = screen();
+        let state = |app: &mut App| {
+            let lib = app.world().resource::<Library>();
+            empty::why(
+                lib,
+                app.world().resource::<Shown>(),
+                app.world().resource::<Filters>(),
+            )
+        };
+        let shown_box = |app: &mut App| {
+            app.world_mut()
+                .query_filtered::<&Node, With<empty::EmptyState>>()
+                .single(app.world())
+                .expect("the empty state")
+                .display
+                != Display::None
+        };
+        assert_eq!(state(&mut app), None);
+        assert!(!shown_box(&mut app));
+        let field = app
+            .world_mut()
+            .query_filtered::<Entity, With<crate::ui::widgets::SearchField>>()
+            .single(app.world())
+            .unwrap();
+        *app.world_mut()
+            .get_mut::<bevy::text::EditableText>(field)
+            .unwrap() = bevy::text::EditableText::new("zzzz no such game");
+        app.update();
+        app.update();
+        assert_eq!(state(&mut app), Some(empty::Why::NoMatch));
+        assert!(shown_box(&mut app));
+        let words = header_words(&mut app);
+        assert!(words.contains("No game matches"), "{words}");
+        activate::<EmptyButton>(&mut app, |b| *b == EmptyButton::ClearSearch);
+        app.update();
+        assert_eq!(state(&mut app), None, "Clear search brings the list back");
+        assert!(!shown_box(&mut app));
+
+        app.world_mut().resource_mut::<Filters>().trick = Some("no such trick".into());
+        app.update();
+        app.update();
+        assert_eq!(state(&mut app), Some(empty::Why::Filtered));
+        activate::<EmptyButton>(&mut app, |b| *b == EmptyButton::ResetFilters);
+        app.update();
+        assert_eq!(state(&mut app), None, "Reset filters brings the list back");
     }
 
     /// Escape with nothing to close or clear goes back to the main menu: there is no Home
