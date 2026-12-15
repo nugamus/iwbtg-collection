@@ -156,13 +156,19 @@ pub enum ClientKey {
     SkipCutscene,
     /// Runs one tick while frame advance holds the clock (practice.rs, #551).
     FrameAdvance,
+    /// Toggles fullscreen (screen.rs, #2109).
+    Fullscreen,
+    /// Steps the window through its sizes (screen.rs, #2109).
+    WindowSize,
 }
 
 impl ClientKey {
-    pub const ALL: [ClientKey; 3] = [
+    pub const ALL: [ClientKey; 5] = [
         ClientKey::QuickRetry,
         ClientKey::SkipCutscene,
         ClientKey::FrameAdvance,
+        ClientKey::Fullscreen,
+        ClientKey::WindowSize,
     ];
 
     /// The name in the bindings file and in `--bind`.
@@ -171,6 +177,8 @@ impl ClientKey {
             ClientKey::QuickRetry => QUICK_RETRY,
             ClientKey::SkipCutscene => "skip-cutscene",
             ClientKey::FrameAdvance => "frame-advance",
+            ClientKey::Fullscreen => "fullscreen",
+            ClientKey::WindowSize => "window-size",
         }
     }
 
@@ -186,12 +194,14 @@ impl ClientKey {
     }
 
     /// The default key: Backquote (left of `1`) to quick-retry, Backspace to skip, F to advance a
-    /// frame.
+    /// frame, F11 for fullscreen and F9 for the window size.
     const fn default_key(self) -> u8 {
         match self {
             ClientKey::QuickRetry => oem::BACKQUOTE,
             ClientKey::SkipCutscene => vk::BACKSPACE,
             ClientKey::FrameAdvance => b'F',
+            ClientKey::Fullscreen => vk::F1 + 10,
+            ClientKey::WindowSize => vk::F1 + 8,
         }
     }
 }
@@ -957,6 +967,20 @@ mod tests {
         let mut w = Vec::new();
         assert_eq!(Config::from_table(&c.to_table(), &mut w), c);
         assert!(w.is_empty(), "{w:?}");
+    }
+
+    /// F11 and F9 are client keys a player can move (#2109); a game action cannot take them.
+    #[test]
+    fn the_window_keys_are_bindable() {
+        let b = Bindings::default();
+        assert_eq!(b.client_key(vk::F1 + 10), Some(ClientKey::Fullscreen));
+        assert_eq!(b.client_key(vk::F1 + 8), Some(ClientKey::WindowSize));
+        let mut c = Config::default();
+        assert!(c.set("jump=F11").is_err(), "the fullscreen key");
+        c.set("fullscreen=F10").unwrap();
+        let b = Bindings::from_config(&c).unwrap();
+        assert_eq!(b.client_key(vk::F1 + 9), Some(ClientKey::Fullscreen));
+        assert_eq!(b.client_key(vk::F1 + 10), None);
     }
 
     #[test]
