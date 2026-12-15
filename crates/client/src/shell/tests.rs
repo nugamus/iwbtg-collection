@@ -290,7 +290,7 @@ fn a_drop_during_a_run_asks_and_cancel_keeps_the_run() {
 fn a_drop_on_game_select_adds_and_picks_without_starting() {
     let mut app = app();
     frames(&mut app, 3);
-    let files = iwbtg_format::PackageFiles::load_dir(&demo("tests/fixtures/clear.pkg")).unwrap();
+    let files = iwbtg_format::PackageFiles::load_dir(demo("tests/fixtures/clear.pkg")).unwrap();
     let bytes = iwbtg_format::iwbz::pack(&files).unwrap();
     let path = std::env::temp_dir().join(format!("iwbtg-drop-{}.iwbz", std::process::id()));
     std::fs::write(&path, bytes).unwrap();
