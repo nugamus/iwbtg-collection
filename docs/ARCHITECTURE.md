@@ -90,6 +90,9 @@ instance is a Bevy sprite placed from the sim; sprites are decoded from the pack
 `AssetServer`). Frames can blend between the last two ticks when `[display] interpolate` (or
 `--interpolate` for one run) is on; it is off by default because the originals draw every step, and
 it changes the picture only, never the sim. Runs are recorded as `.iwbr` replays.
+`livesplit.rs` (`--livesplit`, off by default, `--livesplit-addr`) auto-splits a run into
+LiveSplit's TCP server: the `[timing]` start sends `starttimer`, each stage and the clear send
+`split`, and a new attempt sends `reset`; a worker thread does the socket I/O.
 
 **Results heatmap.** `results/room.rs` draws one picture per room the heatmap shows: the room
 colour, background layers, tiles and its visible instances, through a camera of its own. The
@@ -166,6 +169,23 @@ runs and their replays, and the freed address can register again (migration `000
 Deployment: `crates/server/deploy/` (Docker, compose,
 Cloudflare Tunnel). Not built yet: server-issued ranked seeds and the client's
 networking.
+
+### Removal list
+
+A creator asks for a takedown through `GET /takedown`, which states the process and, when the
+deployment sets `IWBTG_TAKEDOWN_CONTACT`, shows it as a `mailto:` link (without the variable the
+link is left out; the address never enters this repository). `removals.json` at the repository
+root is the one unsigned source, in `UnsignedList`'s shape (`version`, `key_id`, `generated_at`,
+`removals`). The owner signs it with `iwbtg removals sign --key <600 key file> --in <unsigned>
+--out <catalog-dir>/removals.json`; the client embeds the matching public key and the signing key
+never reaches the server. The server serves the published bytes unchanged at
+`GET /removals.json` (404 no list, 503 a broken publish), drops listed ids from
+`GET /catalog.json`, and answers 404 for a `/files/<hash>` whose catalog entry belongs to a listed
+id. `iwbtg pkg publish` refuses a listed id and writes nothing, and the release and nightly zips
+leave listed packages out. A client verifies the list with `format::removal::verify` (and the
+key id it embeds) before deleting `library/<id>.iwbz`; a bad signature, an unknown `key_id`, a
+404, a 503 or being offline deletes nothing and keeps the last verified list. Saves and replays
+are never touched.
 
 ### Port lifecycle
 

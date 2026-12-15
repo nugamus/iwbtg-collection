@@ -57,6 +57,11 @@ pub(crate) fn registry() -> Vec<SceneEntry> {
             "testkit::scenes::settings_room_check",
             build_settings_room_check,
         ),
+        (
+            "room-check.dock",
+            "testkit::scenes::room_check_dock",
+            build_room_check_dock,
+        ),
         ("results.pb", "testkit::scenes::results_pb", build_results_pb),
         (
             "results.not-clear",
@@ -288,8 +293,8 @@ pub(crate) fn build_settings_about() -> Scene {
     scene
 }
 
-/// The owner's room check over the menu (`settings.room-check`, developer mode): the client's
-/// test packages as the games, the first one's rooms listed, the first room waiting for a verdict.
+/// The owner's room check board over the menu (`settings.room-check`, developer mode): the
+/// client's test packages as the games.
 pub(crate) fn build_settings_room_check() -> Scene {
     let mut scene = shell_menu(crate::settings_screen::SettingsScreenArgs::default());
     scene.id = "settings.room-check";
@@ -301,12 +306,21 @@ pub(crate) fn build_settings_room_check() -> Scene {
         .add_systems(Update, |mut done: Local<bool>, mut commands: Commands| {
             if !*done {
                 *done = true;
-                commands.queue(|world: &mut World| {
-                    crate::room_check::open(world);
-                    crate::room_check::preview_rate(world);
-                });
+                commands.queue(crate::room_check::open);
             }
         });
+    scene
+}
+
+/// A room check in a run (`room-check.dock`): the dock beside the game, one room rated wrong
+/// with a note, one right, the cursor's line empty.
+pub(crate) fn build_room_check_dock() -> Scene {
+    let mut scene = hud_scene("room-check.dock", 30);
+    scene.expect_run_screen = Some(RunScreen::Playing);
+    let fixtures = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
+    crate::room_check::add_to(&mut scene.app, Some(fixtures.clone()));
+    crate::room_check::preview_session(scene.app.world_mut(), &fixtures.join("clear.pkg"));
+    enter_run(&mut scene, RunScreen::Playing);
     scene
 }
 
@@ -843,6 +857,11 @@ mod tests {
     #[test]
     fn settings_room_check() {
         checked(build_settings_room_check()).finish();
+    }
+
+    #[test]
+    fn room_check_dock() {
+        checked(build_room_check_dock()).finish();
     }
 
     #[test]

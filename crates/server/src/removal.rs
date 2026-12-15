@@ -21,7 +21,7 @@ use crate::AppState;
 use crate::catalog;
 
 /// The signed list inside the configured catalog folder (docs/ARCHITECTURE.md, Removal list).
-const REMOVALS_FILE: &str = "removals.json";
+pub(crate) const REMOVALS_FILE: &str = "removals.json";
 
 /// Removals must reach clients quickly, so the list is cached like the catalog: a minute.
 pub const REMOVALS_CACHE: &str = "public, max-age=60";

@@ -30,6 +30,7 @@ use sqlx::SqlitePool;
 
 use crate::AppState;
 use crate::auth::{self, Session};
+use crate::pages::escape_html;
 
 /// The TOTP-unlocked admin cookie; host-scoped, so it only exists on the admin listener's host.
 const ADMIN_COOKIE: &str = "__Host-iwbtg_admin";
@@ -952,22 +953,6 @@ fn unix_now() -> u64 {
 fn internal(error: sqlx::Error, context: &'static str) -> Response {
     tracing::error!(%error, context = context, "admin request failed");
     (StatusCode::INTERNAL_SERVER_ERROR, "the admin request failed").into_response()
-}
-
-/// HTML-escape attacker-controlled text (replay header fields, usernames, notes).
-pub(crate) fn escape_html(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for character in text.chars() {
-        match character {
-            '&' => out.push_str("&amp;"),
-            '<' => out.push_str("&lt;"),
-            '>' => out.push_str("&gt;"),
-            '"' => out.push_str("&quot;"),
-            '\'' => out.push_str("&#39;"),
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 /// RFC 6238: HMAC-SHA-256 over the time step, then dynamic truncation.
