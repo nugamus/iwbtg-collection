@@ -670,7 +670,10 @@ fn on_drag(
 
 /// A click on a game opens it on its first map; a click on a map selects it, and on the
 /// selected map plays the game.
-#[allow(clippy::too_many_arguments, reason = "the pick and the drag that may cancel it")]
+#[allow(
+    clippy::too_many_arguments,
+    reason = "the pick and the drag that may cancel it"
+)]
 fn on_click(
     click: On<PointerClick>,
     games: Query<&GamePanel>,
