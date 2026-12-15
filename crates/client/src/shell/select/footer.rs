@@ -201,7 +201,10 @@ pub(super) fn on_activate(
     lib: Option<Res<super::library::Library>>,
     next: Option<ResMut<NextState<AppScreen>>>,
     overlay: Option<ResMut<crate::settings_screen::Overlay>>,
-    reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
+    (reduced, mode): (
+        Option<Res<crate::ui::motion::ReducedMotion>>,
+        Option<Res<crate::ui::mode::Mode>>,
+    ),
 ) {
     let Ok(button) = buttons.get(activate.entity) else {
         return;
@@ -231,23 +234,114 @@ pub(super) fn on_activate(
             }
         }
         FooterButton::Random => {
-            let (Some(shown), Some(mut sel)) = (shown, sel) else {
-                return;
-            };
-            let order = shown.order();
-            let seed = crate::time::SystemTime::now()
-                .duration_since(crate::time::UNIX_EPOCH)
-                .map_or(0, |d| d.subsec_nanos() as usize);
-            let Some(game) = random_other(&order, sel.game, seed) else {
-                return;
-            };
-            let path = spin_path(&order, game);
-            if reduced.is_some_and(|r| r.0) || path.len() < 2 {
-                *sel = Selection { game, map: 0 };
-                return;
+            if let (Some(shown), Some(mut sel), Some(lib)) = (shown, sel, lib) {
+                let maps = super::list::map_counts(&lib, super::is_classic(mode.as_deref()));
+                random(
+                    &mut commands,
+                    &shown.order(),
+                    &maps,
+                    &mut sel,
+                    reduced.is_some_and(|r| r.0),
+                );
             }
-            commands.insert_resource(Spin { path, seconds: 0.0 });
         }
+    }
+}
+
+/// Random's earlier picks, newest last: Shift+F2 goes back through them (osu!'s rewind).
+#[derive(Resource, Default, Debug)]
+pub struct RandomHistory(pub Vec<Selection>);
+
+/// How many picks Shift+F2 can go back.
+const HISTORY: usize = 20;
+
+/// Picks a game other than the current one among `order`, then one of its maps, and spins the
+/// list to it; the selection changes once, when the spin lands (#2113).
+fn random(commands: &mut Commands, order: &[usize], maps: &[usize], sel: &mut Selection, reduced: bool) {
+    let seed = crate::time::SystemTime::now()
+        .duration_since(crate::time::UNIX_EPOCH)
+        .map_or(0, |d| d.subsec_nanos() as usize);
+    let Some(pick) = random_pick(order, maps, sel.game, seed) else {
+        return;
+    };
+    let before = *sel;
+    commands.queue(move |w: &mut World| {
+        let mut h = w.get_resource_or_insert_with(RandomHistory::default);
+        h.0.push(before);
+        if h.0.len() > HISTORY {
+            h.0.remove(0);
+        }
+    });
+    let path = spin_path(order, pick.game);
+    if reduced || path.len() < 2 {
+        *sel = pick;
+        return;
+    }
+    commands.insert_resource(Spin {
+        path,
+        pick,
+        seconds: 0.0,
+    });
+}
+
+/// A game of `order` other than `current` and one of its maps (`maps[g]`), picked by `seed`.
+fn random_pick(order: &[usize], maps: &[usize], current: usize, seed: usize) -> Option<Selection> {
+    let game = random_other(order, current, seed)?;
+    let n = maps.get(game).copied().unwrap_or(0).max(1);
+    Some(Selection {
+        game,
+        map: (seed / 7919) % n,
+    })
+}
+
+/// F1 Mods, F2 Random, Shift+F2 back to the pick before Random, F3 Options (osu!'s song select
+/// keys, #2113). Function keys type nothing, so they work while the search has the keyboard;
+/// not while Settings or the practice picker is open.
+#[allow(clippy::too_many_arguments, reason = "the footer's keys")]
+pub(super) fn keys(
+    mut commands: Commands,
+    keys: Res<ButtonInput<KeyCode>>,
+    mut sheet: ResMut<super::mod_sheet::Sheet>,
+    (shown, lib, mode): (
+        Res<Shown>,
+        Res<super::library::Library>,
+        Option<Res<crate::ui::mode::Mode>>,
+    ),
+    mut sel: ResMut<Selection>,
+    mut history: ResMut<RandomHistory>,
+    reduced: Option<Res<crate::ui::motion::ReducedMotion>>,
+) {
+    let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    if keys.just_pressed(KeyCode::F1) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Select);
+        sheet.open = !sheet.open;
+    }
+    if keys.just_pressed(KeyCode::F2) && !sheet.open {
+        if shift {
+            if let Some(back) = history.0.pop() {
+                crate::audio::ui::post(crate::audio::ui::UiSound::Back);
+                commands.remove_resource::<Spin>();
+                *sel = back;
+            }
+        } else {
+            crate::audio::ui::post(crate::audio::ui::UiSound::Select);
+            let maps = super::list::map_counts(&lib, super::is_classic(mode.as_deref()));
+            random(
+                &mut commands,
+                &shown.order(),
+                &maps,
+                &mut sel,
+                reduced.is_some_and(|r| r.0),
+            );
+        }
+    }
+    if keys.just_pressed(KeyCode::F3) {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Select);
+        commands.queue(|w: &mut World| {
+            if let Some(mut o) = w.get_resource_mut::<crate::settings_screen::Overlay>() {
+                o.show();
+            }
+        });
     }
 }
 
@@ -257,12 +351,15 @@ const _: () = assert!(SPIN_SECONDS < crate::ui::tokens::motion::SCREEN);
 /// The most games the spin walks over, the pick included.
 const SPIN_STEPS: usize = 6;
 
-/// Random's spin (#1698): the selection walks over the games before the pick in the list's order
-/// and lands on it, each step longer than the one before. Any key or click lands at once.
+/// Random's spin (#1698): the list scrolls over the games before the pick in the list's order
+/// and lands on it, each step longer than the one before; the selection changes once, on the
+/// pick (#2113). Any key or click lands at once.
 #[derive(Resource, Clone, Debug, PartialEq)]
 pub struct Spin {
-    /// The games it walks over, the pick last.
+    /// The games it walks over, the pick's last.
     pub path: Vec<usize>,
+    /// Where it lands.
+    pub pick: Selection,
     /// Time spun so far.
     pub seconds: f32,
 }
@@ -289,7 +386,16 @@ pub fn spin_path(order: &[usize], pick: usize) -> Vec<usize> {
         .collect()
 }
 
-/// Walks the spin; a key, a mouse button or the end lands it on the pick.
+/// What the spin scrolls: the rows shown, the library and the list's scroll.
+type SpinList<'w> = (
+    Option<Res<'w, Shown>>,
+    Option<Res<'w, super::library::Library>>,
+    Option<ResMut<'w, super::list::ListScroll>>,
+);
+
+/// Walks the spin over the list (its scroll only); a key, a mouse button or the end lands it on
+/// the pick, the one change to the selection.
+#[allow(clippy::too_many_arguments, reason = "the spin and the list it scrolls")]
 pub(super) fn spin(
     mut commands: Commands,
     time: Res<Time>,
@@ -297,6 +403,7 @@ pub(super) fn spin(
     sel: Option<ResMut<Selection>>,
     keys: Option<Res<ButtonInput<KeyCode>>>,
     mouse: Option<Res<ButtonInput<MouseButton>>>,
+    list: SpinList,
 ) {
     let (Some(mut spin), Some(mut sel)) = (spin, sel) else {
         return;
@@ -313,12 +420,29 @@ pub(super) fn spin(
     } else {
         spin.step(spin.seconds)
     };
-    let game = spin.path[at];
-    if sel.game != game || sel.map != 0 {
-        *sel = Selection { game, map: 0 };
-    }
     if at == last {
+        if *sel != spin.pick {
+            *sel = spin.pick;
+        }
         commands.remove_resource::<Spin>();
+        return;
+    }
+    // The list scrolls to the step's game; the pick and its maps stay as they are.
+    if let (Some(shown), Some(lib), Some(mut view)) = list {
+        let maps = super::list::map_counts(&lib, false);
+        let at_game = super::list::place(
+            &shown.rows,
+            &maps,
+            Selection {
+                game: spin.path[at],
+                map: 0,
+            },
+        );
+        let y = at_game.scroll();
+        if (view.y - y).abs() > 0.5 {
+            let dy = y - view.y;
+            view.by(dy, false);
+        }
     }
 }
 
@@ -334,6 +458,21 @@ fn random_other(order: &[usize], current: usize, seed: usize) -> Option<usize> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Random can land on any map of a game with several (#2113).
+    #[test]
+    fn random_picks_any_map() {
+        let maps = [1, 3, 1];
+        let mut seen = std::collections::BTreeSet::new();
+        for seed in 0..200_000usize {
+            if let Some(p) = random_pick(&[0, 1, 2], &maps, 0, seed * 7919 + 1)
+                && p.game == 1
+            {
+                seen.insert(p.map);
+            }
+        }
+        assert_eq!(seen.into_iter().collect::<Vec<_>>(), [0, 1, 2]);
+    }
 
     #[test]
     fn random_picks_another_game() {
@@ -355,6 +494,7 @@ mod tests {
         assert_eq!(spin_path(&[5, 6], 0), vec![0], "not shown: no walk");
         let spin = Spin {
             path: spin_path(&order, 4),
+            pick: Selection { game: 4, map: 0 },
             seconds: 0.0,
         };
         assert_eq!(spin.step(0.0), 0, "something moves at once");
@@ -377,6 +517,7 @@ mod tests {
             world.init_resource::<ButtonInput<KeyCode>>();
             world.insert_resource(Spin {
                 path: vec![5, 6, 7, 8],
+                pick: Selection { game: 8, map: 2 },
                 seconds: 0.0,
             });
             let mut seen = vec![];
@@ -399,12 +540,9 @@ mod tests {
             )
         };
         let (seen, spinning, sel) = run(false, 30);
-        assert_eq!(seen[0], 5, "the first step at once");
-        assert!(
-            seen.windows(2).all(|w| w[1] >= w[0]),
-            "it walks forward: {seen:?}"
-        );
-        assert_eq!(sel, Selection { game: 8, map: 0 });
+        let changes = seen.windows(2).filter(|w| w[0] != w[1]).count() + usize::from(seen[0] != 3);
+        assert_eq!(changes, 1, "the selection changes once (#2113): {seen:?}");
+        assert_eq!(sel, Selection { game: 8, map: 2 }, "on the pick, its map too");
         assert!(!spinning, "done");
         let (seen, spinning, _) = run(true, 3);
         assert_eq!(seen[1], 8, "a key lands at once");
