@@ -161,6 +161,10 @@ impl Target {
             Target::Client(ClientKey::FrameAdvance) => crate::locale::text("controls_client_frame_advance"),
             Target::Client(ClientKey::Fullscreen) => crate::locale::text("controls_client_fullscreen"),
             Target::Client(ClientKey::WindowSize) => crate::locale::text("controls_client_window_size"),
+            Target::Client(ClientKey::HudToggle) => crate::locale::text("controls_client_hud_toggle"),
+            Target::Client(ClientKey::HudBigger) => crate::locale::text("controls_client_hud_bigger"),
+            Target::Client(ClientKey::HudSmaller) => crate::locale::text("controls_client_hud_smaller"),
+            Target::Client(ClientKey::Overlay) => crate::locale::text("controls_client_overlay"),
         }
     }
 

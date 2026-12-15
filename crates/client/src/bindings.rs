@@ -160,15 +160,28 @@ pub enum ClientKey {
     Fullscreen,
     /// Steps the window through its sizes (screen.rs, #2109).
     WindowSize,
+    /// With Shift, hides and shows the run's HUD (hud/mod.rs, #2109).
+    HudToggle,
+    /// With Ctrl, makes the HUD bigger by 5 % (hud/mod.rs).
+    HudBigger,
+    /// With Ctrl, makes the HUD smaller by 5 % (hud/mod.rs).
+    HudSmaller,
+    /// Shows the latency readout, or with developer mode the debug overlay (overlay.rs,
+    /// ui/latency.rs).
+    Overlay,
 }
 
 impl ClientKey {
-    pub const ALL: [ClientKey; 5] = [
+    pub const ALL: [ClientKey; 9] = [
         ClientKey::QuickRetry,
         ClientKey::SkipCutscene,
         ClientKey::FrameAdvance,
         ClientKey::Fullscreen,
         ClientKey::WindowSize,
+        ClientKey::HudToggle,
+        ClientKey::HudBigger,
+        ClientKey::HudSmaller,
+        ClientKey::Overlay,
     ];
 
     /// The name in the bindings file and in `--bind`.
@@ -179,6 +192,10 @@ impl ClientKey {
             ClientKey::FrameAdvance => "frame-advance",
             ClientKey::Fullscreen => "fullscreen",
             ClientKey::WindowSize => "window-size",
+            ClientKey::HudToggle => "hud-toggle",
+            ClientKey::HudBigger => "hud-bigger",
+            ClientKey::HudSmaller => "hud-smaller",
+            ClientKey::Overlay => "overlay",
         }
     }
 
@@ -194,7 +211,8 @@ impl ClientKey {
     }
 
     /// The default key: Backquote (left of `1`) to quick-retry, Backspace to skip, F to advance a
-    /// frame, F11 for fullscreen and F9 for the window size.
+    /// frame, F11 for fullscreen, F9 for the window size, Tab (with Shift) for the HUD, = and -
+    /// (with Ctrl) for its size and F3 for the overlay.
     const fn default_key(self) -> u8 {
         match self {
             ClientKey::QuickRetry => oem::BACKQUOTE,
@@ -202,8 +220,27 @@ impl ClientKey {
             ClientKey::FrameAdvance => b'F',
             ClientKey::Fullscreen => vk::F1 + 10,
             ClientKey::WindowSize => vk::F1 + 8,
+            ClientKey::HudToggle => vk::TAB,
+            ClientKey::HudBigger => oem::EQUAL,
+            ClientKey::HudSmaller => oem::MINUS,
+            ClientKey::Overlay => vk::F1 + 2,
         }
     }
+}
+
+/// Whether a key bound to `key` went down this frame. The bindings are read only on a frame with
+/// a key going down.
+pub fn client_just_pressed(
+    keys: &bevy::input::ButtonInput<bevy::input::keyboard::KeyCode>,
+    key: ClientKey,
+) -> bool {
+    if keys.get_just_pressed().next().is_none() {
+        return false;
+    }
+    let bindings = Bindings::from_config(&config_from_settings()).unwrap_or_default();
+    keys.get_just_pressed()
+        .filter_map(|k| crate::input::key_code(*k))
+        .any(|vk| bindings.client_key(vk) == Some(key))
 }
 
 /// The keys and controller inputs of one client key.
@@ -983,6 +1020,24 @@ mod tests {
         assert_eq!(b.client_key(vk::F1 + 10), None);
     }
 
+    /// The HUD and overlay keys are client keys too: listed, movable, and refused to a game
+    /// action with the clash named (#2109).
+    #[test]
+    fn the_hud_and_overlay_keys_are_bindable() {
+        let b = Bindings::default();
+        assert_eq!(b.client_key(vk::TAB), Some(ClientKey::HudToggle));
+        assert_eq!(b.client_key(oem::EQUAL), Some(ClientKey::HudBigger));
+        assert_eq!(b.client_key(oem::MINUS), Some(ClientKey::HudSmaller));
+        assert_eq!(b.client_key(vk::F1 + 2), Some(ClientKey::Overlay));
+        let mut c = Config::default();
+        let refused = c.set("jump=Tab").unwrap_err();
+        assert!(refused.contains("hud-toggle"), "names the clash: {refused}");
+        c.set("hud-toggle=H").unwrap();
+        let b = Bindings::from_config(&c).unwrap();
+        assert_eq!(b.client_key(b'H'), Some(ClientKey::HudToggle));
+        assert_eq!(b.client_key(vk::TAB), None);
+    }
+
     #[test]
     fn quick_retry_cannot_share_an_input_with_an_action() {
         let mut c = Config::default();
@@ -1010,9 +1065,9 @@ mod tests {
     #[test]
     fn skip_cutscene_is_rebound_and_never_shares_an_input() {
         let mut c = Config::default();
-        c.set("skip-cutscene=Tab,pad:select").unwrap();
+        c.set("skip-cutscene=Home,pad:select").unwrap();
         let b = Bindings::from_config(&c).unwrap();
-        assert_eq!(b.client_key(vk::TAB), Some(ClientKey::SkipCutscene));
+        assert_eq!(b.client_key(vk::HOME), Some(ClientKey::SkipCutscene));
         assert_eq!(b.client_key(vk::BACKSPACE), None, "the default is replaced");
         assert_eq!(b.client_pad(PadInput::Select), Some(ClientKey::SkipCutscene));
         assert!(c.set("quick-retry=pad:select").is_err(), "two client keys");
