@@ -211,7 +211,8 @@ impl Plugin for SelectPlugin {
                         speed,
                         crate::settings::get().auto_retry,
                     );
-                    backdrop.art = None;
+                    // The art on screen stays until the pick's own is decoded (`hero`), so
+                    // entering does not flash the fallback (#2108).
                     backdrop.dim = dim::SELECT;
                     for mut w in &mut window {
                         w.title = TITLE.to_owned();

@@ -8,8 +8,11 @@
 //! How it is drawn: a camera of its own (order -100) renders one full-window UI node per layer
 //! with [`BackdropMaterial`] (`backdrop.wgsl`). The art carries its mip chain and the shader blurs
 //! by sampling the level that matches the blur radius, so the slider is smooth and costs nine
-//! texture reads whatever the radius. Changing the art cross-fades (OutQuint, 400 ms; at once with
-//! reduced motion). Cameras that draw over the backdrop must not clear (`ClearColorConfig::None`).
+//! texture reads whatever the radius. Changing the art cross-fades and a new dim eases to its
+//! value (OutQuint, [`FADE`]; at once with reduced motion), so no screen change makes it jump. An
+//! art asked for while a fade runs waits until it has stayed wanted for [`DWELL`] (a list
+//! scrolled through changes it once, #2108). The blur follows its slider at once. Cameras that
+//! draw over the backdrop must not clear (`ClearColorConfig::None`).
 
 use bevy::asset::{RenderAssetUsages, uuid_handle};
 use bevy::camera::visibility::RenderLayers;
@@ -40,8 +43,11 @@ pub mod dim {
 /// file once #509 adds it).
 pub const DEFAULT_BLUR: f32 = 0.6;
 
-/// How long the art takes to cross-fade, seconds.
+/// How long the art takes to cross-fade, and a dim to ease, seconds.
 const FADE: f32 = crate::ui::tokens::motion::SCREEN;
+
+/// How long an art asked for during a fade must stay wanted before it starts its own, seconds.
+const DWELL: f32 = 0.12;
 
 /// Adds the material, the camera and the systems. `UiKitPlugin` adds it; the game screen adds it
 /// itself when the kit is not loaded.
@@ -127,6 +133,65 @@ struct Fade {
     previous: Option<Handle<Image>>,
     /// Seconds into the fade; `None` when finished.
     t: Option<f32>,
+    /// An art waiting for the running fade (and how long it has been wanted).
+    pending: Option<(Handle<Image>, f32)>,
+    /// The dim's ease: from, to, seconds in. `None` before the first frame.
+    dim: Option<(f32, f32, f32)>,
+}
+
+impl Fade {
+    /// The front layer's opacity.
+    fn opacity(&self) -> f32 {
+        self.t.map_or(1.0, |t| Ease::OutQuint.at(t / FADE))
+    }
+
+    /// One frame of `dt` seconds with `wanted` asked for: starts, waits for or runs the fade.
+    fn advance(&mut self, wanted: Handle<Image>, dt: f32, reduced: bool) {
+        if let Some(t) = self.t {
+            let t = t + dt;
+            self.t = (t < FADE && !reduced).then_some(t);
+        }
+        if self.shown.as_ref() == Some(&wanted) {
+            self.pending = None;
+            return;
+        }
+        let waited = match &self.pending {
+            Some((h, w)) if *h == wanted => w + dt,
+            _ => 0.0,
+        };
+        if self.t.is_some() && waited < DWELL {
+            self.pending = Some((wanted, waited));
+            return;
+        }
+        self.pending = None;
+        // Two layers: the art that weighs more on screen stays underneath; the lighter one goes.
+        let kept = if self.t.is_some() && self.opacity() < 0.5 {
+            self.previous.take()
+        } else {
+            self.shown.take()
+        };
+        self.previous = kept;
+        self.shown = Some(wanted);
+        // The first art appears at once; later changes cross-fade.
+        self.t = (self.previous.is_some() && !reduced).then_some(0.0);
+    }
+
+    /// One frame of the dim easing to `target`; the dim to draw.
+    fn ease_dim(&mut self, target: f32, dt: f32, reduced: bool) -> f32 {
+        let at = |(from, to, t): (f32, f32, f32)| from + (to - from) * Ease::OutQuint.at(t / FADE);
+        self.dim = Some(match self.dim {
+            Some(d) if !reduced => {
+                let d = if (d.1 - target).abs() < 1e-6 {
+                    d
+                } else {
+                    (at(d), target, 0.0)
+                };
+                (d.0, d.1, (d.2 + dt).min(FADE))
+            }
+            _ => (target, target, FADE),
+        });
+        self.dim.map_or(target, at)
+    }
 }
 
 fn spawn(
@@ -201,21 +266,10 @@ fn drive(
         Some(h) => h.clone(),
         None => layers.fallback.clone(),
     };
-    if fade.shown.as_ref() != Some(&wanted) {
-        fade.previous = fade.shown.take();
-        fade.shown = Some(wanted);
-        // The first art appears at once; later changes cross-fade.
-        fade.t = if fade.previous.is_some() && !reduced.0 {
-            Some(0.0)
-        } else {
-            None
-        };
-    }
-    if let Some(t) = fade.t {
-        let t = t + time.delta_secs();
-        fade.t = (t < FADE).then_some(t);
-    }
-    let opacity = fade.t.map_or(1.0, |t| Ease::OutQuint.at(t / FADE));
+    let dt = time.delta_secs();
+    fade.advance(wanted, dt, reduced.0);
+    let dim = fade.ease_dim(backdrop.dim.clamp(0.0, 1.0), dt, reduced.0);
+    let opacity = fade.opacity();
     let levels = |h: &Option<Handle<Image>>| {
         h.as_ref()
             .and_then(|h| images.get(h))
@@ -232,12 +286,7 @@ fn drive(
             continue;
         };
         let u = BackdropUniform {
-            p: Vec4::new(
-                backdrop.blur.clamp(0.0, 1.0),
-                backdrop.dim.clamp(0.0, 1.0),
-                opacity,
-                top,
-            ),
+            p: Vec4::new(backdrop.blur.clamp(0.0, 1.0), dim, opacity, top),
         };
         if mat.u != u {
             mat.u = u;
@@ -496,6 +545,87 @@ mod tests {
         let rgba = [RED, BLUE].concat();
         let out = compose_layer(&rgba, 2, 1, &layer(false, (true, true), (1, 0)), 4, 1);
         assert_eq!(row(&out, 4, 0), [BLUE, RED, BLUE, RED]);
+    }
+
+    /// A new dim eases over several frames, never in one (#2108); reduced motion sets it at once.
+    #[test]
+    fn the_dim_eases_between_screens() {
+        let mut fade = Fade::default();
+        assert_eq!(
+            fade.ease_dim(0.42, 1.0 / 60.0, false),
+            0.42,
+            "the first dim at once"
+        );
+        let mut last = 0.42;
+        let mut steps = 0;
+        while last > 0.28 + 1e-4 {
+            let d = fade.ease_dim(0.28, 1.0 / 60.0, false);
+            assert!(d < last && last - d < 0.14 * 0.5, "a step from {last} to {d}");
+            last = d;
+            steps += 1;
+            assert!(steps < 60, "it arrives");
+        }
+        assert!(steps > 3, "over several frames ({steps})");
+        assert_eq!(fade.ease_dim(0.5, 1.0 / 60.0, true), 0.5, "reduced motion");
+    }
+
+    /// A → B, then C at half of B's fade: no art that weighs on screen vanishes in one frame, and
+    /// C waits for B instead of cutting it (#2108).
+    #[test]
+    fn an_interrupted_fade_does_not_pop() {
+        let mut images = Assets::<Image>::default();
+        let [a, b, c] = [1, 2, 3].map(|_| images.add(colour_image([0, 0, 0])));
+        let weight = |f: &Fade, h: &Handle<Image>| {
+            let op = f.opacity();
+            let mut w = 0.0;
+            if f.previous.as_ref() == Some(h) {
+                w += 1.0 - op;
+            }
+            if f.shown.as_ref() == Some(h) {
+                w += op;
+            }
+            w
+        };
+        let dt = 1.0 / 60.0;
+        let mut fade = Fade::default();
+        fade.advance(a.clone(), dt, false);
+        assert_eq!(weight(&fade, &a), 1.0, "the first art at once");
+        fade.advance(b.clone(), dt, false);
+        for _ in 0..((FADE / 2.0 / dt) as usize) {
+            fade.advance(b.clone(), dt, false);
+        }
+        let mut before = [weight(&fade, &a), weight(&fade, &b)];
+        for frame in 0..60 {
+            fade.advance(c.clone(), dt, false);
+            let now = [weight(&fade, &a), weight(&fade, &b)];
+            for (was, is) in before.iter().zip(now) {
+                assert!(
+                    !(*was > 0.3 && is == 0.0),
+                    "frame {frame}: a weight of {was} vanished"
+                );
+            }
+            before = now;
+        }
+        assert_eq!(weight(&fade, &c), 1.0, "C is shown in the end");
+    }
+
+    /// An art asked for during a fade and then left (a list scrolled through) is never shown.
+    #[test]
+    fn a_passing_art_is_skipped() {
+        let mut images = Assets::<Image>::default();
+        let [a, b, c, d] = [1, 2, 3, 4].map(|_| images.add(colour_image([0, 0, 0])));
+        let dt = 1.0 / 60.0;
+        let mut fade = Fade::default();
+        fade.advance(a, dt, false);
+        fade.advance(b, dt, false);
+        fade.advance(c.clone(), dt, false);
+        fade.advance(d.clone(), dt, false);
+        for _ in 0..60 {
+            fade.advance(d.clone(), dt, false);
+            assert_ne!(fade.shown.as_ref(), Some(&c));
+            assert_ne!(fade.previous.as_ref(), Some(&c));
+        }
+        assert_eq!(fade.shown, Some(d));
     }
 
     #[test]
