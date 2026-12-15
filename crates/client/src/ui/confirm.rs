@@ -15,9 +15,9 @@ use super::widgets::{self, ButtonKind, text};
 /// The action waiting for an answer.
 type Action = Box<dyn FnOnce(&mut World) + Send + Sync>;
 
-/// What the open dialog does on Confirm.
+/// What the open dialog does on Confirm, and on Cancel.
 #[derive(Resource)]
-struct Pending(Option<Action>);
+struct Pending(Option<Action>, Option<Action>);
 
 /// The dialog's root (the dim).
 #[derive(Component)]
@@ -44,9 +44,21 @@ pub fn ask(
     confirm: String,
     run: impl FnOnce(&mut World) + Send + Sync + 'static,
 ) {
+    ask_or(commands, title, body, confirm, run, |_| {});
+}
+
+/// [`ask`], with `cancel` run when the player says no (Cancel, Escape, a click outside).
+pub fn ask_or(
+    commands: &mut Commands,
+    title: String,
+    body: String,
+    confirm: String,
+    run: impl FnOnce(&mut World) + Send + Sync + 'static,
+    cancel: impl FnOnce(&mut World) + Send + Sync + 'static,
+) {
     commands.queue(move |world: &mut World| {
         close(world);
-        world.insert_resource(Pending(Some(Box::new(run))));
+        world.insert_resource(Pending(Some(Box::new(run)), Some(Box::new(cancel))));
         let cancel = spawn(world, &title, &body, &confirm);
         if let Some(mut focus) = world.get_resource_mut::<InputFocus>() {
             focus.set(cancel, FocusCause::Navigated);
@@ -155,16 +167,17 @@ fn on_dim_click(
 }
 
 fn answer_with(world: &mut World, answer: Answer) {
-    let run = world.get_resource_mut::<Pending>().and_then(|mut p| p.0.take());
+    let (run, cancel) = world
+        .get_resource_mut::<Pending>()
+        .map_or((None, None), |mut p| (p.0.take(), p.1.take()));
     close(world);
     crate::audio::ui::post(match answer {
         Answer::Confirm => crate::audio::ui::UiSound::Select,
         Answer::Cancel => crate::audio::ui::UiSound::Back,
     });
-    if answer == Answer::Confirm
-        && let Some(run) = run
-    {
-        run(world);
+    let act = if answer == Answer::Confirm { run } else { cancel };
+    if let Some(act) = act {
+        act(world);
     }
 }
 

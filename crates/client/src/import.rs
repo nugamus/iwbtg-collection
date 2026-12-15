@@ -256,11 +256,81 @@ fn open_handed_over(mut commands: Commands) {
 /// playing keeps ticking until the new one commits. A start that fails arrives as a
 /// [`shell::StartFailed`] message and [`drop_failed`] posts the notice; a path that is not a
 /// package is refused at once, so nothing changes.
+///
+/// A drop never throws a run away (#2111): during a run the run pauses and a confirm asks first.
+/// Outside a run an `.iwbz` goes into the library and game select picks it, ready to play; it
+/// does not start by itself. (A package folder, a developer's drop, still opens at once.)
 fn open_in_place(world: &mut World, path: &Path) -> Result<(), Refused> {
     if !(package::is_iwbz(path) || path.join("game.toml").is_file()) {
         return Err(Refused::not_a_package(path));
     }
+    let in_run = world
+        .get_resource::<State<AppScreen>>()
+        .is_some_and(|s| *s.get() == AppScreen::Run);
+    if in_run {
+        // The game holds while the player answers; either answer lets it go on (the new run
+        // replaces it once staged, or the old one resumes).
+        let paused = world
+            .get_resource::<State<shell::RunScreen>>()
+            .is_some_and(|s| *s.get() == shell::RunScreen::Playing);
+        let set = move |w: &mut World, to: shell::RunScreen| {
+            if paused && let Some(mut next) = w.get_resource_mut::<NextState<shell::RunScreen>>() {
+                next.set(to);
+            }
+        };
+        set(world, shell::RunScreen::Paused);
+        let owned = path.to_owned();
+        let mut commands = world.commands();
+        crate::ui::confirm::ask_or(
+            &mut commands,
+            crate::locale::format("drop_open_ask", &[("file", &file_name(path))]),
+            crate::locale::text("drop_open_ask_body").to_owned(),
+            crate::locale::text("drop_open").to_owned(),
+            move |w| {
+                set(w, shell::RunScreen::Playing);
+                shell::start_drop(w, &owned);
+            },
+            move |w| set(w, shell::RunScreen::Playing),
+        );
+        return Ok(());
+    }
+    if package::is_iwbz(path) {
+        return add_to_library(world, path);
+    }
     shell::start_drop(world, path);
+    Ok(())
+}
+
+/// Copies the `.iwbz` at `path` into the library and has game select pick it (#2111).
+fn add_to_library(world: &mut World, path: &Path) -> Result<(), Refused> {
+    let pkg = package::open(path, false).map_err(|e| Refused::not_opened(path, &e))?;
+    let id = pkg.def.id.clone();
+    let title = pkg
+        .files
+        .get("game.toml")
+        .and_then(|b| std::str::from_utf8(b).ok())
+        .and_then(|t| iwbtg_format::manifest::Manifest::parse(t).ok())
+        .map(|m| m.title.into_inner())
+        .filter(|t| !t.trim().is_empty())
+        .unwrap_or_else(|| id.clone());
+    if let Some(store) = Store::data() {
+        let saved = std::fs::read(path)
+            .map_err(|e| e.to_string())
+            .and_then(|bytes| remember(&store, &id, &bytes));
+        if let Err(e) = saved {
+            storage::warn(&format!("could not add {} to the library: {e}", path.display()));
+        }
+    }
+    crate::audio::ui::post(crate::audio::ui::UiSound::Select);
+    notice::post(
+        notice::Kind::Library,
+        &crate::locale::format("drop_added", &[("game", &title)]),
+    );
+    // Game select reads the library again and picks the game (`select::OpenedGame`).
+    world.insert_resource(shell::select::OpenedGame(id));
+    if let Some(mut next) = world.get_resource_mut::<NextState<AppScreen>>() {
+        next.set(AppScreen::Select);
+    }
     Ok(())
 }
 

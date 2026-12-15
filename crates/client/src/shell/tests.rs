@@ -87,6 +87,7 @@ fn app_in(skip_loading: bool, first: Option<&str>, ranked: bool) -> App {
             },
             crate::import::ImportPlugin { keep: false },
         ))
+        .add_plugins(crate::ui::confirm::plugin)
         // Bevy takes at most 15 plugins in one tuple.
         .add_plugins((
             crate::results::ResultsPlugin(crate::results::ResultsArgs::default()),
@@ -224,12 +225,95 @@ fn a_broken_package_does_not_open() {
     );
 }
 
-/// Drops `name` on the window, as the OS does.
+/// Drops `name` on the window, as the OS does. During a run the drop asks first (#2111): this
+/// answers Open, and the run goes on while the package stages.
 fn drop_file(app: &mut App, name: &str) {
+    drop_path(app, demo(name));
+}
+
+fn drop_path(app: &mut App, path_buf: PathBuf) {
     app.world_mut().write_message(FileDragAndDrop::DroppedFile {
         window: Entity::PLACEHOLDER,
-        path_buf: demo(name),
+        path_buf,
     });
+    app.update();
+    app.update();
+    answer(app, crate::ui::confirm::Answer::Confirm);
+}
+
+/// Answers the open confirm dialog, if one shows.
+fn answer(app: &mut App, pick: crate::ui::confirm::Answer) {
+    let button = app
+        .world_mut()
+        .query::<(Entity, &crate::ui::confirm::Answer)>()
+        .iter(app.world())
+        .find(|(_, a)| **a == pick)
+        .map(|(e, _)| e);
+    if let Some(entity) = button {
+        app.world_mut().trigger(bevy::ui_widgets::Activate { entity });
+        app.update();
+    }
+}
+
+/// A drop during a run pauses it and asks; Cancel resumes the same run (#2111).
+#[test]
+fn a_drop_during_a_run_asks_and_cancel_keeps_the_run() {
+    let mut app = app();
+    frames(&mut app, 3);
+    start(app.world_mut(), &demo("tests/fixtures/audio.pkg")).unwrap();
+    frames(&mut app, 100);
+    app.world_mut().write_message(FileDragAndDrop::DroppedFile {
+        window: Entity::PLACEHOLDER,
+        path_buf: demo("tests/fixtures/clear.pkg"),
+    });
+    frames(&mut app, 2);
+    assert_eq!(
+        screen(&app),
+        RunScreen::Paused,
+        "the run holds while the player answers"
+    );
+    assert!(
+        !app.world().contains_resource::<PendingStart>(),
+        "nothing staged yet"
+    );
+    let held = tick(&app);
+    answer(&mut app, crate::ui::confirm::Answer::Cancel);
+    frames(&mut app, 5);
+    assert_eq!(screen(&app), RunScreen::Playing);
+    assert_eq!(package_id(&app), "demo_audio", "the same run");
+    assert!(tick(&app) > held, "and it goes on");
+    assert!(!app.world().contains_resource::<PendingStart>());
+}
+
+/// An `.iwbz` dropped on game select goes into the library and is picked; no run starts (#2111).
+#[test]
+fn a_drop_on_game_select_adds_and_picks_without_starting() {
+    let mut app = app();
+    frames(&mut app, 3);
+    let files = iwbtg_format::PackageFiles::load_dir(demo("tests/fixtures/clear.pkg")).unwrap();
+    let bytes = iwbtg_format::iwbz::pack(&files).unwrap();
+    let path = std::env::temp_dir().join(format!("iwbtg-drop-{}.iwbz", std::process::id()));
+    std::fs::write(&path, bytes).unwrap();
+    app.world_mut().write_message(FileDragAndDrop::DroppedFile {
+        window: Entity::PLACEHOLDER,
+        path_buf: path.clone(),
+    });
+    frames(&mut app, 3);
+    let _ = std::fs::remove_file(&path);
+    assert_eq!(
+        *app.world().resource::<State<AppScreen>>().get(),
+        AppScreen::Select
+    );
+    assert!(
+        !app.world().contains_resource::<PendingStart>(),
+        "it does not start by itself"
+    );
+    assert!(
+        crate::ui::notice::queued_for_tests()
+            .iter()
+            .any(|(_, m)| m.contains("Clear fixture") || m.contains("clear")),
+        "it says it was added"
+    );
 }
 
 fn package_id(app: &App) -> String {
@@ -373,12 +457,9 @@ fn a_broken_drop_during_a_run_changes_nothing() {
     copy_tree(&demo("tests/fixtures/audio.pkg"), &dir);
     std::fs::write(dir.join("game.toml"), "not = a package").unwrap();
     let ticked = tick(&app);
-    app.world_mut().write_message(FileDragAndDrop::DroppedFile {
-        window: Entity::PLACEHOLDER,
-        path_buf: dir.clone(),
-    });
-    frames(&mut app, 1);
-    assert!(app.world().contains_resource::<PendingStart>(), "it is staged");
+    drop_path(&mut app, dir.clone());
+    // A broken game.toml can fail on the worker before this frame, so no `PendingStart` check:
+    // the notice below proves the staged start ran.
     wait_for_stage(&mut app);
     frames(&mut app, 2);
     assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
