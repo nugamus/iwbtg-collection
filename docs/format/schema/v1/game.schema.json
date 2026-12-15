@@ -1125,6 +1125,14 @@
           "description": "Stage id, unique within the package.",
           "type": "string"
         },
+        "label": {
+          "default": null,
+          "description": "What players read for the segment the split ends, when `name` names something else (the\nroom the split enters). Display only: not part of `gameplay_hash` (#2116).",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "name": {
           "description": "Display name.",
           "type": "string"

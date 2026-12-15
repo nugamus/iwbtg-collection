@@ -796,7 +796,7 @@ pub fn segment_names(files: Option<&iwbtg_format::PackageFiles>, map: &str, n: u
                 .and_then(|e| e.stages.clone());
             own.unwrap_or_else(|| m.timing.get_ref().stages.clone())
                 .iter()
-                .map(|s| s.name.get_ref().trim().to_owned())
+                .map(|s| s.label.as_ref().unwrap_or(&s.name).get_ref().trim().to_owned())
                 .collect()
         })
         .unwrap_or_default();
@@ -1494,6 +1494,19 @@ mod tests {
             segment_names(Some(&files), "hard", 1),
             [stage_name(0, 1)],
             "one segment: Run"
+        );
+        // A stage's `label` is what players read (#2116).
+        let mut labelled = files.clone();
+        let toml = std::str::from_utf8(files.get("game.toml").unwrap())
+            .unwrap()
+            .replace(
+                "name = \"Goal room\",",
+                "name = \"Goal room\", label = \"The climb\",",
+            );
+        labelled.insert("game.toml", toml.into_bytes()).unwrap();
+        assert_eq!(
+            segment_names(Some(&labelled), "hard", 2),
+            ["The climb".to_owned(), stage_name(1, 2)]
         );
     }
 
