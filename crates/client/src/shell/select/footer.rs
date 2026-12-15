@@ -20,6 +20,8 @@ use crate::ui::widgets::{ButtonKind, button_with, text};
 pub(super) enum FooterButton {
     Back,
     Options,
+    /// Opens the file picker to add a game (#2104).
+    AddGame,
     Random,
     /// Classic's Play: the picked game, as made.
     Play,
@@ -108,6 +110,12 @@ pub(super) fn spawn(
                 secondary(crate::locale::text("select_options"), None),
                 FooterButton::Options,
             ));
+            if crate::import::CAN_PICK {
+                c.spawn((
+                    secondary(crate::locale::text("select_add_game"), None),
+                    FooterButton::AddGame,
+                ));
+            }
             c.spawn((
                 Node {
                     flex_grow: 1.0,
@@ -246,6 +254,7 @@ pub(super) fn on_activate(
                 o.show();
             }
         }
+        FooterButton::AddGame => commands.queue(crate::import::ask_for_file),
         FooterButton::Random => {
             if let (Some(shown), Some(mut sel), Some(lib)) = (shown, sel, lib) {
                 let maps = super::list::map_counts(&lib, super::is_classic(mode.as_deref()));
