@@ -2,6 +2,7 @@
 //! form and the djump params.
 
 use iwbtg_sim::builtins;
+use iwbtg_sim::collide::Target;
 use iwbtg_sim::def::{Builtin, ClassMask, Params};
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::input::InputFrame;
@@ -11,14 +12,15 @@ use iwbtg_sim::world::{SpawnInit, World};
 use crate::builtins_playerface_water_support::*;
 
 /// showdown hidariSuityuu02 (kid/yuutu-showdown.md, Spinning water): Create's `image_angle = 1` is the
-/// instance angle, and each tick's Step adds `angle_step` with no wrap. The kind has no sprite
-/// here: a sprite turned off the quarter turns is refused when its mask is placed (C3).
+/// instance angle, and each tick's Step adds `angle_step` with no wrap. Its 32 x 32 mask is
+/// placed at every angle (COL-058, #630) while a kid stands on its origin pixel, which every
+/// turn keeps inside the water.
 #[test]
 fn water_angle_step_turns_the_sprite_every_step() {
     for (step, sign) in [(1.0, 1.0), (-1.0, -1.0)] {
-        let mut g = water_game(params(&[("angle_step", real(step))]));
+        let g = water_game(params(&[("angle_step", real(step))]));
         let k = kind_id(&g, "water");
-        g.def.kinds[k.0 as usize].sprite = None;
+        assert!(g.def.kinds[k.0 as usize].sprite.is_some());
         assert!(g.def.kinds[k.0 as usize].events.step);
         let mut w = World::new(g.room, 1);
         let id = with(&g, &mut w, |c| {
@@ -28,6 +30,7 @@ fn water_angle_step_turns_the_sprite_every_step() {
             };
             c.spawn(k, r(100.0), r(100.0), init).unwrap()
         });
+        let kid = spawn(&g, &mut w, g.kid, 100.0, 100.0);
         for n in 1..=400 {
             with(&g, &mut w, |c| tick::run_tick(c, InputFrame::EMPTY).unwrap());
             assert_eq!(
@@ -35,6 +38,10 @@ fn water_angle_step_turns_the_sprite_every_step() {
                 r(1.0 + sign * f64::from(n)),
                 "after {n} steps"
             );
+            let touching = with(&g, &mut w, |c| {
+                iwbtg_sim::collide::place_meeting(c, kid, r(100.0), r(100.0), Target::Inst(id)).unwrap()
+            });
+            assert!(touching, "the kid touches the turned water after {n} steps");
         }
     }
     let g = water_game(Params::default());

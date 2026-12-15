@@ -47,8 +47,8 @@ const W: i64 = 2048;
 const H: i64 = 1024;
 
 /// A world of `n` random instances: blocks, platforms, kids (both facings), spikes at right
-/// angles, mirrored and scaled, and a few at 45 degrees (unsupported for collision masks:
-/// both sides must give the same error). Some are not solid, inactive or dead.
+/// angles, mirrored and scaled, and a few at 45 degrees (the COL-058 rotation). Some are not
+/// solid, inactive or dead.
 fn random_world(rng: &mut Rng, n: usize) -> (Game, Vec<InstId>) {
     let mut g = game(2048, 1024);
     let mut kids = Vec::new();
@@ -192,7 +192,6 @@ fn grid_equals_brute_force() {
 
     let (hits, errors) = compare(&mut rng, &mut g, &mut brute, &kids, 10_000);
     assert!(hits > 500, "only {hits} of 10000 queries hit something");
-    assert!(errors > 0, "no query reached a 45-degree mask");
     assert!(errors < 2_000, "{errors} errors: too many to test anything else");
 
     // Move instances without flushing: the grid answers from `moved`.

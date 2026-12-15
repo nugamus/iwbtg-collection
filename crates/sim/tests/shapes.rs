@@ -140,10 +140,18 @@ fn check_symmetric(sprite: fn(&Game) -> SpriteId, count: usize, name: &str) {
             let h = set.iter().map(|p| p.1).max().unwrap() - top + 1;
             assert_eq!(set.len() as i64, w * h, "{what}: a full rectangle");
             assert!(w >= 15 && h >= 15 && w <= 17 && h <= 17, "{what}: {w} x {h}");
-        } else {
+        } else if angle == 0.0 {
             assert_eq!(set.len(), count, "{what}: pixel count");
             let matches = (-1..=1).any(|dx| (-1..=1).any(|dy| shifted(&unit, dx, dy) == set));
             assert!(matches, "{what}: not the unit shape (shifted by at most 1 px)");
+        } else {
+            // COL-058: rotation samples through binary64 trig, so it need not keep the count
+            // (sin 180 is about 1.2e-16); only edge pixels move.
+            assert!(
+                set.len().abs_diff(count) * 10 <= count,
+                "{what}: pixel count {}",
+                set.len()
+            );
         }
         let centre = (left + 7, top + 7);
         assert!(set.contains(&centre));
@@ -173,8 +181,9 @@ fn diamond_mask_under_every_transform() {
     check_symmetric(|g| g.diamond_sprite, pixels(&diamond_rows()), "diamond");
 }
 
-/// The precise spike is not symmetric: every transform keeps its 544 pixels, and the
-/// queries agree on its tip and on an empty corner of its box.
+/// The precise spike is not symmetric: mirrors keep its 544 pixels, rotations give OpenGMK's
+/// counts (COL-058: 544, 539 and 538 at 90, 180 and 270), and the queries agree on its tip and
+/// on an empty corner of its box.
 #[test]
 fn precise_mask_under_every_transform() {
     let mut g = game(800, 608);
@@ -189,7 +198,12 @@ fn precise_mask_under_every_transform() {
         );
         let set = solid_set(&mut g, id);
         let what = format!("spike {label}");
-        assert_eq!(set.len(), 544, "{what}: pixel count");
+        let want = match label {
+            "angle 180" => 539,
+            "angle 270" => 538,
+            _ => 544,
+        };
+        assert_eq!(set.len(), want, "{what}: pixel count");
         let (left, right) = (
             set.iter().map(|p| p.0).min().unwrap(),
             set.iter().map(|p| p.0).max().unwrap(),
