@@ -965,7 +965,7 @@ fn script_objects(c: &mut Course) {
     // A path the API case starts, advances on and ends (#1530).
     c.def_mut().paths.push(PathDef {
         name: "api_line".into(),
-        points: vec![(r(0.0), r(0.0), r(1.0)), (r(48.0), r(0.0), r(1.0))],
+        points: vec![(r(0.0), r(0.0), r(100.0)), (r(48.0), r(0.0), r(100.0))],
         closed: false,
         smooth: false,
         precision: 4,

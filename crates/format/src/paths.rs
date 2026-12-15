@@ -88,14 +88,6 @@ pub fn load(files: &PackageFiles, diags: &mut Vec<Diagnostic>) -> Vec<PathDef> {
         if !ok {
             continue;
         }
-        if file.smooth {
-            diags.push(Diagnostic::warning_at(
-                path,
-                text,
-                text.find("smooth").unwrap_or(0),
-                "smooth paths are not supported by the sim yet (M8); following this path is an error",
-            ));
-        }
         out.push(PathDef {
             name: id.to_owned(),
             points,

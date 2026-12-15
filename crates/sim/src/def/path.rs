@@ -7,14 +7,12 @@ use crate::num::Real;
 pub struct PathDef {
     /// Package path id.
     pub name: String,
-    /// Points as (x, y, speed factor). The speed factor is kept for a later rule; engine_rev 0
-    /// ignores it (M8, OPEN).
+    /// Points as (x, y, speed factor); the factor scales `path_speed` (100 = full speed, #1802).
     pub points: Vec<(Real, Real, Real)>,
     /// Closed path: the last point connects to the first.
     pub closed: bool,
-    /// Smooth (curved) path. Not implemented: `path::advance` returns `SimError::Unsupported`
-    /// (M8).
+    /// Smooth (curved) path, followed along its cut points (`crate::path`, #1802).
     pub smooth: bool,
-    /// Smoothing precision.
+    /// Smoothing precision: how many times each curve piece is cut in half.
     pub precision: u32,
 }

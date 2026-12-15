@@ -140,8 +140,9 @@ fn unsupported_and_invalid_paths() {
     let def = game(vec![smooth, line("dot", &[(5.0, 5.0)], false)]);
     let mut m = Motion::new_at(r(0.0), r(0.0));
     let mut run = path::start(&m, PathId(0), r(1.0), PathEnd::Stop, false).unwrap();
-    let err = apply_auto_motion(&mut m, Some(&mut run), &def, &MotionRules::default());
-    assert!(matches!(err, Err(SimError::Unsupported { .. })));
+    // A smooth path is followed since #1802; two points cannot curve, so it is the line.
+    apply_auto_motion(&mut m, Some(&mut run), &def, &MotionRules::default()).expect("smooth path");
+    assert_eq!(m.x().get(), 1.0);
     run.path = PathId(1);
     let err = apply_auto_motion(&mut m, Some(&mut run), &def, &MotionRules::default());
     assert!(matches!(err, Err(SimError::Unsupported { .. })));
