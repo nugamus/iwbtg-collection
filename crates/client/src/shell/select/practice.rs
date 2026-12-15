@@ -154,7 +154,11 @@ fn open_for(
     let pkg = match crate::package::open(&game.path, false) {
         Ok(pkg) => pkg,
         Err(e) => {
-            crate::ui::notice::post(crate::ui::notice::Kind::Drop, &e.to_string());
+            eprintln!("{}: {e}", game.path.display());
+            crate::ui::notice::post(
+                crate::ui::notice::Kind::Drop,
+                &crate::import::open_failed_notice(&game.path, &e),
+            );
             return;
         }
     };

@@ -456,7 +456,10 @@ fn failed(mut failed: MessageReader<super::StartFailed>) {
             continue;
         }
         eprintln!("{}", start.error);
-        notice::post(notice::Kind::Drop, &start.error.to_string());
+        notice::post(
+            notice::Kind::Drop,
+            &crate::import::start_failed_notice(&start.error),
+        );
     }
 }
 
