@@ -7,6 +7,7 @@
 //! with accounts (#159), Upload replay with online boards (M7).
 
 pub mod backdrop;
+pub mod confirm;
 pub mod filter;
 pub mod focus;
 pub mod fonts;
@@ -131,6 +132,7 @@ impl Plugin for UiKitPlugin {
             latency::plugin,
             glow::plugin,
             notice::plugin,
+            confirm::plugin,
             notifications::plugin,
             toolbar::plugin,
         ));

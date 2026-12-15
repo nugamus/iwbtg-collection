@@ -35,8 +35,15 @@ steps = [
   { press = "Escape" },
   { expect = { no_text = "Language" } },
   { expect = { exit = false } },
-  # Exit quits the client.
+  # Exit asks first (#1934): Escape keeps the client open, Quit quits.
   { press = "ArrowRight" },
   { press = "Enter" },
+  { expect = { text = "Quit IWBTG Collection?" } },
+  { press = "Escape" },
+  { expect = { no_text = "Quit IWBTG Collection?" } },
+  { expect = { exit = false } },
+  { press = "Enter" },
+  { expect = { text = "Quit IWBTG Collection?" } },
+  { click = "Quit" },
   { expect = { exit = true } },
 ]

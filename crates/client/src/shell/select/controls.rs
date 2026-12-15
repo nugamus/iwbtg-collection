@@ -301,13 +301,13 @@ pub(super) fn on_activate(
     mut fields: Query<&mut EditableText, With<collections::NameField>>,
     names: Query<Entity, With<collections::NameField>>,
     lib: Option<Res<Library>>,
-    lists: Option<ResMut<Collections>>,
+    lists: Option<Res<Collections>>,
     mut renaming: Option<ResMut<collections::Renaming>>,
     filters: Option<ResMut<Filters>>,
     mut focus: ResMut<InputFocus>,
     mut commands: Commands,
 ) {
-    let (Some(lib), Some(mut lists), Some(mut f)) = (lib, lists, filters) else {
+    let (Some(lib), Some(lists), Some(mut f)) = (lib, lists, filters) else {
         return;
     };
     let close = |commands: &mut Commands| {
@@ -402,16 +402,16 @@ pub(super) fn on_activate(
                     refocus = false;
                 }
             }
+            // Deleting a collection asks first (#1934).
             Pick::Delete(name) => {
-                if let Some(renaming) = renaming.as_mut()
-                    && renaming.0.as_deref() == Some(name.as_str())
-                {
-                    renaming.0 = None;
-                }
-                lists.delete(&name);
-                if f.collection.as_ref() == Some(&collections::Pick::Named(name)) {
-                    f.collection = None;
-                }
+                let title = crate::locale::format("confirm_delete_collection", &[("name", &name)]);
+                crate::ui::confirm::ask(
+                    &mut commands,
+                    title,
+                    crate::locale::text("confirm_delete_collection_body").to_owned(),
+                    crate::locale::text("confirm_delete").to_owned(),
+                    move |w| delete_collection(w, &name),
+                );
             }
         }
         close(&mut commands);
@@ -473,6 +473,23 @@ pub(super) fn labels(
                 }
             }
         }
+    }
+}
+
+/// Deletes collection `name`, its rename and the filter on it (after the confirm, #1934).
+fn delete_collection(world: &mut World, name: &str) {
+    if let Some(mut renaming) = world.get_resource_mut::<collections::Renaming>()
+        && renaming.0.as_deref() == Some(name)
+    {
+        renaming.0 = None;
+    }
+    if let Some(mut lists) = world.get_resource_mut::<collections::Collections>() {
+        lists.delete(name);
+    }
+    if let Some(mut f) = world.get_resource_mut::<Filters>()
+        && f.collection.as_ref() == Some(&collections::Pick::Named(name.to_owned()))
+    {
+        f.collection = None;
     }
 }
 
