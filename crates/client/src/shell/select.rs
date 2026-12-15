@@ -757,7 +757,9 @@ pub(super) fn scale(
     if size.x < 1.0 || size.y < 1.0 {
         return;
     }
-    let s = crate::ui::fit_scale(size, DESIGN_HEIGHT, MIN_WIDTH);
+    // The menu size setting shrinks the page within what fits (#2098).
+    let s = crate::ui::fit_scale(size, DESIGN_HEIGHT, MIN_WIDTH) * crate::settings::get().menu_scale as f32
+        / 100.0;
     if (ui_scale.0 - s).abs() > 1e-4 {
         ui_scale.0 = s;
     }

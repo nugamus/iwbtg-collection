@@ -104,6 +104,9 @@ pub enum Id {
     HudElements,
     Shake,
     Flashes,
+    ReducedMotion,
+    MenuScale,
+    Interface,
 }
 
 /// How a row is changed.
@@ -155,7 +158,7 @@ pub struct Row {
 impl Id {
     /// The rows, in order. The UI scale and the background dim are in the HUD editor, where
     /// their effect shows around a run (`hud_editor.rs`).
-    pub const ALL: [Id; 16] = [
+    pub const ALL: [Id; 19] = [
         Id::Language,
         Id::ProfileName,
         Id::UpdateChannel,
@@ -168,10 +171,13 @@ impl Id {
         Id::Master,
         Id::Music,
         Id::Sounds,
+        Id::Interface,
         Id::AudioOffset,
         Id::HudElements,
         Id::Shake,
         Id::Flashes,
+        Id::ReducedMotion,
+        Id::MenuScale,
     ];
 
     fn section(self) -> Section {
@@ -182,9 +188,11 @@ impl Id {
             Id::Display | Id::WindowSize | Id::FrameLimit | Id::BackgroundDim | Id::UiScale => {
                 Section::Graphics
             }
-            Id::Master | Id::Music | Id::Sounds | Id::AudioOffset => Section::Audio,
+            Id::Master | Id::Music | Id::Sounds | Id::Interface | Id::AudioOffset => Section::Audio,
             Id::Binding(_) => Section::Input,
-            Id::HudElements | Id::Shake | Id::Flashes => Section::Gameplay,
+            Id::HudElements | Id::Shake | Id::Flashes | Id::ReducedMotion | Id::MenuScale => {
+                Section::Gameplay
+            }
         }
     }
 
@@ -210,6 +218,9 @@ impl Id {
             Id::HudElements => ("set_hud_elements", "set_hud_elements_desc"),
             Id::Shake => ("set_shake", "set_shake_desc"),
             Id::Flashes => ("set_flashes", "set_flashes_desc"),
+            Id::ReducedMotion => ("set_reduced_motion", "set_reduced_motion_desc"),
+            Id::MenuScale => ("set_menu_scale", "set_menu_scale_desc"),
+            Id::Interface => ("set_interface_volume", "set_volume_desc"),
         }
     }
 
@@ -293,6 +304,15 @@ impl Id {
                 let (f, t) = pct(s.sound_volume, settings::MAX_VOLUME);
                 Kind::Slider(f, t)
             }
+            Id::Interface => {
+                let (f, t) = pct(s.interface_volume, settings::MAX_VOLUME);
+                Kind::Slider(f, t)
+            }
+            Id::MenuScale => {
+                let r = settings::MENU_SCALE_RANGE;
+                let f = (s.menu_scale.saturating_sub(*r.start())) as f32 / (r.end() - r.start()) as f32;
+                Kind::Slider(f, format!("{}%", s.menu_scale))
+            }
             Id::AudioOffset => Kind::Action {
                 value: format!("+{} ms", s.audio_offset_ms),
                 button: locale::text("calibrate_open").to_owned(),
@@ -324,6 +344,7 @@ impl Id {
             }
             Id::Shake => Kind::Toggle(s.shake),
             Id::Flashes => Kind::Toggle(s.flashes),
+            Id::ReducedMotion => Kind::Toggle(s.reduced_motion),
         };
         let (label, desc) = self.keys();
         Row {
@@ -490,6 +511,15 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         Id::Master => s.master_volume = nudge(s.master_volume, step * 10, settings::MAX_VOLUME),
         Id::Music => s.music_volume = nudge(s.music_volume, step * 10, settings::MAX_VOLUME),
         Id::Sounds => s.sound_volume = nudge(s.sound_volume, step * 10, settings::MAX_VOLUME),
+        Id::Interface => s.interface_volume = nudge(s.interface_volume, step * 10, settings::MAX_VOLUME),
+        Id::MenuScale => {
+            let r = settings::MENU_SCALE_RANGE;
+            s.menu_scale = s
+                .menu_scale
+                .saturating_add_signed(step * 5)
+                .clamp(*r.start(), *r.end());
+        }
+        Id::ReducedMotion => s.reduced_motion = !s.reduced_motion,
         // Customize opens the HUD editor (`apply_live`), which switches the elements itself.
         Id::HudElements => {}
         Id::Shake => s.shake = !s.shake,
@@ -1160,6 +1190,8 @@ pub(super) fn post_change_sound(id: Id, before: &settings::Settings, after: &set
         Id::Master => Some(s.master_volume),
         Id::Music => Some(s.music_volume),
         Id::Sounds => Some(s.sound_volume),
+        Id::Interface => Some(s.interface_volume),
+        Id::MenuScale => Some(s.menu_scale),
         Id::BackgroundDim => Some(s.background_dim),
         Id::UiScale => Some(s.ui_scale),
         _ => None,
@@ -1171,6 +1203,11 @@ pub(super) fn post_change_sound(id: Id, before: &settings::Settings, after: &set
             UiSound::ToggleOff
         }),
         Id::Flashes => post(if after.flashes {
+            UiSound::ToggleOn
+        } else {
+            UiSound::ToggleOff
+        }),
+        Id::ReducedMotion => post(if after.reduced_motion {
             UiSound::ToggleOn
         } else {
             UiSound::ToggleOff
@@ -1205,6 +1242,12 @@ pub fn change_fraction(mut s: settings::Settings, id: Id, f: f32) -> settings::S
         Id::Master => s.master_volume = n(settings::MAX_VOLUME),
         Id::Music => s.music_volume = n(settings::MAX_VOLUME),
         Id::Sounds => s.sound_volume = n(settings::MAX_VOLUME),
+        Id::Interface => s.interface_volume = n(settings::MAX_VOLUME),
+        Id::MenuScale => {
+            let r = settings::MENU_SCALE_RANGE;
+            let (lo, hi) = (*r.start(), *r.end());
+            s.menu_scale = (lo as f32 + f * (hi - lo) as f32).round() as u32;
+        }
         _ => {}
     }
     s
