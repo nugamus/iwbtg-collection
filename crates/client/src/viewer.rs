@@ -15,7 +15,10 @@
 //! The entry point is the results page's Watch replay button (`results.rs`); the viewer runs
 //! while the shell is on [`RunScreen::Results`], hides the results page and keeps the HUD
 //! suspended. Keys: Space play/pause, Left/Right 5 s (Shift 30 s), Home/End, `,`/`.` speed,
-//! Escape close; a click on the progress bar scrubs there.
+//! Escape close; a click or a drag on the progress bar scrubs there, and hovering it shows the
+//! time under the pointer. On-screen buttons do what the keys do (#2103). A seek re-simulates at
+//! most [`SEEK_BUDGET`] ticks a frame: a long one takes a few frames instead of stalling one, and
+//! a drag's newest target replaces the one on its way.
 //!
 //! The `viewer.preview` scene records a short run of the loaded package, stores it like any
 //! replay, opens it and seeks to the middle, so the picture shows a real saved replay being
@@ -70,6 +73,8 @@ pub const SEEK: u64 = 250;
 pub const SEEK_LONG: u64 = 1500;
 /// The most ticks one frame advances, so a stalled frame cannot run the sim for seconds.
 pub const MAX_STEPS_PER_FRAME: u64 = 240;
+/// The most ticks a seek re-simulates in one frame.
+pub const SEEK_BUDGET: u64 = 600;
 /// Ticks the `viewer.preview` run records before opening the viewer at the middle.
 pub const PREVIEW_TICKS: u64 = 520;
 
@@ -146,6 +151,7 @@ impl ViewerSim {
     /// Re-simulates the recorded frames from the nearest keyframe at or before `target`, leaving
     /// `sim` and `tick` at `target`. Every checkpoint crossed is checked against the trailer.
     /// A seek's skipped ticks drain only lasting output (music), never one-shot sounds.
+    #[cfg(test)]
     fn seek(
         &mut self,
         sim: &mut Sim,
@@ -153,6 +159,19 @@ impl ViewerSim {
         target: u64,
         drain: &mut dyn FnMut(&[OutputEvent], bool),
     ) -> Result<(), String> {
+        self.seek_step(sim, tick, target, u64::MAX, drain).map(|_| ())
+    }
+
+    /// One frame of a seek: back to the keyframe when `target` is behind, then at most `budget`
+    /// ticks towards it. `true` once `sim` stands at `target`.
+    fn seek_step(
+        &mut self,
+        sim: &mut Sim,
+        tick: &mut u64,
+        target: u64,
+        budget: u64,
+        drain: &mut dyn FnMut(&[OutputEvent], bool),
+    ) -> Result<bool, String> {
         let target = target.min(self.total());
         if target < *tick {
             let (at, saved) = self
@@ -165,7 +184,10 @@ impl ViewerSim {
             *sim = saved;
             *tick = at;
         }
-        self.advance(sim, tick, target - *tick, false, drain)
+        let before = *tick;
+        self.advance(sim, tick, (target - *tick).min(budget), false, drain)?;
+        // Done at the target, or where the replay ended early, or stuck.
+        Ok(*tick >= target || *tick == before)
     }
 
     /// Steps `ticks` recorded frames (clamped to the replay's end), checking hashes on the way
@@ -261,6 +283,8 @@ impl Plugin for ViewerPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Viewer>()
             .add_observer(scrub_click)
+            .add_observer(scrub_drag)
+            .add_observer(on_button)
             .add_systems(
                 Update,
                 (preview, keys, close, clear_sign, drive)
@@ -536,12 +560,22 @@ pub(crate) fn drive(
     }
     let mut drain = |output: &[OutputEvent], audible: bool| outputs.drain(output, audible);
     let mut tick = viewer.tick;
-    if let Some(target) = viewer.seek.take() {
-        viewer.playing = std::mem::take(&mut viewer.seek_plays);
+    if let Some(target) = viewer.seek {
         viewer.accum = 0.0;
-        match viewing.seek(&mut game.sim, &mut tick, target, &mut drain) {
-            Ok(()) => {}
-            Err(e) => fail(&mut viewer, e),
+        // At most `SEEK_BUDGET` ticks a frame; a newer target set meanwhile replaces this one.
+        match viewing.seek_step(&mut game.sim, &mut tick, target, SEEK_BUDGET, &mut drain) {
+            Ok(true) => {
+                viewer.seek = None;
+                viewer.playing = std::mem::take(&mut viewer.seek_plays);
+            }
+            Ok(false) => {
+                viewer.tick = tick;
+                return;
+            }
+            Err(e) => {
+                viewer.seek = None;
+                fail(&mut viewer, e);
+            }
         }
         viewer.tick = tick;
     }
@@ -668,17 +702,73 @@ fn scrub_click(
     bars: Query<&RelativeCursorPosition, With<ScrubBar>>,
     mut viewer: ResMut<Viewer>,
 ) {
-    let Ok(position) = bars.get(click.entity) else {
+    if let Ok(position) = bars.get(click.entity) {
+        scrub_to(position, &mut viewer);
+    }
+}
+
+/// Dragging along the bar scrubs with the pointer; only the newest target is worked on.
+fn scrub_drag(
+    drag: On<bevy::picking::events::PointerDrag>,
+    bars: Query<&RelativeCursorPosition, With<ScrubBar>>,
+    mut viewer: ResMut<Viewer>,
+) {
+    if let Ok(position) = bars.get(drag.entity) {
+        scrub_to(position, &mut viewer);
+    }
+}
+
+/// The tick under the pointer on the bar.
+fn tick_at(position: &RelativeCursorPosition, total: u64) -> Option<u64> {
+    let at = position.normalized?;
+    let fraction = (at.x + 0.5).clamp(0.0, 1.0);
+    Some((f64::from(fraction) * total as f64).round() as u64)
+}
+
+fn scrub_to(position: &RelativeCursorPosition, viewer: &mut Viewer) {
+    if !viewer.open {
         return;
-    };
-    let Some(at) = position.normalized else {
+    }
+    if let Some(tick) = tick_at(position, viewer.total) {
+        // A drag keeps the play state it started with.
+        if viewer.seek.is_none() {
+            viewer.seek_plays = viewer.playing;
+        }
+        viewer.seek = Some(tick);
+    }
+}
+
+/// The on-screen controls: each does what its key does.
+#[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
+enum ViewerButton {
+    PlayPause,
+    Back,
+    Forward,
+    Slower,
+    Faster,
+    Close,
+}
+
+fn on_button(
+    activate: On<bevy::ui_widgets::Activate>,
+    buttons: Query<&ViewerButton>,
+    mut viewer: ResMut<Viewer>,
+) {
+    let Ok(button) = buttons.get(activate.entity) else {
         return;
     };
     if !viewer.open {
         return;
     }
-    let fraction = (at.x + 0.5).clamp(0.0, 1.0);
-    viewer.seek = Some((f64::from(fraction) * viewer.total as f64).round() as u64);
+    let v = &mut *viewer;
+    match button {
+        ViewerButton::PlayPause => v.playing = !v.playing,
+        ViewerButton::Back => v.seek = Some(v.tick.saturating_sub(SEEK)),
+        ViewerButton::Forward => v.seek = Some((v.tick + SEEK).min(v.total)),
+        ViewerButton::Slower => v.speed = v.speed.saturating_sub(1),
+        ViewerButton::Faster => v.speed = (v.speed + 1).min(SPEEDS.len() - 1),
+        ViewerButton::Close => v.close = true,
+    }
 }
 
 /// The viewer's camera, root, bar and text.
@@ -695,6 +785,8 @@ enum UiText {
     Time,
     State,
     Speed,
+    /// The time under the pointer on the bar.
+    Hover,
 }
 
 /// Spawns the viewer's bottom bar once per opening.
@@ -799,6 +891,11 @@ fn ensure_ui(mut commands: Commands, mut viewer: ResMut<Viewer>) {
                                 TextLayout::no_wrap(),
                                 UiText::State,
                             ));
+                            left.spawn((
+                                text("", Type::barlow(14.0, 600), tokens::ACCENT_LIGHT),
+                                TextLayout::no_wrap(),
+                                UiText::Hover,
+                            ));
                         });
                         row.spawn(Node {
                             column_gap: Val::Px(14.0),
@@ -821,6 +918,37 @@ fn ensure_ui(mut commands: Commands, mut viewer: ResMut<Viewer>) {
                             ));
                         });
                     });
+                // The controls, as keys do (#2103).
+                panel
+                    .spawn(Node {
+                        width: Val::Percent(100.0),
+                        justify_content: JustifyContent::Center,
+                        flex_wrap: FlexWrap::Wrap,
+                        row_gap: Val::Px(6.0),
+                        column_gap: Val::Px(8.0),
+                        align_items: AlignItems::Center,
+                        ..default()
+                    })
+                    .with_children(|mid| {
+                        for (b, key) in [
+                            (ViewerButton::Back, "viewer_back"),
+                            (ViewerButton::PlayPause, "viewer_play_pause"),
+                            (ViewerButton::Forward, "viewer_forward"),
+                            (ViewerButton::Slower, "viewer_slower"),
+                            (ViewerButton::Faster, "viewer_faster"),
+                            (ViewerButton::Close, "viewer_close"),
+                        ] {
+                            mid.spawn((
+                                crate::ui::widgets::button_with(
+                                    crate::ui::widgets::ButtonKind::Secondary,
+                                    34.0,
+                                    14.0,
+                                    text(crate::locale::text(key), Type::barlow(14.0, 700), tokens::INK),
+                                ),
+                                b,
+                            ));
+                        }
+                    });
             });
         })
         .id();
@@ -832,10 +960,16 @@ fn sync_ui(
     viewer: Res<Viewer>,
     mut texts: Query<(&UiText, &mut Text)>,
     mut fills: Query<&mut Node, With<ScrubFill>>,
+    bars: Query<(&RelativeCursorPosition, &Hovered), With<ScrubBar>>,
 ) {
     if !viewer.open {
         return;
     }
+    let hover = bars
+        .iter()
+        .find(|(_, h)| h.get())
+        .and_then(|(p, _)| tick_at(p, viewer.total))
+        .map_or_else(String::new, |t| format!("→ {}", fmt_ticks(t, viewer.rate)));
     let total = viewer.total.max(1);
     for (kind, mut body) in &mut texts {
         let want = match kind {
@@ -856,6 +990,7 @@ fn sync_ui(
                 |_| crate::locale::text("viewer_unverified").to_owned(),
             ),
             UiText::Speed => format!("{}x", SPEEDS[viewer.speed]),
+            UiText::Hover => hover.clone(),
         };
         if body.0 != want {
             body.0 = want;
@@ -1174,6 +1309,68 @@ mod tests {
         seek(&mut viewing, &mut sim, &mut tick, 600).unwrap();
         assert!(viewing.keyframes.len() <= MAX_KEYFRAMES);
         assert_eq!(viewing.keyframes[0].0, 0, "tick 0 always stays");
+    }
+
+    /// A seek runs at most its budget a frame and lands on the same state as a seek in one go;
+    /// a target behind it starts from a keyframe (#2103).
+    #[test]
+    fn a_seek_runs_a_budget_a_frame_and_lands_exactly() {
+        let pkg = demo();
+        let replay = recorded(&pkg);
+        let (mut whole, mut whole_sim) = viewing(replay.clone(), &pkg.def);
+        let mut t = 0;
+        seek(&mut whole, &mut whole_sim, &mut t, 520).unwrap();
+        let (mut viewing, mut sim) = viewing(replay, &pkg.def);
+        let mut drain = |_: &[OutputEvent], _: bool| {};
+        let mut tick = 0;
+        let mut frames = 0;
+        loop {
+            let before = tick;
+            let done = viewing
+                .seek_step(&mut sim, &mut tick, 520, 100, &mut drain)
+                .unwrap();
+            assert!(tick - before <= 100, "one frame runs at most the budget");
+            frames += 1;
+            if done {
+                break;
+            }
+        }
+        assert_eq!(frames, 6, "520 ticks at 100 a frame");
+        assert_eq!((tick, sim.state_hash()), (520, whole_sim.state_hash()));
+        // Back to 100: from the keyframe at 0, two frames.
+        let mut frames = 0;
+        while !viewing
+            .seek_step(&mut sim, &mut tick, 100, 60, &mut drain)
+            .unwrap()
+        {
+            frames += 1;
+        }
+        assert_eq!((tick, frames), (100, 1));
+    }
+
+    /// Each on-screen button does what its key does (#2103).
+    #[test]
+    fn the_buttons_do_what_the_keys_do() {
+        let mut app = App::new();
+        app.insert_resource(Viewer {
+            total: 1000,
+            tick: 500,
+            speed: 2,
+            ..opened_for_test()
+        })
+        .add_observer(on_button);
+        let mut press = |b: ViewerButton| {
+            let e = app.world_mut().spawn(b).id();
+            app.world_mut().trigger(bevy::ui_widgets::Activate { entity: e });
+            let v = app.world().resource::<Viewer>();
+            (v.playing, v.seek, v.speed, v.close)
+        };
+        assert!(press(ViewerButton::PlayPause).0, "Space");
+        assert_eq!(press(ViewerButton::Back).1, Some(500 - SEEK), "Left");
+        assert_eq!(press(ViewerButton::Forward).1, Some(500 + SEEK), "Right");
+        assert_eq!(press(ViewerButton::Slower).2, 1, "comma");
+        assert_eq!(press(ViewerButton::Faster).2, 2, "period");
+        assert!(press(ViewerButton::Close).3, "Escape");
     }
 
     /// A checkpoint hash that does not match the re-sim stops the viewer at that tick.
