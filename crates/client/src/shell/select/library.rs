@@ -72,6 +72,8 @@ pub struct Details {
     pub source_version: Option<String>,
     /// The original's page.
     pub source: Option<String>,
+    /// `[controls]`: what `extra1` to `extra4` do in this game; `None` for an unused action.
+    pub controls: [Option<String>; 4],
 }
 
 /// The picked game's music clip (`[preview]`, #49): what the toolbar's now-playing item names and
@@ -188,6 +190,9 @@ impl GameInfo {
                 version: manifest.version.get_ref().clone(),
                 source_version: manifest.source_version.as_ref().map(|v| v.get_ref().clone()),
                 source: Some(manifest.source.get_ref().url.get_ref().clone()),
+                controls: manifest.controls.as_ref().map_or([None, None, None, None], |c| {
+                    c.labels().map(|l| l.map(str::to_owned))
+                }),
             },
             preview: manifest.preview.as_ref().map(|p| MusicPreview {
                 track: p.track.get_ref().clone(),

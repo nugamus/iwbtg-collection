@@ -60,7 +60,7 @@ pub(crate) const GAME_ACTIONS: [Action; 15] = [
 ];
 
 /// The four extra actions, in `[controls]` order.
-const EXTRA_ACTIONS: [Action; 4] = [Action::Extra1, Action::Extra2, Action::Extra3, Action::Extra4];
+pub const EXTRA_ACTIONS: [Action; 4] = [Action::Extra1, Action::Extra2, Action::Extra3, Action::Extra4];
 
 /// The panel's command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Default)]
