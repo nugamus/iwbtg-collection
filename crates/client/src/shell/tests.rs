@@ -66,6 +66,7 @@ fn app_in(skip_loading: bool, first: Option<&str>, ranked: bool) -> App {
                 library,
                 trace_mode: false,
                 start: AppScreen::Select,
+                exit_after_run: false,
             },
             crate::bindings::BindingsPlugin(crate::bindings::Bindings::default()),
             crate::art::ArtPlugin,
@@ -258,8 +259,28 @@ fn results_back_leaves_the_finished_run() {
         "the finished run goes back to game select"
     );
 
-    // Without --select the client plays one package: the finished run closes the client.
+    // A package opened without --select (a file opened from the OS): the finished run goes to
+    // game select too, not out of the client (#2110).
     let mut app = app_on(true, Some("tests/fixtures/clear.pkg"));
+    frames(&mut app, 3);
+    crate::results::preview_next(app.world_mut(), crate::results::Scenario::Pb);
+    frames(&mut app, 2);
+    assert_eq!(screen(&app), RunScreen::Results);
+    press(&mut app, KeyCode::Escape);
+    frames(&mut app, 2);
+    assert!(app.should_exit().is_none(), "the client stays open");
+    assert_eq!(
+        *app.world().resource::<State<AppScreen>>().get(),
+        AppScreen::Select
+    );
+    assert!(
+        app.world().contains_resource::<select::OpenedGame>(),
+        "game select picks the game that was played"
+    );
+
+    // --exit-after-run (tools and checks): the finished run closes the client.
+    let mut app = app_on(true, Some("tests/fixtures/clear.pkg"));
+    app.world_mut().resource_mut::<Shell>().exit_after_run = true;
     frames(&mut app, 3);
     crate::results::preview_next(app.world_mut(), crate::results::Scenario::Pb);
     frames(&mut app, 2);
@@ -1109,11 +1130,13 @@ fn a_first_tick_script_error_opens_the_error_screen_from_select() {
     play_and_leave(&mut app, "tests/fixtures/clear.pkg");
 }
 
-/// The same package on the command line (#946): the client opens, shows the loading card and then
-/// the script error screen instead of exiting with the message; its Back is Quit, and quits.
+/// The same package on the command line with `--exit-after-run` (#946): the client opens, shows
+/// the loading card and then the script error screen instead of exiting with the message; its
+/// Back is Quit, and quits.
 #[test]
 fn a_first_tick_script_error_opens_the_error_screen_from_the_command_line() {
     let mut app = app_on(false, Some("tests/fixtures/start_error.pkg"));
+    app.world_mut().resource_mut::<Shell>().exit_after_run = true;
     frames(&mut app, 3);
     assert_eq!(screen(&app), RunScreen::Loading);
     frames(&mut app, 80);

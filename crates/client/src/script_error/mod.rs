@@ -5,7 +5,7 @@
 //! the run goes to `RunScreen::Error` (shell, #839): the sim does not tick, `OnEnter` hides the
 //! game and the HUD and gives the backdrop the loading dim. The card says what stopped, where
 //! (the script file and line) and why, from [`Report::new`]. Back (Enter, Escape or Start) goes to
-//! game select, or quits when the client was started on one package (`shell::leave`); Retry (or
+//! game select, or quits with `--exit-after-run` (`shell::leave`); Retry (or
 //! the quick-retry key) starts the run again.
 //!
 //! No artboard draws this screen: it is the loading card's look (`loading/page.rs`) built from

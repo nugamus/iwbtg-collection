@@ -96,7 +96,7 @@ impl Plugin for SelectPlugin {
                 move |mut commands: Commands,
                       mut images: ResMut<Assets<Image>>,
                       lib: Option<ResMut<Library>>,
-                      sel: Option<Res<Selection>>,
+                      (sel, opened): (Option<Res<Selection>>, Option<Res<OpenedGame>>),
                       stats: Option<Res<crate::stats::Stats>>,
                       mods: Option<Res<crate::mods::RunMods>>,
                       speed: Option<Res<crate::practice::SlowSpeed>>,
@@ -135,6 +135,11 @@ impl Plugin for SelectPlugin {
                     let camera = camera(&mut commands);
                     let classic = is_classic(mode.as_deref());
                     let sel = sel.map(|s| *s).unwrap_or_default();
+                    // Back from a game opened before game select was shown: that game is picked.
+                    let opened = opened.map(|o| {
+                        commands.remove_resource::<OpenedGame>();
+                        o.0.clone()
+                    });
                     // A package replaced or changed at the same path has a new key (#1593).
                     let keys: Vec<library::PathKey> = paths.iter().map(|p| library::path_key(p)).collect();
                     let same = |l: &Library| l.matches(folder.as_deref(), &paths, &keys);
@@ -143,6 +148,7 @@ impl Plugin for SelectPlugin {
                         Some(lib) if same(&lib) => {
                             let lib = lib.into_inner();
                             lib.refresh(book, mods);
+                            let sel = opened_selection(lib, sel, opened.as_deref());
                             enter(
                                 &mut commands,
                                 camera,
@@ -159,6 +165,7 @@ impl Plugin for SelectPlugin {
                             let mut lib =
                                 Library::load_with(folder.as_deref(), &paths, folder_len, &mut images);
                             lib.refresh(book, mods);
+                            let sel = opened_selection(&lib, sel, opened.as_deref());
                             let sel = enter(
                                 &mut commands,
                                 camera,
@@ -320,6 +327,17 @@ fn camera(commands: &mut Commands) -> Entity {
             DespawnOnExit(AppScreen::Select),
         ))
         .id()
+}
+
+/// A game opened before game select was shown (`shell::leave`) whose run just ended.
+#[derive(Resource)]
+pub(crate) struct OpenedGame(pub String);
+
+/// `sel`, or the opened game's first map when `opened` names a game of `lib`.
+fn opened_selection(lib: &Library, sel: Selection, opened: Option<&str>) -> Selection {
+    opened
+        .and_then(|id| lib.games.iter().position(|g| g.id == id))
+        .map_or(sel, |game| Selection { game, map: 0 })
 }
 
 /// Spawns the page for `lib` with the rows `filters` leave (into `shown`) and returns the
@@ -919,6 +937,29 @@ mod tests {
             PlayMode::Original,
             "Classic plays the game as made"
         );
+    }
+
+    /// Back from a game opened before game select was shown (a file opened from the OS), that
+    /// game is the pick (#2110).
+    #[test]
+    fn the_opened_game_is_picked_on_entering() {
+        let mut app = screen();
+        let id = app.world().resource::<Library>().games[2].id.clone();
+        app.world_mut()
+            .resource_mut::<NextState<AppScreen>>()
+            .set(AppScreen::Menu);
+        app.update();
+        app.world_mut().insert_resource(OpenedGame(id));
+        app.world_mut()
+            .resource_mut::<NextState<AppScreen>>()
+            .set(AppScreen::Select);
+        app.update();
+        app.update();
+        assert_eq!(
+            *app.world().resource::<Selection>(),
+            Selection { game: 2, map: 0 }
+        );
+        assert!(!app.world().contains_resource::<OpenedGame>(), "picked once");
     }
 
     /// Escape with nothing to close or clear goes back to the main menu: there is no Home
