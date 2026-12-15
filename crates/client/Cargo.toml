@@ -54,6 +54,7 @@ rustls-native-certs = "0.8"
 serde_json.workspace = true
 sha2.workspace = true
 flate2.workspace = true
+rfd = "0.18.0"
 
 # In a browser: Bevy's web support (canvas, timers, asset loading through fetch).
 [target.'cfg(target_arch = "wasm32")'.dependencies]

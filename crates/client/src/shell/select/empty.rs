@@ -33,6 +33,8 @@ pub(super) struct Line;
 /// The empty state's buttons; the one the case needs shows.
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EmptyButton {
+    /// Opens the file picker (no games yet).
+    AddGame,
     ClearSearch,
     ResetFilters,
 }
@@ -76,8 +78,16 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity) {
                 TextLayout::linebreak(LineBreak::WordOrCharacter),
                 Line,
             ));
-            for b in [EmptyButton::ClearSearch, EmptyButton::ResetFilters] {
+            for b in [
+                EmptyButton::AddGame,
+                EmptyButton::ClearSearch,
+                EmptyButton::ResetFilters,
+            ] {
+                if b == EmptyButton::AddGame && !crate::import::CAN_PICK {
+                    continue;
+                }
                 let label = match b {
+                    EmptyButton::AddGame => "select_add_game",
                     EmptyButton::ClearSearch => "select_clear_search",
                     EmptyButton::ResetFilters => "select_reset_filters",
                 };
@@ -139,7 +149,9 @@ pub(super) fn follow(
     for (b, mut node) in &mut buttons {
         let on = matches!(
             (why, b),
-            (Why::NoMatch, EmptyButton::ClearSearch) | (Why::Filtered, EmptyButton::ResetFilters)
+            (Why::NoGames, EmptyButton::AddGame)
+                | (Why::NoMatch, EmptyButton::ClearSearch)
+                | (Why::Filtered, EmptyButton::ResetFilters)
         );
         let want = if on { Display::Flex } else { Display::None };
         if node.display != want {
@@ -154,11 +166,13 @@ pub(super) fn on_activate(
     buttons: Query<&EmptyButton>,
     mut fields: Query<&mut EditableText, With<SearchField>>,
     filters: Option<ResMut<Filters>>,
+    mut commands: Commands,
 ) {
     let Ok(button) = buttons.get(activate.entity) else {
         return;
     };
     match button {
+        EmptyButton::AddGame => commands.queue(crate::import::ask_for_file),
         EmptyButton::ClearSearch => {
             for mut f in &mut fields {
                 f.clear();
