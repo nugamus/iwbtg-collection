@@ -200,8 +200,10 @@ pub const MIN_WIDTH: f32 = 180.0;
 const SHEAR_ROOM: f32 = 12.0;
 /// Its distance from the corner of its area, UI px.
 pub const MARGIN: f32 = 12.0;
-/// The longest message shown; the rest is cut with `…` (the kit has no cut text yet, #636).
-const MAX_CHARS: usize = 100;
+/// The most lines of message a notice shows; the bell's list keeps the whole text (#2105).
+const MAX_LINES: f32 = 3.0;
+/// A message line's height, UI px (Barlow 14).
+const LINE: f32 = 18.0;
 
 /// Where notices may go, in UI px; the window when unset. The HUD sets it to the leaderboard's
 /// column so a notice stays off the game (unless the column is narrower than [`MIN_WIDTH`]).
@@ -234,9 +236,10 @@ pub const HEADING: Type = Type {
 #[derive(Component)]
 struct TimeLeft;
 
-/// One notice on screen and how long it has been there.
+/// One notice on screen and how long it has been there. Hovered, it holds (its timer waits).
 #[derive(Component)]
 struct Notice {
+    kind: Kind,
     age: f32,
     fading: bool,
 }
@@ -244,7 +247,26 @@ struct Notice {
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<Area>()
         .init_resource::<Shown>()
-        .add_systems(Update, (place, show, age).chain());
+        .add_systems(Update, (place, show, age).chain())
+        .add_observer(on_click);
+}
+
+/// A click on a notice does what its kind opens (the update dialog) and dismisses it (#2105).
+fn on_click(
+    click: On<bevy::picking::events::PointerClick>,
+    mut notices: Query<(&mut Notice, &mut Tween<Opacity>)>,
+    mut commands: Commands,
+) {
+    let Ok((mut notice, mut fade)) = notices.get_mut(click.entity) else {
+        return;
+    };
+    if notice.kind.opens() {
+        commands.trigger(Opened { kind: notice.kind });
+    }
+    if !notice.fading {
+        notice.fading = true;
+        fade.retarget(0.0);
+    }
 }
 
 /// Drains the queue into notices (not while a run is being played: they wait).
@@ -334,14 +356,6 @@ fn spawn_stack(commands: &mut Commands) -> Entity {
         .id()
 }
 
-/// `message`, at most [`MAX_CHARS`] characters.
-pub fn clip(message: &str) -> String {
-    match message.char_indices().nth(MAX_CHARS) {
-        Some((at, _)) => format!("{}…", message[..at].trim_end()),
-        None => message.to_string(),
-    }
-}
-
 /// The notice (osu!'s toasts): an upright dark card, the kind's icon on a tinted tile, a capital
 /// heading in the kind's colour and the message under it in soft ink, wrapped to the stack's
 /// width (the leaderboard column's in a game); a thin bar along its bottom runs down while it
@@ -380,8 +394,10 @@ fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
         Tween::<Opacity>::new(0.0, 1.0, seconds, Ease::OutQuint),
         Tween::<OffsetX>::new(dx, 0.0, seconds, Ease::OutQuint),
         Tween::<OffsetY>::new(dy, 0.0, seconds, Ease::OutQuint),
-        Pickable::IGNORE,
+        // It takes the pointer: hovering holds it, a click acts or dismisses (#2105).
+        bevy::picking::hover::Hovered::default(),
         Notice {
+            kind,
             age: 0.0,
             fading: false,
         },
@@ -408,13 +424,17 @@ fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
                 },
                 children![
                     text(kind.heading(), HEADING, tone),
+                    // The whole message, at most three lines of it on the card.
                     (
-                        text(
-                            &clip(&kind.body(message)),
-                            Type::barlow(14.0, 500),
-                            tokens::ROW_NAME
-                        ),
-                        TextLayout::linebreak(LineBreak::WordOrCharacter),
+                        Node {
+                            max_height: Val::Px(MAX_LINES * LINE),
+                            overflow: Overflow::clip_y(),
+                            ..default()
+                        },
+                        children![(
+                            text(&kind.body(message), Type::barlow(14.0, 500), tokens::ROW_NAME),
+                            TextLayout::linebreak(LineBreak::WordOrCharacter),
+                        )],
                     ),
                 ],
             ),
@@ -465,17 +485,29 @@ pub(crate) fn preview(app: &mut App, kind: Kind, message: &str) {
         });
 }
 
+/// What `age` reads and writes on each notice.
+type NoticeParts<'a> = (
+    Entity,
+    &'a mut Notice,
+    &'a mut Tween<Opacity>,
+    &'a Children,
+    Option<&'a bevy::picking::hover::Hovered>,
+);
+
 /// Fades a notice after [`HOLD`] and removes it when it has faded. Real time: a paused game
 /// still lets it go.
 fn age(
     mut commands: Commands,
     time: Res<Time<Real>>,
-    mut notices: Query<(Entity, &mut Notice, &mut Tween<Opacity>, &Children)>,
+    mut notices: Query<NoticeParts>,
     kids: Query<&Children>,
     mut bars: Query<&mut Node, With<TimeLeft>>,
 ) {
-    for (entity, mut notice, mut fade, children) in &mut notices {
-        notice.age += time.delta_secs();
+    for (entity, mut notice, mut fade, children, hovered) in &mut notices {
+        // The pointer on it holds it (#2105).
+        if !hovered.is_some_and(|h| h.get()) {
+            notice.age += time.delta_secs();
+        }
         // The bar under the message runs down over the hold.
         let left = Val::Percent(100.0 * (1.0 - notice.age / HOLD).clamp(0.0, 1.0));
         for bar in children
@@ -568,8 +600,7 @@ mod tests {
         let mut shown = Shown::default();
         assert!(shown.admit(Kind::Pad));
         assert!(!shown.admit(Kind::Pad));
-        let body = Kind::Pad.body("");
-        assert_eq!(clip(&body), body, "the notice is not cut");
+        assert!(!Kind::Pad.body("").is_empty());
     }
 
     #[test]
@@ -654,12 +685,74 @@ mod tests {
         assert!(body.to_lowercase().contains("save"), "{body}");
     }
 
+    /// Hovered, a notice holds past [`HOLD`]; a click opens what its kind opens and dismisses
+    /// it; a long message is kept whole (#2105).
     #[test]
-    fn a_long_message_is_cut() {
-        let long = "x".repeat(200);
-        let cut = clip(&long);
-        assert_eq!(cut.chars().count(), MAX_CHARS + 1);
-        assert!(cut.ends_with('…'));
-        assert_eq!(clip("short"), "short");
+    fn a_notice_holds_under_the_pointer_and_a_click_acts() {
+        use bevy::picking::hover::Hovered;
+        use bevy::time::TimeUpdateStrategy;
+        #[derive(Resource, Default)]
+        struct Got(Vec<Kind>);
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_millis(100),
+            ))
+            .init_resource::<Got>()
+            .add_systems(Update, age)
+            .add_observer(on_click)
+            .add_observer(|o: On<Opened>, mut got: ResMut<Got>| got.0.push(o.kind));
+        let long = "x".repeat(300);
+        let held = app.world_mut().spawn(notice(Kind::UpdateReady, &long, true)).id();
+        app.world_mut().entity_mut(held).insert(Hovered(true));
+        let left = app.world_mut().spawn(notice(Kind::Library, "gone", true)).id();
+        for _ in 0..((HOLD / 0.1) as usize + 20) {
+            app.update();
+        }
+        assert!(
+            !app.world().get::<Notice>(held).unwrap().fading,
+            "hovered: it holds"
+        );
+        assert!(
+            app.world().get::<Notice>(left).unwrap().fading,
+            "not hovered: it goes"
+        );
+        let texts: Vec<String> = {
+            let mut q = app.world_mut().query::<&Text>();
+            q.iter(app.world()).map(|t| t.0.clone()).collect()
+        };
+        assert!(
+            texts.iter().any(|t| t.chars().count() == 300),
+            "the whole message"
+        );
+
+        app.world_mut().trigger(bevy::picking::events::PointerClick {
+            entity: held,
+            pointer: bevy::picking::events::Pointer::new(
+                bevy::picking::pointer::PointerId::Mouse,
+                bevy::picking::pointer::Location {
+                    target: bevy::camera::NormalizedRenderTarget::Window(
+                        bevy::window::WindowRef::Entity(Entity::PLACEHOLDER)
+                            .normalize(None)
+                            .unwrap_or_else(|| unreachable!()),
+                    ),
+                    position: Vec2::ZERO,
+                },
+            ),
+            button: bevy::picking::pointer::PointerButton::Primary,
+            hit: bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        });
+        app.update();
+        assert_eq!(
+            app.world().resource::<Got>().0,
+            [Kind::UpdateReady],
+            "the update dialog opens"
+        );
+        assert!(
+            app.world().get::<Notice>(held).unwrap().fading,
+            "and the notice goes"
+        );
     }
 }
