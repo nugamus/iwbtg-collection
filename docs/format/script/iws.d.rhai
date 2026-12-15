@@ -52,6 +52,16 @@ fn any_key_pressed(_: Input) -> bool;
 
 fn arctan2(_: ?, _: ?) -> float;
 
+fn background_hspeed(_: ?) -> float;
+
+fn background_visible(_: ?) -> bool;
+
+fn background_vspeed(_: ?) -> float;
+
+fn background_x(_: ?) -> float;
+
+fn background_y(_: ?) -> float;
+
 fn bind(_: Input, _: string, _: float) -> ();
 
 fn bind(_: Input, _: string, _: int) -> ();
@@ -503,6 +513,16 @@ fn set x(_: Instance, _: ?) -> ();
 fn set y(_: Instance, _: ?) -> ();
 
 fn set_alarm(_: Instance, _: ?, _: ?) -> ();
+
+fn set_background_hspeed(_: ?, _: ?) -> ();
+
+fn set_background_visible(_: ?, _: ?) -> ();
+
+fn set_background_vspeed(_: ?, _: ?) -> ();
+
+fn set_background_x(_: ?, _: ?) -> ();
+
+fn set_background_y(_: ?, _: ?) -> ();
 
 fn set_flag(_: string, _: ?) -> ();
 

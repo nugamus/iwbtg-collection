@@ -256,10 +256,10 @@ fn a_new_case_needs_a_repin_but_no_bump() {
 /// (docs/ARCHITECTURE.md). Before the freeze point the pin check above is inert, so
 /// this pair is the active local guard: changing either half alone fails here, and changing both
 /// is a review-visible edit. `HASH_LAYOUT` 3 shipped with `SIM_VERSION` 2 (#1157/#1292, #1303);
-/// 4 with 3, the package key bindings (#1954).
+/// 4 with 3, the package key bindings (#1954); 5 with 4, the room background layers (#570).
 #[test]
 fn a_hash_layout_change_comes_with_a_sim_version_bump() {
-    assert_eq!((iwbtg_sim::hash::HASH_LAYOUT, iwbtg_sim::SIM_VERSION), (4, 3));
+    assert_eq!((iwbtg_sim::hash::HASH_LAYOUT, iwbtg_sim::SIM_VERSION), (5, 4));
 }
 
 #[test]

@@ -1,7 +1,8 @@
 //! Room art that is not an instance: the background colour, the background layers and the
 //! decorative tile layers. `iwbtg_format::art` reads them (`rooms/<id>.toml`,
-//! `rooms/<id>.tiles.toml`, `backgrounds/<id>.toml`; docs/format/rooms.md); this module draws them.
-//! The sim never sees any of it.
+//! `rooms/<id>.tiles.toml`, `backgrounds/<id>.toml`; docs/format/rooms.md); this module draws
+//! them. The sim keeps the layers' scroll state (`World::backgrounds`, #570) and this module
+//! draws each layer where that state puts it; the colour and the tiles never reach the sim.
 //!
 //! Drawing order (research CLONE_SPEC, Rooms: drawing order): the colour, then the background
 //! layers that are not foregrounds in list order, then instances and tiles by depth, then the
@@ -19,6 +20,7 @@ use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use bevy::sprite::{Anchor, SpriteImageMode};
 use iwbtg_format::art::{Background, RoomArt, TileLayer, load_room_art, load_tiles};
 use iwbtg_format::files::PackageFiles;
+use iwbtg_sim::background::Background as SimBackground;
 use iwbtg_sim::def::RoomId;
 
 use crate::package::decode_png;
@@ -77,10 +79,10 @@ pub struct ArtImages(HashMap<String, Option<(Handle<Image>, Vec2)>>);
 #[derive(Resource, Default)]
 pub struct ShownArt {
     room: Option<RoomId>,
-    /// The sim's tick when the room's art was built: scrolling counts from here.
+    /// The sim's tick when the room's art was built: a retry restarts from here.
     start_tick: u64,
-    /// The tick the backgrounds were last placed for.
-    placed_tick: u64,
+    /// The `(x, y, visible)` each layer was last placed at, from the sim's state.
+    placed: Vec<(f64, f64, bool)>,
     art: RoomArt,
     /// The colour quad, then the tiles.
     entities: Vec<Entity>,
@@ -122,6 +124,25 @@ fn image(
 /// Whether layer `bg` is drawn: No background leaves out every layer behind the room.
 fn shows(bg: &Background, plain: Option<&PlainBackdrop>) -> bool {
     plain.is_none() || bg.foreground
+}
+
+/// Layer `n`'s `(x, y, visible)` from the sim, whose layers are in the same file order as the
+/// art. `None` when the art has no such layer. A definition built without the loader's layers
+/// (a test) falls back to the room file's first frame.
+fn layer_state(art: &[Background], sim: &[SimBackground], n: usize) -> Option<((f64, f64), bool)> {
+    let bg = art.get(n)?;
+    Some(match sim.get(n) {
+        Some(state) => ((state.x.get(), state.y.get()), state.visible),
+        None => (bg.position(0), true),
+    })
+}
+
+/// Every layer's `(x, y, visible)`, to notice that the sim moved or hid one.
+fn layer_states(art: &[Background], sim: &[SimBackground]) -> Vec<(f64, f64, bool)> {
+    (0..art.len())
+        .filter_map(|n| layer_state(art, sim, n))
+        .map(|((x, y), visible)| (x, y, visible))
+        .collect()
 }
 
 /// One piece of a background along one axis: room pixels `at .. at + len` show image pixels
@@ -187,19 +208,19 @@ pub(crate) fn axis(lo: f32, hi: f32, image: f32, cell: f32, pos: f32, tile: bool
     out
 }
 
-/// The sprites of one background layer `ticks` ticks after the room started, as
-/// `(sprite, top-left in the room, scale)`. `cover` is the area the layer must fill, as
-/// `(left, top, right, bottom)` in room pixels: the union of the room and the current view.
+/// The sprites of one background layer at `pos`, as `(sprite, top-left in the room, scale)`.
+/// `cover` is the area the layer must fill, as `(left, top, right, bottom)` in room pixels: the
+/// union of the room and the current view.
 fn background_sprites(
     bg: &Background,
     handle: &Handle<Image>,
     image: Vec2,
     room: Vec2,
     cover: (f32, f32, f32, f32),
-    ticks: u64,
+    pos: (f64, f64),
 ) -> Vec<(Sprite, Vec2, Vec2)> {
     let (lo_x, lo_y, hi_x, hi_y) = cover;
-    let (px, py) = bg.position(ticks);
+    let (px, py) = pos;
     let cell = if bg.stretch { room } else { image };
     let scale = cell / image;
     let xs = axis(lo_x, hi_x, image.x, cell.x, px as f32, bg.tile.0);
@@ -303,7 +324,7 @@ fn place_backgrounds(
     plain: Option<&PlainBackdrop>,
     room: Vec2,
     cover: (f32, f32, f32, f32),
-    ticks: u64,
+    sim: &[SimBackground],
 ) {
     for e in shown.backgrounds.drain(..).flatten() {
         commands.entity(e).despawn();
@@ -317,8 +338,14 @@ fn place_backgrounds(
             if !shows(bg, plain) {
                 return Vec::new();
             }
+            let Some(((x, y), visible)) = layer_state(&shown.art.backgrounds, sim, n) else {
+                return Vec::new();
+            };
+            if !visible {
+                return Vec::new();
+            }
             let img = image(cache, files, images, &bg.image);
-            spawn_background(commands, bg, n, img.as_ref(), room, cover, ticks)
+            spawn_background(commands, bg, n, img.as_ref(), room, cover, (x, y))
         })
         .collect();
 }
@@ -330,12 +357,12 @@ fn spawn_background(
     img: Option<&(Handle<Image>, Vec2)>,
     room: Vec2,
     cover: (f32, f32, f32, f32),
-    ticks: u64,
+    pos: (f64, f64),
 ) -> Vec<Entity> {
     let Some((handle, size)) = img else {
         return Vec::new();
     };
-    background_sprites(bg, handle, *size, room, cover, ticks)
+    background_sprites(bg, handle, *size, room, cover, pos)
         .into_iter()
         .map(|(sprite, at, scale)| {
             let t = corner(room, at, background_z(bg, n)).with_scale(scale.extend(1.0));
@@ -376,7 +403,7 @@ pub fn sync_room_art(
     }
     shown.room = Some(room);
     shown.start_tick = tick;
-    shown.placed_tick = tick;
+    let sim = &game.sim.world().backgrounds;
     let mut old = std::mem::take(&mut shown.entities);
     old.extend(shown.backgrounds.drain(..).flatten());
     if let Some(e) = shown.color.take() {
@@ -404,6 +431,7 @@ pub fn sync_room_art(
     }
     shown.entities = spawned;
     shown.art = art;
+    shown.placed = layer_states(&shown.art.backgrounds, sim);
     place_backgrounds(
         &mut commands,
         &files.0,
@@ -413,7 +441,7 @@ pub fn sync_room_art(
         plain,
         size,
         cover,
-        0,
+        sim,
     );
     shown.view = Some(*view);
 }
@@ -475,7 +503,9 @@ pub(crate) fn still(
         let Some((handle, size)) = image(cache, files, images, &bg.image) else {
             continue;
         };
-        for (sprite, at, scale) in background_sprites(bg, &handle, size, room, (0.0, 0.0, room.x, room.y), 0)
+        let first = bg.position(0);
+        for (sprite, at, scale) in
+            background_sprites(bg, &handle, size, room, (0.0, 0.0, room.x, room.y), first)
         {
             let t = corner(room, at, background_z(bg, n)).with_scale(scale.extend(1.0));
             out.push((sprite, t));
@@ -508,14 +538,15 @@ pub fn scroll_backgrounds(
     if shown.room.is_none() {
         return;
     }
-    let tick = game.sim.world().tick;
+    // A script can move or hide a layer, and the sim scrolls one every tick: place them again
+    // whenever the state the client reads differs from what it drew.
+    let sim = &game.sim.world().backgrounds;
+    let now = layer_states(&shown.art.backgrounds, sim);
     let moved = shown.view != Some(*view);
-    let scrolls = shown.art.backgrounds.iter().any(|bg| bg.speed != (0.0, 0.0));
-    if !moved && (!scrolls || tick == shown.placed_tick) {
+    if !moved && now == shown.placed {
         return;
     }
-    shown.placed_tick = tick;
-    let ticks = tick.saturating_sub(shown.start_tick);
+    shown.placed = now;
     let room = room_size.0;
     let cover = cover(room, *view);
     if moved {
@@ -531,7 +562,7 @@ pub fn scroll_backgrounds(
         plain,
         room,
         cover,
-        ticks,
+        sim,
     );
     shown.view = Some(*view);
 }
@@ -748,10 +779,32 @@ mod tests {
             Vec2::new(50.0, 40.0),
             Vec2::new(800.0, 608.0),
             (0.0, 0.0, 800.0, 608.0),
-            0,
+            (0.0, 0.0),
         );
         assert_eq!(sprites.len(), 1);
         assert_eq!(sprites[0].2, Vec2::new(16.0, 15.2));
         assert_eq!(sprites[0].0.custom_size, Some(Vec2::new(50.0, 40.0)));
+    }
+
+    /// The sim's layer state decides where and whether a layer is drawn (#570); a definition
+    /// without the loader's layers keeps the room file's first frame.
+    #[test]
+    fn a_layer_is_drawn_where_the_sim_puts_it() {
+        let mut bg = Background::new("sky", 0..0);
+        bg.offset = (10.0, 20.0);
+        let art = [bg];
+        let sim = [SimBackground::new(
+            iwbtg_sim::num::Real::new(15.0),
+            iwbtg_sim::num::Real::new(18.0),
+            iwbtg_sim::num::Real::new(1.0),
+            iwbtg_sim::num::Real::new(-1.0),
+        )];
+        assert_eq!(layer_state(&art, &sim, 0), Some(((15.0, 18.0), true)));
+        assert_eq!(layer_state(&art, &[], 0), Some(((10.0, 20.0), true)));
+        assert_eq!(layer_state(&art, &sim, 1), None);
+        let mut hidden = sim[0].clone();
+        hidden.visible = false;
+        assert_eq!(layer_states(&art, &[hidden]), [(15.0, 18.0, false)]);
+        assert_eq!(layer_states(&art, &[]), [(10.0, 20.0, true)]);
     }
 }
