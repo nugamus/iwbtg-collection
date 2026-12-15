@@ -30,8 +30,20 @@ pub const BAR: f32 = 96.0;
 /// The buttons and the card keep this far from the window's sides.
 const EDGE: f32 = 24.0;
 
-/// The footer bar along the bottom.
-pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player: Card, classic: bool) {
+/// The footer bar, so a mode switch can build it again (#2107).
+#[derive(Component)]
+pub(super) struct Bar;
+
+/// The footer bar along the bottom; `entering`: it rises into place as the screen opens.
+pub(super) fn spawn(
+    commands: &mut Commands,
+    camera: Entity,
+    set: ModSet,
+    player: Card,
+    classic: bool,
+    entering: bool,
+) {
+    let rise = if entering { BAR } else { 0.0 };
     let secondary = |label: &'static str, icon_kind: Option<Icon>| {
         button_with(
             ButtonKind::Secondary,
@@ -77,9 +89,10 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, set: ModSet, player
             Val::Px(18.0),
         ),
         // It rises into place as the screen opens.
-        UiTransform::from_translation(Val2::px(0.0, BAR)),
+        Bar,
+        UiTransform::from_translation(Val2::px(0.0, rise)),
         crate::ui::motion::Tween::<crate::ui::motion::OffsetY>::new(
-            BAR,
+            rise,
             0.0,
             tokens::motion::SCREEN,
             crate::ui::motion::Ease::OutQuint,

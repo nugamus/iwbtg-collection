@@ -271,7 +271,7 @@ impl Plugin for ShellPlugin {
             .add_sub_state::<RunScreen>()
             .init_resource::<FirstScreen>()
             .add_message::<StartFailed>()
-            .add_systems(Update, (poll_start, mode_screen))
+            .add_systems(Update, poll_start)
             .insert_resource(Shell {
                 library: self.library.clone(),
                 trace_mode: self.trace_mode,
@@ -703,25 +703,6 @@ fn open_next(world: &mut World) {
 /// (one entry per game, its own numbers), so the two read as one design.
 pub fn mode_home(_mode: Option<crate::ui::mode::Mode>) -> AppScreen {
     AppScreen::Select
-}
-
-/// The toolbar's mode switch on a mode's screen opens the other mode's screen.
-fn mode_screen(
-    mode: Option<Res<crate::ui::mode::Mode>>,
-    screen: Res<State<AppScreen>>,
-    mut next: ResMut<NextState<AppScreen>>,
-) {
-    let Some(mode) = mode else {
-        return;
-    };
-    if !mode.is_changed() || mode.is_added() {
-        return;
-    }
-    let here = *screen.get();
-    // Game select is built for its mode: entered again in the new one.
-    if here == AppScreen::Select {
-        next.set(mode_home(Some(*mode)));
-    }
 }
 
 /// Ends the run: back to game select, or, with `--exit-after-run` (or no shell, a bare test

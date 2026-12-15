@@ -453,6 +453,7 @@ pub fn spawn(
     sel: Selection,
     shown: &Shown,
     classic: bool,
+    entering: bool,
 ) {
     let maps = map_counts(lib, classic);
     let accent = if classic { tokens::CLASSIC } else { tokens::ACCENT };
@@ -485,9 +486,15 @@ pub fn spawn(
                 top: FADE,
                 bottom: FADE_BOTTOM,
             },
-            // The list fades in as the screen opens (osu!'s carousel panels fade in, OutQuint).
-            UiOpacity(0.0),
-            Tween::<Opacity>::new(0.0, 1.0, tokens::motion::SCREEN, Ease::OutQuint),
+            // The list fades in as the screen opens (osu!'s carousel panels fade in, OutQuint);
+            // rebuilt for a mode switch it is simply there (#2107).
+            UiOpacity(if entering { 0.0 } else { 1.0 }),
+            Tween::<Opacity>::new(
+                if entering { 0.0 } else { 1.0 },
+                1.0,
+                tokens::motion::SCREEN,
+                Ease::OutQuint,
+            ),
             Frame,
             UiTargetCamera(camera),
             DespawnOnExit(super::AppScreen::Select),

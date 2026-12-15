@@ -1286,7 +1286,7 @@ fn activating_a_button_on_the_select_screen_does_not_panic() {
     );
 }
 
-/// The toolbar's mode switch on game select builds it again in the other mode: both modes share
+/// The toolbar's mode switch on game select keeps game select up, in the other mode: both modes share
 /// the screen. Leaving a run goes to it.
 #[test]
 fn the_mode_switch_rebuilds_game_select_in_the_new_mode() {
