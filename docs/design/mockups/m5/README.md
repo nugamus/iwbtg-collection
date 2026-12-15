@@ -57,7 +57,7 @@ Not built: section W (website accounts, deferred) and section F (race screens, r
 | `Main.dc.html` | A1 Main menu: Play opens the two modes |
 | `A2_MenuClassic.dc.html` | A2 Main menu: Classic focused, the accent turns violet |
 | `A3_SelectTimeAttack.dc.html` | A3 Time Attack: the m4 game select under the toolbar |
-| `A4_Shelf.dc.html` | A4 Classic: the shelf, your progress, Play opens the game (#851) |
+| `A4_Shelf.dc.html` | A4 Classic: the shelf, your progress, Play opens the game (#851). Not built: Classic is game select in its own mode (#1962, #2106) |
 | `A5_LoadingClassic.dc.html` | A5 Loading card in Classic |
 | `A6_ClassicTitle.dc.html` | A6 Classic run: the game's own title screen, nothing else |
 | `A7_ClassicPanel.dc.html` | A7 Classic run with the session panel turned on |

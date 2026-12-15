@@ -118,7 +118,7 @@ pub struct Info {
     pub standing: Standing,
     /// A Classic run's facts in this game (m5 A5): the card shows them instead of the PB, the
     /// stages and the mods. `None` for Time Attack and practice.
-    pub classic: Option<crate::shell::shelf::Facts>,
+    pub classic: Option<crate::shell::classic::Facts>,
 }
 
 /// What the run is: its mode, mods and slow motion speed (percent).
@@ -173,7 +173,7 @@ impl Info {
             classic: (run.original && !run.practice)
                 // The loading card shows the run's own facts; the save-present case is the
                 // shelf's (#1743).
-                .then(|| crate::shell::shelf::Facts::of(book, id, false)),
+                .then(|| crate::shell::classic::Facts::of(book, id)),
         }
     }
 }
@@ -713,7 +713,7 @@ mod tests {
         for want in [
             "CLASSIC",
             "TIME PLAYED",
-            " back to the shelf",
+            " back to game select",
             "Nothing here goes on a leaderboard",
             // What Play does today (#1745): a new game at the game's own first room.
             "first room",

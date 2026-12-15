@@ -175,28 +175,6 @@ pub fn name_for_slot(game_id: &str, slot: u8) -> String {
     }
 }
 
-/// Whether a save exists for `game_id` or an id it was published under before a rename
-/// ([`GameDef::previous_ids`]), without decoding it: the shelf asks so a save copied in from
-/// another install, which has no Classic stats yet, reads `No stats yet` instead of `Not
-/// started` (#1743). It never resumes, lists or deletes the save; the game's own menu does that.
-/// `--no-save-file` never reads it, so neither does this.
-pub fn has_save(game_id: &str, previous_ids: &[String]) -> bool {
-    enabled() && Store::data().is_some_and(|store| has_save_in(&store, game_id, previous_ids))
-}
-
-/// [`has_save`] with a store, so tests can exercise it without this machine's data folder.
-fn has_save_in(store: &Store, game_id: &str, previous_ids: &[String]) -> bool {
-    std::iter::once(game_id)
-        .chain(previous_ids.iter().map(String::as_str))
-        .any(|id| {
-            (1..=3).any(|slot| {
-                store
-                    .read(&name_for_slot(id, slot))
-                    .is_ok_and(|bytes| bytes.is_some())
-            })
-        })
-}
-
 /// Reads a save. `Ok(None)` is nothing saved.
 pub fn read(store: &Store, name: &str, def: &GameDef) -> Result<Option<SaveSlot>, String> {
     let Some(bytes) = store.read(name)? else {
@@ -722,21 +700,6 @@ mod tests {
         );
     }
 
-    /// #1743: the shelf only asks whether a save is there, never whether it is usable; a save
-    /// this build cannot decode is still a save on disk, so a game it belongs to is not reported
-    /// as never played.
-    #[test]
-    fn has_save_reports_a_file_without_decoding_it() {
-        let def = demo_def();
-        let store = temp("has-save");
-        assert!(!has_save_in(&store, &def.id, &[]));
-        write(&store, &name_for(&def.id), &def, &slot()).unwrap();
-        assert!(has_save_in(&store, &def.id, &[]));
-        store.write(&name_for(&def.id), b"junk").unwrap();
-        assert!(has_save_in(&store, &def.id, &[]), "a broken save is still a save");
-        assert!(!has_save_in(&store, "another_game", &[]));
-    }
-
     /// #1187: a package renamed after a save was written names its old id in `previous_ids`.
     /// The client finds the old file, resumes it and moves it to the new id, instead of
     /// silently starting a new game and leaving the old bytes orphaned.
@@ -752,10 +715,6 @@ mod tests {
         let mut renamed = (*def).clone();
         renamed.id = "renamed_game".into();
         renamed.previous_ids = vec![old.clone()];
-
-        // The shelf finds the save under the old id; without it, the renamed game looks new.
-        assert!(has_save_in(&store, "renamed_game", std::slice::from_ref(&old)));
-        assert!(!has_save_in(&store, "renamed_game", &[]));
 
         // Practice and Classic both read slot 1 through the same lookup: it resumes there.
         assert_eq!(

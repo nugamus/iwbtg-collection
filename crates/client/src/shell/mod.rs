@@ -25,9 +25,9 @@ use iwbtg_sim::stripped::PlayMode;
 
 use crate::package::{self, OpenError, Package, SpriteImage};
 
+pub mod classic;
 pub mod menu;
 pub mod select;
-pub mod shelf;
 
 /// The screen the client shows.
 #[derive(States, Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]
@@ -38,8 +38,6 @@ pub enum AppScreen {
     /// The main menu (`menu.rs`): where a client started on a library opens, and where Back
     /// leads from game select.
     Menu,
-    /// Classic's shelf (`shelf.rs`): one cover per game (m5 A4).
-    Shelf,
     /// Play the [`LoadedPackage`].
     Run,
 }
@@ -178,8 +176,8 @@ pub struct ShellArgs {
     /// The `shell.menu` scene: open the main menu in this state (m5 B6, B7, A1, A2).
     #[arg(skip)]
     pub menu_preview: Option<menu::MenuPreview>,
-    /// The `select.*` scenes: open this mode's screen instead of the main menu: game select for
-    /// Time Attack (m5 A3), the shelf for Classic (m5 A4).
+    /// The `select.*` scenes: open game select in this mode instead of the main menu (m5 A3;
+    /// Classic replaced the A4 shelf, #1962).
     #[arg(skip)]
     pub select_preview: Option<SelectPreview>,
 }
@@ -218,10 +216,6 @@ impl crate::registration::ClientModule for Registration {
                 start,
                 exit_after_run: args.exit_after_run,
             },
-            shelf::ShelfPlugin {
-                library: args.select,
-                keep: true,
-            },
             select::SelectPlugin(library, args.mod_select_preview, args.practice_preview, true),
             menu::MenuPlugin {
                 preview: args.menu_preview,
@@ -259,7 +253,7 @@ pub struct ShellPlugin {
     pub library: Option<PathBuf>,
     pub trace_mode: bool,
     /// The screen it opens on without a package on the command line (the main menu; game select
-    /// or the shelf for a check).
+    /// for a check).
     pub start: AppScreen,
     /// `--exit-after-run`: leaving a run quits instead of going to game select.
     pub exit_after_run: bool,
@@ -725,7 +719,7 @@ fn mode_screen(
     }
     let here = *screen.get();
     // Game select is built for its mode: entered again in the new one.
-    if matches!(here, AppScreen::Select | AppScreen::Shelf) {
+    if here == AppScreen::Select {
         next.set(mode_home(Some(*mode)));
     }
 }

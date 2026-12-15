@@ -8,7 +8,7 @@ use bevy::prelude::*;
 use super::{Info, Standing, Tip};
 use crate::locale;
 use crate::pause::FRUIT;
-use crate::shell::shelf::{self, Facts};
+use crate::shell::classic::{self, Facts};
 use crate::ui::fonts::Type;
 use crate::ui::mode::Mode;
 use crate::ui::shape::{Shape, Veil};
@@ -140,14 +140,14 @@ fn classic_body(c: &mut ChildSpawner, facts: &Facts, save_hint: Option<&str>) {
     let finished = if facts.finished == 0 {
         locale::text("loading_not_yet").to_owned()
     } else {
-        shelf::times(facts.finished)
+        classic::times(facts.finished)
     };
     let now = crate::stats::now_seconds();
     let (third_key, third, third_note) = match (facts.last_played, facts.last_session) {
         (Some(at), session) => (
             locale::text("loading_last_played"),
             crate::card::ago(at, now),
-            session.map(|s| locale::format("loading_session", &[("time", &shelf::clock(s.seconds))])),
+            session.map(|s| locale::format("loading_session", &[("time", &classic::clock(s.seconds))])),
         ),
         (None, _) => (
             locale::text("loading_finished"),
@@ -184,7 +184,7 @@ fn classic_body(c: &mut ChildSpawner, facts: &Facts, save_hint: Option<&str>) {
             number(
                 c,
                 locale::text("loading_time_played"),
-                &shelf::clock(facts.seconds),
+                &classic::clock(facts.seconds),
                 Some(facts.scope().to_owned()),
             );
             number(

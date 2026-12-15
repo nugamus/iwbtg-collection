@@ -940,7 +940,7 @@ fn card(world: &mut World) -> page::Card {
         vec![
             (
                 locale::text("pause_this_session").to_owned(),
-                crate::shell::shelf::clock(seconds),
+                crate::shell::classic::clock(seconds),
                 locale::text("pause_game_time_stopped").to_owned(),
             ),
             (
