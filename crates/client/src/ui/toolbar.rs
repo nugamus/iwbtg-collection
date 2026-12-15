@@ -74,7 +74,6 @@ pub enum ToolbarButton {
     Update,
     Notifications,
     Settings,
-    SignIn,
 }
 
 /// The now-playing item: `<game> · <track>` while game select previews a picked game's music
@@ -136,7 +135,6 @@ pub fn toolbar(mode: Mode) -> impl Bundle {
             clock_block(),
             square(ToolbarButton::Notifications, Icon::Bell),
             square(ToolbarButton::Settings, Icon::Gear),
-            sign_in(),
         ],
     )
 }
@@ -326,39 +324,6 @@ fn square(button: ToolbarButton, glyph: Icon) -> impl Bundle {
             ..default()
         },
         children![icon(glyph, 22.0, tokens::INK)],
-    )
-}
-
-/// Signed out: a sheared `Sign in` button, 36 px, `white(.12)` glass.
-fn sign_in() -> impl Bundle {
-    (
-        Node {
-            align_items: AlignItems::Center,
-            padding: UiRect::new(Val::Px(10.0), Val::Px(20.0), Val::Px(0.0), Val::Px(0.0)),
-            ..default()
-        },
-        children![(
-            ToolbarButton::SignIn,
-            Button,
-            Hovered::default(),
-            TabIndex(0),
-            Node {
-                height: Val::Px(36.0),
-                padding: UiRect::horizontal(Val::Px(18.0)),
-                align_items: AlignItems::Center,
-                column_gap: Val::Px(8.0),
-                ..default()
-            },
-            Shape::fill(tokens::white(0.12)),
-            children![
-                icon(Icon::SignIn, 16.0, tokens::INK),
-                text(
-                    crate::locale::text("toolbar_sign_in"),
-                    Type::barlow(15.0, 700),
-                    tokens::INK
-                ),
-            ],
-        )],
     )
 }
 

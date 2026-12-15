@@ -2,6 +2,9 @@
 //! tokens, the bundled fonts, the icons, glows, the backdrop, the sheared shape material, the
 //! picture filter, the shared components and motion.
 //! Every screen builds from these parts; none brings its own colours, sizes or shapes.
+//!
+//! An unbuilt feature has no control (#2097): no button that does nothing. Sign in comes back
+//! with accounts (#159), Upload replay with online boards (M7).
 
 pub mod backdrop;
 pub mod filter;
