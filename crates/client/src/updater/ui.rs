@@ -221,7 +221,7 @@ pub(super) fn hold_keys(
         return;
     }
     if keys.just_pressed(KeyCode::Escape) {
-        dialog.dismissed = true;
+        dialog.open = false;
         for entity in &shown {
             commands.entity(entity).despawn();
         }
@@ -241,7 +241,7 @@ pub(super) fn on_activate(
 ) {
     // The toolbar's update button shows the dialog again.
     if toolbar.get(activate.entity) == Ok(&crate::ui::toolbar::ToolbarButton::Update) {
-        dialog.dismissed = false;
+        dialog.open = true;
         return;
     }
     let Ok(action) = action.get(activate.entity) else {
@@ -270,7 +270,7 @@ pub(super) fn on_activate(
             }
         }
         Action::Later => {
-            dialog.dismissed = true;
+            dialog.open = false;
             for entity in &shown {
                 commands.entity(entity).despawn();
             }
