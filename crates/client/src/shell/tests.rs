@@ -388,9 +388,25 @@ fn a_drop_during_a_run_plays_the_dropped_package() {
     assert!(tick(&app) > 50);
     let ticked = tick(&app);
 
-    // The drop's frame only requests the start: the old run is still there and ticked.
-    drop_file(&mut app, "tests/fixtures/clear.pkg");
-    frames(&mut app, 1);
+    // The drop's frame only requests the start: the old run is still there and ticked. The
+    // staged start is checked as the confirm's answer makes it, before a frame can poll a worker
+    // that is already done (a fast runner finished it within one frame, CI 2026-12-15).
+    app.world_mut().write_message(FileDragAndDrop::DroppedFile {
+        window: Entity::PLACEHOLDER,
+        path_buf: demo("tests/fixtures/clear.pkg"),
+    });
+    app.update();
+    app.update();
+    let confirm = app
+        .world_mut()
+        .query::<(Entity, &crate::ui::confirm::Answer)>()
+        .iter(app.world())
+        .find(|(_, a)| **a == crate::ui::confirm::Answer::Confirm)
+        .map(|(e, _)| e)
+        .expect("the drop asks first");
+    app.world_mut()
+        .trigger(bevy::ui_widgets::Activate { entity: confirm });
+    app.world_mut().flush();
     let pending = app
         .world_mut()
         .remove_resource::<PendingStart>()

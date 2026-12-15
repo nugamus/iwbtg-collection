@@ -712,7 +712,10 @@ impl crate::registration::ClientModule for Registration {
                     save_later,
                 )
                     .chain()
-                    .run_if(|o: Res<Overlay>| o.open || o.is_changed())
+                    // A closed drawer still slides out (`close`).
+                    .run_if(|o: Res<Overlay>, leaving: Query<(), With<Closing>>| {
+                        o.open || o.is_changed() || !leaving.is_empty()
+                    })
                     .run_if(calibrate::closed)
                     .run_if(hud_editor::closed)
                     .run_if(about::closed)
@@ -1624,18 +1627,24 @@ fn shown_rows(world: &World, query: &str, menu: Option<usize>, menu_at: usize) -
 /// down when it closes.
 fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>, mut revealed: Local<Option<usize>>) {
     let open = world.resource::<Overlay>().open;
+    if !open {
+        *revealed = None;
+        close(world);
+        return;
+    }
+    // Reopened while the old drawer slides out: that one goes now.
+    let leaving: Vec<Entity> = world
+        .query_filtered::<Entity, (With<Root>, With<Closing>)>()
+        .iter(world)
+        .collect();
+    for e in leaving {
+        world.entity_mut(e).despawn();
+    }
     let roots: Vec<(Entity, Frame)> = world
         .query::<(Entity, &Root)>()
         .iter(world)
         .map(|(e, r)| (e, r.0.clone()))
         .collect();
-    if !open {
-        *revealed = None;
-        for (e, _) in roots {
-            world.entity_mut(e).despawn();
-        }
-        return;
-    }
     // A setting can also change while the overlay is open from outside it (F11, F9, `[` and
     // `]` in `screen.rs`): the rows are read again then too.
     let now = settings::get();
@@ -1701,6 +1710,58 @@ fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>, mut reve
     }
     reveal(world, &mut revealed);
 }
+
+/// A closed overlay's drawer slides back to its edge the way it came (#2078), then its tree
+/// goes; with reduced motion it goes at once.
+fn close(world: &mut World) {
+    let reduced = world
+        .get_resource::<crate::ui::motion::ReducedMotion>()
+        .is_some_and(|r| r.0);
+    let roots: Vec<(Entity, bool)> = world
+        .query::<(Entity, Has<Closing>)>()
+        .iter(world)
+        .filter(|(e, _)| world.get::<Root>(*e).is_some())
+        .collect();
+    for (root, closing) in roots {
+        let drawers: Vec<Entity> = world
+            .query_filtered::<Entity, With<Drawer>>()
+            .iter(world)
+            .filter(|d| world.get::<ChildOf>(*d).is_some_and(|c| c.parent() == root))
+            .collect();
+        if reduced || drawers.is_empty() {
+            world.entity_mut(root).despawn();
+            continue;
+        }
+        if !closing {
+            world.entity_mut(root).insert(Closing);
+            for d in &drawers {
+                let off = world.get::<Drawer>(*d).map_or(0.0, |d| d.0);
+                if let Some(mut tween) =
+                    world.get_mut::<crate::ui::motion::Tween<crate::ui::motion::OffsetX>>(*d)
+                {
+                    tween.retarget(off);
+                }
+            }
+            continue;
+        }
+        let done = drawers.iter().all(|d| {
+            world
+                .get::<crate::ui::motion::Tween<crate::ui::motion::OffsetX>>(*d)
+                .is_none_or(|t| t.finished())
+        });
+        if done {
+            world.entity_mut(root).despawn();
+        }
+    }
+}
+
+/// An overlay tree sliding out after a close.
+#[derive(Component)]
+struct Closing;
+
+/// The drawer (strip and panel) and the offset that puts it past its edge.
+#[derive(Component)]
+struct Drawer(f32);
 
 /// Brings the focused row into view once each time the focus moves (or the rows are built
 /// again), not every frame: the wheel scrolls freely, and the focused row may scroll out of view
@@ -1817,13 +1878,8 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
             ));
             // The drawer: the strip and the panel, sliding in from their edge on opening
             // (`motion::SCREEN`, OutQuint), as osu!'s settings do.
-            let from = if !slide {
-                0.0
-            } else if right {
-                STRIP + PANEL
-            } else {
-                -(STRIP + PANEL)
-            };
+            let off = if right { STRIP + PANEL } else { -(STRIP + PANEL) };
+            let from = if slide { off } else { 0.0 };
             c.spawn((
                 Node {
                     position_type: PositionType::Absolute,
@@ -1834,6 +1890,7 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
                     ..default()
                 },
                 Pickable::IGNORE,
+                Drawer(off),
                 UiTransform::from_translation(Val2::px(from, 0.0)),
                 crate::ui::motion::Tween::<crate::ui::motion::OffsetX>::new(
                     from,
@@ -2031,6 +2088,7 @@ fn panel(
                 ..default()
             },
             ScrollPosition(Vec2::new(0.0, keep_scroll.unwrap_or(0.0))),
+            crate::ui::scrollbar::Scrollbar::default(),
         ));
         list.with_children(|c| {
             let mut last = None;
@@ -3037,8 +3095,7 @@ mod tests {
         app
     }
 
-    /// Backspace's reset puts one row back to its default; Reset all puts back everything but
-    /// the language, the profile name and the bindings (#2112).
+    /// Reset bindings is the last row of Input (#2112).
     #[test]
     fn the_input_section_ends_with_reset_bindings() {
         let rows = rows(&settings::Settings::default(), "");
@@ -3051,6 +3108,8 @@ mod tests {
         assert!(matches!(input.first(), Some(Id::Binding(0))));
     }
 
+    /// Backspace's reset puts one row back to its default; Reset all puts back everything but
+    /// the language, the profile name and the bindings (#2112).
     #[test]
     fn rows_and_everything_reset_to_their_defaults() {
         let d = settings::Settings::default();
@@ -3256,6 +3315,38 @@ mod tests {
             1,
             "one overlay"
         );
+    }
+
+    /// Closing slides the drawer back out before the tree goes (#2078); reopening meanwhile
+    /// builds a fresh one.
+    #[test]
+    fn closing_slides_the_drawer_out() {
+        let roots = |app: &mut App| app.world_mut().query::<&Root>().iter(app.world()).count();
+        let mut app = open_app();
+        app.world_mut().resource_mut::<Overlay>().open = false;
+        app.update();
+        assert_eq!(roots(&mut app), 1, "still sliding");
+        let mut tweens = app
+            .world_mut()
+            .query_filtered::<&mut crate::ui::motion::Tween<crate::ui::motion::OffsetX>, With<Drawer>>();
+        for mut t in tweens.iter_mut(app.world_mut()) {
+            t.step(1.0, false);
+        }
+        app.update();
+        assert_eq!(roots(&mut app), 0, "gone once it is out");
+
+        let mut app = open_app();
+        app.world_mut().resource_mut::<Overlay>().open = false;
+        app.update();
+        app.world_mut().resource_mut::<Overlay>().show();
+        app.update();
+        assert_eq!(roots(&mut app), 1, "one drawer, the new one");
+        let closing = app
+            .world_mut()
+            .query_filtered::<(), With<Closing>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(closing, 0);
     }
 
     /// Only a change that can black the screen asks: the display mode, or an exclusive size.

@@ -24,6 +24,7 @@ pub mod nav;
 pub mod notice;
 pub mod notifications;
 pub mod route;
+pub mod scrollbar;
 pub mod shape;
 pub mod tokens;
 pub mod toolbar;
@@ -135,7 +136,7 @@ impl Plugin for UiKitPlugin {
             glow::plugin,
             notice::plugin,
             confirm::plugin,
-            cursor::plugin,
+            (cursor::plugin, scrollbar::plugin),
             notifications::plugin,
             toolbar::plugin,
             tooltip::plugin,

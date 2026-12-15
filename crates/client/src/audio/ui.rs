@@ -349,6 +349,21 @@ fn limit_moves(posted: &mut Vec<UiSound>, now: f64, last: &mut Option<f64>) {
     }
 }
 
+/// One sound per kind a frame, and a Back takes the place of a Select (#2099): the kit posts
+/// Select for every button it activates, and a screen that also posts for the same press (Select,
+/// or Back for a button that goes back) must not sound twice.
+fn settle(posted: &mut Vec<UiSound>) {
+    let back = posted.contains(&UiSound::Back);
+    let mut seen = Vec::new();
+    posted.retain(|s| {
+        if (back && *s == UiSound::Select) || seen.contains(s) {
+            return false;
+        }
+        seen.push(*s);
+        true
+    });
+}
+
 /// Plays what was posted, at the settings' sound volume, unless muted or still locked.
 fn play(
     mut commands: Commands,
@@ -364,6 +379,7 @@ fn play(
         return;
     }
     limit_moves(&mut posted, time.elapsed_secs_f64(), &mut last_move);
+    settle(&mut posted);
     let muted = mute.is_some_and(|m| m.0) || crate::settings::isolated();
     let gain = gain(&crate::settings::get(), muted);
     for sound in posted {
@@ -415,6 +431,17 @@ mod tests {
             Levels::new(&quiet, false).gain(false),
             Levels::new(&full, false).gain(false)
         );
+    }
+
+    /// A press the kit and the screen both sound plays once; going back sounds Back only.
+    #[test]
+    fn a_press_sounds_once() {
+        let mut posted = vec![UiSound::Select, UiSound::Select, UiSound::ToggleOn];
+        settle(&mut posted);
+        assert_eq!(posted, [UiSound::Select, UiSound::ToggleOn]);
+        let mut posted = vec![UiSound::Select, UiSound::Back];
+        settle(&mut posted);
+        assert_eq!(posted, [UiSound::Back]);
     }
 
     /// Move ticks: one a frame, at most `MOVE_RATE` a second, whatever else plays (#2099).

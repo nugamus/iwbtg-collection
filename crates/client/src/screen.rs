@@ -315,10 +315,18 @@ fn keys(
     if let Some((w, h)) = start.0.take() {
         window.resolution.set_physical_resolution(w, h);
     }
-    if !free.get() {
+    if !free.get() || keys.get_just_pressed().next().is_none() {
         return;
     }
-    if keys.just_pressed(KeyCode::F11) {
+    // The bound keys (F11 and F9 by default), read only on a frame with a key going down.
+    let bindings =
+        crate::bindings::Bindings::from_config(&crate::bindings::config_from_settings()).unwrap_or_default();
+    let pressed = |key: crate::bindings::ClientKey| {
+        keys.get_just_pressed()
+            .filter_map(|k| crate::input::key_code(*k))
+            .any(|vk| bindings.client_key(vk) == Some(key))
+    };
+    if pressed(crate::bindings::ClientKey::Fullscreen) {
         screen.fullscreen = !screen.fullscreen;
         settings::update(|s| s.fullscreen = screen.fullscreen);
         crate::ui::notice::post(
@@ -330,7 +338,7 @@ fn keys(
             }),
         );
     }
-    if keys.just_pressed(KeyCode::F9) && !screen.fullscreen {
+    if pressed(crate::bindings::ClientKey::WindowSize) && !screen.fullscreen {
         let sizes = window_sizes();
         let at = sizes
             .iter()

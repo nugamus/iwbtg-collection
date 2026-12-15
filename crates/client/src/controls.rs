@@ -159,6 +159,8 @@ impl Target {
             Target::Client(ClientKey::QuickRetry) => crate::locale::text("controls_client_quick_retry"),
             Target::Client(ClientKey::SkipCutscene) => crate::locale::text("controls_client_skip_cutscene"),
             Target::Client(ClientKey::FrameAdvance) => crate::locale::text("controls_client_frame_advance"),
+            Target::Client(ClientKey::Fullscreen) => crate::locale::text("controls_client_fullscreen"),
+            Target::Client(ClientKey::WindowSize) => crate::locale::text("controls_client_window_size"),
         }
     }
 

@@ -249,7 +249,7 @@ impl<P: Prop> Tween<P> {
 
     /// Advances by `dt` seconds (to the end at once under reduced motion); the value to write,
     /// if it changed.
-    fn step(&mut self, dt: f32, reduced: bool) -> Option<f32> {
+    pub(crate) fn step(&mut self, dt: f32, reduced: bool) -> Option<f32> {
         self.elapsed = if reduced {
             self.duration
         } else {
