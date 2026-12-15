@@ -926,9 +926,64 @@ pub fn step(order: &[usize], maps: &[usize], sel: Selection, key: KeyCode) -> Se
     }
 }
 
+/// The games one Page Up or Page Down moves: as many as the list shows at once.
+pub const PAGE: usize = ((BOTTOM - TOP) / (GAME_HEIGHT + GAP)) as usize;
+
+/// The selection after Page Up/Down (a page of games, stopping at the ends), Home (the first
+/// game) or End (the last game's last map), among the games shown. Other keys: [`step`].
+pub fn jump(order: &[usize], maps: &[usize], sel: Selection, key: KeyCode) -> Selection {
+    let n = order.len();
+    if n == 0 {
+        return sel;
+    }
+    let at = order.iter().position(|&g| g == sel.game).unwrap_or(0);
+    let first = |i: usize| Selection {
+        game: order[i],
+        map: 0,
+    };
+    match key {
+        KeyCode::Home => first(0),
+        KeyCode::End => Selection {
+            game: order[n - 1],
+            map: maps.get(order[n - 1]).copied().unwrap_or(0).max(1) - 1,
+        },
+        KeyCode::PageDown => first((at + PAGE).min(n - 1)),
+        KeyCode::PageUp => first(at.saturating_sub(PAGE)),
+        _ => step(order, maps, sel, key),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn page_home_and_end_jump_and_stop_at_the_ends() {
+        let order: Vec<usize> = (0..30).collect();
+        let maps = vec![2; 30];
+        let sel = Selection { game: 3, map: 1 };
+        assert_eq!(
+            jump(&order, &maps, sel, KeyCode::Home),
+            Selection { game: 0, map: 0 }
+        );
+        assert_eq!(
+            jump(&order, &maps, sel, KeyCode::End),
+            Selection { game: 29, map: 1 }
+        );
+        assert_eq!(jump(&order, &maps, sel, KeyCode::PageDown).game, 3 + PAGE);
+        assert_eq!(
+            jump(&order, &maps, sel, KeyCode::PageUp).game,
+            0,
+            "stops at the top"
+        );
+        let end = Selection { game: 28, map: 0 };
+        assert_eq!(
+            jump(&order, &maps, end, KeyCode::PageDown).game,
+            29,
+            "stops at the end"
+        );
+        const { assert!(PAGE >= 5, "a page is several games") };
+    }
 
     fn all(n: usize) -> Vec<Row> {
         (0..n).map(Row::Game).collect()

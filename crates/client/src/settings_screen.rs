@@ -632,6 +632,7 @@ impl crate::registration::ClientModule for Registration {
             overlay.show();
             overlay.query = q;
         }
+        crate::ui::nav::add(app);
         app.insert_resource(overlay)
             .init_resource::<Dragged>()
             .add_observer(on_activate)
@@ -759,11 +760,20 @@ impl Overlay {
     }
 }
 
+/// The rows one Page Up or Page Down moves.
+// shortcut: a fixed count, not the rows the window shows; measure the list once it is one
+// scroll widget (#2086).
+const PAGE: usize = 8;
+
 fn keys(
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut typed: MessageReader<KeyboardInput>,
     mut overlay: ResMut<Overlay>,
+    nav: Option<Res<crate::ui::nav::NavRepeat>>,
+    mouse: Option<Res<ButtonInput<MouseButton>>>,
 ) {
+    // Held arrows and Page keys repeat (#2081).
+    let fired = |keys: &ButtonInput<KeyCode>, key| crate::ui::nav::fired(nav.as_deref(), keys, key);
     if !overlay.open {
         typed.clear();
         return;
@@ -789,7 +799,8 @@ fn keys(
     }
     let shown = rows(&settings::get(), &overlay.query);
     let n = shown.len();
-    if keys.just_pressed(KeyCode::Escape) {
+    // The mouse's Back button is Escape (#2081).
+    if keys.just_pressed(KeyCode::Escape) || mouse.is_some_and(|m| m.just_pressed(MouseButton::Back)) {
         crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         if overlay.query.is_empty() {
             overlay.open = false;
@@ -803,12 +814,30 @@ fn keys(
         typed.clear();
         return;
     }
-    if keys.just_pressed(KeyCode::ArrowDown) && n > 0 {
+    if fired(&keys, KeyCode::ArrowDown) && n > 0 {
         overlay.focus = (overlay.focus + 1) % n;
         overlay.chip = 0;
     }
-    if keys.just_pressed(KeyCode::ArrowUp) && n > 0 {
+    if fired(&keys, KeyCode::ArrowUp) && n > 0 {
         overlay.focus = (overlay.focus + n - 1) % n;
+        overlay.chip = 0;
+    }
+    // Page Up/Down move a page of rows and stop at the ends; Home and End go to them.
+    let jump = if fired(&keys, KeyCode::PageDown) {
+        Some((overlay.focus + PAGE).min(n.saturating_sub(1)))
+    } else if fired(&keys, KeyCode::PageUp) {
+        Some(overlay.focus.saturating_sub(PAGE))
+    } else if keys.just_pressed(KeyCode::Home) {
+        Some(0)
+    } else if keys.just_pressed(KeyCode::End) {
+        Some(n.saturating_sub(1))
+    } else {
+        None
+    };
+    if let Some(f) = jump
+        && n > 0
+    {
+        overlay.focus = f;
         overlay.chip = 0;
     }
     if keys.just_pressed(KeyCode::Tab) && n > 0 {
@@ -827,8 +856,7 @@ fn keys(
         overlay.chip = 0;
     }
     if let Some(row) = shown.get(overlay.focus.min(n.saturating_sub(1))) {
-        let step = i32::from(keys.just_pressed(KeyCode::ArrowRight))
-            - i32::from(keys.just_pressed(KeyCode::ArrowLeft));
+        let step = i32::from(fired(&keys, KeyCode::ArrowRight)) - i32::from(fired(&keys, KeyCode::ArrowLeft));
         let pick = keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]);
         match &row.kind {
             // A row of switches: Left and Right move along it, Enter switches the one picked.
@@ -2745,6 +2773,53 @@ mod tests {
         app.world_mut().resource_mut::<Overlay>().show();
         app.update();
         app
+    }
+
+    /// Holding Down runs through the rows; Page Down, End and Home jump (#2081).
+    #[test]
+    fn held_keys_repeat_and_page_keys_jump() {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = open_app();
+        app.add_plugins((bevy::time::TimePlugin, crate::ui::nav::NavPlugin))
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_secs_f32(1.0 / 60.0),
+            ));
+        app.update();
+        let focus = |app: &App| app.world().resource::<Overlay>().focus;
+        let n = rows(&settings::get(), "").len();
+        assert!(n > 12, "enough rows to run through ({n})");
+        let tap = |app: &mut App, key: KeyCode| {
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().press(key);
+            app.update();
+            let mut k = app.world_mut().resource_mut::<ButtonInput<KeyCode>>();
+            k.release(key);
+            k.clear();
+            app.update();
+        };
+        tap(&mut app, KeyCode::ArrowDown);
+        assert_eq!(focus(&app), 1, "a tap moves one row");
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ArrowDown);
+        for _ in 0..60 {
+            app.update();
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::ArrowDown);
+        app.update();
+        assert!(
+            focus(&app) > 11 || focus(&app) < 1,
+            "held for a second: at {}",
+            focus(&app)
+        );
+        tap(&mut app, KeyCode::Home);
+        assert_eq!(focus(&app), 0);
+        tap(&mut app, KeyCode::PageDown);
+        assert_eq!(focus(&app), PAGE.min(n - 1));
+        tap(&mut app, KeyCode::End);
+        assert_eq!(focus(&app), n - 1);
     }
 
     /// The wheel scrolls the list and it stays scrolled: the focused row is brought back into

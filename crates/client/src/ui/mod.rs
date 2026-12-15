@@ -15,6 +15,7 @@ pub mod latency;
 pub mod live;
 pub mod mode;
 pub mod motion;
+pub mod nav;
 pub mod notice;
 pub mod notifications;
 pub mod route;
