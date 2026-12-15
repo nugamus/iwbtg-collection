@@ -95,7 +95,15 @@ impl Collector {
             Some(ClientKey::SkipCutscene) => self.skip = true,
             Some(ClientKey::FrameAdvance) => self.advance = self.advance.saturating_add(1),
             // The window's keys act outside the sim (`screen.rs`).
-            Some(ClientKey::Fullscreen | ClientKey::WindowSize) | None => {}
+            Some(
+                ClientKey::Fullscreen
+                | ClientKey::WindowSize
+                | ClientKey::HudToggle
+                | ClientKey::HudBigger
+                | ClientKey::HudSmaller
+                | ClientKey::Overlay,
+            )
+            | None => {}
         }
     }
 

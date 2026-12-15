@@ -253,7 +253,7 @@ fn shadow(
     ));
 }
 
-/// Shift+Tab, Ctrl+= and Ctrl+-, each saying what it did (#2109); not while a text field or a
+/// Shift+Tab, Ctrl+= and Ctrl+- (the bound keys, `ClientKey::Hud*`), each saying what it did (#2109); not while a text field or a
 /// binding row has the keyboard.
 fn keys(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudOptions>, free: crate::ui::focus::KeyboardFree) {
     use crate::ui::notice::{Kind, post};
@@ -262,7 +262,8 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudOptions>, free: crat
     }
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
-    if shift && keys.just_pressed(KeyCode::Tab) {
+    use crate::bindings::{ClientKey, client_just_pressed};
+    if shift && client_just_pressed(&keys, ClientKey::HudToggle) {
         hud.0.shown = !hud.0.shown;
         post(
             Kind::Hotkey,
@@ -274,9 +275,9 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudOptions>, free: crat
         );
     }
 
-    let step = if ctrl && keys.any_just_pressed([KeyCode::Equal, KeyCode::NumpadAdd]) {
+    let step = if ctrl && client_just_pressed(&keys, ClientKey::HudBigger) {
         5
-    } else if ctrl && keys.any_just_pressed([KeyCode::Minus, KeyCode::NumpadSubtract]) {
+    } else if ctrl && client_just_pressed(&keys, ClientKey::HudSmaller) {
         -5
     } else {
         0

@@ -128,7 +128,10 @@ fn readout(
     free: crate::ui::focus::KeyboardFree,
 ) {
     let in_run = screen.is_some_and(|s| *s.get() == crate::shell::AppScreen::Run);
-    if !in_run && free.get() && keys.is_some_and(|k| k.just_pressed(KeyCode::F3)) {
+    if !in_run
+        && free.get()
+        && keys.is_some_and(|k| crate::bindings::client_just_pressed(&k, crate::bindings::ClientKey::Overlay))
+    {
         crate::settings::update(|s| s.overlay = !s.overlay);
     }
     let on = !in_run && crate::settings::get().overlay;

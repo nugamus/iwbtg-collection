@@ -132,7 +132,10 @@ fn toggle(
     mut panel: Single<&mut Visibility, With<Panel>>,
     free: crate::ui::focus::KeyboardFree,
 ) {
-    if !forced.developer.is_on() || !keys.just_pressed(KeyCode::F3) || !free.get() {
+    if !forced.developer.is_on()
+        || !crate::bindings::client_just_pressed(&keys, crate::bindings::ClientKey::Overlay)
+        || !free.get()
+    {
         return;
     }
     let on = **panel == Visibility::Hidden;
