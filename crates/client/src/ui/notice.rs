@@ -251,12 +251,28 @@ pub(super) fn plugin(app: &mut App) {
         .add_observer(on_click);
 }
 
-/// A click on a notice does what its kind opens (the update dialog) and dismisses it (#2105).
+/// The × in a notice's corner: it dismisses without acting.
+#[derive(Component)]
+pub struct CloseX;
+
+/// A click on a notice does what its kind opens (the update dialog) and dismisses it; a click on
+/// its × only dismisses it (#2105).
 fn on_click(
-    click: On<bevy::picking::events::PointerClick>,
+    mut click: On<bevy::picking::events::PointerClick>,
     mut notices: Query<(&mut Notice, &mut Tween<Opacity>)>,
+    closes: Query<&ChildOf, With<CloseX>>,
     mut commands: Commands,
 ) {
+    if let Ok(parent) = closes.get(click.entity) {
+        click.propagate(false);
+        if let Ok((mut notice, mut fade)) = notices.get_mut(parent.parent())
+            && !notice.fading
+        {
+            notice.fading = true;
+            fade.retarget(0.0);
+        }
+        return;
+    }
     let Ok((mut notice, mut fade)) = notices.get_mut(click.entity) else {
         return;
     };
@@ -437,6 +453,22 @@ fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
                         )],
                     ),
                 ],
+            ),
+            (
+                CloseX,
+                Node {
+                    width: Val::Px(20.0),
+                    height: Val::Px(20.0),
+                    flex_shrink: 0.0,
+                    margin: UiRect::right(Val::Px(-6.0)),
+                    align_items: AlignItems::Center,
+                    justify_content: JustifyContent::Center,
+                    ..default()
+                },
+                children![(
+                    text("×", Type::barlow(16.0, 600), tokens::MUTED),
+                    Pickable::IGNORE
+                )],
             ),
             (
                 Node {
@@ -754,6 +786,46 @@ mod tests {
             app.world().get::<Notice>(held).unwrap().fading,
             "and the notice goes"
         );
+    }
+
+    /// The × dismisses a notice without doing what it opens (#2105).
+    #[test]
+    fn the_x_only_dismisses() {
+        #[derive(Resource, Default)]
+        struct Got(Vec<Kind>);
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Got>()
+            .add_observer(on_click)
+            .add_observer(|o: On<Opened>, mut got: ResMut<Got>| got.0.push(o.kind));
+        let n = app.world_mut().spawn(notice(Kind::UpdateReady, "1.2", true)).id();
+        app.update();
+        let x = app
+            .world_mut()
+            .query_filtered::<Entity, With<CloseX>>()
+            .single(app.world())
+            .unwrap();
+        app.world_mut().trigger(bevy::picking::events::PointerClick {
+            entity: x,
+            pointer: bevy::picking::events::Pointer::new(
+                bevy::picking::pointer::PointerId::Mouse,
+                bevy::picking::pointer::Location {
+                    target: bevy::camera::NormalizedRenderTarget::Window(
+                        bevy::window::WindowRef::Entity(Entity::PLACEHOLDER)
+                            .normalize(None)
+                            .unwrap_or_else(|| unreachable!()),
+                    ),
+                    position: Vec2::ZERO,
+                },
+            ),
+            button: bevy::picking::pointer::PointerButton::Primary,
+            hit: bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        });
+        app.update();
+        assert!(app.world().resource::<Got>().0.is_empty(), "nothing opens");
+        assert!(app.world().get::<Notice>(n).unwrap().fading, "the notice goes");
     }
 
     /// No notice is built from a raw `format!` or an error's `to_string()`: the player reads
