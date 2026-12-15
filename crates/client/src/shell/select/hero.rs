@@ -712,6 +712,7 @@ mod tests {
             }],
             tricks: Vec::new(),
             details: crate::shell::select::library::Details::default(),
+            preview: None,
         }
     }
 

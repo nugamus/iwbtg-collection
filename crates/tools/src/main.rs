@@ -273,6 +273,17 @@ enum PkgCommand {
         #[arg(long)]
         trace_mode: bool,
     },
+    /// Lists a package's music ids, or writes its music preview (`[preview]`) into `game.toml`.
+    Preview {
+        /// Package folder.
+        pkg: PathBuf,
+        /// The music id, or `engine:<pack>/<id>`; without it the ids are listed.
+        #[arg(long)]
+        track: Option<String>,
+        /// Where the clip starts, in seconds (0 to 3600).
+        #[arg(long, default_value_t = 0.0)]
+        start_seconds: f64,
+    },
     /// Checks a package and writes it as one `.iwbz` file (docs/format/iwbz.md).
     Pack {
         /// Package folder.
@@ -477,6 +488,21 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             }
             pkg_cmd(&pkg, |files, out| {
                 iwbtg_format::pkg_cmd::upgrade(&pkg, files, check, trace_mode, out)
+            })
+        }
+        Command::Pkg(PkgCommand::Preview {
+            pkg,
+            track,
+            start_seconds,
+        }) => {
+            if pack_cmd::is_iwbz(&pkg) {
+                return Err(ToolError::Message(format!(
+                    "{}: choose the preview in the package folder, then pack it again",
+                    pkg.display()
+                )));
+            }
+            pkg_cmd(&pkg, |files, out| {
+                iwbtg_format::pkg_cmd::preview(&pkg, files, track.as_deref(), start_seconds, out)
             })
         }
         Command::Pkg(PkgCommand::Pack { pkg, out, trace_mode }) => {
