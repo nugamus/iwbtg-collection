@@ -94,10 +94,12 @@ pub struct Updater {
     pub preview: bool,
 }
 
-/// The dialog's state: dismissed this session, and whether "What's new" shows every PR title.
+/// The dialog's state: whether the player asked for it, and whether "What's new" shows every PR
+/// title. It opens only when asked (the toolbar button, the notice, Settings), never by itself
+/// (#2114).
 #[derive(Resource, Debug, Default)]
 pub struct Dialog {
-    pub dismissed: bool,
+    pub open: bool,
     pub expanded: bool,
 }
 
@@ -189,7 +191,7 @@ pub fn press(world: &mut World) {
         .get_resource::<Updater>()
         .is_some_and(|u| matches!(u.phase, Phase::Ready(_)))
     {
-        world.resource_mut::<Dialog>().dismissed = false;
+        world.resource_mut::<Dialog>().open = true;
     } else {
         check_now(world);
     }
@@ -243,7 +245,7 @@ fn follow(updater: Res<Updater>, overlay: Option<ResMut<crate::settings_screen::
 #[cfg(not(target_arch = "wasm32"))]
 fn on_opened(opened: On<notice::Opened>, mut dialog: ResMut<Dialog>) {
     if opened.kind == notice::Kind::UpdateReady {
-        dialog.dismissed = false;
+        dialog.open = true;
     }
 }
 
@@ -322,6 +324,11 @@ impl Plugin for UpdaterPlugin {
                     ),
                 );
             }
+            // The scene draws the dialog as the toolbar button opens it.
+            app.insert_resource(Dialog {
+                open: true,
+                ..default()
+            });
             app.insert_resource(Updater {
                 phase: Phase::Ready(sample_update()),
                 preview: true,
@@ -372,7 +379,6 @@ fn tick(
     time: Res<Time<Real>>,
     mut worker: ResMut<Worker>,
     mut updater: ResMut<Updater>,
-    mut dialog: ResMut<Dialog>,
     screen: Option<Res<State<AppScreen>>>,
 ) {
     let pending = worker
@@ -384,7 +390,7 @@ fn tick(
         let mut finished = false;
         loop {
             match rx.try_recv() {
-                Ok(event) => finished |= apply(event, &mut updater, &mut dialog),
+                Ok(event) => finished |= apply(event, &mut updater),
                 Err(TryRecvError::Empty) => break,
                 Err(TryRecvError::Disconnected) => {
                     finished = true;
@@ -424,7 +430,7 @@ fn tick(
 
 /// Applies one worker event; `true` means the worker is done.
 #[cfg(not(target_arch = "wasm32"))]
-fn apply(event: Event, updater: &mut Updater, dialog: &mut Dialog) -> bool {
+fn apply(event: Event, updater: &mut Updater) -> bool {
     match event {
         Event::Downloading { build } => {
             updater.last = Some(locale::format(
@@ -436,7 +442,8 @@ fn apply(event: Event, updater: &mut Updater, dialog: &mut Dialog) -> bool {
         }
         Event::Ready { build, exe } => {
             updater.last = Some(ready_line(&build));
-            // The bell keeps it, so a Later or a run in between does not lose the update.
+            // The bell keeps it, so a Later or a run in between does not lose the update. The
+            // toolbar button shows; the dialog waits until the player asks (#2114).
             notice::post(
                 notice::Kind::UpdateReady,
                 &locale::format(
@@ -445,8 +452,6 @@ fn apply(event: Event, updater: &mut Updater, dialog: &mut Dialog) -> bool {
                 ),
             );
             updater.phase = Phase::Ready(ReadyUpdate { build, exe });
-            // A newer build prompts again even after an earlier Later.
-            dialog.dismissed = false;
             true
         }
         Event::UpToDate => {
@@ -474,7 +479,8 @@ fn on_menu(screen: Option<&State<AppScreen>>) -> bool {
     screen.is_some_and(|s| *s.get() != AppScreen::Run)
 }
 
-/// Shows the m5 B10 dialog when a verified build waits and the player is on a menu.
+/// Shows the m5 B10 dialog when the player asked for it, a verified build waits and the player is
+/// on a menu.
 #[cfg(not(target_arch = "wasm32"))]
 fn prompt(
     mut commands: Commands,
@@ -483,7 +489,7 @@ fn prompt(
     screen: Option<Res<State<AppScreen>>>,
     existing: Query<(), With<ui::UpdateDialog>>,
 ) {
-    if dialog.dismissed || existing.iter().next().is_some() || !on_menu(screen.as_deref()) {
+    if !dialog.open || existing.iter().next().is_some() || !on_menu(screen.as_deref()) {
         return;
     }
     if let Phase::Ready(ready) = &updater.phase {
@@ -491,15 +497,19 @@ fn prompt(
     }
 }
 
-/// The prompt never covers a run: leaving the menu takes it away (it comes back on the menu).
+/// The dialog never covers a run: a run closes it, and it does not come back by itself.
 #[cfg(not(target_arch = "wasm32"))]
 #[allow(clippy::type_complexity)]
 fn hide_in_run(
     mut commands: Commands,
     screen: Option<Res<State<AppScreen>>>,
     shown: Query<Entity, With<ui::UpdateDialog>>,
+    mut dialog: ResMut<Dialog>,
 ) {
     if screen.as_deref().is_some_and(|s| *s.get() == AppScreen::Run) {
+        if dialog.open {
+            dialog.open = false;
+        }
         for entity in &shown {
             commands.entity(entity).despawn();
         }
@@ -531,6 +541,46 @@ mod tests {
         // An older manifest without the optional fields still reads.
         let plain: BuildInfo = serde_json::from_str(r#"{"commit":"abcdef"}"#).unwrap();
         assert!(plain.prs.is_empty() && plain.date.is_empty());
+    }
+
+    /// A waiting update never opens the dialog by itself: not on game select, not after a run.
+    /// Asking for it (the toolbar button) does (#2114).
+    #[test]
+    fn the_dialog_opens_only_when_asked() {
+        use bevy::state::app::StatesPlugin;
+        let mut app = App::new();
+        app.add_plugins((MinimalPlugins, StatesPlugin))
+            .insert_state(AppScreen::Select)
+            .init_resource::<Dialog>()
+            .insert_resource(Updater {
+                phase: Phase::Ready(sample_update()),
+                preview: true,
+                ..default()
+            })
+            .add_systems(Update, (prompt, hide_in_run).chain());
+        let shown = |app: &mut App| {
+            app.world_mut()
+                .query_filtered::<(), With<ui::UpdateDialog>>()
+                .iter(app.world())
+                .count()
+        };
+        app.update();
+        assert_eq!(shown(&mut app), 0, "game select: no dialog by itself");
+        app.world_mut().resource_mut::<Dialog>().open = true;
+        app.update();
+        assert_eq!(shown(&mut app), 1, "asked for: the dialog");
+        app.world_mut()
+            .resource_mut::<NextState<AppScreen>>()
+            .set(AppScreen::Run);
+        app.update();
+        app.update();
+        assert_eq!(shown(&mut app), 0, "a run closes it");
+        app.world_mut()
+            .resource_mut::<NextState<AppScreen>>()
+            .set(AppScreen::Select);
+        app.update();
+        app.update();
+        assert_eq!(shown(&mut app), 0, "after a run: no dialog by itself");
     }
 
     #[test]
