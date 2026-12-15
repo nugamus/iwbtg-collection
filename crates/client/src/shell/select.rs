@@ -226,6 +226,7 @@ impl Plugin for SelectPlugin {
             .init_resource::<ListDrag>()
             .init_resource::<list::ListScroll>()
             .add_observer(footer::on_activate)
+            .init_resource::<footer::RandomHistory>()
             .add_observer(ranking::on_activate)
             .init_resource::<ranking::Tab>()
             .init_resource::<ranking::Scope>()
@@ -247,7 +248,13 @@ impl Plugin for SelectPlugin {
                     (
                         controls::search,
                         list::refilter,
-                        (controls::labels, footer::spin),
+                        (
+                            controls::labels,
+                            footer::spin,
+                            footer::keys
+                                .run_if(practice::closed)
+                                .run_if(crate::settings_screen::closed),
+                        ),
                         keys.run_if(mod_sheet::closed)
                             .run_if(practice::closed)
                             .run_if(crate::settings_screen::closed),
@@ -1508,6 +1515,53 @@ mod tests {
         assert!(
             header_words(&mut app).contains("|SD|"),
             "the Mods button shows SD"
+        );
+    }
+
+    /// F1 opens Mods, F2 picks at random (the selection changes once, at the end of the spin),
+    /// Shift+F2 goes back, F3 opens Options (#2113).
+    #[test]
+    fn function_keys_open_mods_pick_random_and_rewind() {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = screen();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_secs_f32(1.0 / 60.0),
+        ))
+        .insert_resource(crate::settings_screen::Overlay::default());
+        tap(&mut app, KeyCode::F1);
+        assert!(app.world().resource::<mod_sheet::Sheet>().open, "F1 opens Mods");
+        tap(&mut app, KeyCode::F1);
+        assert!(!app.world().resource::<mod_sheet::Sheet>().open, "and closes it");
+
+        let start = *app.world().resource::<Selection>();
+        tap(&mut app, KeyCode::F2);
+        let mut changes = 0;
+        let mut last = start;
+        for _ in 0..40 {
+            app.update();
+            let now = *app.world().resource::<Selection>();
+            changes += usize::from(now != last);
+            last = now;
+        }
+        assert_ne!(last, start, "F2 picked another game");
+        assert!(
+            changes <= 1,
+            "the selection changed once, not per spin step ({changes})"
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ShiftLeft);
+        tap(&mut app, KeyCode::F2);
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::ShiftLeft);
+        app.update();
+        assert_eq!(*app.world().resource::<Selection>(), start, "Shift+F2 goes back");
+
+        tap(&mut app, KeyCode::F3);
+        assert!(
+            app.world().resource::<crate::settings_screen::Overlay>().open,
+            "F3 opens Options"
         );
     }
 
