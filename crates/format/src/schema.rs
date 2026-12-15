@@ -161,7 +161,7 @@ pub struct PathShape {
     pub points: Vec<PointShape>,
     /// The last point connects to the first; default false.
     pub closed: Option<bool>,
-    /// Curved path (not supported by the sim yet: a load warning); default false.
+    /// Curved path through the midpoints of its segments (docs/format/paths.md); default false.
     pub smooth: Option<bool>,
     /// Smoothing precision; default 4.
     pub precision: Option<u32>,

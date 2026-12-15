@@ -108,8 +108,8 @@ fn game() -> Game {
         name: "line".into(),
         // 40 px along +x: speed 4 advances path_position by 0.1 a tick, speed 8 by 0.2.
         points: vec![
-            (Real::ZERO, Real::ZERO, Real::ONE),
-            (Real::new(40.0), Real::ZERO, Real::ONE),
+            (Real::ZERO, Real::ZERO, Real::new(100.0)),
+            (Real::new(40.0), Real::ZERO, Real::new(100.0)),
         ],
         closed: false,
         smooth: false,
