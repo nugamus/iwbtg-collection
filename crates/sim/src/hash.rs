@@ -27,7 +27,7 @@ use crate::world::{EngineGlobals, InstId, Instance, SimStatus, Value, World};
 
 /// Version of the [`HashView`] layout. Part of the hashed bytes, so a layout change can never
 /// match an old hash by accident.
-pub const HASH_LAYOUT: u32 = 4;
+pub const HASH_LAYOUT: u32 = 5;
 
 /// Replay checkpoints are taken every this many ticks (architecture "Replays").
 pub const CHECKPOINT_INTERVAL: u64 = 500;
@@ -52,6 +52,7 @@ pub struct HashView<'a> {
     pub(crate) input: &'a InputState,
     pub(crate) input_bindings: &'a crate::input::InputBindings,
     pub(crate) views: &'a [View; 8],
+    pub(crate) backgrounds: &'a [crate::background::Background],
     pub(crate) pending: &'a RoomRequests,
     pub(crate) persistent_rooms: &'a BTreeMap<RoomId, Vec<Instance>>,
     /// The save in the slot `global.savenum` names, encoded as the one `Option<SaveSlot>` was

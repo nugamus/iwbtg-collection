@@ -110,6 +110,15 @@ fn step() {
         let followed = view_object(0);
         this.phase = this.phase + view_current();
     }
+    // Background layers (#570): the corpus rooms have none, so this block only compiles the API
+    // here (never runs); `script_conformance/backgrounds.rs` exercises it on a room with a layer.
+    if gm_eq(t, -1.0) {
+        set_background_x(0, background_x(0));
+        set_background_y(0, background_y(0));
+        set_background_hspeed(0, background_hspeed(0));
+        set_background_vspeed(0, background_vspeed(0));
+        set_background_visible(0, background_visible(0));
+    }
     // Kind changes (#1534): change to the same kind with no events, so the run is unchanged.
     if t == 1.0 {
         this.instance_change("api", false);

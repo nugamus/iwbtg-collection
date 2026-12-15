@@ -1422,6 +1422,8 @@ pub fn register_kid_api(engine: &mut Engine, shared: &Rc<Shared>, docs: &mut Doc
     super::paths::register_path_api(engine, shared, docs);
     // Views (#1531): the `view_*` reads and `set_view_*` writes over `World::views`.
     super::views::register_view_api(engine, shared, docs);
+    // Backgrounds (#570): the `background_*` reads and `set_background_*` writes.
+    super::backgrounds::register_background_api(engine, shared, docs);
     // Strings (#1532): the GML string functions.
     super::strings::register_string_api(engine, docs);
     // `script_execute` (#1533): a package script function by literal name.

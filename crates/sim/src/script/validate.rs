@@ -148,6 +148,12 @@ pub const STATE_FNS: &[&str] = &[
     "set_view_vborder",
     "set_view_hspeed",
     "set_view_vspeed",
+    // They write the hashed background layer state (#570).
+    "set_background_x",
+    "set_background_y",
+    "set_background_hspeed",
+    "set_background_vspeed",
+    "set_background_visible",
     // They write the one global store (#1384).
     "global_set",
     // It writes the saved progress flags (#1384).
@@ -203,6 +209,11 @@ pub const NUMBER_FNS: &[&str] = &[
     "view_hspeed",
     "view_vspeed",
     "view_current",
+    // The background reads that return a number (#570).
+    "background_x",
+    "background_y",
+    "background_hspeed",
+    "background_vspeed",
     // The string functions that return a number (#1532).
     "string_length",
     "string_pos",
@@ -261,6 +272,8 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     "view_enabled",
     "view_visible",
     "view_object",
+    // The background visibility read (#570).
+    "background_visible",
     // The string functions that return a string (#1532).
     "string",
     "string_format",

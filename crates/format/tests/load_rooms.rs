@@ -9,6 +9,30 @@ use iwbtg_sim::def::{ParamValue, RoomAction};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::world::Value;
 
+// ---- #570: a room's background layers seed the sim's scroll state
+
+#[test]
+fn room_background_layers_seed_the_sims_scroll_state() {
+    let files = package(|f| {
+        set(
+            f,
+            "rooms/title.toml",
+            "size = [800, 608]\nbackgrounds = [\n  { image = \"sky\", speed = [1, 0] },\n  { image = \"fog\", offset = [4, -2], speed = [0.5, -1] },\n]\n",
+        );
+        f.push(("backgrounds/sky.png".into(), Vec::new()));
+        f.push(("backgrounds/fog.png".into(), Vec::new()));
+    });
+    let (def, report) = load_ok(&files, STRICT);
+    assert!(report.ok(), "{}", render(&report));
+    let title = def.rooms.iter().find(|r| r.name == "title").unwrap();
+    let layers: Vec<(f64, f64, f64, f64, bool)> = title
+        .backgrounds
+        .iter()
+        .map(|b| (b.x.get(), b.y.get(), b.hspeed.get(), b.vspeed.get(), b.visible))
+        .collect();
+    assert_eq!(layers, [(0.0, 0.0, 1.0, 0.0, true), (4.0, -2.0, 0.5, -1.0, true)]);
+}
+
 // ---- #632: instance `depth` and `visible` are common keys, not params
 
 #[test]

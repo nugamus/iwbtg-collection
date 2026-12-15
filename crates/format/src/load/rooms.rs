@@ -202,6 +202,22 @@ impl<'a> Loader<'a> {
                     *slot = view;
                 }
             }
+            // The sim starts each layer at the file's offset and speed (#570); a script then
+            // reads and writes the scroll state. The converter emits visible slots only, so
+            // every layer starts visible.
+            def.backgrounds = f
+                .art
+                .backgrounds
+                .iter()
+                .map(|bg| {
+                    iwbtg_sim::background::Background::new(
+                        Real::new(bg.offset.0),
+                        Real::new(bg.offset.1),
+                        Real::new(bg.speed.0),
+                        Real::new(bg.speed.1),
+                    )
+                })
+                .collect();
             let mut seen_names = BTreeSet::new();
             let mut dropped = 0usize;
             for inst in &f.instances {
