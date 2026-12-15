@@ -164,6 +164,11 @@ pub struct ShellArgs {
     /// with a game.toml, and `.iwbz` files). Quitting a game goes back to the list.
     #[arg(long, value_name = "FOLDER", conflicts_with = "package")]
     pub select: Option<PathBuf>,
+    /// Quit the client when a run ends instead of going to game select (tools and checks that
+    /// play one package and stop). Without it, the client always has game select to go back to
+    /// (#2110).
+    #[arg(long)]
+    pub exit_after_run: bool,
     /// The `select.mod-select` scene: open game select's mod select sheet at start (#497).
     #[arg(skip)]
     pub mod_select_preview: bool,
@@ -211,6 +216,7 @@ impl crate::registration::ClientModule for Registration {
                 library: args.select.clone(),
                 trace_mode: startup.trace_mode,
                 start,
+                exit_after_run: args.exit_after_run,
             },
             shelf::ShelfPlugin {
                 library: args.select,
@@ -227,11 +233,12 @@ impl crate::registration::ClientModule for Registration {
 /// What the shell was started with.
 #[derive(Resource)]
 pub(crate) struct Shell {
-    /// `--select`: the folder the list shows. `None`: the client plays one package and leaving it
-    /// exits.
+    /// `--select`: the folder the list shows beside the data library.
     library: Option<PathBuf>,
     /// `--trace-mode`, for every package opened.
     trace_mode: bool,
+    /// `--exit-after-run`: leaving a run quits the client.
+    exit_after_run: bool,
 }
 
 impl Shell {
@@ -241,7 +248,7 @@ impl Shell {
     }
 
     pub(crate) fn goes_back(&self) -> bool {
-        self.library.is_some()
+        !self.exit_after_run
     }
 }
 
@@ -254,6 +261,8 @@ pub struct ShellPlugin {
     /// The screen it opens on without a package on the command line (the main menu; game select
     /// or the shelf for a check).
     pub start: AppScreen,
+    /// `--exit-after-run`: leaving a run quits instead of going to game select.
+    pub exit_after_run: bool,
 }
 
 impl Plugin for ShellPlugin {
@@ -272,6 +281,7 @@ impl Plugin for ShellPlugin {
             .insert_resource(Shell {
                 library: self.library.clone(),
                 trace_mode: self.trace_mode,
+                exit_after_run: self.exit_after_run,
             })
             .configure_sets(Update, InRun.run_if(in_run.clone()))
             .configure_sets(PostUpdate, InRun.run_if(in_run.clone()))
@@ -720,16 +730,24 @@ fn mode_screen(
     }
 }
 
-/// Ends the run: back to the select screen, or, when the client was started on one package,
-/// exits (the replay and stats are finished either way: on `OnExit(Run)`, or on exit as when the
-/// window closes).
+/// Ends the run: back to game select, or, with `--exit-after-run` (or no shell, a bare test
+/// world), exits (the replay and stats are finished either way: on `OnExit(Run)`, or on exit as
+/// when the window closes). A run opened before game select was ever shown (a file opened from
+/// the OS) lands on its own game there (#2110).
 pub fn leave(world: &mut World) {
-    if world.get_resource::<Shell>().is_some_and(|s| s.library.is_some()) {
-        let to = mode_home(world.get_resource::<crate::ui::mode::Mode>().copied());
-        world.resource_mut::<NextState<AppScreen>>().set(to);
-    } else {
+    if world.get_resource::<Shell>().is_none_or(|s| s.exit_after_run) {
         world.write_message(AppExit::Success);
+        return;
     }
+    if !world.contains_resource::<select::list::Selection>()
+        && let Some(id) = world
+            .get_resource::<LoadedPackage>()
+            .map(|l| l.pkg.def.id.clone())
+    {
+        world.insert_resource(select::OpenedGame(id));
+    }
+    let to = mode_home(world.get_resource::<crate::ui::mode::Mode>().copied());
+    world.resource_mut::<NextState<AppScreen>>().set(to);
 }
 
 #[cfg(test)]

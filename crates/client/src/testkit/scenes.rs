@@ -185,6 +185,7 @@ fn shell_menu(settings: crate::settings_screen::SettingsScreenArgs) -> Scene {
             library: Some(library()),
             trace_mode: false,
             start: AppScreen::Menu,
+            exit_after_run: false,
         },
         crate::shell::select::SelectPlugin(Some(library()), false, false, false),
         crate::shell::menu::MenuPlugin { preview: state.menu },
@@ -210,6 +211,7 @@ pub(crate) fn build_select_time_attack() -> Scene {
             library: Some(library()),
             trace_mode: false,
             start: AppScreen::Select,
+            exit_after_run: false,
         },
         crate::shell::select::SelectPlugin(Some(library()), false, false, false),
     ));
@@ -719,6 +721,7 @@ fn select_scene(id: &'static str) -> Scene {
             library: Some(library()),
             trace_mode: false,
             start: AppScreen::Select,
+            exit_after_run: false,
         },
         crate::shell::select::SelectPlugin(Some(library()), state.mod_select, state.practice, false),
     ));

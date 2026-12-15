@@ -1703,7 +1703,7 @@ mod tests {
     }
 
     /// Retry from save closes the menu, drops what was pressed in it and presses Restart for the
-    /// next tick; Quit leaves the run (without `--select`, the app exits).
+    /// next tick; Quit leaves the run (with no shell, as here, the app exits).
     #[test]
     fn picks_close_the_menu_and_do_their_item() {
         use bevy::ecs::system::RunSystemOnce;

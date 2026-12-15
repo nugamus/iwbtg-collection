@@ -142,6 +142,8 @@ mod browser {
 
     /// [`play`] with the package already fetched and the scene's flags applied.
     async fn load_and_play(url: &str, mut args: crate::Args) -> Result<(), String> {
+        // The page plays one fetched package; it has no library for game select to show.
+        args.shell.exit_after_run = true;
         set_status(&format!("Loading {url}…"));
         let clock = crate::startup_profile::start();
         let bytes = fetch(url).await?;

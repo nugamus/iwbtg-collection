@@ -354,8 +354,8 @@ fn prepare(
     loading.info = Some(info);
 }
 
-/// Escape (or Start) leaves the run: back to the select screen, or quits when the client was
-/// started on one package (`shell::leave`).
+/// Escape (or Start) leaves the run: back to the select screen, or quits with
+/// `--exit-after-run` (`shell::leave`).
 fn keys(
     keys: Res<ButtonInput<KeyCode>>,
     collector: Option<Res<crate::input::Collector>>,
