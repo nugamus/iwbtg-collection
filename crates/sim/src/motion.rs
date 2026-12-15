@@ -239,7 +239,7 @@ impl Motion {
         self.recompute_cartesian(v, self.direction)
     }
 
-    /// Sets `direction` in degrees as written (no wrap into `[0, 360)`); recomputes hspeed and
+    /// Sets `direction` in degrees, wrapped into `[0, 360)` ([`wrap_degrees`]); recomputes hspeed and
     /// vspeed. A negative speed keeps its sign and turns with the direction (Confirmed
     /// (recorder): direction += 30 gives speed -2.5, direction 254.9999999999999, hspeed
     /// `0.6470476127563058`, vspeed `-2.41481456572267`, `t-mot-05-c.csv` row 3805).
@@ -247,7 +247,7 @@ impl Motion {
     /// hspeed and vspeed get the integer snap: speed 8 at direction 120 gives
     /// hspeed -4.0, not -3.9999999999999982.
     pub fn set_direction(&mut self, deg: Real) -> Result<(), SimError> {
-        let deg = finite(deg, "direction")?;
+        let deg = wrap_degrees(finite(deg, "direction")?);
         self.recompute_cartesian(self.speed, deg)
     }
 
@@ -257,7 +257,7 @@ impl Motion {
     /// `traces/animus/motion-snap-set.csv`; and `t-mot-05-a.csv` frame 492: speed -4 at 180
     /// reads vspeed 0.0).
     pub fn motion_set(&mut self, dir: Real, speed: Real) -> Result<(), SimError> {
-        let dir = finite(dir, "direction")?;
+        let dir = wrap_degrees(finite(dir, "direction")?);
         let speed = finite(speed, "speed")?;
         self.recompute_cartesian(speed, dir)
     }
@@ -334,6 +334,14 @@ impl Motion {
         self.y = y;
         Ok(())
     }
+}
+
+/// A written direction taken into `[0, 360)` by the remainder (Confirmed (recorder),
+/// `traces/kaenbyou/t-mot-04.csv` id 117658: a spiral bullet written 539.770998535445 reads
+/// `179.77099853544496`, and its hspeed and vspeed are those of the wrapped angle, #1802).
+fn wrap_degrees(d: Real) -> Real {
+    let r = d.get() % 360.0;
+    Real::new(if r < 0.0 { r + 360.0 } else { r })
 }
 
 /// Friction for one tick (M2, `MotionRules::friction`).
