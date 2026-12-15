@@ -129,19 +129,31 @@ fn close_on_escape(mut keys: ResMut<ButtonInput<KeyCode>>, mut profile: ResMut<P
 /// Builds the overlay's tree when it opens and takes it down when it closes.
 fn draw(world: &mut World) {
     let open = world.resource::<Profile>().open;
-    let roots: Vec<Entity> = world.query_filtered::<Entity, With<Root>>().iter(world).collect();
+    let roots: Vec<(Entity, bool)> = world
+        .query_filtered::<(Entity, Has<crate::ui::motion::Leaving>), With<Root>>()
+        .iter(world)
+        .collect();
     let cameras: Vec<Entity> = world
         .query_filtered::<Entity, With<ProfileCamera>>()
         .iter(world)
         .collect();
     if !open {
-        for entity in roots.into_iter().chain(cameras) {
-            world.entity_mut(entity).despawn();
+        // It fades out (#2078), its camera with it.
+        for (root, _) in roots {
+            let camera = world.get::<UiTargetCamera>(root).map(|c| c.0);
+            crate::ui::motion::leave(world, root, camera);
         }
         return;
     }
-    if !roots.is_empty() {
+    if roots.iter().any(|(_, leaving)| !leaving) {
         return;
+    }
+    // Opened again while the old one fades: that one goes now.
+    for (root, _) in roots {
+        world.entity_mut(root).despawn();
+    }
+    for camera in cameras {
+        world.entity_mut(camera).despawn();
     }
     let view = match world.get_resource::<Preview>().and_then(|p| p.0.clone()) {
         Some(view) => view,
@@ -167,6 +179,7 @@ fn draw(world: &mut World) {
         .id();
     world.spawn((
         Root,
+        crate::ui::motion::fade_in(),
         UiTargetCamera(camera),
         Node {
             position_type: PositionType::Absolute,
@@ -1019,6 +1032,65 @@ mod tests {
             deaths,
             play_seconds: seconds,
             ..crate::stats::MapStats::default()
+        }
+    }
+
+    /// Closing fades the overlay out: its root outlives the close by the fade, takes no pointer,
+    /// and goes with its camera; with reduced motion it goes at once (#2078).
+    #[test]
+    fn closing_fades_the_overlay_out() {
+        use bevy::time::TimeUpdateStrategy;
+        crate::testkit::init();
+        let roots = |app: &mut App| {
+            app.world_mut()
+                .query_filtered::<Entity, With<Root>>()
+                .iter(app.world())
+                .count()
+        };
+        let cameras = |app: &mut App| {
+            app.world_mut()
+                .query_filtered::<Entity, With<ProfileCamera>>()
+                .iter(app.world())
+                .count()
+        };
+        for reduced in [false, true] {
+            let mut app = App::new();
+            app.add_plugins((MinimalPlugins, crate::ui::motion::plugin))
+                .insert_resource(TimeUpdateStrategy::ManualDuration(
+                    std::time::Duration::from_millis(16),
+                ))
+                .init_resource::<ButtonInput<KeyCode>>()
+                .add_plugins(ProfilePlugin { preview: true });
+            app.world_mut()
+                .resource_mut::<crate::ui::motion::ReducedMotion>()
+                .0 = reduced;
+            app.update();
+            assert_eq!((roots(&mut app), cameras(&mut app)), (1, 1), "open");
+            app.world_mut().resource_mut::<Profile>().open = false;
+            app.update();
+            if reduced {
+                assert_eq!(
+                    (roots(&mut app), cameras(&mut app)),
+                    (0, 0),
+                    "reduced: gone at once"
+                );
+                continue;
+            }
+            assert_eq!(roots(&mut app), 1, "still fading");
+            let root = app
+                .world_mut()
+                .query_filtered::<Entity, With<Root>>()
+                .single(app.world())
+                .unwrap();
+            assert_eq!(app.world().get::<Pickable>(root), Some(&Pickable::IGNORE));
+            for _ in 0..30 {
+                app.update();
+            }
+            assert_eq!(
+                (roots(&mut app), cameras(&mut app)),
+                (0, 0),
+                "gone after the fade"
+            );
         }
     }
 

@@ -85,17 +85,23 @@ fn got_it(activate: On<Activate>, buttons: Query<(), With<GotIt>>, mut about: Re
 fn show(
     mut commands: Commands,
     about: Res<About>,
-    roots: Query<Entity, With<Root>>,
+    roots: Query<(Entity, Has<crate::ui::motion::Leaving>), With<Root>>,
     mut images: ResMut<Assets<Image>>,
 ) {
     if !about.open {
-        for e in &roots {
-            commands.entity(e).despawn();
+        // It fades out (#2078).
+        for (e, leaving) in &roots {
+            if !leaving {
+                commands.queue(move |w: &mut World| crate::ui::motion::leave(w, e, None));
+            }
         }
         return;
     }
-    if !roots.is_empty() {
+    if roots.iter().any(|(_, leaving)| !leaving) {
         return;
+    }
+    for (e, _) in &roots {
+        commands.entity(e).despawn();
     }
     let fruit = images.add(crate::pause::to_bevy(&crate::pause::bundled_fruit()));
     commands.spawn(page(fruit));
@@ -139,6 +145,7 @@ fn page(fruit: Handle<Image>) -> impl Bundle {
     let size = crate::pause::FRUIT;
     (
         Root,
+        crate::ui::motion::fade_in(),
         Node {
             position_type: PositionType::Absolute,
             width: Val::Percent(100.0),

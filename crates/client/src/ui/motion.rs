@@ -13,7 +13,7 @@ use bevy::prelude::*;
 
 use super::shape::UiOpacity;
 
-pub(super) fn plugin(app: &mut App) {
+pub(crate) fn plugin(app: &mut App) {
     app.init_resource::<ReducedMotion>()
         .add_systems(PreUpdate, follow_setting)
         .add_systems(
@@ -44,7 +44,68 @@ pub(super) fn plugin(app: &mut App) {
                 first::<Opacity>,
             )
                 .before(bevy::ui::UiSystems::Prepare),
-        );
+        )
+        .add_systems(Update, gone.after(Motion));
+}
+
+/// An overlay tree on its way out (#2078): it fades to nothing, takes no pointer, then goes, and
+/// the entity it names (its camera) with it.
+#[derive(Component)]
+pub struct Leaving(pub Option<Entity>);
+
+/// An overlay fading in over [`tokens::motion::PANEL`]: put on its root when it is built.
+pub fn fade_in() -> impl Bundle {
+    (
+        crate::ui::shape::UiOpacity(0.0),
+        Tween::<Opacity>::new(0.0, 1.0, crate::ui::tokens::motion::PANEL, Ease::OutQuint),
+    )
+}
+
+/// Takes an overlay's `root` away: at once with reduced motion, else a fade out (from where its
+/// fade in stands) while nothing in it takes the pointer. `also` goes with it.
+pub fn leave(world: &mut World, root: Entity, also: Option<Entity>) {
+    if world.get::<Leaving>(root).is_some() {
+        return;
+    }
+    let reduced = world.get_resource::<ReducedMotion>().is_some_and(|r| r.0);
+    if reduced {
+        world.entity_mut(root).despawn();
+        if let Some(e) = also {
+            world.entity_mut(e).despawn();
+        }
+        return;
+    }
+    let from = world
+        .get::<crate::ui::shape::UiOpacity>(root)
+        .map_or(1.0, |o| o.0);
+    let mut tree = vec![root];
+    let mut i = 0;
+    while let Some(&e) = tree.get(i) {
+        i += 1;
+        if let Some(c) = world.get::<Children>(e) {
+            tree.extend(c.iter());
+        }
+    }
+    for e in tree {
+        world.entity_mut(e).insert(Pickable::IGNORE);
+    }
+    world.entity_mut(root).insert((
+        Leaving(also),
+        crate::ui::shape::UiOpacity(from),
+        Tween::<Opacity>::new(from, 0.0, crate::ui::tokens::motion::PANEL, Ease::OutQuint),
+    ));
+}
+
+/// A faded-out overlay goes.
+fn gone(mut commands: Commands, leaving: Query<(Entity, &Leaving, &Tween<Opacity>)>) {
+    for (e, l, t) in &leaving {
+        if t.finished() {
+            commands.entity(e).despawn();
+            if let Some(also) = l.0 {
+                commands.entity(also).despawn();
+            }
+        }
+    }
 }
 
 #[allow(clippy::type_complexity, reason = "the tween and its target")]
