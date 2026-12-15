@@ -803,7 +803,8 @@ mod tests {
             .init_resource::<Collections>()
             .init_resource::<crate::practice::Practice>()
             .init_state::<AppScreen>()
-            .add_plugins(SelectPlugin(Some(fixtures), false, false, false));
+            .add_plugins(SelectPlugin(Some(fixtures), false, false, false))
+            .add_plugins(crate::ui::confirm::plugin);
         app.update();
         app.update();
         app
@@ -1453,6 +1454,13 @@ mod tests {
             &mut app,
             |p| matches!(p, Option::Delete(name) if name == "Practice"),
         );
+        app.update();
+        assert_eq!(
+            app.world().resource::<Collections>().names(),
+            ["Practice"],
+            "it asks first (#1934)"
+        );
+        activate::<crate::ui::confirm::Answer>(&mut app, |a| *a == crate::ui::confirm::Answer::Confirm);
         app.update();
         let lists = app.world().resource::<Collections>();
         assert!(lists.names().is_empty());

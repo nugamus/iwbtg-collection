@@ -1140,11 +1140,22 @@ fn keys(
                     focus: 0,
                 };
             }
-            _ => {
-                commands.write_message(AppExit::Success);
-            }
+            _ => ask_quit(&mut commands),
         }
     }
+}
+
+/// Quitting asks first (#1934).
+fn ask_quit(commands: &mut Commands) {
+    crate::ui::confirm::ask(
+        commands,
+        crate::locale::text("confirm_quit").to_owned(),
+        String::new(),
+        crate::locale::text("confirm_quit_ok").to_owned(),
+        |w| {
+            w.write_message(AppExit::Success);
+        },
+    );
 }
 
 /// What choosing `action` does.
@@ -1181,9 +1192,7 @@ fn choose(
             }
             next.set(super::mode_home(Some(m)));
         }
-        Action::Exit => {
-            commands.write_message(AppExit::Success);
-        }
+        Action::Exit => ask_quit(commands),
         Action::Settings => {
             commands.queue(|w: &mut World| {
                 if let Some(mut o) = w.get_resource_mut::<crate::settings_screen::Overlay>() {
@@ -1424,10 +1433,9 @@ mod tests {
         press(&mut app, KeyCode::Escape);
         assert_eq!(menu(&app).level, Level::Top);
         press(&mut app, KeyCode::Escape);
-        assert_eq!(
-            app.should_exit(),
-            Some(AppExit::Success),
-            "Escape at the top exits"
+        assert!(
+            app.should_exit().is_none(),
+            "Escape at the top asks first (#1934)"
         );
     }
 
