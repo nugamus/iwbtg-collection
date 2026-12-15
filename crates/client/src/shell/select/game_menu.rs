@@ -1,5 +1,6 @@
-//! A game's right-click menu (#2094): Play, Favorite and Remove from library on the game under
-//! the pointer, at the pointer. Escape, a click outside or a pick closes it.
+//! A game's right-click menu (#2094): Play, Practice, Show controls, Favorite, each collection
+//! and Remove from library on the game under the pointer, at the pointer. Escape, a click outside
+//! or a pick closes it.
 
 use bevy::picking::events::{PointerClick, PointerPress};
 use bevy::picking::pointer::PointerButton;
@@ -17,7 +18,14 @@ use crate::ui::widgets::{chip, menu_panel};
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Item {
     Play,
+    /// Opens the practice picker (Time Attack only: where its button is).
+    Practice,
+    /// Shows the Details tab, which lists the game's controls.
+    Controls,
     Favorite,
+    /// Adds the game to, or takes it out of, the collection with this index in
+    /// [`Collections::names`].
+    Collection(usize),
     Remove,
 }
 
@@ -47,6 +55,7 @@ pub(super) fn on_right_click(
     window: Query<&Window, With<PrimaryWindow>>,
     scale: Option<Res<UiScale>>,
     menus: Query<Entity, With<GameMenu>>,
+    practice: Query<(), With<super::practice::OpenButton>>,
     mut commands: Commands,
 ) {
     if click.button != PointerButton::Secondary {
@@ -68,10 +77,21 @@ pub(super) fn on_right_click(
         (w.cursor_position().unwrap_or_default(), w.size())
     });
     // Kept inside the window: it opens left or up of the pointer near the far edges.
-    let (w, h) = (240.0 * scale, 170.0 * scale);
+    let names = lists.as_ref().map(|l| l.names()).unwrap_or_default();
+    let rows = 4 + names.len() + usize::from(!practice.is_empty());
+    let (w, h) = (240.0 * scale, (24.0 + 42.0 * rows as f32) * scale);
     let x = if at.x + w > size.x { at.x - w } else { at.x };
     let y = if at.y + h > size.y { at.y - h } else { at.y };
-    let favorite = lists.is_some_and(|l| l.is_favorite(&info.id));
+    let favorite = lists.as_ref().is_some_and(|l| l.is_favorite(&info.id));
+    let member: Vec<bool> = names
+        .iter()
+        .map(|n| {
+            lists
+                .as_ref()
+                .is_some_and(|l| l.contains(&super::collections::Pick::Named(n.clone()), &info.id))
+        })
+        .collect();
+    let has_practice = !practice.is_empty();
     let local = crate::import::is_library(&info.path);
     commands
         .spawn((
@@ -103,12 +123,26 @@ pub(super) fn on_right_click(
         })
         .with_children(|m| {
             m.spawn((chip(crate::locale::text("select_play"), false), Item::Play));
+            if has_practice {
+                m.spawn((
+                    chip(crate::locale::text("select_menu_practice"), false),
+                    Item::Practice,
+                ));
+            }
+            m.spawn((
+                chip(crate::locale::text("select_menu_controls"), false),
+                Item::Controls,
+            ));
             let fav = if favorite {
                 "collections_favorited"
             } else {
                 "collections_favorite"
             };
             m.spawn((chip(crate::locale::text(fav), favorite), Item::Favorite));
+            // Each collection, lit when the game is in it.
+            for (i, (name, on)) in names.iter().zip(member).enumerate() {
+                m.spawn((chip(name, on), Item::Collection(i)));
+            }
             // A folder game is the player's file: only an imported copy can be removed here.
             if local {
                 m.spawn((chip(crate::locale::text("select_remove"), false), Item::Remove));
@@ -125,6 +159,8 @@ pub(super) fn on_activate(
     sel: Option<Res<Selection>>,
     lists: Option<ResMut<Collections>>,
     mode: Option<Res<Mode>>,
+    tab: Option<ResMut<super::ranking::Tab>>,
+    practice: Query<Entity, With<super::practice::OpenButton>>,
     menus: Query<Entity, With<GameMenu>>,
     mut commands: Commands,
 ) {
@@ -144,9 +180,26 @@ pub(super) fn on_activate(
             super::play_mode(mode.as_deref()),
             None,
         ),
+        Item::Practice => {
+            if let Some(button) = practice.iter().next() {
+                commands.trigger(Activate { entity: button });
+            }
+        }
+        Item::Controls => {
+            if let Some(mut tab) = tab {
+                *tab = super::ranking::Tab::Details;
+            }
+        }
         Item::Favorite => {
             if let Some(mut lists) = lists {
                 lists.toggle_favorite(&game.id);
+            }
+        }
+        Item::Collection(i) => {
+            if let Some(mut lists) = lists
+                && let Some(name) = lists.names().get(*i).cloned()
+            {
+                lists.toggle(&super::collections::Pick::Named(name), &game.id);
             }
         }
         Item::Remove => super::ask_remove(&mut commands, game),
