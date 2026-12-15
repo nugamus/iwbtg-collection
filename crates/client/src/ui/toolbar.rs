@@ -133,8 +133,14 @@ pub fn toolbar(mode: Mode) -> impl Bundle {
             update_button(),
             now_playing(),
             clock_block(),
-            square(ToolbarButton::Notifications, Icon::Bell),
-            square(ToolbarButton::Settings, Icon::Gear),
+            (
+                square(ToolbarButton::Notifications, Icon::Bell),
+                super::tooltip::Tooltip("toolbar_notifications")
+            ),
+            (
+                square(ToolbarButton::Settings, Icon::Gear),
+                super::tooltip::Tooltip("toolbar_settings")
+            ),
         ],
     )
 }

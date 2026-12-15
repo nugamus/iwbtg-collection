@@ -321,6 +321,8 @@ update_ready = "バージョン {version} の準備ができました（{commit}
 update_ready_notice = "バージョン {version}（{commit}）の準備ができました。クリックして変更点を表示。"
 notice_update_ready = "アップデート準備完了"
 toolbar_update = "アップデート"
+toolbar_notifications = "通知"
+toolbar_settings = "設定"
 now_playing = "再生中"
 menu_build = "ビルド {commit}"
 

@@ -26,6 +26,7 @@ pub mod route;
 pub mod shape;
 pub mod tokens;
 pub mod toolbar;
+pub mod tooltip;
 pub mod widgets;
 
 use bevy::prelude::*;
@@ -135,6 +136,7 @@ impl Plugin for UiKitPlugin {
             confirm::plugin,
             notifications::plugin,
             toolbar::plugin,
+            tooltip::plugin,
         ));
         // The game screen may have added it already.
         if !app.is_plugin_added::<backdrop::BackdropPlugin>() {
