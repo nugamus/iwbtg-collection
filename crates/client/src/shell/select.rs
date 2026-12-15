@@ -131,7 +131,7 @@ impl Plugin for SelectPlugin {
                     practice_sheet.open = false;
                     practice_pick.start = None;
                     if preview {
-                        sheet.open_with(mods);
+                        sheet.open();
                     }
                     let camera = camera(&mut commands);
                     let classic = is_classic(mode.as_deref());
@@ -236,6 +236,7 @@ impl Plugin for SelectPlugin {
             .add_observer(collections::member)
             .add_observer(collections::create)
             .add_observer(mod_sheet::on_activate)
+            .add_observer(mod_sheet::on_dim_click)
             .add_observer(mod_sheet::on_slow_press)
             .add_observer(mod_sheet::on_slow_click)
             .init_resource::<mod_sheet::SlowDrag>()
@@ -1467,7 +1468,7 @@ mod tests {
     }
 
     /// The Mods button opens the sheet; Sudden Death and Slow motion turn the header Unranked
-    /// with the reason; Back puts the set back; Done keeps the picks on the Mods button (#497).
+    /// with the reason; Back and Done keep the picks on the Mods button (#497, #2090).
     #[test]
     fn the_mod_sheet_picks_mods_and_says_where_the_run_counts() {
         use crate::mods::RunMods;
@@ -1493,20 +1494,93 @@ mod tests {
 
         activate::<SheetButton>(&mut app, |b| *b == SheetButton::Back);
         assert_eq!(
-            app.world().resource::<RunMods>().0,
-            ModSet::NONE,
-            "Back puts the set back"
+            app.world().resource::<RunMods>().0.codes(),
+            "SD+SL",
+            "Back keeps the picks, as osu! (#2090)"
         );
         assert!(!app.world().resource::<Sheet>().open);
 
         activate::<SheetButton>(&mut app, |b| *b == SheetButton::Mods);
-        activate::<mod_sheet::Card>(&mut app, |c| c.0 == iwbtg_sim::mods::Mod::SuddenDeath);
+        activate::<mod_sheet::Card>(&mut app, |c| c.0 == iwbtg_sim::mods::Mod::SlowMotion);
         activate::<SheetButton>(&mut app, |b| *b == SheetButton::Done);
         app.update();
         assert_eq!(app.world().resource::<RunMods>().0.codes(), "SD");
         assert!(
             header_words(&mut app).contains("|SD|"),
             "the Mods button shows SD"
+        );
+    }
+
+    /// Mod keys flip mods while the sheet is open; Escape and a click on the dim close it and
+    /// keep the picks (#2090).
+    #[test]
+    fn the_mod_sheet_keeps_its_picks_however_it_closes() {
+        use crate::mods::RunMods;
+        use bevy::camera::NormalizedRenderTarget;
+        use bevy::picking::backend::HitData;
+        use bevy::picking::events::{Pointer, PointerClick};
+        use bevy::picking::pointer::{Location, PointerButton, PointerId};
+        use bevy::window::WindowRef;
+        use mod_sheet::{Sheet, SheetButton};
+        let mut app = screen();
+        activate::<SheetButton>(&mut app, |b| *b == SheetButton::Mods);
+        app.update();
+        tap(&mut app, KeyCode::KeyQ);
+        tap(&mut app, KeyCode::KeyA);
+        app.update();
+        assert_eq!(
+            app.world().resource::<RunMods>().0.codes(),
+            "SD+NB",
+            "Q and A flip SD and NB"
+        );
+        tap(&mut app, KeyCode::Escape);
+        app.update();
+        assert!(!app.world().resource::<Sheet>().open);
+        assert_eq!(
+            app.world().resource::<RunMods>().0.codes(),
+            "SD+NB",
+            "Escape keeps them"
+        );
+        tap(&mut app, KeyCode::KeyQ);
+        app.update();
+        assert_eq!(
+            app.world().resource::<RunMods>().0.codes(),
+            "SD+NB",
+            "closed: Q is not a mod key"
+        );
+
+        activate::<SheetButton>(&mut app, |b| *b == SheetButton::Mods);
+        app.update();
+        tap(&mut app, KeyCode::KeyQ);
+        let dim = app
+            .world_mut()
+            .query_filtered::<Entity, With<mod_sheet::Dim>>()
+            .single(app.world())
+            .expect("the dim");
+        app.world_mut().trigger(PointerClick {
+            entity: dim,
+            pointer: Pointer::new(
+                PointerId::Mouse,
+                Location {
+                    target: NormalizedRenderTarget::Window(
+                        WindowRef::Entity(Entity::PLACEHOLDER)
+                            .normalize(None)
+                            .unwrap_or_else(|| unreachable!()),
+                    ),
+                    position: Vec2::ZERO,
+                },
+            ),
+            button: PointerButton::Primary,
+            hit: HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        });
+        app.update();
+        assert!(!app.world().resource::<Sheet>().open, "a click outside closes it");
+        assert_eq!(
+            app.world().resource::<RunMods>().0.codes(),
+            "NB",
+            "and keeps the picks"
         );
     }
 

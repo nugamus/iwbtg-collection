@@ -1168,23 +1168,6 @@ pub fn mod_card(
     )
 }
 
-/// A mod card that cannot be picked yet (a mod the client does not play): off, faded to
-/// [`OFF_OPACITY`], no hover, focus or `Activate`. `tag` is the small mark after the name
-/// (`Coming later`).
-pub fn mod_card_off(code: &str, name: &str, description: &str, tag: Option<&str>) -> impl Bundle + use<> {
-    let card = ModCard {
-        color: tokens::MUTED,
-        on: false,
-        hover: 0.0,
-    };
-    (
-        card_node(),
-        Shape::fill(card_fill(&card)),
-        UiOpacity(OFF_OPACITY),
-        card_content(code, name, description, &card, &[], tag),
-    )
-}
-
 /// A picked mod's code in its column colour (the mod select footer): 32 px, at least 48 px wide,
 /// Barlow Condensed 17/700 in dark ink.
 pub fn selected_mod_pill(code: &str, color: Color) -> impl Bundle + use<> {

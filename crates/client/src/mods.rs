@@ -25,6 +25,17 @@ pub(crate) const BUILT: [Mod; 7] = [
     Mod::SaveStates,
 ];
 
+/// The mod's name in the player's language (`mods_<code>_name`; the sim's English is the
+/// source, the CLI keeps it).
+pub fn name(d: &iwbtg_sim::mods::ModDef) -> &'static str {
+    crate::locale::text(&format!("mods_{}_name", d.code.to_lowercase()))
+}
+
+/// The mod's one-line description in the player's language (`mods_<code>_desc`).
+pub fn description(d: &iwbtg_sim::mods::ModDef) -> &'static str {
+    crate::locale::text(&format!("mods_{}_desc", d.code.to_lowercase()))
+}
+
 /// The mods' command-line flags (main.rs flattens each module's group, #530).
 #[derive(clap::Args, Debug, Default)]
 pub struct ModsArgs {
@@ -177,6 +188,28 @@ fn banner(
         Transform::from_xyz(0.0, 0.0, 0.0),
         Banner,
     ));
+}
+
+#[cfg(test)]
+mod name_tests {
+    use super::*;
+
+    /// Every mod has its name and description in the catalogues, the English ones the sim's.
+    #[test]
+    fn every_mod_has_its_words() {
+        use crate::locale::text_in;
+        use crate::settings::Language;
+        for d in iwbtg_sim::mods::MODS {
+            let code = d.code.to_lowercase();
+            assert_eq!(text_in(Language::En, &format!("mods_{code}_name")), d.name);
+            assert_eq!(text_in(Language::En, &format!("mods_{code}_desc")), d.description);
+            assert_ne!(
+                text_in(Language::Ja, &format!("mods_{code}_name")),
+                d.name,
+                "{code} in Japanese"
+            );
+        }
+    }
 }
 
 #[cfg(test)]
