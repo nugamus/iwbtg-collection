@@ -71,6 +71,87 @@ impl Plugin for ImportPlugin {
         // A second launch hands its file to this instance (#647); the browser has no such launch.
         #[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
         app.add_systems(Update, open_handed_over);
+        app.init_resource::<Picker>().add_systems(Update, open_picked);
+    }
+}
+
+/// The file picker behind Add game… (#2104): `pick` asks the player for a game file (the
+/// system's open dialog, on a thread of its own so the window keeps drawing); the answer opens as
+/// a drop does. A test swaps `pick` for a stub.
+#[derive(Resource)]
+pub struct Picker {
+    pub pick: fn() -> Option<PathBuf>,
+    arriving: Option<std::sync::Mutex<std::sync::mpsc::Receiver<Option<PathBuf>>>>,
+}
+
+impl Default for Picker {
+    fn default() -> Self {
+        Picker {
+            pick: system_dialog,
+            arriving: None,
+        }
+    }
+}
+
+/// Whether this build can show a file picker (the browser cannot: no Add game… there).
+pub const CAN_PICK: bool = cfg!(not(all(target_arch = "wasm32", target_os = "unknown")));
+
+#[cfg(not(all(target_arch = "wasm32", target_os = "unknown")))]
+fn system_dialog() -> Option<PathBuf> {
+    rfd::FileDialog::new()
+        .set_title(crate::locale::text("select_add_game_title"))
+        .add_filter("IWBTG", &[iwbtg_format::iwbz::EXTENSION])
+        .pick_file()
+}
+
+#[cfg(all(target_arch = "wasm32", target_os = "unknown"))]
+fn system_dialog() -> Option<PathBuf> {
+    None
+}
+
+/// Opens the file picker, unless it is already open.
+pub fn ask_for_file(world: &mut World) {
+    let Some(mut picker) = world.get_resource_mut::<Picker>() else {
+        return;
+    };
+    if picker.arriving.is_some() {
+        return;
+    }
+    let pick = picker.pick;
+    let (tx, rx) = std::sync::mpsc::channel();
+    if std::thread::Builder::new()
+        .name("iwbtg-file-picker".to_owned())
+        .spawn(move || {
+            let _ = tx.send(pick());
+        })
+        .is_ok()
+    {
+        picker.arriving = Some(std::sync::Mutex::new(rx));
+    }
+}
+
+/// The picked file opens as a dropped one: an `.iwbz` goes into the library and game select picks
+/// it; anything else is refused with the drop's notice.
+fn open_picked(mut picker: ResMut<Picker>, mut commands: Commands) {
+    let Some(rx) = &picker.arriving else {
+        return;
+    };
+    let got = rx.lock().ok().and_then(|rx| match rx.try_recv() {
+        Ok(path) => Some(path),
+        Err(std::sync::mpsc::TryRecvError::Empty) => None,
+        Err(std::sync::mpsc::TryRecvError::Disconnected) => Some(None),
+    });
+    let Some(path) = got else {
+        return;
+    };
+    picker.arriving = None;
+    if let Some(path) = path {
+        commands.queue(move |world: &mut World| {
+            if let Err(refused) = open_in_place(world, &path) {
+                storage::console_warn(&refused.log);
+                notice::post(notice::Kind::Drop, &refused.notice);
+            }
+        });
     }
 }
 
@@ -528,6 +609,40 @@ mod tests {
         store.remove(&library_name("demo")).unwrap();
         assert!(library_packages(&store).is_empty(), "removed: no longer listed");
         std::fs::remove_dir_all(&dir).ok();
+    }
+
+    /// Add game… opens the picker on its thread; the picked file takes the drop's path (here a
+    /// file that is not a game: the drop's notice says so). Cancelling does nothing.
+    #[test]
+    fn a_picked_file_opens_as_a_drop_does() {
+        fn cargo_toml() -> Option<PathBuf> {
+            Some(Path::new(env!("CARGO_MANIFEST_DIR")).join("Cargo.toml"))
+        }
+        crate::ui::notice::clear_queue_for_tests();
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .add_message::<FileDragAndDrop>()
+            .add_plugins(ImportPlugin { keep: false });
+        app.world_mut().resource_mut::<Picker>().pick = cargo_toml;
+        ask_for_file(app.world_mut());
+        let refused = |app: &App| -> bool {
+            let _ = app;
+            crate::ui::notice::queued_for_tests()
+                .iter()
+                .any(|(k, m)| *k == notice::Kind::Drop && m.starts_with("Cargo.toml"))
+        };
+        for _ in 0..500 {
+            app.update();
+            if refused(&app) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        assert!(refused(&app), "the picked file was opened as a drop");
+        assert!(
+            app.world().resource::<Picker>().arriving.is_none(),
+            "the picker is done"
+        );
     }
 
     #[test]

@@ -53,6 +53,8 @@ pub mod render;
 mod scenario;
 pub mod scenes;
 mod shots;
+#[cfg(test)]
+mod tab;
 
 static INIT: Once = Once::new();
 
@@ -73,6 +75,35 @@ pub fn init() {
 
 /// The default scene window: the artboards' 1920x1080.
 pub const WINDOW: UVec2 = UVec2::new(1920, 1080);
+
+/// `Visibility` down the tree into `InheritedVisibility`, as Bevy's visibility plugin does.
+fn propagate_visibility(
+    roots: Query<Entity, (With<Visibility>, Without<ChildOf>)>,
+    nodes: Query<(&Visibility, Option<&Children>)>,
+    mut inherited: Query<&mut InheritedVisibility>,
+) {
+    let mut stack: Vec<(Entity, bool)> = roots.iter().map(|e| (e, true)).collect();
+    while let Some((e, parent)) = stack.pop() {
+        let Ok((v, children)) = nodes.get(e) else {
+            continue;
+        };
+        let on = match v {
+            Visibility::Hidden => false,
+            Visibility::Visible => true,
+            Visibility::Inherited => parent,
+        };
+        if let Ok(mut i) = inherited.get_mut(e)
+            && i.get() != on
+        {
+            *i = if on {
+                InheritedVisibility::VISIBLE
+            } else {
+                InheritedVisibility::HIDDEN
+            };
+        }
+        stack.extend(children.into_iter().flatten().map(|c| (*c, on)));
+    }
+}
 
 /// The windowless app with the UI stack. `size` is the physical window size; the fake `Window`
 /// has a 1.0 scale factor, so physical pixels are logical pixels.
@@ -114,7 +145,10 @@ pub fn headless_app(size: UVec2) -> App {
     .insert_resource(TimeUpdateStrategy::ManualDuration(SHOT_FRAME))
     .add_plugins(UiKitPlugin)
     .insert_resource(ReducedMotion(true))
-    .add_systems(PostUpdate, sync_camera_target.before(UiSystems::Prepare));
+    .add_systems(PostUpdate, sync_camera_target.before(UiSystems::Prepare))
+    // Hidden parts are not focusable: tab navigation reads `InheritedVisibility` (#2091), which
+    // the renderer's visibility plugin (not in a headless app) would propagate.
+    .add_systems(PostUpdate, propagate_visibility);
     // No winit backend creates a window, so spawn the one the UI lays out against.
     app.world_mut().spawn((
         Window {

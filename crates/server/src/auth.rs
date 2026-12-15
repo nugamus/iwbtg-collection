@@ -64,7 +64,7 @@ use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, Salt
 use argon2::{Algorithm, Argon2, Params, Version};
 use axum::Form;
 use axum::Json;
-use axum::extract::{FromRequestParts, Path, Query, State};
+use axum::extract::{FromRequestParts, OptionalFromRequestParts, Path, Query, State};
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
@@ -1667,29 +1667,53 @@ impl FromRequestParts<AppState> for Session {
         let token = bearer_token(&parts.headers)
             .or_else(|| cookie_value(&parts.headers, SESSION_COOKIE))
             .ok_or(AuthError::SessionRequired)?;
-        let token_hash = Sha256::digest(token.as_bytes()).to_vec();
-        let account_id: Option<i64> = sqlx::query_scalar(
-            "SELECT sessions.account_id FROM sessions
-             JOIN accounts ON accounts.id = sessions.account_id
-             WHERE sessions.token_hash = ?1
-               AND sessions.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
-               AND accounts.banned_at IS NULL",
-        )
-        .bind(token_hash)
-        .fetch_optional(&state.pool)
-        .await
-        .map_err(|err| database_error(err, "look up session"))?;
-        match account_id {
+        match lookup_session(&token, state).await? {
             Some(account_id) => Ok(Self { account_id }),
-            None => {
-                // The token is unknown or expired: clear out expired rows on the way out.
-                if let Err(error) = purge_expired_sessions(&state.pool).await {
-                    tracing::warn!(%error, "session purge failed");
-                }
-                Err(AuthError::SessionRequired)
-            }
+            None => Err(AuthError::SessionRequired),
         }
     }
+}
+
+/// The same lookup, for a route where a session only adds an account id (bug reports, #197).
+impl OptionalFromRequestParts<AppState> for Session {
+    type Rejection = AuthError;
+
+    async fn from_request_parts(
+        parts: &mut Parts,
+        state: &AppState,
+    ) -> Result<Option<Self>, Self::Rejection> {
+        let Some(token) =
+            bearer_token(&parts.headers).or_else(|| cookie_value(&parts.headers, SESSION_COOKIE))
+        else {
+            return Ok(None);
+        };
+        Ok(lookup_session(&token, state)
+            .await?
+            .map(|account_id| Self { account_id }))
+    }
+}
+
+/// The account a session token names, or `None` when it is unknown, expired or banned.
+async fn lookup_session(token: &str, state: &AppState) -> Result<Option<i64>, AuthError> {
+    let token_hash = Sha256::digest(token.as_bytes()).to_vec();
+    let account_id: Option<i64> = sqlx::query_scalar(
+        "SELECT sessions.account_id FROM sessions
+         JOIN accounts ON accounts.id = sessions.account_id
+         WHERE sessions.token_hash = ?1
+           AND sessions.expires_at > strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+           AND accounts.banned_at IS NULL",
+    )
+    .bind(token_hash)
+    .fetch_optional(&state.pool)
+    .await
+    .map_err(|err| database_error(err, "look up session"))?;
+    if account_id.is_none() {
+        // The token is unknown or expired: clear out expired rows on the way out.
+        if let Err(error) = purge_expired_sessions(&state.pool).await {
+            tracing::warn!(%error, "session purge failed");
+        }
+    }
+    Ok(account_id)
 }
 
 /// Deletes every session row whose `expires_at` has passed, so `sessions` cannot grow forever.

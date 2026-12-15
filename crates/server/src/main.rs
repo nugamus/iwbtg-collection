@@ -307,6 +307,13 @@ async fn serve(
             ),
         }
     }
+    // In-client bug reports (#197). Without a token the route answers 503; the rest is unchanged.
+    let github = iwbtg_server::reports::GitHub::from_env();
+    if github.is_enabled() {
+        tracing::info!("bug report filing enabled");
+    } else {
+        tracing::info!("bug report filing disabled (IWBTG_GITHUB_TOKEN unset)");
+    }
     // Only whether each provider is on; the ids and secrets never reach the log (#158).
     match &oidc {
         Some(oidc) => tracing::info!(
@@ -346,7 +353,7 @@ async fn serve(
     tracing::info!(%addr, "listening");
     // Connect info gives the rate limiter a peer address when CF-Connecting-IP is absent
     // (local development); behind cloudflared the header is always the key (#161).
-    let app = iwbtg_server::app_with_oidc(pool.clone(), catalog_dir, mailer, oidc);
+    let app = iwbtg_server::app_with_github(pool.clone(), catalog_dir, mailer, oidc, github);
     let public = axum::serve(listener, app.into_make_service_with_connect_info::<SocketAddr>());
     match admin {
         Some((admin_bind, config)) => {

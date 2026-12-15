@@ -87,7 +87,7 @@ fn the_card_shows_the_place_and_the_way_back() {
             .iter(app.world())
             .copied()
             .collect();
-        assert_eq!(actions, [Action::Retry, Action::Back]);
+        assert_eq!(actions, [Action::Retry, Action::Report, Action::Back]);
     }
 }
 

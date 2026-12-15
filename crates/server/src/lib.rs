@@ -19,6 +19,7 @@ pub mod profile;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
+pub mod reports;
 pub mod saves;
 pub mod submissions;
 pub mod takedown;
@@ -46,6 +47,8 @@ pub struct AppState {
     pub catalog_dir: Option<PathBuf>,
     pub limiter: Arc<rate_limit::RateLimiter>,
     pub mailer: Arc<mail::Mailer>,
+    /// The GitHub issue opener for in-client bug reports (#197); disabled with no token.
+    pub github: Arc<reports::GitHub>,
     /// Google/Discord sign-in; `None` leaves those routes answering 404 (#158).
     pub oidc: Option<Arc<oidc::OidcConfig>>,
     /// Where creators ask for a takedown; `None` leaves the link off `GET /takedown` (#68).
@@ -79,6 +82,7 @@ pub fn app_state_with_oidc(
         catalog_dir,
         limiter: Arc::new(rate_limit::RateLimiter::new()),
         mailer: Arc::new(mailer),
+        github: Arc::new(reports::GitHub::disabled()),
         oidc: oidc.map(Arc::new),
         takedown_contact: takedown::contact_from_env(),
     }
@@ -98,7 +102,21 @@ pub fn app_with_oidc(
     mailer: mail::Mailer,
     oidc: Option<oidc::OidcConfig>,
 ) -> Router {
-    routes(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
+    app_with_github(pool, catalog_dir, mailer, oidc, reports::GitHub::disabled())
+}
+
+/// [`app_with_oidc`] with the bug-report issue opener (#197): the binary builds one from
+/// `IWBTG_GITHUB_TOKEN`, the report tests point one at a mock GitHub listener.
+pub fn app_with_github(
+    pool: SqlitePool,
+    catalog_dir: Option<PathBuf>,
+    mailer: mail::Mailer,
+    oidc: Option<oidc::OidcConfig>,
+    github: reports::GitHub,
+) -> Router {
+    let mut state = app_state_with_oidc(pool, catalog_dir, mailer, oidc);
+    state.github = Arc::new(github);
+    routes(state)
 }
 
 /// The router for an already built state. Tests use it to set one field (the takedown contact)
@@ -160,6 +178,12 @@ pub fn routes(state: AppState) -> Router {
         .route(
             "/submissions",
             post(submissions::submit).layer(DefaultBodyLimit::max(submissions::MAX_REPLAY_BYTES)),
+        )
+        // In-client bug reports (#197). Anonymous; the JSON and its two hex attachments are
+        // capped before the handler sees them.
+        .route(
+            "/reports",
+            post(reports::create).layer(DefaultBodyLimit::max(reports::MAX_REPORT_BODY)),
         )
         .route("/replays/{run_id}", get(replays::download))
         // Cloud saves for Classic runs (#61). The cap applies before the handler, so an

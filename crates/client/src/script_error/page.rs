@@ -151,6 +151,12 @@ fn footer(c: &mut ChildSpawner, back: bool) {
             ..default()
         });
         c.spawn((button("Retry", ButtonKind::Secondary), Action::Retry));
+        // The browser has no report path (#197).
+        #[cfg(not(target_arch = "wasm32"))]
+        c.spawn((
+            button(crate::locale::text("report_title"), ButtonKind::Secondary),
+            Action::Report,
+        ));
         let label = if back { "Back to game select" } else { "Quit" };
         c.spawn((button(label, ButtonKind::Primary), Action::Back));
     });

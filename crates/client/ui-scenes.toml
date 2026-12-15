@@ -167,6 +167,15 @@ covers = ["crates/client/src/script_error/*.rs"]
 test = "testkit::scenes::script_error_page"
 
 [[scenes]]
+id = "report.dialog"
+state = { start = "run", package = true, script_error = true, report = true }
+covers = [
+    "crates/client/src/report/*.rs",
+    "crates/client/src/script_error/*.rs",
+]
+test = "testkit::scenes::report_dialog"
+
+[[scenes]]
 id = "settings.about"
 state = { start = "menu", library = true, about = true }
 covers = [

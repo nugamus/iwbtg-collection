@@ -70,7 +70,49 @@ pub fn set(focused: &mut Mut<Focused>, on: bool) {
 }
 
 pub fn plugin(app: &mut App) {
-    app.add_systems(PostUpdate, look.before(bevy::ui::UiSystems::Prepare));
+    app.add_systems(PostUpdate, look.before(bevy::ui::UiSystems::Prepare))
+        .add_systems(Update, (group_roots, tab_out_of_text).chain());
+}
+
+/// Tab (Shift+Tab back) leaves a text field for the next control: the field takes the key
+/// before Bevy's tab navigation sees it (#2091). Our fields are one line, so Tab types nothing.
+fn tab_out_of_text(
+    keys: Res<ButtonInput<KeyCode>>,
+    mut focus: ResMut<bevy::input_focus::InputFocus>,
+    fields: Query<(), With<bevy::text::EditableText>>,
+    nav: bevy::input_focus::tab_navigation::TabNavigation,
+) {
+    use bevy::input_focus::tab_navigation::NavAction;
+    if !keys.just_pressed(KeyCode::Tab) || !focus.get().is_some_and(|e| fields.contains(e)) {
+        return;
+    }
+    let back = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
+    let action = if back {
+        NavAction::Previous
+    } else {
+        NavAction::Next
+    };
+    if let Ok(next) = nav.navigate(&focus, action) {
+        focus.set(next, bevy::input_focus::FocusCause::Navigated);
+    }
+}
+
+/// Every UI tree's root is a tab group, so Tab walks a screen's controls (#2091): Bevy's tab
+/// navigation only moves among entities under a `TabGroup`. A root that declares its own group
+/// (a modal overlay) keeps it.
+type Ungrouped = (
+    With<Node>,
+    Without<ChildOf>,
+    Without<bevy::input_focus::tab_navigation::TabGroup>,
+);
+
+fn group_roots(mut commands: Commands, roots: Query<Entity, Ungrouped>) {
+    for root in &roots {
+        // A root can be despawned later this frame (a closing overlay): `try_insert`.
+        commands
+            .entity(root)
+            .try_insert(bevy::input_focus::tab_navigation::TabGroup::default());
+    }
 }
 
 type Looks<'a> = (
