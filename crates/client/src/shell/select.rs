@@ -1726,6 +1726,34 @@ mod tests {
         });
         app.update();
         assert!(game_menu_open(&mut app));
+        // Show controls turns to the Details tab, which lists them.
+        assert_ne!(*app.world().resource::<ranking::Tab>(), ranking::Tab::Details);
+        activate::<game_menu::Item>(&mut app, |i| *i == game_menu::Item::Controls);
+        app.update();
+        assert_eq!(*app.world().resource::<ranking::Tab>(), ranking::Tab::Details);
+        assert!(!game_menu_open(&mut app));
+
+        // Escape closes the menu and leaves game select where it is.
+        app.world_mut().trigger(PointerClick {
+            entity: other,
+            pointer: Pointer::new(
+                PointerId::Mouse,
+                Location {
+                    target: NormalizedRenderTarget::Window(
+                        WindowRef::Entity(Entity::PLACEHOLDER)
+                            .normalize(None)
+                            .unwrap_or_else(|| unreachable!()),
+                    ),
+                    position: Vec2::ZERO,
+                },
+            ),
+            button: PointerButton::Secondary,
+            hit: HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        });
+        app.update();
+        assert!(game_menu_open(&mut app));
         tap(&mut app, KeyCode::Escape);
         app.update();
         assert!(!game_menu_open(&mut app));
