@@ -11,6 +11,9 @@ use serde::{Deserialize, Serialize};
 
 use crate::num::Real;
 
+/// Background slots in a GM 8 room (ROOM-042); the sim pads a room's layers to this many.
+pub const SLOTS: usize = 8;
+
 /// One room background layer's run-time state.
 #[derive(Clone, PartialEq, Debug, Default, Serialize, Deserialize)]
 pub struct Background {

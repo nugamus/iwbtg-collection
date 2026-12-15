@@ -176,3 +176,38 @@ fn an_out_of_range_background_index_is_an_error() {
     let e = g.user(me, 5).expect_err("visible layer 1");
     assert!(e.contains("does not exist (0 to 0)"), "{e}");
 }
+
+/// #570: a room always has GM 8's eight slots (ROOM-042), so code may write slot 0 of a room
+/// whose file has no layer (animus's player zeroes `background_hspeed` on every block).
+#[test]
+fn room_entry_pads_the_layers_to_eight_invisible_slots() {
+    use iwbtg_sim::room::StartPoint;
+    use iwbtg_sim::stripped::PlayMode;
+    use iwbtg_sim::{Sim, SimOptions};
+    let mut b = GameDefBuilder::new("backgrounds570pad");
+    let room = b.room(RoomDef::new("room", 320, 240));
+    b.start_room(room);
+    let mut def = b.build().expect("def");
+    def.rooms[0].backgrounds.push(Background::new(
+        Real::new(1.0),
+        Real::new(2.0),
+        Real::new(0.0),
+        Real::new(0.0),
+    ));
+    let options = SimOptions {
+        start: StartPoint::Room { room, difficulty: 0 },
+        seed: 1,
+        sound_model: Some(SoundModel::Stub),
+        mode: PlayMode::Original,
+        map: None,
+    };
+    let sim = Sim::new(std::sync::Arc::new(def), options).expect("sim starts");
+    let layers = &sim.world().backgrounds;
+    assert_eq!(layers.len(), iwbtg_sim::background::SLOTS);
+    assert!(layers[0].visible);
+    assert!(
+        layers[1..]
+            .iter()
+            .all(|l| !l.visible && *l == Background::default())
+    );
+}
