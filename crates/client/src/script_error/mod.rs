@@ -160,8 +160,7 @@ pub struct Stopped {
 
 impl Stopped {
     /// What the screen shows, while it shows.
-    #[cfg(test)]
-    pub fn report(&self) -> Option<&Report> {
+    pub(crate) fn report(&self) -> Option<&Report> {
         self.report.as_ref()
     }
 }
@@ -172,6 +171,8 @@ pub enum Action {
     /// Game select, or quit without one.
     Back,
     Retry,
+    /// The public bug report confirmation (#197).
+    Report,
 }
 
 /// A retry (`retry.rs`) starts the run again: the screen closes.
@@ -264,6 +265,7 @@ fn act(world: &mut World) {
     match action {
         Action::Back => shell::leave(world),
         Action::Retry => crate::retry::request(world),
+        Action::Report => crate::report::request(world),
     }
 }
 
@@ -275,7 +277,7 @@ struct Root {
 
 /// The camera the page draws on: UI only, over everything.
 #[derive(Component)]
-struct ErrorCamera;
+pub(crate) struct ErrorCamera;
 
 /// Entering: the game camera off, the HUD suspended, the backdrop at the loading dim.
 fn cover(

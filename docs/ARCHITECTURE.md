@@ -114,6 +114,13 @@ snapshot is a render-only read of the sim's world; it does not touch the run or 
 shaders, and widgets on Bevy's headless widgets and `bevy_input_focus` (ADR 0003). The approved
 mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
 
+**Bug reports.** The script error card's **Report to the porter** (`report/`, native only) opens a
+confirmation over the frozen game and, on **Send**, posts the note, the last 256 KiB of
+`logs/client.log` and the newest replay to `POST /reports`. `logging.rs` appends the client's log
+records to `logs/client.log` in the data area, rotating to `client.log.1` at 1 MiB; the replay is
+flushed first, because a halted run would otherwise be written only on a retry or exit. The server
+base URL is `IWBTG_SERVER`, else `http://127.0.0.1:8080`.
+
 **Storage.** `storage.rs`: config and data files natively, `localStorage` on the web. Settings,
 saves (the template's three numbered slots per game), stats, replays, collections and imported
 packages each have their own file.
@@ -163,8 +170,13 @@ the catalog file), the public `GET /privacy` page, the signed-in `GET /account`,
 identities, sessions and run metadata but no replay bytes, password hash or session token) and
 `POST /account/delete` (CSRF-protected soft delete), a Tailnet-only admin queue with TOTP, and the ranked reads
 `GET /boards/{package_id}/{map_id}` (`sort=time|deaths`, one board per mod set and gameplay
-hash, the current one or a legacy one) and `GET /boards/{package_id}/{map_id}/versions`. A
-submitted replay is verified
+hash, the current one or a legacy one) and `GET /boards/{package_id}/{map_id}/versions`. `POST /reports` takes an anonymous in-client bug
+report (JSON: the player's note, the last 256 KiB of the client log and the newest replay, both
+lowercase hex; 4 MiB body cap, 5 per address per hour), stores them in `reports` and opens one
+public issue in `nugamus/iwbtg-collection` with the `triage` label through `IWBTG_GITHUB_TOKEN`
+(fine-grained, Issues read/write only, in `/srv/iwbtg/server.env`). The attachments stay on the
+server; GitHub failing answers `502` and keeps the row, a missing token answers `503` and stores
+nothing. A submitted replay is verified
 by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
 never in the server process. A password needs 15 characters, or 8-14 when it is not in the
 committed breach list; 15 or more skips the check. A ranked online run's RNG seed comes from the
@@ -176,8 +188,8 @@ admin sessions, password, identities and reset rows; the account row and its run
 username remains reserved (nobody can pose as the former player), the boards keep the submitted
 runs and their replays, and the freed address can register again (migration `0005`).
 Deployment: `crates/server/deploy/` (Docker, compose,
-Cloudflare Tunnel). Not built yet: server-issued ranked seeds and the client's
-networking.
+Cloudflare Tunnel). Not built yet: server-issued ranked seeds; the client's other networking
+beyond the updater and bug reports.
 
 ### Removal list
 

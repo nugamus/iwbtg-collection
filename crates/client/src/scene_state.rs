@@ -54,6 +54,8 @@ pub struct State {
     /// The profile overlay open over the menu (`profile.overlay`, m5 C16, #60).
     pub profile: bool,
     pub script_error: bool,
+    /// The report confirmation open over the script error card (#197).
+    pub report: bool,
     pub session: Option<crate::session::Preview>,
     /// HUD elements to show (`session`).
     pub hud: Option<String>,
@@ -110,6 +112,7 @@ pub fn args(id: &str) -> Option<crate::Args> {
     {
         args.updater.update_preview = state.updater;
         args.updater.updates_preview = state.updates;
+        args.report.report_preview = state.report;
     }
     args.overlay.overlay = state.overlay;
     args.viewer.viewer_preview = state.viewer;

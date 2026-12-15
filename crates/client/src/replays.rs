@@ -536,6 +536,19 @@ fn sync_pauses(menu: Option<Res<Menu>>, mut recorder: ResMut<Recorder>) {
     }
 }
 
+/// Writes what the run has recorded so far without ending it, for a bug report (#197): the
+/// halted run is otherwise written only on a retry or exit. A practice run stays unrecorded.
+pub(crate) fn flush(world: &mut World) {
+    let Some(mut recorder) = world.remove_resource::<Recorder>() else {
+        return;
+    };
+    if let Some(menu) = world.get_resource::<Menu>() {
+        recorder.set_pauses(&menu.pauses);
+    }
+    recorder.write(live_sim(world));
+    world.insert_resource(recorder);
+}
+
 /// A retry (`retry.rs`) ends the run: its replay is written before the new sim replaces it. Runs
 /// before `pause::reset`, so the run's last pauses are still there.
 pub(crate) fn reset(world: &mut World) {

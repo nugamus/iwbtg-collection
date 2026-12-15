@@ -47,6 +47,9 @@ mod reset;
 #[path = "submissions.rs"]
 mod submissions;
 
+#[path = "reports.rs"]
+mod reports;
+
 #[path = "saves.rs"]
 mod saves;
 
