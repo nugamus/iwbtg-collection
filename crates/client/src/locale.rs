@@ -170,6 +170,31 @@ mod tests {
         out
     }
 
+    /// Every key is read by the code (or a scenario): a key nothing reads is stale text a
+    /// translator still has to keep (#2096). Mod names are built from the mod's code.
+    #[test]
+    fn every_key_is_used() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+        let mut code = String::new();
+        let mut stack = vec![root.join("src"), root.join("uitest")];
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                } else if path.extension().is_some_and(|e| e == "rs" || e == "toml") {
+                    code.push_str(&std::fs::read_to_string(&path).unwrap());
+                }
+            }
+        }
+        let unused: Vec<&str> = keys(Language::En)
+            .into_iter()
+            .filter(|k| !k.starts_with("mods_") || !(k.ends_with("_name") || k.ends_with("_desc")))
+            .filter(|k| !code.contains(&format!("\"{k}\"")))
+            .collect();
+        assert!(unused.is_empty(), "keys nothing reads: {unused:?}");
+    }
+
     #[test]
     fn english_and_japanese_have_the_same_keys() {
         assert_eq!(keys(Language::En), keys(Language::Ja));
