@@ -102,6 +102,8 @@ pub enum Id {
     AudioOffset,
     /// The `i`th row of the Input section: a global binding (see [`binding_target`]).
     Binding(u8),
+    /// Every binding back to the defaults, after a confirm (#2112).
+    ResetBindings,
     HudElements,
     Shake,
     Flashes,
@@ -195,7 +197,7 @@ impl Id {
                 Section::Graphics
             }
             Id::Master | Id::Music | Id::Sounds | Id::Interface | Id::AudioOffset => Section::Audio,
-            Id::Binding(_) => Section::Input,
+            Id::Binding(_) | Id::ResetBindings => Section::Input,
             Id::HudElements | Id::Shake | Id::Flashes | Id::ReducedMotion | Id::MenuScale => {
                 Section::Gameplay
             }
@@ -222,6 +224,7 @@ impl Id {
             Id::Sounds => ("set_sounds", "set_volume_desc"),
             Id::AudioOffset => ("set_audio_offset", "set_audio_offset_desc"),
             Id::Binding(i) => (binding_target(i).label(), ""),
+            Id::ResetBindings => ("set_reset_bindings", "set_reset_bindings_desc"),
             Id::HudElements => ("set_hud_elements", "set_hud_elements_desc"),
             Id::Shake => ("set_shake", "set_shake_desc"),
             Id::Flashes => ("set_flashes", "set_flashes_desc"),
@@ -272,6 +275,10 @@ impl Id {
             Id::ResetAll => Kind::Action {
                 value: String::new(),
                 button: locale::text("set_reset_all_button").to_owned(),
+            },
+            Id::ResetBindings => Kind::Action {
+                value: String::new(),
+                button: locale::text("set_reset_bindings_button").to_owned(),
             },
             Id::RoomCheck => Kind::Action {
                 value: std::env::var(crate::room_check::GAMES_VAR)
@@ -451,7 +458,10 @@ pub fn rows(s: &settings::Settings, query: &str) -> Vec<Row> {
     let words: Vec<String> = query.split_whitespace().map(str::to_lowercase).collect();
     let bindings = bindings_of(s);
     let ids = Section::ALL.into_iter().flat_map(|section| match section {
-        Section::Input => (0..BINDING_ROWS).map(Id::Binding).collect::<Vec<_>>(),
+        Section::Input => (0..BINDING_ROWS)
+            .map(Id::Binding)
+            .chain([Id::ResetBindings])
+            .collect::<Vec<_>>(),
         _ => Id::ALL
             .iter()
             .copied()
@@ -541,7 +551,8 @@ pub fn change(mut s: settings::Settings, id: Id, step: i32, chip: Option<usize>)
         | Id::Updates
         | Id::About
         | Id::RoomCheck
-        | Id::ResetAll => {}
+        | Id::ResetAll
+        | Id::ResetBindings => {}
     }
     s
 }
@@ -1359,6 +1370,16 @@ fn apply_live(world: &mut World, s: &settings::Settings, id: Id) {
                 reset_all,
             );
         }
+        Id::ResetBindings => {
+            let mut commands = world.commands();
+            crate::ui::confirm::ask(
+                &mut commands,
+                locale::text("set_reset_bindings_ask").to_owned(),
+                locale::text("set_reset_bindings_desc").to_owned(),
+                locale::text("set_reset_bindings_button").to_owned(),
+                reset_bindings,
+            );
+        }
         _ => {}
     }
 }
@@ -1399,7 +1420,7 @@ pub fn reset_row(mut s: settings::Settings, id: Id) -> settings::Settings {
         Id::Flashes => s.flashes = d.flashes,
         Id::ReducedMotion => s.reduced_motion = d.reduced_motion,
         Id::MenuScale => s.menu_scale = d.menu_scale,
-        Id::Binding(_) | Id::Updates | Id::About | Id::RoomCheck | Id::ResetAll => {}
+        Id::Binding(_) | Id::Updates | Id::About | Id::RoomCheck | Id::ResetAll | Id::ResetBindings => {}
     }
     s
 }
@@ -1416,6 +1437,17 @@ fn reset_all(world: &mut World) {
     }
     mark_changed(world);
     if let Some(mut o) = world.get_resource_mut::<Overlay>() {
+        o.refresh();
+    }
+}
+
+/// Every binding back to the defaults (after the confirm).
+fn reset_bindings(world: &mut World) {
+    settings::update(|s| s.bindings = settings::Settings::default().bindings);
+    mark_changed(world);
+    if let Some(mut o) = world.get_resource_mut::<Overlay>() {
+        o.listen = None;
+        o.bind_error = None;
         o.refresh();
     }
 }
@@ -2802,7 +2834,8 @@ mod tests {
     fn the_search_keeps_matching_rows() {
         let s = settings::Settings::default();
         // The room check row shows only in developer mode, which tests never turn on.
-        assert_eq!(rows(&s, "").len(), Id::ALL.len() - 1 + BINDING_ROWS as usize);
+        // Plus Reset bindings, the last Input row.
+        assert_eq!(rows(&s, "").len(), Id::ALL.len() - 1 + BINDING_ROWS as usize + 1);
         assert!(rows(&s, "").iter().all(|r| r.id != Id::RoomCheck));
         let hud = rows(&s, "blurred");
         assert!(
@@ -2928,6 +2961,18 @@ mod tests {
 
     /// Backspace's reset puts one row back to its default; Reset all puts back everything but
     /// the language, the profile name and the bindings (#2112).
+    #[test]
+    fn the_input_section_ends_with_reset_bindings() {
+        let rows = rows(&settings::Settings::default(), "");
+        let input: Vec<Id> = rows
+            .iter()
+            .filter(|r| r.section == Section::Input)
+            .map(|r| r.id)
+            .collect();
+        assert_eq!(input.last(), Some(&Id::ResetBindings));
+        assert!(matches!(input.first(), Some(Id::Binding(0))));
+    }
+
     #[test]
     fn rows_and_everything_reset_to_their_defaults() {
         let d = settings::Settings::default();
