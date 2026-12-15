@@ -2,9 +2,10 @@
 //! of glyphs and labels. Controller faces (A, B, X, Y) are round light discs, everything else
 //! (keys, shoulder buttons) a keycap; the glyphs are neutral, never coloured by brand.
 //!
-//! A screen spawns [`hints`] with the items for the device in use. Until the client tracks the last
-//! device used (#117), screens pass keyboard keys: the fixed ones as [`ENTER`], [`ESC`]..., the
-//! rebindable ones through [`key_for`].
+//! A screen spawns [`hints`] with keyboard keys: the fixed ones as [`ENTER`], [`ESC`]..., the
+//! rebindable ones through [`key_for`]. Each glyph also knows its controller button ([`pad_glyph`]:
+//! Enter is A, Esc is B, a bound key is the button bound to the same action), and the bar shows
+//! whichever matches the last device used ([`Device`]), rewritten in place when it changes (#2087).
 
 use bevy::prelude::*;
 
@@ -50,6 +51,126 @@ pub fn key_of(code: KeyCode) -> String {
     crate::input::key_code(code).map_or_else(|| format!("{code:?}"), crate::bindings::key_name)
 }
 
+/// The device the player used last: a key press makes it the keyboard, a controller button the
+/// controller. Hint glyphs follow it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Device {
+    #[default]
+    Keyboard,
+    Pad,
+}
+
+pub(super) fn plugin(app: &mut App) {
+    app.init_resource::<Device>()
+        .add_systems(PreUpdate, last_device.after(bevy::input::InputSystems))
+        .add_systems(Update, follow_device);
+}
+
+/// Sets [`Device`] from this frame's presses (a write only on a change).
+fn last_device(
+    keys: Option<Res<ButtonInput<KeyCode>>>,
+    pads: Option<Res<ButtonInput<GamepadButton>>>,
+    mut device: ResMut<Device>,
+) {
+    let now = if pads.is_some_and(|p| p.get_just_pressed().next().is_some()) {
+        Device::Pad
+    } else if keys.is_some_and(|k| k.get_just_pressed().next().is_some()) {
+        Device::Keyboard
+    } else {
+        return;
+    };
+    device.set_if_neq(now);
+}
+
+/// A hint's glyph, as a key and as a controller button.
+#[derive(Component, Clone, Debug, PartialEq, Eq)]
+pub struct Glyph {
+    pub key: String,
+    pub pad: String,
+}
+
+impl Glyph {
+    fn shown(&self, device: Device) -> &str {
+        match device {
+            Device::Keyboard => &self.key,
+            Device::Pad => &self.pad,
+        }
+    }
+}
+
+/// The controller button's glyph for a keyboard glyph: Enter is A, Esc is B, an arrow is the
+/// D-pad's, and a key bound to a game action or client key is the button bound to the same one.
+/// A glyph with no button stays as it is.
+pub fn pad_glyph(key: &str) -> String {
+    use crate::bindings::{Bindings, PadInput, config_from_settings, key_from_name};
+    match key {
+        ENTER => return "A".into(),
+        ESC => return "B".into(),
+        "↑" | "↓" | "←" | "→" => return key.into(),
+        _ if is_face(key) => return key.into(),
+        _ => {}
+    }
+    let Some(vk) = key_from_name(key) else {
+        return key.into();
+    };
+    let bindings = Bindings::from_config(&config_from_settings()).unwrap_or_default();
+    let pad = bindings
+        .key_action(vk)
+        .and_then(|a| bindings.pads_of(a).first().copied())
+        .or_else(|| {
+            bindings
+                .client_key(vk)
+                .and_then(|c| bindings.client_pads_of(c).first().copied())
+        });
+    match pad {
+        Some(PadInput::South) => "A".into(),
+        Some(PadInput::East) => "B".into(),
+        Some(PadInput::West) => "X".into(),
+        Some(PadInput::North) => "Y".into(),
+        Some(PadInput::LeftBumper) => "LB".into(),
+        Some(PadInput::RightBumper) => "RB".into(),
+        Some(PadInput::LeftTrigger) => "LT".into(),
+        Some(PadInput::RightTrigger) => "RT".into(),
+        Some(PadInput::Select) => "View".into(),
+        Some(PadInput::Start) => "Menu".into(),
+        Some(PadInput::DPadUp | PadInput::StickUp) => "↑".into(),
+        Some(PadInput::DPadDown | PadInput::StickDown) => "↓".into(),
+        Some(PadInput::DPadLeft | PadInput::StickLeft) => "←".into(),
+        Some(PadInput::DPadRight | PadInput::StickRight) => "→".into(),
+        None => key.into(),
+    }
+}
+
+/// The cap's shape for a glyph: a round disc for a face button, a keycap for the rest.
+fn cap(node: &mut Node, round: bool) {
+    node.padding = UiRect::horizontal(Val::Px(if round { 0.0 } else { 7.0 }));
+    node.border_radius = BorderRadius::all(Val::Px(if round { GLYPH / 2.0 } else { 6.0 }));
+    node.border = UiRect::bottom(Val::Px(if round { 0.0 } else { 3.0 }));
+}
+
+/// Rewrites every glyph for the device in use when it changes (and a new glyph that was built
+/// for the other one), in place.
+fn follow_device(
+    device: Res<Device>,
+    mut glyphs: Query<(Ref<Glyph>, &mut Node, &Children)>,
+    mut texts: Query<&mut Text>,
+) {
+    for (glyph, mut node, children) in &mut glyphs {
+        if !device.is_changed() && !glyph.is_added() {
+            continue;
+        }
+        let want = glyph.shown(*device);
+        for c in children {
+            if let Ok(mut t) = texts.get_mut(*c)
+                && t.0 != want
+            {
+                t.0 = want.to_owned();
+                cap(&mut node, is_face(want));
+            }
+        }
+    }
+}
+
 /// One hint: the glyph's text (`A`, `Enter`, `LB/RB`) and what it does.
 pub type Hint<'a> = (&'a str, &'a str);
 
@@ -78,6 +199,14 @@ pub fn hints(items: &[Hint]) -> impl Bundle + use<> {
 
 fn hint(glyph: &str, label: &str) -> impl Bundle + use<> {
     let round = is_face(glyph);
+    let mut node = Node {
+        min_width: Val::Px(GLYPH),
+        height: Val::Px(GLYPH),
+        align_items: AlignItems::Center,
+        justify_content: JustifyContent::Center,
+        ..default()
+    };
+    cap(&mut node, round);
     (
         Node {
             align_items: AlignItems::Center,
@@ -86,15 +215,10 @@ fn hint(glyph: &str, label: &str) -> impl Bundle + use<> {
         },
         children![
             (
-                Node {
-                    min_width: Val::Px(GLYPH),
-                    height: Val::Px(GLYPH),
-                    padding: UiRect::horizontal(Val::Px(if round { 0.0 } else { 7.0 })),
-                    align_items: AlignItems::Center,
-                    justify_content: JustifyContent::Center,
-                    border_radius: BorderRadius::all(Val::Px(if round { GLYPH / 2.0 } else { 6.0 })),
-                    border: UiRect::bottom(Val::Px(if round { 0.0 } else { 3.0 })),
-                    ..default()
+                node,
+                Glyph {
+                    key: glyph.to_owned(),
+                    pad: pad_glyph(glyph),
                 },
                 BackgroundColor(tokens::white(0.88)),
                 // The keycap's lip: `inset 0 -3px 0 rgba(0,0,0,.25)`.
@@ -135,6 +259,57 @@ mod tests {
             }
         }
         assert!(bad.is_empty(), "literal key glyphs (use ui::hints): {bad:?}");
+    }
+
+    /// A controller button turns the bar's glyphs into its buttons in place; a key turns them
+    /// back (#2087).
+    #[test]
+    fn the_glyphs_follow_the_last_device() {
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<ButtonInput<GamepadButton>>()
+            .add_plugins(plugin);
+        let bar = app
+            .world_mut()
+            .spawn(hints(&[(ENTER, "Play"), (ESC, "Back")]))
+            .id();
+        app.update();
+        let shown = |app: &mut App| {
+            let mut q = app.world_mut().query::<(&Text, &ChildOf)>();
+            let glyphs: Vec<Entity> = app
+                .world_mut()
+                .query_filtered::<Entity, With<Glyph>>()
+                .iter(app.world())
+                .collect();
+            let mut out: Vec<String> = q
+                .iter(app.world())
+                .filter(|(_, p)| glyphs.contains(&p.parent()))
+                .map(|(t, _)| t.0.clone())
+                .collect();
+            out.sort();
+            out
+        };
+        let before: Vec<Entity> = app.world().entity(bar).get::<Children>().unwrap().to_vec();
+        assert_eq!(shown(&mut app), [ENTER, ESC]);
+        app.world_mut()
+            .resource_mut::<ButtonInput<GamepadButton>>()
+            .press(GamepadButton::South);
+        app.update();
+        assert_eq!(shown(&mut app), ["A", "B"]);
+        assert_eq!(
+            app.world().entity(bar).get::<Children>().unwrap().to_vec(),
+            before,
+            "in place"
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<GamepadButton>>()
+            .clear();
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::KeyZ);
+        app.update();
+        assert_eq!(shown(&mut app), [ENTER, ESC]);
     }
 
     #[test]

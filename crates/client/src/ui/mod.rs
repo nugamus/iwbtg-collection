@@ -138,7 +138,7 @@ impl Plugin for UiKitPlugin {
             glow::plugin,
             notice::plugin,
             confirm::plugin,
-            (cursor::plugin, scrollbar::plugin),
+            (cursor::plugin, scrollbar::plugin, hints::plugin),
             notifications::plugin,
             toolbar::plugin,
             tooltip::plugin,
