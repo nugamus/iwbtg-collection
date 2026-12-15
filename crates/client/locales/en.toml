@@ -336,6 +336,8 @@ notice_update_ready = "Update ready"
 toolbar_update = "Update"
 toolbar_notifications = "Notifications"
 toolbar_settings = "Settings"
+soon_online = "Comes with online boards"
+soon_metadata = "Comes when games list it"
 now_playing = "Now playing"
 menu_build = "build {commit}"
 

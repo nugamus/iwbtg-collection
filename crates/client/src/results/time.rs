@@ -411,18 +411,23 @@ fn right(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
                 Action::Practise(i),
             ));
             let watch_one = locale::format("results_watch_first", &[("stage", &name)]);
-            // #484 (online boards) and #64 (leaderboard replay fetch) have not landed.
-            c.spawn(button_off(
-                ButtonKind::Secondary,
-                56.0 * k,
-                26.0 * k,
-                two_lines(
-                    &watch_one,
-                    locale::text("results_watch_first_sub"),
-                    None,
-                    k,
-                    false,
+            // #484 (online boards) and #64 (leaderboard replay fetch) have not landed: a
+            // signpost, off, that says when it comes (#2097).
+            c.spawn((
+                button_off(
+                    ButtonKind::Secondary,
+                    56.0 * k,
+                    26.0 * k,
+                    two_lines(
+                        &watch_one,
+                        locale::text("results_watch_first_sub"),
+                        None,
+                        k,
+                        false,
+                    ),
                 ),
+                bevy::picking::hover::Hovered::default(),
+                crate::ui::tooltip::Tooltip("soon_online"),
             ));
             let watch_pb = locale::format("results_watch_pb", &[("stage", &name)]);
             // The PB's own time and deaths on the stage (m5 I2, #1576).

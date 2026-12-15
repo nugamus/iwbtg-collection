@@ -115,6 +115,20 @@ mod tests {
             .count()
     }
 
+    /// Every `Tooltip` key in the code is a locale key in every language (the locale guard reads
+    /// literal `text("…")` calls only).
+    #[test]
+    fn tooltip_keys_are_localized() {
+        for key in [
+            "toolbar_notifications",
+            "toolbar_settings",
+            "soon_online",
+            "soon_metadata",
+        ] {
+            assert_ne!(crate::locale::text(key), key, "{key}");
+        }
+    }
+
     /// Resting 600 ms on the toolbar gear shows its localized name; leaving hides it.
     #[test]
     fn a_rested_button_names_itself() {
