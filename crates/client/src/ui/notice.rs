@@ -755,4 +755,43 @@ mod tests {
             "and the notice goes"
         );
     }
+
+    /// No notice is built from a raw `format!` or an error's `to_string()`: the player reads
+    /// locale text (`locale::format`), the log keeps the raw error (#2096).
+    #[test]
+    fn notices_are_built_from_locale_text() {
+        fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+            for e in std::fs::read_dir(dir).unwrap().flatten() {
+                let p = e.path();
+                if p.is_dir() {
+                    walk(&p, out);
+                } else if p.extension().is_some_and(|x| x == "rs") {
+                    out.push(p);
+                }
+            }
+        }
+        let mut files = Vec::new();
+        walk(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src"),
+            &mut files,
+        );
+        let mut bad = Vec::new();
+        for f in files {
+            let text = std::fs::read_to_string(&f).unwrap();
+            // Only the code before a file's tests.
+            let code = text.split("#[cfg(test)]\nmod tests").next().unwrap_or("");
+            for (at, _) in code.match_indices("notice::post(") {
+                let call = &code[at..];
+                let end = call.find(");").unwrap_or(call.len());
+                let args = &call[..end];
+                // Inside a locale call a formatted argument is fine; a storage notice shows a
+                // fixed line and only logs its message (`Kind::body`).
+                let raw = args.contains("format!(") || args.contains(".to_string()");
+                if raw && !args.contains("locale::") && !args.contains("Kind::Storage") {
+                    bad.push(format!("{}: {}", f.display(), args.lines().next().unwrap_or("")));
+                }
+            }
+        }
+        assert!(bad.is_empty(), "notices from raw text: {bad:#?}");
+    }
 }

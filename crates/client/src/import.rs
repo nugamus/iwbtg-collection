@@ -295,10 +295,7 @@ impl Refused {
                 "{}: not a package (an .iwbz file or a folder with a game.toml)",
                 path.display()
             ),
-            notice: format!(
-                "{} is not a game package. Drop an .iwbz file or a folder with a game.toml.",
-                file_name(path)
-            ),
+            notice: crate::locale::format("import_not_package", &[("file", &file_name(path))]),
         }
     }
 
@@ -318,8 +315,11 @@ impl Refused {
                 // second path wraps into a wall of text.
                 let first = shown.first().map_or("", String::as_str);
                 match shown.len() {
-                    0 | 1 => format!("{name} has an error: {first}"),
-                    n => format!("{name} has {n} errors. The first: {first}"),
+                    0 | 1 => crate::locale::format("import_error", &[("file", &name), ("error", &first)]),
+                    n => crate::locale::format(
+                        "import_errors",
+                        &[("file", &name), ("n", &n), ("error", &first)],
+                    ),
                 }
             }
             OpenError::Files(m) => {
@@ -329,7 +329,7 @@ impl Refused {
                     .strip_prefix(&full)
                     .and_then(|r| r.strip_prefix(": "))
                     .unwrap_or(m);
-                format!("{name} could not be read: {reason}")
+                crate::locale::format("import_unreadable", &[("file", &name), ("why", &reason)])
             }
         };
         Self {
@@ -343,10 +343,24 @@ impl Refused {
             StartFailure::Open(open) => Self::not_opened(&e.path, open),
             StartFailure::Run(why) => Self {
                 log: e.to_string(),
-                notice: format!("{} did not start: {why}", file_name(&e.path)),
+                notice: crate::locale::format(
+                    "import_not_started",
+                    &[("file", &file_name(&e.path)), ("why", why)],
+                ),
             },
         }
     }
+}
+
+/// What the player reads when a start from game select fails: the file's name and why, in their
+/// language, never the full path (the log has it, #2096).
+pub fn start_failed_notice(e: &StartError) -> String {
+    Refused::not_started(e).notice
+}
+
+/// What the player reads when `path` does not open: the file's name and why (#2096).
+pub fn open_failed_notice(path: &Path, e: &OpenError) -> String {
+    Refused::not_opened(path, e).notice
 }
 
 /// The last part of `path`, or all of it when it has none.

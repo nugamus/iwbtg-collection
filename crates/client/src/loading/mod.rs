@@ -191,12 +191,12 @@ pub(crate) fn authors(m: &Manifest) -> Option<String> {
 /// Ranked with its mods named, or unranked with the reason: Classic first, then the first
 /// mod that keeps the run off the boards.
 pub fn standing(run: RunKind) -> Standing {
-    const OFF: &str = "so this run won’t reach the leaderboard.";
+    use crate::locale::{format, text};
     if run.practice {
-        return Standing::Unranked("Practice runs stay off the leaderboard.".to_owned());
+        return Standing::Unranked(text("standing_practice").to_owned());
     }
     if run.original {
-        return Standing::Unranked(format!("Classic keeps your own stats only, {OFF}"));
+        return Standing::Unranked(text("standing_classic").to_owned());
     }
     if let Some(d) = run.mods.unranked_by() {
         let speed = if d.id == Mod::SlowMotion {
@@ -204,17 +204,18 @@ pub fn standing(run: RunKind) -> Standing {
         } else {
             String::new()
         };
-        let what = match d.kind {
-            ModKind::Practice => "a practice assist",
-            _ => "not ranked",
+        let key = match d.kind {
+            ModKind::Practice => "standing_assist",
+            _ => "standing_unranked_mod",
         };
-        return Standing::Unranked(format!("{}{speed} is {what}, {OFF}", d.name));
+        let name = format!("{}{speed}", crate::mods::name(d));
+        return Standing::Unranked(format(key, &[("mod", &name)]));
     }
-    let names: Vec<&str> = run.mods.iter().map(|d| d.name).collect();
+    let names: Vec<&str> = run.mods.iter().map(crate::mods::name).collect();
     if names.is_empty() {
-        Standing::Ranked("No mods · ranked".to_owned())
+        Standing::Ranked(text("standing_no_mods").to_owned())
     } else {
-        Standing::Ranked(format!("{} · ranked", names.join(" · ")))
+        Standing::Ranked(format("standing_mods", &[("mods", &names.join(" · "))]))
     }
 }
 
