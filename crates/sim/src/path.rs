@@ -10,18 +10,21 @@
 //! position reads 1.0 and x stays at the end.
 //!
 //! Smooth paths and speed factors (#1802), matched to `traces/kaenbyou/num-alarm-half.csv` (the
-//! boss on the smooth closed `p_boss1`, factors 100 and 75) to within 1e-12 px over 116 ticks:
+//! boss on the smooth closed `p_boss1`, factors 100 and 75) to within 1e-12 px over 300 ticks
+//! and two laps:
 //! - a smooth path is a polyline. Each point `b` with neighbours `a` and `c` gives one quadratic
 //!   piece from the middle of `a b` to the middle of `b c` with `b` as its control point; the
 //!   piece is cut in half `precision` times, and only the cut points are kept (`(a + 2b + c) / 4`
-//!   at each level), never the piece's two ends. A closed path wraps the neighbours and joins the
+//!   at each level), never the piece's two ends. A half whose control point is one of its ends
+//!   (next to a repeated point, as `p_boss1` closes on its first point) is not cut again. A closed path wraps the neighbours and joins the
 //!   last cut point to the first; an open one keeps its first and last points and makes pieces
 //!   only for the inner points. The speed factor is smoothed the same way.
 //! - each tick the position moves by `path_speed * (factor / 100) / length`, with the factor read
 //!   at the position before the move (linear between the polyline's points).
 //!
-//! OPEN: the last few ULPs (the trace drifts up to 10 ULP from this float order), whether GM 8
-//! skips the cut of a very short piece, and the open-path rule (no open smooth path is traced).
+//! OPEN: the last few ULPs (the trace drifts up to 10 ULP from this float order), whether the
+//! no-cut rule is exact equality or a small distance, and the open-path rule (no open smooth path
+//! is traced).
 //! Everything else is the M8 default (Design, OPEN until TR-MECH-02): straight segments between
 //! the points, a closed path's last point joined to its first.
 
@@ -147,9 +150,21 @@ fn curve_piece(out: &mut Vec<Point>, depth: u32, a: Point, b: Point, c: Point) {
     let m = (on(a.0, b.0, c.0), on(a.1, b.1, c.1), on(a.2, b.2, c.2));
     let ab = ((a.0 + b.0) * half, (a.1 + b.1) * half, (a.2 + b.2) * half);
     let bc = ((b.0 + c.0) * half, (b.1 + c.1) * half, (b.2 + c.2) * half);
-    curve_piece(out, depth - 1, a, ab, m);
+    // A half whose control point sits on one of its ends is straight and is not cut further
+    // (the original's piece into a repeated point; traced, see the module docs).
+    if !same_spot(a, ab) && !same_spot(ab, m) {
+        curve_piece(out, depth - 1, a, ab, m);
+    }
     out.push(m);
-    curve_piece(out, depth - 1, m, bc, c);
+    if !same_spot(m, bc) && !same_spot(bc, c) {
+        curve_piece(out, depth - 1, m, bc, c);
+    }
+}
+
+/// Whether two points are at the same place (exact: a repeated path point).
+fn same_spot(a: Point, b: Point) -> bool {
+    // gm-compare: ok (a repeated point is bit-identical)
+    a.0.get() == b.0.get() && a.1.get() == b.1.get()
 }
 
 /// The segments of a path as `(from, to, length)`, in order; a closed path adds the segment
@@ -397,6 +412,37 @@ mod tests {
         let pts = xy(&polyline(&p));
         assert_eq!(pts.len(), 12);
         assert_eq!(&pts[..3], [(46.0, 2.0), (56.0, 8.0), (62.0, 18.0)]);
+    }
+
+    /// #1802: a half next to a repeated point is straight and is not cut again; its middle cut
+    /// point is still kept.
+    #[test]
+    fn a_half_into_a_repeated_point_is_not_cut() {
+        let p = path(
+            &[
+                (0.0, 0.0, 100.0),
+                (0.0, 64.0, 100.0),
+                (0.0, 64.0, 100.0),
+                (64.0, 64.0, 100.0),
+            ],
+            false,
+            true,
+            2,
+        );
+        // The first inner piece runs (0, 32) -> (0, 64) -> (0, 64): its left half is cut (46),
+        // its right half is not. The second starts (0, 64) -> (0, 64): its left half is not cut.
+        let pts = xy(&polyline(&p));
+        assert_eq!(
+            pts,
+            [
+                (0.0, 0.0),
+                (0.0, 46.0),
+                (0.0, 56.0),
+                (8.0, 64.0),
+                (18.0, 64.0),
+                (64.0, 64.0)
+            ]
+        );
     }
 
     /// #1802: an open smooth path keeps its first and last points and curves only the inner ones.
