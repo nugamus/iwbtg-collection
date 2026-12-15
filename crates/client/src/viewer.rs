@@ -382,7 +382,7 @@ fn open_from(world: &mut World, store: &Store, name: &str) {
 
 /// Whether the replay may be replayed by this package and build: the same checks as
 /// `iwbtg replay verify`.
-fn compatible(replay: &Replay, def: &GameDef, hash: [u8; 32]) -> Result<(), String> {
+pub(crate) fn compatible(replay: &Replay, def: &GameDef, hash: [u8; 32]) -> Result<(), String> {
     let h = &replay.header;
     if h.package_id != def.id {
         return Err(format!(
@@ -412,6 +412,13 @@ fn compatible(replay: &Replay, def: &GameDef, hash: [u8; 32]) -> Result<(), Stri
 /// The sim a replay's header sets up, at tick 0: the same start, seed, play mode and map the
 /// recorder read from the run (`crates/tools/src/replay_cmd.rs`, `replay_input`).
 fn replay_sim(replay: &Replay, def: &Arc<GameDef>) -> Result<Sim, String> {
+    let options = replay_options(replay, def)?;
+    Sim::new(Arc::clone(def), options).map_err(|e| format!("the replay's game did not start: {e}"))
+}
+
+/// The [`SimOptions`] a replay's header sets up (the ghost and the viewer both re-simulate an
+/// existing replay with them).
+pub(crate) fn replay_options(replay: &Replay, def: &Arc<GameDef>) -> Result<SimOptions, String> {
     let h = &replay.header;
     let start = match &h.start_mode {
         StartMode::NewGame => StartPoint::NewGame { difficulty: 0 },
@@ -431,14 +438,13 @@ fn replay_sim(replay: &Replay, def: &Arc<GameDef>) -> Result<Sim, String> {
     };
     let seed = u32::try_from(h.rng_seed)
         .map_err(|_| format!("the replay's seed {} does not fit the sim", h.rng_seed))?;
-    let options = SimOptions {
+    Ok(SimOptions {
         start,
         seed,
         sound_model: None,
         mode: h.play_mode,
         map: Some(h.map.clone()),
-    };
-    Sim::new(Arc::clone(def), options).map_err(|e| format!("the replay's game did not start: {e}"))
+    })
 }
 
 /// Hides the game for the results page or shows it for the viewer. The HUD stays suspended

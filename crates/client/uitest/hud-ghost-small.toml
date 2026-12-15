@@ -1,0 +1,9 @@
+# A small window hides the ghost card (m5 I1, #64): the leaderboard and the game stay as they
+# were, with no ghost element of the HUD's.
+scene = "hud.ghost"
+sizes = ["800x608"]
+steps = [
+  { expect = { no_text = "At the last room change" } },
+  { expect = { no_text = "last five rooms against the ghost" } },
+  { audit = true },
+]
