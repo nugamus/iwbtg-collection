@@ -90,7 +90,16 @@ impl Summary {
             .filter(|m| m.game == def.id)
             .flat_map(|m| m.rooms_seen.iter().cloned())
             .collect();
-        s.route = route(def, game.sim.world().map, &seen, finished || mode.finishes > 0);
+        let files = world
+            .get_resource::<crate::shell::LoadedPackage>()
+            .map(|p| &*p.pkg.files);
+        s.route = route(
+            def,
+            files,
+            game.sim.world().map,
+            &seen,
+            finished || mode.finishes > 0,
+        );
         s
     }
 
@@ -342,6 +351,7 @@ fn hero(c: &mut ChildSpawner, s: &Summary, fruit: Option<Handle<Image>>) {
 /// seen (any map of the game), every one once the game was finished; the first not done is lit.
 pub fn route(
     def: &iwbtg_sim::def::GameDef,
+    files: Option<&iwbtg_format::PackageFiles>,
     map: u16,
     seen: &std::collections::BTreeSet<String>,
     finished: bool,
@@ -353,6 +363,7 @@ pub fn route(
         return None;
     }
     let n = stages.len() + 1;
+    let names = crate::results::segment_names(files, def.map_id(map), n);
     let done = |i: usize| {
         finished
             || matches!(stages.get(i).map(|stage| stage.trigger), Some(TimingTrigger::EnterRoom(id))
@@ -363,7 +374,7 @@ pub fn route(
         reading: Reading::Progress,
         sections: (0..n)
             .map(|i| Section {
-                name: crate::results::bar_label(&crate::results::stage_name(i, n)).to_owned(),
+                name: crate::results::bar_label(&names[i]).to_owned(),
                 weight: 1.0,
                 landmark: false,
                 delta: None,
