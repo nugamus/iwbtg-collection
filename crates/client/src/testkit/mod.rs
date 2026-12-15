@@ -47,6 +47,8 @@ use crate::ui::widgets::{ButtonKind, ButtonLook, Chip, ControlValue, Ellipsis, M
 pub(crate) const SHOT_FRAME: std::time::Duration = std::time::Duration::from_nanos(1_000_000_000 / 60);
 
 pub mod compare;
+#[cfg(test)]
+mod dead;
 pub mod render;
 mod scenario;
 pub mod scenes;
