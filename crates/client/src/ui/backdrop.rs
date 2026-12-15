@@ -181,7 +181,11 @@ impl Fade {
         let at = |(from, to, t): (f32, f32, f32)| from + (to - from) * Ease::OutQuint.at(t / FADE);
         self.dim = Some(match self.dim {
             Some(d) if !reduced => {
-                let d = if (d.1 - target).abs() < 1e-6 { d } else { (at(d), target, 0.0) };
+                let d = if (d.1 - target).abs() < 1e-6 {
+                    d
+                } else {
+                    (at(d), target, 0.0)
+                };
                 (d.0, d.1, (d.2 + dt).min(FADE))
             }
             _ => (target, target, FADE),
