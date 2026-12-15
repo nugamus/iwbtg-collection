@@ -6,8 +6,9 @@
 //! the middle and "Press any key". Any key or a click opens **Top**: the fruit slides left and
 //! shrinks while the band of buttons opens to its right: Play, Settings, Exit.
 //! **Play** swaps the band for the modes: Back, Time Attack, Classic. The mode is
-//! picked here, once (docs/decisions/0006-product.md, Two ways to play each game); focusing a mode sets
-//! [`Mode`], so the toolbar and the accent follow, and choosing it opens that mode's screen.
+//! picked here, once (docs/decisions/0006-product.md, Two ways to play each game). Focusing a mode
+//! previews it on the menu alone (its button and the glow); choosing it sets [`Mode`] and opens
+//! that mode's screen (#2092).
 //! Hover or focus widens a button 1.5x and fills it with its own colour. Escape steps back a
 //! level; at the top it exits.
 //!
@@ -481,7 +482,7 @@ fn rebuild(world: &mut World, mut fruit: Local<Option<Handle<Image>>>) {
             let level = *level;
             match slot {
                 Slot::Glow => {
-                    c.spawn(mode_glow(level, mode));
+                    c.spawn(mode_glow(level, shown_mode(&MainMenu { level, focus }, mode)));
                 }
                 Slot::Row if level != Level::Initial => {
                     c.spawn(row(level, focus, grow));
@@ -1120,12 +1121,6 @@ fn keys(
             menu.focus = f;
         }
     }
-    // A focused mode is the mode: the toolbar and the accent follow it.
-    if let (Some(Action::Mode(m)), Some(mode)) = (actions.get(menu.focus), mode.as_mut())
-        && **mode != *m
-    {
-        **mode = *m;
-    }
     // Enter on a focused widget (a toolbar tab) is the widget's.
     let on_widget = focus.and_then(|f| f.get()).is_some_and(|e| widgets.contains(e));
     if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter, KeyCode::Space])
@@ -1215,23 +1210,25 @@ fn on_activate(
     choose(action, menu, mode.as_deref_mut(), &mut next, &mut commands);
 }
 
-/// Hovering a button focuses it.
-fn hover(
-    hovered: Query<(&BandButton, &Hovered), Changed<Hovered>>,
-    mut menu: ResMut<MainMenu>,
-    mut mode: Option<ResMut<Mode>>,
-) {
+/// Hovering a button focuses it. A mode button only previews its mode: [`Mode`] stays.
+fn hover(hovered: Query<(&BandButton, &Hovered), Changed<Hovered>>, mut menu: ResMut<MainMenu>) {
     for (button, hovered) in &hovered {
         if hovered.get() && menu.focus != button.0 {
             menu.focus = button.0;
-            if let (Some(Action::Mode(m)), Some(mode)) = (buttons(menu.level).get(button.0), mode.as_mut()) {
-                **mode = *m;
-            }
         }
     }
 }
 
-/// A mode picked in the toolbar moves the focus to it on the Play level; the glow follows.
+/// The mode the menu shows: the focused mode button's, else [`Mode`].
+fn shown_mode(menu: &MainMenu, mode: Mode) -> Mode {
+    match buttons(menu.level).get(menu.focus) {
+        Some(Action::Mode(m)) if menu.level == Level::Play => *m,
+        _ => mode,
+    }
+}
+
+/// A mode picked in the toolbar moves the focus to it on the Play level. The glow follows the
+/// focused mode (a preview) or [`Mode`].
 fn follow_mode(
     mode: Option<Res<Mode>>,
     mut menu: ResMut<MainMenu>,
@@ -1244,16 +1241,22 @@ fn follow_mode(
         return;
     };
     if !mode.is_changed() {
+        if menu.is_changed() {
+            let shown = shown_mode(&menu, *mode);
+            for mut g in &mut glows {
+                *g = BackgroundGradient::from(glow_gradient(glow_color(menu.level, shown)));
+            }
+        }
         return;
     }
-    // The player card shows the mode's own numbers.
+    // The player card shows the mode's own numbers. No fade-in: the card is the same card.
     let empty = crate::stats::Book::default();
     let book = stats.as_ref().map_or(&empty, |s| &s.book);
     let player = Card::from_book_mode(book, &profile_name(), COLLECTION_GAMES, *mode == Mode::TimeAttack);
     for e in &cards {
         let player = player.clone();
         crate::ui::live::queue_refresh(&mut commands, e, *mode, move |c, _| {
-            c.spawn(crate::card::fade_in(card(&player, Variant::Footer)));
+            c.spawn(card(&player, Variant::Footer));
         });
     }
     if menu.level == Level::Play {
@@ -1262,8 +1265,9 @@ fn follow_mode(
             menu.focus = want;
         }
     }
+    let shown = shown_mode(&menu, *mode);
     for mut g in &mut glows {
-        *g = BackgroundGradient::from(glow_gradient(glow_color(menu.level, *mode)));
+        *g = BackgroundGradient::from(glow_gradient(glow_color(menu.level, shown)));
     }
 }
 
@@ -1425,15 +1429,19 @@ mod tests {
         );
     }
 
-    /// Focusing Classic picks Classic; choosing a mode opens its screen; the focus stops at the
-    /// last button.
+    /// Focusing Classic only previews it; choosing a mode sets it and opens its screen; the
+    /// focus stops at the last button (#2092).
     #[test]
-    fn a_focused_mode_is_the_mode_and_choosing_it_opens_its_screen() {
+    fn a_focused_mode_is_a_preview_and_choosing_it_opens_its_screen() {
         let mut app = app();
         press(&mut app, KeyCode::Space);
         press(&mut app, KeyCode::Enter);
         press(&mut app, KeyCode::ArrowRight);
-        assert_eq!(*app.world().resource::<Mode>(), Mode::Classic);
+        assert_eq!(
+            *app.world().resource::<Mode>(),
+            Mode::TimeAttack,
+            "arrowing keeps the mode"
+        );
         press(&mut app, KeyCode::ArrowRight);
         assert_eq!(
             buttons(Level::Play)[menu(&app).focus],
@@ -1447,6 +1455,38 @@ mod tests {
             "Classic's screen is game select in Classic"
         );
         assert_eq!(*app.world().resource::<Mode>(), Mode::Classic);
+    }
+
+    /// Hovering the modes moves the focus in place: the app's mode stays and no node is spawned
+    /// (#2092).
+    #[test]
+    fn hovering_a_mode_keeps_the_mode() {
+        use crate::ui::latency::node_set;
+        let mut app = app();
+        press(&mut app, KeyCode::Space);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(menu(&app).level, Level::Play);
+        let before = node_set(app.world_mut());
+        for target in [
+            Action::Mode(Mode::Classic),
+            Action::Mode(Mode::TimeAttack),
+            Action::Mode(Mode::Classic),
+        ] {
+            let i = index_of(Level::Play, target);
+            let mut q = app.world_mut().query::<(Entity, &BandButton)>();
+            let band: Vec<(Entity, usize)> = q.iter(app.world()).map(|(e, b)| (e, b.0)).collect();
+            for (e, b) in band {
+                app.world_mut().entity_mut(e).insert(Hovered(b == i));
+            }
+            app.update();
+            assert_eq!(menu(&app).focus, i);
+            assert_eq!(
+                *app.world().resource::<Mode>(),
+                Mode::TimeAttack,
+                "hover keeps the mode"
+            );
+            assert_eq!(node_set(app.world_mut()), before, "hover spawned nothing");
+        }
     }
 
     /// The page is built once: moving the focus spawns and despawns nothing, and a level change
