@@ -93,7 +93,8 @@ fn follow(
         node,
         BackgroundColor(tokens::GLASS),
         Pickable::IGNORE,
-        GlobalZIndex(45),
+        // Over every layer: settings (60), confirm (40), notices (30).
+        GlobalZIndex(90),
         children![(
             text(crate::locale::text(tip.0), Type::barlow(14.0, 600), tokens::INK),
             TextLayout::no_wrap(),
