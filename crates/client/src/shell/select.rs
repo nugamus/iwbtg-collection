@@ -33,6 +33,7 @@ pub mod controls;
 pub mod empty;
 pub mod filters;
 pub mod footer;
+pub mod game_menu;
 pub mod hero;
 pub mod library;
 pub mod list;
@@ -241,6 +242,8 @@ impl Plugin for SelectPlugin {
             .add_observer(mod_sheet::on_slow_click)
             .init_resource::<mod_sheet::SlowDrag>()
             .add_observer(mod_sheet::on_ghost)
+            .add_observer(game_menu::on_right_click)
+            .add_observer(game_menu::on_activate)
             .add_systems(
                 Update,
                 (
@@ -254,9 +257,14 @@ impl Plugin for SelectPlugin {
                                 .run_if(practice::closed)
                                 .run_if(crate::settings_screen::closed),
                         ),
-                        keys.run_if(mod_sheet::closed)
-                            .run_if(practice::closed)
-                            .run_if(crate::settings_screen::closed),
+                        (
+                            game_menu::keys,
+                            keys.run_if(mod_sheet::closed)
+                                .run_if(game_menu::closed)
+                                .run_if(practice::closed)
+                                .run_if(crate::settings_screen::closed),
+                        )
+                            .chain(),
                         collections::keys,
                         mod_sheet::keys,
                         mod_sheet::slide,
@@ -436,7 +444,7 @@ pub(super) fn is_classic(mode: Option<&Mode>) -> bool {
 
 /// How the picked mode plays a game: Time Attack the stripped game from its ranked start,
 /// Classic the game as made (docs/decisions/0006-product.md, Two ways to play each game).
-fn play_mode(mode: Option<&Mode>) -> PlayMode {
+pub(super) fn play_mode(mode: Option<&Mode>) -> PlayMode {
     match mode.copied().unwrap_or_default() {
         Mode::TimeAttack => PlayMode::Stripped,
         Mode::Classic => PlayMode::Original,
@@ -597,7 +605,7 @@ fn keys(
 }
 
 /// Asks before removing `game` from the library; a game in a folder only gets the notice why not.
-fn ask_remove(commands: &mut Commands, game: &library::GameInfo) {
+pub(super) fn ask_remove(commands: &mut Commands, game: &library::GameInfo) {
     let title = game.title.clone();
     if !crate::import::is_library(&game.path) {
         notice::post(
@@ -706,6 +714,10 @@ fn on_click(
     let (Some(lib), Some(mut sel)) = (lib, sel) else {
         return;
     };
+    // A right-click opens the game's menu (`game_menu`), never plays.
+    if click.button != bevy::picking::pointer::PointerButton::Primary {
+        return;
+    }
     // The end of a drag is not a pick.
     if drag.is_some_and(|d| d.0 > CLICK_SLOP) {
         return;
@@ -1589,6 +1601,144 @@ mod tests {
             header_words(&mut app).contains("|SD|"),
             "the Mods button shows SD"
         );
+    }
+
+    /// A right-click on a game picks it and opens its menu; Favorite flips it, Escape closes
+    /// the menu only, and a right-click never plays (#2094).
+    #[test]
+    fn a_right_click_opens_the_game_menu() {
+        use bevy::camera::NormalizedRenderTarget;
+        use bevy::picking::backend::HitData;
+        use bevy::picking::events::{Pointer, PointerClick};
+        use bevy::picking::pointer::{Location, PointerButton, PointerId};
+        use bevy::window::WindowRef;
+        let mut app = screen();
+        let start = *app.world().resource::<Selection>();
+        let (other, index) = app
+            .world_mut()
+            .query::<(Entity, &GamePanel)>()
+            .iter(app.world())
+            .find(|(_, g)| g.0 != start.game)
+            .map(|(e, g)| (e, g.0))
+            .unwrap();
+        app.world_mut().trigger(PointerClick {
+            entity: other,
+            pointer: Pointer::new(
+                PointerId::Mouse,
+                Location {
+                    target: NormalizedRenderTarget::Window(
+                        WindowRef::Entity(Entity::PLACEHOLDER)
+                            .normalize(None)
+                            .unwrap_or_else(|| unreachable!()),
+                    ),
+                    position: Vec2::ZERO,
+                },
+            ),
+            button: PointerButton::Secondary,
+            hit: HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        });
+        app.update();
+        assert_eq!(
+            app.world().resource::<Selection>().game,
+            index,
+            "it picks the game"
+        );
+        let items: Vec<game_menu::Item> = app
+            .world_mut()
+            .query::<&game_menu::Item>()
+            .iter(app.world())
+            .copied()
+            .collect();
+        assert!(items.contains(&game_menu::Item::Play) && items.contains(&game_menu::Item::Favorite));
+        activate::<game_menu::Item>(&mut app, |i| *i == game_menu::Item::Favorite);
+        app.update();
+        let id = app.world().resource::<Library>().games[index].id.clone();
+        assert!(
+            app.world()
+                .resource::<collections::Collections>()
+                .is_favorite(&id)
+        );
+        assert!(!game_menu_open(&mut app), "a pick closes it");
+        assert!(
+            app.world().get_resource::<crate::shell::PendingStart>().is_none(),
+            "a right-click never plays"
+        );
+
+        // Escape closes the menu and leaves game select where it is.
+        app.world_mut().trigger(PointerClick {
+            entity: other,
+            pointer: Pointer::new(
+                PointerId::Mouse,
+                Location {
+                    target: NormalizedRenderTarget::Window(
+                        WindowRef::Entity(Entity::PLACEHOLDER)
+                            .normalize(None)
+                            .unwrap_or_else(|| unreachable!()),
+                    ),
+                    position: Vec2::ZERO,
+                },
+            ),
+            button: PointerButton::Secondary,
+            hit: HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        });
+        app.update();
+        assert!(game_menu_open(&mut app));
+        tap(&mut app, KeyCode::Escape);
+        app.update();
+        assert!(!game_menu_open(&mut app));
+        assert_eq!(
+            *app.world().resource::<State<AppScreen>>().get(),
+            AppScreen::Select
+        );
+    }
+
+    fn game_menu_open(app: &mut App) -> bool {
+        app.world_mut()
+            .query_filtered::<(), With<game_menu::GameMenu>>()
+            .iter(app.world())
+            .count()
+            > 0
+    }
+
+    /// The arrows move the focus over the open sheet's cards, by column and row; Left and Right
+    /// on Slow motion step its speed (#2090).
+    #[test]
+    fn the_arrows_walk_the_mod_cards() {
+        use iwbtg_sim::mods::Mod;
+        use mod_sheet::{Card, SheetButton};
+        let mut app = screen();
+        activate::<SheetButton>(&mut app, |b| *b == SheetButton::Mods);
+        app.update();
+        let focused = |app: &mut App| {
+            let e = app.world().resource::<bevy::input_focus::InputFocus>().get()?;
+            app.world().get::<Card>(e).map(|c| c.0)
+        };
+        tap(&mut app, KeyCode::ArrowDown);
+        let first = focused(&mut app).expect("a card has the focus");
+        tap(&mut app, KeyCode::ArrowRight);
+        let next = focused(&mut app).unwrap();
+        assert_ne!(first, next, "Right goes to the next column");
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert_eq!(focused(&mut app), Some(first));
+        // Walk to Slow motion: the Practice column.
+        for _ in 0..2 {
+            tap(&mut app, KeyCode::ArrowRight);
+        }
+        for _ in 0..6 {
+            if focused(&mut app) == Some(Mod::SlowMotion) {
+                break;
+            }
+            tap(&mut app, KeyCode::ArrowDown);
+        }
+        assert_eq!(focused(&mut app), Some(Mod::SlowMotion));
+        let before = app.world().resource::<crate::practice::SlowSpeed>().0;
+        tap(&mut app, KeyCode::ArrowLeft);
+        assert!(app.world().resource::<crate::practice::SlowSpeed>().0 < before);
+        assert_eq!(focused(&mut app), Some(Mod::SlowMotion), "the focus stays");
     }
 
     /// Delete on a game in the player's folder removes nothing and says why, in the player's

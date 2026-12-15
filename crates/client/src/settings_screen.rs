@@ -715,14 +715,17 @@ impl crate::registration::ClientModule for Registration {
                     save_later,
                 )
                     .chain()
-                    .run_if(|o: Res<Overlay>| o.open || o.is_changed())
+                    // A closed drawer still slides out (`close`).
+                    .run_if(|o: Res<Overlay>, leaving: Query<(), With<Closing>>| {
+                        o.open || o.is_changed() || !leaving.is_empty()
+                    })
                     .run_if(calibrate::closed)
                     .run_if(hud_editor::closed)
                     .run_if(about::closed)
                     .before(calibrate::Systems)
                     .before(about::Systems),
             )
-            .add_systems(Update, (flush_on_exit, hold_focus));
+            .add_systems(Update, (flush_on_exit, hold_focus, count_down_display));
         calibrate::plugin(app, args.calibrate_preview);
         hud_editor::plugin(app);
         about::plugin(app, args.about_preview);
@@ -1237,6 +1240,84 @@ fn act(world: &mut World) {
     apply_live(world, &new, id);
     mark_changed(world);
     post_change_sound(id, &before, &new);
+    if risky_display_change(&before, &new) {
+        ask_keep_display(world, &before);
+    }
+}
+
+/// How long a new display mode waits for Keep before it reverts, seconds (#2112).
+pub const KEEP_DISPLAY_SECONDS: f32 = 10.0;
+
+/// A display change waiting for Keep: the mode to go back to and the time left.
+#[derive(Resource, Debug)]
+pub struct DisplayRevert {
+    fullscreen: bool,
+    exclusive: bool,
+    window: Option<(u32, u32)>,
+    left: f32,
+}
+
+/// A change that can leave the screen black: the display mode, or the size of an exclusive
+/// fullscreen. A windowed size always shows.
+fn risky_display_change(before: &settings::Settings, after: &settings::Settings) -> bool {
+    (before.fullscreen, before.exclusive) != (after.fullscreen, after.exclusive)
+        || (after.exclusive && before.window != after.window)
+}
+
+/// Asks "Keep this display mode?"; Revert, Escape or [`KEEP_DISPLAY_SECONDS`] without an
+/// answer put the old one back.
+fn ask_keep_display(world: &mut World, before: &settings::Settings) {
+    world.insert_resource(DisplayRevert {
+        fullscreen: before.fullscreen,
+        exclusive: before.exclusive,
+        window: before.window,
+        left: KEEP_DISPLAY_SECONDS,
+    });
+    let mut commands = world.commands();
+    crate::ui::confirm::ask_or(
+        &mut commands,
+        locale::text("set_display_keep_ask").to_owned(),
+        locale::format(
+            "set_display_keep_desc",
+            &[("seconds", &(KEEP_DISPLAY_SECONDS as u32).to_string())],
+        ),
+        locale::text("set_display_keep").to_owned(),
+        |world| {
+            world.remove_resource::<DisplayRevert>();
+        },
+        revert_display,
+    );
+}
+
+/// Puts the display mode from before the change back.
+fn revert_display(world: &mut World) {
+    let Some(old) = world.remove_resource::<DisplayRevert>() else {
+        return;
+    };
+    settings::set_memory(|s| {
+        s.fullscreen = old.fullscreen;
+        s.exclusive = old.exclusive;
+        s.window = old.window;
+    });
+    let now = settings::get();
+    apply_live(world, &now, Id::Display);
+    apply_live(world, &now, Id::WindowSize);
+    mark_changed(world);
+}
+
+/// Counts the Keep question down on real time; at zero the dialog goes and the mode reverts.
+fn count_down_display(world: &mut World) {
+    let Some(dt) = world.get_resource::<Time<Real>>().map(Time::delta_secs) else {
+        return;
+    };
+    let Some(mut r) = world.get_resource_mut::<DisplayRevert>() else {
+        return;
+    };
+    r.left -= dt;
+    if r.left <= 0.0 {
+        crate::ui::confirm::dismiss(world);
+        revert_display(world);
+    }
 }
 
 /// The sound a settings change makes: a switch flips, a slider ticks on each 5 % boundary, and
@@ -1555,18 +1636,24 @@ fn shown_rows(world: &World, query: &str, menu: Option<usize>, menu_at: usize) -
 /// down when it closes.
 fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>, mut revealed: Local<Option<usize>>) {
     let open = world.resource::<Overlay>().open;
+    if !open {
+        *revealed = None;
+        close(world);
+        return;
+    }
+    // Reopened while the old drawer slides out: that one goes now.
+    let leaving: Vec<Entity> = world
+        .query_filtered::<Entity, (With<Root>, With<Closing>)>()
+        .iter(world)
+        .collect();
+    for e in leaving {
+        world.entity_mut(e).despawn();
+    }
     let roots: Vec<(Entity, Frame)> = world
         .query::<(Entity, &Root)>()
         .iter(world)
         .map(|(e, r)| (e, r.0.clone()))
         .collect();
-    if !open {
-        *revealed = None;
-        for (e, _) in roots {
-            world.entity_mut(e).despawn();
-        }
-        return;
-    }
     // A setting can also change while the overlay is open from outside it (F11, F9, `[` and
     // `]` in `screen.rs`): the rows are read again then too.
     let now = settings::get();
@@ -1632,6 +1719,58 @@ fn draw(world: &mut World, mut seen: Local<Option<settings::Settings>>, mut reve
     }
     reveal(world, &mut revealed);
 }
+
+/// A closed overlay's drawer slides back to its edge the way it came (#2078), then its tree
+/// goes; with reduced motion it goes at once.
+fn close(world: &mut World) {
+    let reduced = world
+        .get_resource::<crate::ui::motion::ReducedMotion>()
+        .is_some_and(|r| r.0);
+    let roots: Vec<(Entity, bool)> = world
+        .query::<(Entity, Has<Closing>)>()
+        .iter(world)
+        .filter(|(e, _)| world.get::<Root>(*e).is_some())
+        .collect();
+    for (root, closing) in roots {
+        let drawers: Vec<Entity> = world
+            .query_filtered::<Entity, With<Drawer>>()
+            .iter(world)
+            .filter(|d| world.get::<ChildOf>(*d).is_some_and(|c| c.parent() == root))
+            .collect();
+        if reduced || drawers.is_empty() {
+            world.entity_mut(root).despawn();
+            continue;
+        }
+        if !closing {
+            world.entity_mut(root).insert(Closing);
+            for d in &drawers {
+                let off = world.get::<Drawer>(*d).map_or(0.0, |d| d.0);
+                if let Some(mut tween) =
+                    world.get_mut::<crate::ui::motion::Tween<crate::ui::motion::OffsetX>>(*d)
+                {
+                    tween.retarget(off);
+                }
+            }
+            continue;
+        }
+        let done = drawers.iter().all(|d| {
+            world
+                .get::<crate::ui::motion::Tween<crate::ui::motion::OffsetX>>(*d)
+                .is_none_or(|t| t.finished())
+        });
+        if done {
+            world.entity_mut(root).despawn();
+        }
+    }
+}
+
+/// An overlay tree sliding out after a close.
+#[derive(Component)]
+struct Closing;
+
+/// The drawer (strip and panel) and the offset that puts it past its edge.
+#[derive(Component)]
+struct Drawer(f32);
 
 /// Brings the focused row into view once each time the focus moves (or the rows are built
 /// again), not every frame: the wheel scrolls freely, and the focused row may scroll out of view
@@ -1748,13 +1887,8 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
             ));
             // The drawer: the strip and the panel, sliding in from their edge on opening
             // (`motion::SCREEN`, OutQuint), as osu!'s settings do.
-            let from = if !slide {
-                0.0
-            } else if right {
-                STRIP + PANEL
-            } else {
-                -(STRIP + PANEL)
-            };
+            let off = if right { STRIP + PANEL } else { -(STRIP + PANEL) };
+            let from = if slide { off } else { 0.0 };
             c.spawn((
                 Node {
                     position_type: PositionType::Absolute,
@@ -1765,6 +1899,7 @@ fn build(world: &mut World, frame: Frame, shown: &[Row], keep_scroll: Option<f32
                     ..default()
                 },
                 Pickable::IGNORE,
+                Drawer(off),
                 UiTransform::from_translation(Val2::px(from, 0.0)),
                 crate::ui::motion::Tween::<crate::ui::motion::OffsetX>::new(
                     from,
@@ -1962,6 +2097,7 @@ fn panel(
                 ..default()
             },
             ScrollPosition(Vec2::new(0.0, keep_scroll.unwrap_or(0.0))),
+            crate::ui::scrollbar::Scrollbar::default(),
         ));
         list.with_children(|c| {
             let mut last = None;
@@ -2989,8 +3125,7 @@ mod tests {
         app
     }
 
-    /// Backspace's reset puts one row back to its default; Reset all puts back everything but
-    /// the language, the profile name and the bindings (#2112).
+    /// Reset bindings is the last row of Input (#2112).
     #[test]
     fn the_input_section_ends_with_reset_bindings() {
         let rows = rows(&settings::Settings::default(), "");
@@ -3003,6 +3138,8 @@ mod tests {
         assert!(matches!(input.first(), Some(Id::Binding(0))));
     }
 
+    /// Backspace's reset puts one row back to its default; Reset all puts back everything but
+    /// the language, the profile name and the bindings (#2112).
     #[test]
     fn rows_and_everything_reset_to_their_defaults() {
         let d = settings::Settings::default();
@@ -3230,6 +3367,95 @@ mod tests {
         let reset = app.world_mut().spawn(Hit::Reset(at)).id();
         app.world_mut().trigger(Activate { entity: reset });
         assert_eq!(app.world().resource::<Overlay>().reset, Some(Id::Master));
+    }
+
+    /// Closing slides the drawer back out before the tree goes (#2078); reopening meanwhile
+    /// builds a fresh one.
+    #[test]
+    fn closing_slides_the_drawer_out() {
+        let roots = |app: &mut App| app.world_mut().query::<&Root>().iter(app.world()).count();
+        let mut app = open_app();
+        app.world_mut().resource_mut::<Overlay>().open = false;
+        app.update();
+        assert_eq!(roots(&mut app), 1, "still sliding");
+        let mut tweens = app
+            .world_mut()
+            .query_filtered::<&mut crate::ui::motion::Tween<crate::ui::motion::OffsetX>, With<Drawer>>();
+        for mut t in tweens.iter_mut(app.world_mut()) {
+            t.step(1.0, false);
+        }
+        app.update();
+        assert_eq!(roots(&mut app), 0, "gone once it is out");
+
+        let mut app = open_app();
+        app.world_mut().resource_mut::<Overlay>().open = false;
+        app.update();
+        app.world_mut().resource_mut::<Overlay>().show();
+        app.update();
+        assert_eq!(roots(&mut app), 1, "one drawer, the new one");
+        let closing = app
+            .world_mut()
+            .query_filtered::<(), With<Closing>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(closing, 0);
+    }
+
+    /// Only a change that can black the screen asks: the display mode, or an exclusive size.
+    #[test]
+    fn a_display_mode_change_asks_and_a_windowed_size_does_not() {
+        let d = settings::Settings::default();
+        let exclusive = change(d.clone(), Id::Display, 0, Some(2));
+        assert!(risky_display_change(&d, &exclusive));
+        let bigger = settings::Settings {
+            window: Some((1920, 1080)),
+            ..d.clone()
+        };
+        assert!(!risky_display_change(&d, &bigger), "a window always shows");
+        let ex_bigger = settings::Settings {
+            window: Some((1920, 1080)),
+            ..exclusive.clone()
+        };
+        assert!(risky_display_change(&exclusive, &ex_bigger));
+    }
+
+    /// No answer in ten seconds of real time takes the question down and reverts (#2112).
+    #[test]
+    fn an_unanswered_display_change_reverts_after_ten_seconds() {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(crate::ui::confirm::plugin)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_secs(1),
+            ))
+            .insert_resource(Overlay::default())
+            .add_systems(Update, count_down_display);
+        app.update();
+        let before = settings::Settings::default();
+        ask_keep_display(app.world_mut(), &before);
+        app.world_mut().flush();
+        app.update();
+        let dialogs = |app: &mut App| {
+            app.world_mut()
+                .query_filtered::<(), With<crate::ui::confirm::ConfirmDialog>>()
+                .iter(app.world())
+                .count()
+        };
+        assert_eq!(dialogs(&mut app), 1);
+        for _ in 0..8 {
+            app.update();
+        }
+        assert!(
+            app.world().contains_resource::<DisplayRevert>(),
+            "still asking at 9 s"
+        );
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!(!app.world().contains_resource::<DisplayRevert>(), "reverted");
+        assert_eq!(dialogs(&mut app), 0, "the question is gone");
     }
 
     /// The row box is not a control: only the control inside it takes clicks (#1831).
