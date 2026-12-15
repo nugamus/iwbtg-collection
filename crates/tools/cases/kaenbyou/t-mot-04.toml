@@ -2,11 +2,11 @@
 # Recorder: --object objBossBullet --room rBossSample --at 2 --from 1480 --stub-dlls (1 --gml)
 source = "kaenbyou/t-mot-04"
 kind = "diff"
-open = "setup sets global.god_mode, and no spec says what the game reads it for (OPEN, research issue on god_mode)"
+open = "the boss path matches the original to within 1e-12 px, but the last 1-10 ULPs of path following differ (#2072)"
 start = { room = "boss_sample", difficulty = 0 }
 at = 2
 first_frame = 1480
-object = "@boss_bullet"
+object = "family:@boss_bullet"
 original_object = "objBossBullet"
 dll_mode = "stub"
 seed = 0

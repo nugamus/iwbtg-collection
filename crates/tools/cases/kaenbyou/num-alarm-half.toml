@@ -2,7 +2,7 @@
 # Recorder: --object objBossSampleBuffed --room rBossSampleBuffed --at 2 --from 2 --stub-dlls (1 --gml)
 source = "kaenbyou/num-alarm-half"
 kind = "diff"
-open = "setup sets global.god_mode, and no spec says what the game reads it for (OPEN, research issue on god_mode)"
+open = "the boss path matches the original to within 1e-12 px, but the last 1-10 ULPs of path following differ (#2072)"
 start = { room = "boss_sample_buffed", difficulty = 0 }
 at = 2
 first_frame = 2
@@ -12,13 +12,14 @@ dll_mode = "stub"
 seed = 0
 setup = [
   { frame = 3, global = "god_mode", value = 1.0 },
-  { frame = 3, target = "@boss_sample_buffed", set = { buff = 1.0 } },
+  { frame = 3, target = "@boss_sample_buffed", set = { phase2 = 1.0 } },
 ]
 ignore = ["id", "sprite_index", "sprite_name"]
 
 [vars]
-"instance_number(objBossBullet)" = "instance_number(@boss_bullet)"
+"instance_number(objBossBullet)" = "instance_number(family:@boss_bullet)"
 "instance_number(player)" = "instance_number(kid)"
+"buff" = "@boss_sample_buffed.phase2"
 
 [unprobed]
 

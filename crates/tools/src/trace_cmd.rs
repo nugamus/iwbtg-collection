@@ -16,6 +16,7 @@ use std::sync::Arc;
 
 use iwbtg_format::tracemap::{TRACE_MAP_PATH, TraceMap, load_trace_map};
 use iwbtg_format::{LoadMode, PackageFiles, load_game};
+use iwbtg_sim::collide::Target;
 use iwbtg_sim::def::{ClassMask, GameDef, KindId, NameId, ParamValue, Params, RoomId};
 use iwbtg_sim::input::{InputFrame, parse_key_inputs, trace_key_map};
 use iwbtg_sim::num::Real;
@@ -63,8 +64,10 @@ pub fn read_text(path: &Path) -> Result<String, ToolError> {
 pub struct ResolvedCase {
     /// Where the run starts.
     pub options: SimOptions,
-    /// The traced kind.
-    pub object: KindId,
+    /// The traced kind target (a kind, or `family:<kind>`).
+    pub object: Target,
+    /// The kind names the target covers: a row of one of these is the original object.
+    pub object_names: BTreeSet<String>,
     /// One entry per original variable column: the probe column, or `None` when not compared.
     pub columns: Vec<Option<Column>>,
     /// Setup before room entry (frames before `at`).
@@ -91,10 +94,24 @@ pub fn resolve_case(
     if room.is_none() {
         errors.push(format!("start room {:?} is not in the package", case.start.room));
     }
-    let object = kind_named(def, &case.object);
+    let object = kind_target(def, &case.object);
     if object.is_none() {
         errors.push(format!("object {:?} is not a kind of the package", case.object));
     }
+    let object_names = object.map_or_else(BTreeSet::new, |t| match t {
+        Target::Kind(k) | Target::KindTree(k) => def
+            .kind(k)
+            .map(|k| BTreeSet::from([k.name.clone()]))
+            .unwrap_or_default(),
+        Target::Family(k) => def
+            .kinds
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| u32::try_from(*i).is_ok_and(|i| def.kind_family_covers(k, KindId(i))))
+            .map(|(_, kind)| kind.name.clone())
+            .collect(),
+        _ => BTreeSet::new(),
+    });
     let mut columns = Vec::with_capacity(var_columns.len());
     for name in var_columns {
         if case.ignore.contains(name) || case.unprobed.contains_key(name) {
@@ -231,6 +248,7 @@ pub fn resolve_case(
             map: None,
         },
         object,
+        object_names,
         columns,
         pre_entry,
         per_frame,
@@ -283,7 +301,7 @@ fn rebase_case(case: &TraceCase, def: &GameDef, map: Option<&TraceMap>) -> Resul
         rebased.start.room =
             room_id(original).ok_or_else(|| unmapped(case, "start room", &case.start.room, original))?;
     }
-    if kind_named(def, &case.object).is_none() {
+    if kind_target(def, &case.object).is_none() {
         let kind = map
             .and_then(|m| m.objects.get(&case.original_object))
             .map(|o| o.kind.as_str())
@@ -291,7 +309,11 @@ fn rebase_case(case: &TraceCase, def: &GameDef, map: Option<&TraceMap>) -> Resul
         let Some(kind) = kind else {
             return Err(unmapped(case, "object", &case.object, &case.original_object));
         };
-        rebased.object = kind.to_owned();
+        // A family target keeps its prefix; the mapped kind is the family's base.
+        rebased.object = match case.object.strip_prefix("family:") {
+            Some(_) => format!("family:{kind}"),
+            None => kind.to_owned(),
+        };
     }
     rebased.rooms = rooms;
     Ok(rebased)
@@ -323,6 +345,15 @@ fn kind_named(def: &GameDef, name: &str) -> Option<KindId> {
         .position(|k| k.name == name)
         .and_then(|i| u32::try_from(i).ok())
         .map(KindId)
+}
+
+/// The traced kind target a case names: a kind, or `family:<kind>` (the kind and kinds named
+/// `<kind>_<suffix>`, `GameDef::kind_family_covers`).
+fn kind_target(def: &GameDef, name: &str) -> Option<Target> {
+    if let Some(kind) = name.strip_prefix("family:") {
+        return kind_named(def, kind).map(Target::Family);
+    }
+    kind_named(def, name).map(Target::Kind)
 }
 
 /// `kid`, `named:<name>`, a kind name, or `kid#<n>` / `<kind>#<n>`: the `n`-th (0-based)
@@ -399,7 +430,7 @@ pub fn execute(
     let names: Vec<&str> = var_columns.iter().map(String::as_str).collect();
     let mut table = TraceTable::new(&names).map_err(|e| ToolError::Message(e.to_string()))?;
     let probe = Probe {
-        object: iwbtg_sim::collide::Target::Kind(resolved.object),
+        object: resolved.object,
         columns: resolved.columns.iter().flatten().cloned().collect(),
     };
     let mut sim = Sim::new_with_setup(def, resolved.options.clone(), &resolved.pre_entry)
@@ -456,7 +487,7 @@ pub fn execute(
             }
             for row in sampled {
                 table
-                    .push_row(splice(case, &resolved.columns, row))
+                    .push_row(splice(case, &resolved.object_names, &resolved.columns, row))
                     .map_err(|e| ToolError::Message(e.to_string()))?;
             }
         }
@@ -512,7 +543,12 @@ fn latch_columns(
 
 /// A full row from a probe row: the fixed columns with the original room and object names, then
 /// one cell per original variable column (empty where nothing is compared).
-fn splice(case: &TraceCase, columns: &[Option<Column>], row: Vec<trace::Value>) -> Vec<trace::Value> {
+fn splice(
+    case: &TraceCase,
+    object_names: &BTreeSet<String>,
+    columns: &[Option<Column>],
+    row: Vec<trace::Value>,
+) -> Vec<trace::Value> {
     let fixed = trace::FIXED_COLUMNS.len();
     let mut values = row.into_iter();
     let mut out: Vec<trace::Value> = values.by_ref().take(fixed).collect();
@@ -522,7 +558,7 @@ fn splice(case: &TraceCase, columns: &[Option<Column>], row: Vec<trace::Value>) 
         *room = orig.clone();
     }
     if let Some(trace::Value::Str(object)) = out.get_mut(2)
-        && *object == case.object
+        && object_names.contains(object.as_str())
     {
         *object = case.original_object.clone();
     }
@@ -905,7 +941,7 @@ mod tests {
         b.kind(KindDef::new("kid", Builtin::Kid));
         b.kind(KindDef::new("@bullet", Builtin::KidBullet));
         b.room(RoomDef::new("template", 800, 608));
-        b.def_mut().var_names.insert("god_mode".into(), VarId(0));
+        b.def_mut().var_names.insert("debug_flag".into(), VarId(0));
         b.build().expect("def")
     }
 
@@ -927,7 +963,7 @@ mod tests {
                 SetupEntry {
                     frame: 1,
                     what: SetupWhat::Global {
-                        name: "god_mode".into(),
+                        name: "debug_flag".into(),
                         value: CaseValue::real(0.0),
                     },
                 },
@@ -1007,7 +1043,8 @@ mod tests {
             }
         );
         assert_eq!(r.options.sound_model, Some(SoundModel::Stub));
-        assert_eq!(r.object, KindId(1));
+        assert_eq!(r.object, Target::Kind(KindId(1)));
+        assert_eq!(r.object_names, BTreeSet::from(["@bullet".to_string()]));
         assert_eq!(
             r.columns,
             vec![
@@ -1140,6 +1177,38 @@ mod tests {
     }
 
     #[test]
+    fn a_family_object_target_covers_underscore_variants() {
+        let mut b = GameDefBuilder::new("port");
+        b.kind(KindDef::new("@boss_bullet", Builtin::Inert));
+        b.kind(KindDef::new("@boss_bullet_violet", Builtin::Inert));
+        b.kind(KindDef::new("@boss_bullet_emerald", Builtin::Inert));
+        b.kind(KindDef::new("@boss_bulletx", Builtin::Inert));
+        b.room(RoomDef::new("room", 800, 608));
+        let def = b.build().expect("def");
+        let case = TraceCase {
+            source: "kaenbyou/t".into(),
+            start: CaseStart {
+                room: "room".into(),
+                difficulty: 0,
+            },
+            object: "family:@boss_bullet".into(),
+            original_object: "objBossBullet".into(),
+            ..TraceCase::default()
+        };
+        let resolved = resolve_case(&case, &def, &[]).expect("resolve");
+        assert_eq!(resolved.object, Target::Family(KindId(0)));
+        assert_eq!(
+            resolved.object_names,
+            BTreeSet::from([
+                "@boss_bullet".to_string(),
+                "@boss_bullet_emerald".to_string(),
+                "@boss_bullet_violet".to_string(),
+            ]),
+            "the underscore variants, not `@boss_bulletx`"
+        );
+    }
+
+    #[test]
     fn unresolved_names_are_listed_together() {
         let mut c = case();
         c.start.room = "nowhere".into();
@@ -1176,6 +1245,7 @@ mod tests {
         row.push(trace::Value::Real(40.0));
         let out = splice(
             &c,
+            &BTreeSet::from(["@bullet".to_string()]),
             &[Some(Column::Count(iwbtg_sim::collide::Target::Any)), None],
             row,
         );
@@ -1231,12 +1301,12 @@ mod tests {
                 difficulty: 0
             }
         );
-        assert_eq!(resolved.object, KindId(0));
+        assert_eq!(resolved.object, Target::Kind(KindId(0)));
         // `splice()` still writes the original names into the compared columns.
         let mut row: Vec<trace::Value> = (0..18).map(|_| trace::Value::Real(0.0)).collect();
         row[1] = trace::Value::Str("template".into());
         row[2] = trace::Value::Str("@new_kind".into());
-        let out = splice(&rebased, &[], row);
+        let out = splice(&rebased, &resolved.object_names, &[], row);
         assert_eq!(out[1], trace::Value::Str("rTemplate".into()));
         assert_eq!(out[2], trace::Value::Str("objOld".into()));
         // A name that maps to nothing is one line naming the case, the name and the original.

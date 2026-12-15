@@ -88,6 +88,8 @@ pub enum EngineVar {
     Frozen,
     /// `global.frozen2`.
     Frozen2,
+    /// `global.god_mode`: death only plays the death sound (Kaenbyou trace setup).
+    GodMode,
     /// `global.reverse` (Kaenbyou engine gravity flag).
     Reverse,
     /// `global.grav` (flipped-kid flag of the games that swap kid kinds).
@@ -122,6 +124,7 @@ impl EngineVar {
             "clear" => EngineVar::Clear,
             "frozen" => EngineVar::Frozen,
             "frozen2" => EngineVar::Frozen2,
+            "god_mode" => EngineVar::GodMode,
             "reverse" => EngineVar::Reverse,
             "grav" => EngineVar::Grav,
             "paused" => EngineVar::Paused,
@@ -638,6 +641,7 @@ fn engine_value(w: &World, v: EngineVar) -> trace::Value {
         EngineVar::Clear => truth(g.run.clear),
         EngineVar::Frozen => truth(g.kid.frozen),
         EngineVar::Frozen2 => truth(g.kid.frozen2),
+        EngineVar::GodMode => truth(g.kid.god_mode),
         EngineVar::Reverse => truth(g.kid.b.reverse),
         EngineVar::Grav => truth(g.kid.grav),
         EngineVar::Paused => truth(w.iter_alive().any(|i| crate::builtins::world::is_paused(w, i.id))),
@@ -657,6 +661,7 @@ fn matches(def: &GameDef, inst: &Instance, t: Target) -> bool {
     match t {
         Target::Class(c) => inst.classes.intersects(c),
         Target::Kind(k) | Target::KindTree(k) => def.kind_covers(k, inst.kind),
+        Target::Family(k) => def.kind_family_covers(k, inst.kind),
         Target::Inst(id) => inst.id == id,
         Target::Any => true,
     }

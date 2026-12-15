@@ -233,12 +233,14 @@ impl Sim {
 }
 
 /// The engine variables a [`SetupAction::SetEngine`] can write: the counters and flags of
-/// [`crate::run_globals::RunGlobals`] other than the difficulty, which is the start point's.
-pub const SETTABLE_ENGINE_VARS: [EngineVar; 4] = [
+/// [`crate::run_globals::RunGlobals`] other than the difficulty, which is the start point's, and
+/// `god_mode`, a trace setup flag of `KidGlobals`.
+pub const SETTABLE_ENGINE_VARS: [EngineVar; 5] = [
     EngineVar::Death,
     EngineVar::Time,
     EngineVar::Savenum,
     EngineVar::Clear,
+    EngineVar::GodMode,
 ];
 
 /// Applies one action to a world.
@@ -276,6 +278,9 @@ fn set_engine(rules: &RunnerRules, w: &mut World, var: EngineVar, value: &Value)
         EngineVar::Time => run.time = int_as::<u32>(value, "global.time")?,
         EngineVar::Savenum => run.slot = int_as::<u8>(value, "global.savenum")?,
         EngineVar::Clear => run.clear = num::gm_bool(real(value, "global.clear")?, &rules.num),
+        EngineVar::GodMode => {
+            w.engine.kid.god_mode = num::gm_bool(real(value, "global.god_mode")?, &rules.num);
+        }
         other => {
             return Err(SimError::unsupported(format!(
                 "setup cannot write engine variable {other:?}"
@@ -714,9 +719,12 @@ mod tests {
         set(&mut s, EngineVar::Death, 3.0).expect("death");
         set(&mut s, EngineVar::Savenum, 2.0).expect("savenum");
         set(&mut s, EngineVar::Clear, 1.0).expect("clear");
+        set(&mut s, EngineVar::GodMode, 1.0).expect("god_mode");
         assert!(s.world.setup_applied);
         let run = &s.world.engine.run;
         assert_eq!((run.time, run.deaths, run.slot, run.clear), (777, 3, 2, true));
+        assert!(s.world.engine.kid.god_mode);
+        assert!(SETTABLE_ENGINE_VARS.contains(&EngineVar::GodMode));
         for (var, v) in [
             (EngineVar::Time, -1.0),
             (EngineVar::Death, 0.5),
