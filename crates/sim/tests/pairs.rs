@@ -118,9 +118,9 @@ const PRECISE_ROWS: [&str; 5] = ["##....##", "#......#", "#..##..#", "#......#",
 enum Overflow {
     /// Every random instance is bucketed by the grid; no overflow instance.
     None,
-    /// One instance at `image_angle` 45, which the engine cannot rotate (C3): its collision box
-    /// cannot be computed, so the grid keeps it in the overflow set, which every gather returns,
-    /// and the first overlap test that reaches it raises `Unsupported`, as the full scan does.
+    /// One instance so far out that its rounded position overflows: its collision box cannot be
+    /// computed, so the grid keeps it in the overflow set, which every gather returns, and the
+    /// first overlap test that reaches it raises `Overflow`, as the full scan does.
     Angle,
     /// One instance whose sprite is larger than [`grid::MAX_CELLS`] cells: its box computes, but
     /// the grid cannot bucket it, so it joins the overflow set and every gather tests it.
@@ -257,11 +257,10 @@ fn generated_with(seed: u64, n: usize, overflow: Overflow) -> (Fx, Option<InstId
     let overflow = overflow_kind.map(|kind| {
         let id = match overflow {
             Overflow::Angle => {
-                let id = fx.probe(kind, 200.0, 150.0, p("ovf"));
-                // 45 degrees: no exact pixel mapping in engine_rev 0 (C3), so the collision box
-                // cannot be computed and the grid's rebuild can only put it in the overflow set.
-                fx.w.get_mut(id).unwrap().img.set_angle(Real::new(45.0)).unwrap();
-                id
+                // So far out that its rounded position overflows: the collision box cannot be
+                // computed, and the grid's rebuild can only put it in the overflow set. (Before
+                // COL-058 an angle of 45 did this.)
+                fx.probe(kind, 1e300, 150.0, p("ovf"))
             }
             Overflow::TooBig => {
                 // At the room's corner the huge box covers every generated instance, so its
@@ -387,10 +386,10 @@ fn pair_gather_matches_the_full_scan_with_the_nonsolid_recheck_off() {
     );
 }
 
-/// #971: an instance at an angle the engine cannot rotate has no computable collision box, so
+/// #971: an instance whose collision box cannot be computed (an overflowing position), so
 /// the grid keeps it in the overflow set, which every gather returns. It has the highest rank,
 /// so the error comes from another instance's turn, where only the overflow set puts it in the
-/// gathered candidates. Both runs must raise the same `Unsupported` on the same tick with the
+/// gathered candidates. Both runs must raise the same `Overflow` on the same tick with the
 /// same log and state hash: the error surfaces where the full scan raises it, not when the grid
 /// rebuild met it.
 #[test]
@@ -412,11 +411,11 @@ fn pair_gather_matches_the_full_scan_for_an_unsupported_angle() {
         let (want, want_status) = run(&mut scan, &SCAN, 12);
         let (got, got_status) = run(&mut grid, &Hooks::ENGINE, 12);
 
-        // The error actually ran: both sides halted with the unsupported angle, rather than
+        // The error actually ran: both sides halted on the overflowing position, rather than
         // both logging nothing and staying `Running` because neither reached the instance.
         assert!(
-            matches!(want_status, SimStatus::Halted(SimError::Unsupported { .. })),
-            "seed {seed}: the scan halts with Unsupported, not {want_status:?}"
+            matches!(want_status, SimStatus::Halted(SimError::Overflow { .. })),
+            "seed {seed}: the scan halts with Overflow, not {want_status:?}"
         );
         assert_eq!(want_status, got_status, "seed {seed}: status");
         assert!(!want.is_empty(), "seed {seed}: the halt tick ran");

@@ -146,6 +146,22 @@ pub fn instance_box<'a>(
         yscale: inst.img.yscale(),
         angle: inst.img.angle(),
     };
+    if !xform::unrotated(xf.angle)? {
+        // COL-058: a rotated mask is the general bbox rule's box (rounded half to even), and its
+        // pixels sample from the rounded position (`xform::map_pixel`).
+        let [l, t, r, bt] = general_edges(mask.bbox, origin, inst, at)?;
+        if xf.xscale.get() == 0.0 || xf.yscale.get() == 0.0 {
+            return Ok(None);
+        }
+        xf.at = (place_origin(at.0, rules)?, place_origin(at.1, rules)?);
+        let bbox = IRect {
+            left: place_origin(l, rules)?,
+            top: place_origin(t, rules)?,
+            right: place_origin(r, rules)?,
+            bottom: place_origin(bt, rules)?,
+        };
+        return Ok(Some(PlacedMask { bbox, mask, xf }));
+    }
     let Some(local) = xform::offset_box(mask.bbox, &xf)? else {
         return Ok(None);
     };

@@ -213,9 +213,8 @@ fn standard_reports_the_one_collider_box() {
 }
 
 /// Plan 12: spike pixel counts. The up triangle has 544 pixels (CLONE_SPEC collision,
-/// Confirmed). Exact right-angle rotation (C3 default) keeps 544 at every angle; OpenGMK's
-/// rotated sprSpikeM has 539 and 538 at 180 and 270 (kaenbyou famb-spike-mask-a), which
-/// this default does not reproduce (UNKNOWN, kept for MASK-ROTATE).
+/// Confirmed). Rotated through COL-058's binary64 mapping it has 544, 539 and 538 at 90, 180
+/// and 270, OpenGMK's counts for sprSpikeM (kaenbyou famb-spike-mask-a).
 #[test]
 fn spike_pixel_counts() {
     let mut g = game(800, 608);
@@ -223,8 +222,8 @@ fn spike_pixel_counts() {
         (Img::sprite(g.spike_sprite), 544),
         (Img::sprite(g.spike_sprite).xscale(-1.0), 544),
         (Img::sprite(g.spike_centre_sprite).angle(90.0), 544),
-        (Img::sprite(g.spike_centre_sprite).angle(180.0), 544),
-        (Img::sprite(g.spike_centre_sprite).angle(270.0), 544),
+        (Img::sprite(g.spike_centre_sprite).angle(180.0), 539),
+        (Img::sprite(g.spike_centre_sprite).angle(270.0), 538),
         (Img::sprite(g.spike_sprite).xscale(0.5).yscale(0.5), 136),
     ];
     let mut ids = Vec::new();
