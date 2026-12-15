@@ -24,6 +24,7 @@ pub mod trace;
 // Contracts and their modules.
 pub mod alarm;
 pub mod anim;
+pub mod background;
 pub mod builtins;
 pub mod collide;
 pub mod def;
@@ -75,8 +76,9 @@ pub mod test_support;
 ///
 /// 1: the first sim. 2: `HASH_LAYOUT` 3, the named RNG streams added to the hashed state
 /// (#1157/#1292, bumped by #1303). 3: `HASH_LAYOUT` 4, the package key bindings added to the
-/// hashed state (#1954).
-pub const SIM_VERSION: u32 = 3;
+/// hashed state (#1954). 4: `HASH_LAYOUT` 5, the room background layers added to the hashed
+/// state (#570).
+pub const SIM_VERSION: u32 = 4;
 
 /// The freeze point (docs/ARCHITECTURE.md): the first `SIM_VERSION` whose outcomes are
 /// kept. `None` until the freeze, and the bump check (`tests/sim_version_bump.rs`) is inert. Once

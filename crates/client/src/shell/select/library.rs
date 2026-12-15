@@ -74,6 +74,14 @@ pub struct Details {
     pub source: Option<String>,
 }
 
+/// The picked game's music clip (`[preview]`, #49): what the toolbar's now-playing item names and
+/// the track the select screen loops from [`start_seconds`](Self::start_seconds).
+#[derive(Clone, Debug, PartialEq)]
+pub struct MusicPreview {
+    pub track: String,
+    pub start_seconds: f64,
+}
+
 /// One package of the folder.
 #[derive(Clone, Debug, PartialEq)]
 pub struct GameInfo {
@@ -94,6 +102,8 @@ pub struct GameInfo {
     pub tricks: Vec<Trick>,
     /// The package's own page data for the Details tab.
     pub details: Details,
+    /// The music clip the porter chose; `None` plays nothing.
+    pub preview: Option<MusicPreview>,
 }
 
 /// The file or folder name of `path`.
@@ -179,6 +189,10 @@ impl GameInfo {
                 source_version: manifest.source_version.as_ref().map(|v| v.get_ref().clone()),
                 source: Some(manifest.source.get_ref().url.get_ref().clone()),
             },
+            preview: manifest.preview.as_ref().map(|p| MusicPreview {
+                track: p.track.get_ref().clone(),
+                start_seconds: p.start_seconds.get_ref().0,
+            }),
         }
     }
 
@@ -200,6 +214,7 @@ impl GameInfo {
             maps: Vec::new(),
             tricks: Vec::new(),
             details: Details::default(),
+            preview: None,
         }
     }
 }
@@ -719,6 +734,21 @@ mod tests {
         Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures")
             .join(name)
+    }
+
+    /// #49: `[preview]` reaches the list entry; a package without one has no clip.
+    #[test]
+    fn the_music_preview_is_read_from_the_manifest() {
+        let (info, _) = read(&fixture("audio.pkg"));
+        assert_eq!(
+            info.preview,
+            Some(MusicPreview {
+                track: "theme".into(),
+                start_seconds: 12.0,
+            })
+        );
+        let (plain, _) = read(&fixture("clear.pkg"));
+        assert_eq!(plain.preview, None);
     }
 
     #[test]

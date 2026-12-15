@@ -94,6 +94,15 @@ it changes the picture only, never the sim. Runs are recorded as `.iwbr` replays
 LiveSplit's TCP server: the `[timing]` start sends `starttimer`, each stage and the clear send
 `split`, and a new attempt sends `reset`; a worker thread does the socket I/O.
 
+**Ghost.** `ghost/` re-simulates a stored replay beside the live run (m5 I1/D9, #64) and draws its
+kid white at 45%, with a short trail, a name tag, an edge tag when it is in another room, and a
+card in the left HUD column (`hud/ghost_card.rs`). The ghost `Sim` is `!Send` like the live one,
+built from the run's already-prepared scripts, and steps after `view::tick` until its
+`world().tick` reaches the live tick; a retry resets it to tick 0. It is drawn only: its output is
+never drained into audio, stats, the HUD or the recorder, so the run stays ranked. *Your PB*
+reads the board's first run (`stats::Book`) from the data area; *Board #1* reads the cached online
+replay (`source::cache_name`) and needs the online module (#59; Off on the web).
+
 **Results heatmap.** `results/room.rs` draws one picture per room the heatmap shows: the room
 colour, background layers, tiles and its visible instances, through a camera of its own. The
 instances come from `view::RoomStills`, each room as it was after its first tick in the run
@@ -209,7 +218,7 @@ exists. Board carry-over is #930; the rest of the server half of the catalog is 
 
 ## CLI (`iwbtg`)
 
-`pkg check|fmt|collider bake|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
+`pkg check|fmt|collider bake|preview|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
 `replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
 `script api-docs`, `assets index` (the content-hash asset index and its tags,
 [docs/format/assets.md](format/assets.md#tags)), `removals sign`, `dev-mode` (the resolved

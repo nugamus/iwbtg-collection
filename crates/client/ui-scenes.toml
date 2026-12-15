@@ -74,6 +74,16 @@ covers = [
 test = "testkit::scenes::hud_run"
 
 [[scenes]]
+id = "hud.ghost"
+state = { start = "run", package = true, ghost = true }
+sizes = ["1920x1080", "800x608"]
+covers = [
+    "crates/client/src/ghost/*.rs",
+    "crates/client/src/hud/ghost_card.rs",
+]
+test = "testkit::scenes::hud_ghost"
+
+[[scenes]]
 id = "results.pb"
 state = { start = "run", package = true, results = "pb" }
 covers = ["crates/client/src/results/*.rs"]

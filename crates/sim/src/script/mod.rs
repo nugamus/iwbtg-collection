@@ -6,6 +6,7 @@
 
 pub mod api;
 pub mod array;
+pub mod backgrounds;
 pub mod budget;
 pub mod collide;
 mod consts;

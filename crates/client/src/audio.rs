@@ -83,7 +83,7 @@ pub fn is_muted(flag: bool, env: Option<&str>, isolated: bool) -> bool {
 
 /// How loud music and sound effects play: linear factors from the settings' percentages
 /// (master times music, master times sound), all zero when muted.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Resource, Clone, Copy, Debug, PartialEq)]
 pub struct Levels {
     pub music: f32,
     pub sound: f32,
@@ -194,6 +194,8 @@ impl Plugin for AudioPlugin {
         }
         let (levels, muted) = (self.levels, self.muted);
         app.insert_resource(Muted(muted));
+        // The music level for a voice outside a run (game select's preview, #49).
+        app.insert_resource(levels);
         // The setting may have changed since the plugin was built (the calibration page): the
         // queue starts from the value saved now.
         shell::run_resource(app, |_| Queue::new(crate::settings::audio_offset_ms()));

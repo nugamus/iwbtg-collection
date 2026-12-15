@@ -159,6 +159,10 @@ pub fn run_rows(ctx: &mut Ctx, input: InputFrame, hooks: &Hooks) -> Option<()> {
     let rules = &ctx.rules.tick;
     // Row 0: the region step (ranked timer freeze, dialogue presses; #34), then the input.
     ctx.w.room_requests = 0;
+    // Backgrounds scroll once per tick (ROOM-095), before the event phases, so the room's first
+    // frame after entry is still at its file offset. The phase and fraction keeping are OPEN
+    // (ROOM-121); this keeps full precision.
+    crate::background::scroll(&mut ctx.w.backgrounds);
     ctx.scripts.begin_tick();
     // A script-bound action takes its bits from its key from this tick on (`input.bind`, #1954).
     let input = ctx.w.input_bindings.apply(input);

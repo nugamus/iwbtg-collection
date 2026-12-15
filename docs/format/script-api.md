@@ -119,6 +119,11 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `abs(int) -> float` (cost: 1): Absolute value.
 - `any_key_pressed(Input) -> bool` (can fail) (cost: 1): `input.any_key_pressed()`: true when any raw key went down this tick, bound to an action or not (GML `keyboard_check_pressed(vk_anykey)`). Read only.
 - `arctan2(?, ?) -> float` (can fail) (cost: 1): Angle in radians of the point (`x`, `y`) (software libm).
+- `background_hspeed(?) -> float` (can fail) (cost: 1): `background_hspeed(i)`: pixels the background moves horizontally per tick.
+- `background_visible(?) -> bool` (can fail) (cost: 1): `background_visible(i)`: whether the background is drawn.
+- `background_vspeed(?) -> float` (can fail) (cost: 1): `background_vspeed(i)`: pixels the background moves vertically per tick.
+- `background_x(?) -> float` (can fail) (cost: 1): `background_x(i)`: the background's top-left x in the room.
+- `background_y(?) -> float` (can fail) (cost: 1): `background_y(i)`: the background's top-left y in the room.
 - `bind(Input, string, float) -> ()` (can fail) (cost: 1): `input.bind(action, key)`: binds the virtual-key code `key` (0 to 255; 0 clears the binding) to `action`. The action's input now comes from that key from the next tick on, replacing whatever the player's client bindings gave it; an action without a binding keeps the client's map. This is how a package's own controls screen rebinds its keys. Persist the key in the package's save model if it must outlive the run.
 - `bind(Input, string, int) -> ()` (can fail) (cost: 1): `input.bind(action, key)`: binds the virtual-key code `key` (0 to 255; 0 clears the binding) to `action`. The action's input now comes from that key from the next tick on, replacing whatever the player's client bindings gave it; an action without a binding keeps the client's map. This is how a package's own controls screen rebinds its keys. Persist the key in the package's save model if it must outlive the run.
 - `binding(Input, string) -> float` (can fail) (cost: 1): `input.binding(action)`: the virtual-key code bound to `action` (see `held` for the names), 0 when it has none. A script binding set with `input.bind` wins; otherwise it is the engine's default key. Read only.
@@ -239,6 +244,11 @@ Spawn caps: `instance_create` also counts toward at most 256 instances per event
 - `script_execute(string, ?, ?, ?, ?, ?, ?, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `script_execute(string, ?, ?, ?, ?, ?, ?, ?, ?) -> ?` (can fail) (cost: 1): `script_execute("name", args...)`: calls the package script function `name` with up to 8 arguments, `this` bound to the calling instance and the caller's step budget and world. The name must be a literal; the loader checks it and the argument count, and a dynamic or unknown name is an error.
 - `set_alarm(Instance, ?, ?) -> ()` (can fail) (cost: 1): `i.set_alarm(n, steps)` sets alarm `n` (0 to 11) to `steps` ticks, rounded as GM does; -1 means not running; a non-finite value or another `n` is an error.
+- `set_background_hspeed(?, ?) -> ()` (can fail) (cost: 1): `set_background_hspeed(i, speed)`: sets the background's horizontal speed.
+- `set_background_visible(?, ?) -> ()` (can fail) (cost: 1): `set_background_visible(i, on)`: shows or hides the background.
+- `set_background_vspeed(?, ?) -> ()` (can fail) (cost: 1): `set_background_vspeed(i, speed)`: sets the background's vertical speed.
+- `set_background_x(?, ?) -> ()` (can fail) (cost: 1): `set_background_x(i, x)`: moves the background's left edge.
+- `set_background_y(?, ?) -> ()` (can fail) (cost: 1): `set_background_y(i, y)`: moves the background's top edge.
 - `set_flag(string, ?) -> ()` (can fail) (cost: 1): Sets the named progress flag to `v` (a bool, or a number by the run's GML truth rule); false clears it. Flags live in the save slot and survive save/load.
 - `set_kid_gravity(string) -> ()` (can fail) (cost: 1): `set_kid_gravity(dir)` puts the kid on the `"up"` or `"down"` side through the game's flip model: `swap_object` sets the gravity global and the kid swaps object on its next Step, `yflag` reverses the kid, `grav_sign` flips its gravity. With no kid it does nothing; an unknown direction or a game with no gravity flip is an error.
 - `set_view_angle(?, ?) -> ()` (can fail) (cost: 1): `set_view_angle(i, degrees)`: sets the view's rotation.

@@ -85,6 +85,10 @@ pub struct World {
     pub input_bindings: crate::input::InputBindings,
     /// The eight views.
     pub views: [View; 8],
+    /// Background layers in GM slot order, with the scroll state a game's code reads and writes
+    /// (#570). Seeded from the room file on entry; hashed, because a script can branch on it.
+    #[serde(default)]
+    pub backgrounds: Vec<crate::background::Background>,
     /// The room requests waiting for the room-change row, in raise order (Inferred, R13).
     /// `RoomRules::nested_request` decides what is kept and when it runs: `LastWins` keeps at most
     /// the request raised last (gm8), `Queue` runs them in raise order before the next tick, and
@@ -186,6 +190,7 @@ impl World {
             input,
             input_bindings,
             views,
+            backgrounds,
             pending,
             persistent_rooms,
             saves,
@@ -221,6 +226,7 @@ impl World {
             input,
             input_bindings,
             views,
+            backgrounds,
             pending,
             persistent_rooms,
             // The hashed save is the slot `global.savenum` names, as the one slot was before the
@@ -257,6 +263,7 @@ impl World {
             input: InputState::default(),
             input_bindings: crate::input::InputBindings::default(),
             views: Default::default(),
+            backgrounds: Vec::new(),
             pending: RoomRequests::default(),
             persistent_rooms: BTreeMap::new(),
             saves: crate::save::SaveSlots::default(),

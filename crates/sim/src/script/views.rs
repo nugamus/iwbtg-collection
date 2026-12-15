@@ -44,7 +44,7 @@ fn view_missing(i: usize) -> Box<rhai::EvalAltResult> {
     runtime_error(format!("view {i} does not exist (0 to 7)"))
 }
 
-fn finite(d: &Dynamic, what: &str) -> Res<Real> {
+pub(super) fn finite(d: &Dynamic, what: &str) -> Res<Real> {
     let r = Real::new(num(d, what)?);
     if !r.is_finite() {
         return Err(runtime_error(format!("`{what}` is not a finite number")));
@@ -54,7 +54,7 @@ fn finite(d: &Dynamic, what: &str) -> Res<Real> {
 
 /// A bool argument: a bool, or the GM number 0/1.
 #[allow(clippy::float_cmp, reason = "a GM boolean is exactly 0 or 1")]
-fn bool_arg(d: &Dynamic, what: &str) -> Res<bool> {
+pub(super) fn bool_arg(d: &Dynamic, what: &str) -> Res<bool> {
     if let Ok(b) = d.as_bool() {
         return Ok(b);
     }

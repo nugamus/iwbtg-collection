@@ -42,3 +42,8 @@ permission_note = "Original fixture made for this repository: flat colours, no g
 start = { trigger = "run_start" }
 end = { trigger = "run_end" }
 stages = []
+
+# Game select's now-playing item and preview loop (#49).
+[preview]
+track = "theme"
+start_seconds = 3

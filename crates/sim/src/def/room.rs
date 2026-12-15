@@ -3,6 +3,7 @@
 
 use super::ids::{GroupId, KindId, NameId, SoundId, VarId};
 use super::kind::Params;
+use crate::background::Background;
 use crate::num::Real;
 use crate::world::Value;
 
@@ -37,6 +38,9 @@ pub struct RoomDef {
     pub views_enabled: bool,
     /// The room's eight views.
     pub views: [ViewDef; 8],
+    /// Background layers in GM slot order, as the room file starts them (#570). A script reads
+    /// and writes their scroll state (`background_x`, ...) from the world.
+    pub backgrounds: Vec<Background>,
     /// Placed instances in file order, which is creation order (Inferred). Never sorted.
     pub instances: Vec<PlacedInstance>,
     /// Room creation code, as data.
@@ -60,6 +64,7 @@ impl RoomDef {
             persistent: false,
             views_enabled: false,
             views: Default::default(),
+            backgrounds: Vec::new(),
             instances: Vec::new(),
             on_create: Vec::new(),
         }

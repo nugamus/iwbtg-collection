@@ -766,12 +766,20 @@ fn run_room_phase<H: RoomHost + ?Sized>(
     Ok(())
 }
 
-/// The room state on entry: room, room tick, `room_speed` = the file speed (R14), the views.
+/// The room state on entry: room, room tick, `room_speed` = the file speed (R14), the views and
+/// the background layers at their file offsets (#570).
 fn set_room_state(ctx: &mut Ctx, to: RoomId, room: &RoomDef) {
     ctx.w.room = to;
     ctx.w.room_tick = 0;
     ctx.w.room_speed = Real::new(f64::from(room.file_speed));
     ctx.w.views = views_of(room);
+    ctx.w.backgrounds = room.backgrounds.clone();
+    // GM 8 rooms always have 8 slots (ROOM-042): code may write one the file left empty (animus's
+    // player zeroes `background_hspeed` in every room), so the rest are invisible blanks.
+    let slots = ctx.w.backgrounds.len().max(crate::background::SLOTS);
+    ctx.w
+        .backgrounds
+        .resize(slots, crate::background::Background::default());
 }
 
 /// Steps 2 to 7: leave `from` (if any) and enter `to` as one room transaction. `from = None` is
