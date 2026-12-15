@@ -309,8 +309,6 @@ struct Job {
 struct Preview {
     index: usize,
     art: Image,
-    /// The portrait cut of the key art for Classic's shelf ([`cover_image`]).
-    cover: Image,
     fruit: Image,
     /// The whole key art, for the backdrop behind the pick (#148).
     backdrop: Image,
@@ -327,8 +325,6 @@ pub struct Library {
     /// Each game's key art strip, cut to the panel's band ([`art_image`]): `None` until its
     /// preview arrives or after it is evicted (the panel then shows its dark placeholder).
     pub art: Vec<Option<Handle<Image>>>,
-    /// Each game's cover on Classic's shelf ([`cover_image`]); `None` as for `art`.
-    pub cover: Vec<Option<Handle<Image>>>,
     /// Each game's fruit for the Cleared mark ([`fruit_image`]); `None` as for `art`.
     pub fruit: Vec<Option<Handle<Image>>>,
     /// Each game's whole key art for the backdrop (built off the UI thread, so a pick never
@@ -381,7 +377,6 @@ impl Library {
                     let preview = Preview {
                         index: job.index,
                         art: strip_image(&full),
-                        cover: cover_image(&full),
                         fruit: fruit_image(files.as_ref()),
                         backdrop: full,
                     };
@@ -395,7 +390,6 @@ impl Library {
             folder: folder.map(Path::to_owned),
             games: Vec::with_capacity(paths.len()),
             art: Vec::new(),
-            cover: Vec::new(),
             fruit: Vec::new(),
             backdrop: Vec::new(),
             placeholder_fruit,
@@ -427,7 +421,6 @@ impl Library {
             }
             lib.games.push(game);
             lib.art.push(None);
-            lib.cover.push(None);
             lib.fruit.push(None);
             lib.backdrop.push(None);
             lib.records.push(Records::default());
@@ -463,7 +456,6 @@ impl Library {
         for i in 0..self.art.len() {
             if self.art[i].is_some() && !self.wanted.contains(&i) {
                 self.art[i] = None;
-                self.cover[i] = None;
                 self.fruit[i] = None;
                 self.backdrop[i] = None;
                 self.revision = self.revision.wrapping_add(1);
@@ -504,7 +496,6 @@ impl Library {
                     self.pending.remove(&preview.index);
                     if self.wanted.contains(&preview.index) && preview.index < self.art.len() {
                         self.art[preview.index] = Some(images.add(preview.art));
-                        self.cover[preview.index] = Some(images.add(preview.cover));
                         self.fruit[preview.index] = Some(images.add(preview.fruit));
                         self.backdrop[preview.index] = Some(images.add(preview.backdrop));
                         self.revision = self.revision.wrapping_add(1);
@@ -618,47 +609,6 @@ fn strip_image(full: &Image) -> Image {
         }
         None => full.clone(),
     }
-}
-
-/// The shelf cover's box (`Shelf.dc.html`: the picked cover is 236 x 318 with its art 80 px wider
-/// for the shear), at twice that for sharpness.
-const COVER_BOX: (u32, u32) = (632, 636);
-
-/// The portrait middle of `full` that covers a shelf cover ([`COVER_BOX`]'s shape), shrunk to at
-/// most that size by averaging whole blocks.
-pub fn cover_image(full: &Image) -> Image {
-    let Some((rgba, w, h)) = level0(full) else {
-        return full.clone();
-    };
-    let ratio = COVER_BOX.0 as f32 / COVER_BOX.1 as f32;
-    let (w, h) = (w.max(1), h.max(1));
-    let (bw, bh) = if w as f32 / h as f32 > ratio {
-        (((h as f32 * ratio).round() as u32).clamp(1, w), h)
-    } else {
-        (w, ((w as f32 / ratio).round() as u32).clamp(1, h))
-    };
-    let (x0, y0) = ((w - bw) / 2, (h - bh) / 2);
-    let k = bh.div_ceil(COVER_BOX.1).max(1);
-    let (ow, oh) = ((bw / k).max(1), (bh / k).max(1));
-    let mut out = Vec::with_capacity((ow * oh * 4) as usize);
-    for oy in 0..oh {
-        for ox in 0..ow {
-            let mut sum = [0u32; 4];
-            let mut n = 0;
-            for y in (y0 + oy * k)..(y0 + (oy + 1) * k).min(y0 + bh) {
-                for x in (x0 + ox * k)..(x0 + (ox + 1) * k).min(x0 + bw) {
-                    let i = ((y * w + x) * 4) as usize;
-                    for c in 0..4 {
-                        sum[c] += u32::from(rgba[i + c]);
-                    }
-                    n += 1;
-                }
-            }
-            let n = n.max(1);
-            out.extend(sum.iter().map(|s| (s / n) as u8));
-        }
-    }
-    backdrop::art_image(&out, ow, oh)
 }
 
 /// The game's whole key art for the backdrop of a screen outside a run (the main menu's: real

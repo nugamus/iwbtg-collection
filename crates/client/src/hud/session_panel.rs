@@ -111,7 +111,7 @@ pub fn words(stats: Option<&Stats>, info: &super::run_info::RunInfo, game: &str)
     let session = stats.and_then(Stats::open_session);
     let mode = stats.map(|s| s.book.game_mode(game, false)).unwrap_or_default();
     let (seconds, deaths) = session.map_or((0.0, 0), |s| (s.seconds, s.deaths));
-    let clock = crate::shell::shelf::clock;
+    let clock = crate::shell::classic::clock;
     [
         (Part::Time, clock(seconds)),
         (

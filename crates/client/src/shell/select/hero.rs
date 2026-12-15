@@ -149,7 +149,7 @@ impl HeroData {
                 ),
                 (
                     crate::locale::text("shelf_time_played"),
-                    super::super::shelf::clock(seconds),
+                    super::super::classic::clock(seconds),
                 ),
                 (crate::locale::text("hero_world_record"), "—".to_owned()),
             ],
@@ -191,7 +191,7 @@ impl HeroData {
             ),
             (
                 crate::locale::text("shelf_time_played"),
-                super::super::shelf::clock(g.play_seconds),
+                super::super::classic::clock(g.play_seconds),
             ),
             (
                 crate::locale::text("shelf_furthest"),

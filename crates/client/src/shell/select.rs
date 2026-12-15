@@ -4,7 +4,7 @@
 //! an imported game and goes back to the menu (`import::forget`).
 //! Up and Down pick a map, Left and Right a game, a click picks either; Enter (or a click on the
 //! selected map) plays in the picked mode (m5: Time Attack the stripped game, Classic the game as
-//! made until the shelf, #851), Escape goes back to the main menu. The toolbar (`ui::toolbar`)
+//! made, #851), Escape goes back to the main menu. The toolbar (`ui::toolbar`)
 //! runs along the top. Above the list, search, group, sort and filters (#150,
 //! `select/controls.rs`, `select/filters.rs`) pick the rows it shows. The left side is a
 //! title wedge, stats and stage strip (#148, `select/hero.rs`), then the keys and collections.

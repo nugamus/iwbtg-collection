@@ -96,7 +96,7 @@ impl Summary {
 
     /// The summary of `log` with the game's Classic numbers `mode`, ended at `now`.
     pub fn from_log(log: &SessionLog, mode: &GameMode, title: String, finished: bool, now: u64) -> Summary {
-        let clock = crate::shell::shelf::clock;
+        let clock = crate::shell::classic::clock;
         let span = log.ticks.max(1) as f32;
         let at = |t: u64| (t as f32 / span).clamp(0.0, 1.0);
         let new_rooms = log.new_rooms();
@@ -130,7 +130,7 @@ impl Summary {
                 rooms,
                 (
                     locale::text("session_finished").to_owned(),
-                    crate::shell::shelf::times(mode.finishes.max(1)),
+                    crate::shell::classic::times(mode.finishes.max(1)),
                     locale::text("mode_classic").to_owned(),
                     false,
                 ),
