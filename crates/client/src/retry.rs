@@ -153,6 +153,7 @@ fn restart(world: &mut World, why: Option<Why>) {
             crate::audio::reset(world);
             crate::mods::reset(world);
             crate::stats::reset(world);
+            crate::livesplit::reset(world);
             crate::pause::reset(world);
             crate::results::reset(world);
             crate::script_error::reset(world);

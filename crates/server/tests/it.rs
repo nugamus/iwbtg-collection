@@ -20,6 +20,9 @@ mod catalog;
 #[path = "removal.rs"]
 mod removal;
 
+#[path = "takedown.rs"]
+mod takedown;
+
 #[path = "replays.rs"]
 mod replays;
 

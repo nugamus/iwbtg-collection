@@ -49,6 +49,9 @@ pub fn publish_main(dir: &Path, catalog_dir: &Path, trace_mode: bool) -> Result<
                     .join("\n  ")
             ))
         })?;
+    if removal_refuses(catalog_dir, manifest.id.get_ref())? {
+        return Ok(false);
+    }
     let bytes = iwbz::pack(&files).map_err(|e| ToolError::Message(format!("{}: {e}", dir.display())))?;
     let filename = format!("{content}.{}", iwbz::EXTENSION);
     let files_dir = catalog_dir.join("files");
@@ -110,6 +113,29 @@ pub fn publish_main(dir: &Path, catalog_dir: &Path, trace_mode: bool) -> Result<
     println!("wrote {} ({} bytes)", blob.display(), bytes.len());
     println!("catalog: {} ({entry_count} file(s))", catalog_path.display());
     Ok(true)
+}
+
+/// Whether `<catalog-dir>/removals.json` lists this package, so publishing must write nothing
+/// (#68). A missing list means nothing is removed; a broken one is a publish mistake, and refusing
+/// is the only safe answer because its entries cannot be read.
+fn removal_refuses(catalog_dir: &Path, id: &str) -> Result<bool, ToolError> {
+    let path = catalog_dir.join("removals.json");
+    let bytes = match std::fs::read(&path) {
+        Ok(bytes) => bytes,
+        Err(err) if err.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+        Err(err) => return Err(ToolError::Message(format!("{}: {err}", path.display()))),
+    };
+    match iwbtg_format::removal::parse(&bytes) {
+        Ok(list) if list.removals.iter().any(|removal| removal.package_id == id) => {
+            println!("FAILED: {id} is on the removal list; nothing published");
+            Ok(true)
+        }
+        Ok(_) => Ok(false),
+        Err(reason) => {
+            println!("FAILED: {}: {reason}; nothing published", path.display());
+            Ok(false)
+        }
+    }
 }
 
 /// One `catalog.json` file entry: the package fields that exist before #805 defines the rest.
@@ -394,6 +420,36 @@ mod tests {
             std::fs::read_to_string(root.join("catalog.json")).unwrap(),
             "not json"
         );
+        let _ = std::fs::remove_dir_all(&root);
+    }
+
+    /// A takedown listed beside the catalog stops the package before any file is written (#68).
+    #[test]
+    fn a_removed_package_is_not_published() {
+        use iwbtg_format::removal::{UnsignedList, sign};
+
+        let root = scratch("removed");
+        std::fs::create_dir_all(&root).unwrap();
+        let mut list: UnsignedList = serde_json::from_str(
+            r#"{
+  "version": 1,
+  "key_id": "2026-11",
+  "generated_at": "2026-11-24T12:00:00Z",
+  "removals": [{"package_id": "minimal", "reason": "takedown", "at": "2026-11-20T00:00:00Z"}]
+}"#,
+        )
+        .unwrap();
+        // The RFC 8032 test-vector seed: public, deterministic and never used to sign anything real.
+        let seed: [u8; 32] = hex::decode("9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60")
+            .unwrap()
+            .try_into()
+            .unwrap();
+        let signed = sign(&seed, &mut list).expect("sign the list");
+        std::fs::write(root.join("removals.json"), signed.json).unwrap();
+
+        assert!(!publish_main(&fixture("minimal"), &root, false).unwrap());
+        assert!(!root.join("catalog.json").exists(), "no catalog is written");
+        assert!(!root.join("files").exists(), "no package blob is written");
         let _ = std::fs::remove_dir_all(&root);
     }
 

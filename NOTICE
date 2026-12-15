@@ -43,7 +43,8 @@ Game content
 
 Game content is not covered by the code or documentation licences. Each ported game
 and its assets belong to its creators, who can have the game removed from the
-project, its builds and its download server. Game content in this repository is
+project, its builds and its download server. The process and the contact are
+published at `/takedown` on the download server. Game content in this repository is
 listed in that package's CREDITS.md; see docs/legal/licenses/LicenseRef-Game-Content.txt.
 
 This repository holds no game. Its test packages are flat-colour fixtures made for it.

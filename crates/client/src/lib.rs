@@ -71,6 +71,7 @@ client_modules! {
     viewer,
     ghost,
     stats,
+    livesplit,
     replays,
     import,
     overlay,
