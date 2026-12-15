@@ -4,7 +4,9 @@
 //! Every screen builds from these parts; none brings its own colours, sizes or shapes.
 //!
 //! An unbuilt feature has no control (#2097): no button that does nothing. Sign in comes back
-//! with accounts (#159), Upload replay with online boards (M7).
+//! with accounts (#159), Upload replay with online boards (M7). The one exception is a signpost
+//! the design needs: it is off and carries a `tooltip::Tooltip` from the `soon_*` keys saying
+//! when it comes.
 
 pub mod backdrop;
 pub mod confirm;

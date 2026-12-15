@@ -185,16 +185,24 @@ pub(super) fn spawn(commands: &mut Commands, camera: Entity, lib: &Library, f: &
                         chip(crate::locale::text("filter_ranked"), f.clears == Clears::Ranked),
                         Control::Ranked
                     ),
-                    // Status and Year: #805.
-                    control_off(
-                        crate::locale::text("filter_status"),
-                        crate::locale::text("filter_any_open")
+                    // Status and Year: #805. Signposts, off, that say when they come (#2097).
+                    (
+                        control_off(
+                            crate::locale::text("filter_status"),
+                            crate::locale::text("filter_any_open")
+                        ),
+                        bevy::picking::hover::Hovered::default(),
+                        crate::ui::tooltip::Tooltip("soon_metadata")
                     ),
                     dropdown(Control::Creator, crate::locale::text("filter_creator")),
                     dropdown(Control::Trick, crate::locale::text("filter_tricks")),
-                    control_off(
-                        crate::locale::text("filter_year"),
-                        crate::locale::text("filter_any_open")
+                    (
+                        control_off(
+                            crate::locale::text("filter_year"),
+                            crate::locale::text("filter_any_open")
+                        ),
+                        bevy::picking::hover::Hovered::default(),
+                        crate::ui::tooltip::Tooltip("soon_metadata")
                     ),
                 ],
             ),
