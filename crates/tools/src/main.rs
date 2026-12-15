@@ -339,6 +339,9 @@ enum ReplayCommand {
     /// Checks a replay as the server does: same package and sim, and a headless run reproduces
     /// its ticks, splits, ranked time, checkpoints and final hash.
     Verify(replay_cmd::ReplayVerifyArgs),
+    /// Re-runs a replay on this build, whatever package and sim recorded it, and checks it still
+    /// ends on the same tick with the same tick count and ranked time.
+    Recheck(replay_cmd::ReplayVerifyArgs),
     /// Prints a replay as text: header, splits, checkpoints and the input runs.
     Dump(replay_cmd::ReplayDumpArgs),
 }
@@ -559,6 +562,7 @@ fn run(cli: Cli) -> Result<bool, ToolError> {
             Ok(true)
         }
         Command::Replay(ReplayCommand::Verify(args)) => replay_cmd::verify_main(&args),
+        Command::Replay(ReplayCommand::Recheck(args)) => replay_cmd::recheck_main(&args),
         Command::Replay(ReplayCommand::Dump(args)) => {
             replay_cmd::dump_main(&args)?;
             Ok(true)

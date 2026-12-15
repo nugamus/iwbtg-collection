@@ -370,6 +370,19 @@ fn test_replay(root: &Path, bless: bool) -> Result<(), String> {
         ));
     }
 
+    // Every committed full-clear replay must still reach the same place on this build
+    // (`replay recheck`: same end tick, tick count and ranked time, whatever version recorded it).
+    for replay in committed_replays(Path::new(&games))? {
+        let pkg = replay
+            .ancestors()
+            .find(|p| p.file_name().is_some_and(|n| n == "package"))
+            .ok_or_else(|| format!("{}: not under a package folder", replay.display()))?;
+        let (pkg, replay) = (pkg.display().to_string(), replay.display().to_string());
+        if iwbtg(root, &["replay", "recheck", &pkg, &replay])? != 0 {
+            failures.push(format!("replay recheck: {replay} no longer reaches its clear"));
+        }
+    }
+
     // The sim and tools tests that read `$IWBTG_RESEARCH/traces` (they skip when it is unset).
     if nextest(
         root,
@@ -428,6 +441,29 @@ fn fidelity(root: &Path, bless: bool) -> Result<(), String> {
 
 /// One `iwbtg` CLI run; returns its exit code (0 OK, 1 failure or regression). A tool error
 /// (exit 2) or a panic stops the layer.
+/// `<games>/<game>/package/tests/replays/*.iwbr`, sorted.
+fn committed_replays(games: &Path) -> Result<Vec<PathBuf>, String> {
+    let read = |d: &Path| std::fs::read_dir(d).map_err(|e| format!("{}: {e}", d.display()));
+    let mut out = Vec::new();
+    for game in read(games)? {
+        let dir = game
+            .map_err(|e| e.to_string())?
+            .path()
+            .join("package/tests/replays");
+        if !dir.is_dir() {
+            continue;
+        }
+        for f in read(&dir)? {
+            let f = f.map_err(|e| e.to_string())?.path();
+            if f.extension().is_some_and(|e| e == "iwbr") {
+                out.push(f);
+            }
+        }
+    }
+    out.sort();
+    Ok(out)
+}
+
 fn iwbtg(root: &Path, args: &[&str]) -> Result<i32, String> {
     let exe = root.join("target/debug/iwbtg");
     println!("$ iwbtg {}", args.join(" "));
