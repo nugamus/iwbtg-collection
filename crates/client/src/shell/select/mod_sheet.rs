@@ -24,7 +24,7 @@ use crate::ui::motion::{Ease, OffsetY, Opacity, Tween};
 use crate::ui::shape::{Shape, UiOpacity, Veil};
 use crate::ui::tokens;
 use crate::ui::widgets::{
-    ButtonKind, Chip, ModCard, SearchField, Switch, button_with, chip, mod_card, mod_card_off, pill, rich,
+    ButtonKind, Chip, ModCard, SearchField, Switch, button_with, chip, mod_card, pill, rich,
     selected_mod_pill, switch, text,
 };
 
@@ -32,11 +32,11 @@ use crate::ui::widgets::{
 const SHEET_TOP: f32 = 300.0;
 const SLIDE: f32 = 1080.0 - SHEET_TOP;
 
-/// Whether the sheet is open, and the set it opened with (Back puts it back).
+/// Whether the sheet is open. Closing it, however (Escape, Back, Done, a click outside, the Mods
+/// button), keeps the picks, as osu!'s mod select (#2090).
 #[derive(Resource, Debug, Default)]
 pub struct Sheet {
     pub open: bool,
-    before: ModSet,
 }
 
 /// The whole overlay: hidden while the sheet is closed and slid away.
@@ -59,9 +59,9 @@ pub(super) struct Chosen;
 pub(super) struct Card(pub(super) Mod);
 
 impl Sheet {
-    /// Opens the sheet over `mods` (`select.mod-select` scene).
-    pub fn open_with(&mut self, mods: ModSet) {
-        set_open(self, mods, true);
+    /// Opens the sheet (`select.mod-select` scene).
+    pub fn open(&mut self) {
+        set_open(self, true);
     }
 }
 
@@ -320,17 +320,9 @@ fn spawn_columns(p: &mut ChildSpawnerCommands, set: ModSet, slow_speed: u8) {
                         ));
                     }
                 });
-                for d in MODS.iter().filter(|d| d.kind == kind) {
+                // Unbuilt mods (Mirror, #1574) take no room until they exist.
+                for d in MODS.iter().filter(|d| d.kind == kind && BUILT.contains(&d.id)) {
                     spawn_card(c, d, color, set.contains(d.id), slow_speed);
-                }
-                // Mirror shows faded until it is built (#1574).
-                if kind == ModKind::Challenge {
-                    c.spawn(mod_card_off(
-                        "MR",
-                        "Mirror",
-                        "The rooms flipped left to right.",
-                        Some(crate::locale::text("mods_coming_later")),
-                    ));
                 }
             });
         }
@@ -338,19 +330,25 @@ fn spawn_columns(p: &mut ChildSpawnerCommands, set: ModSet, slow_speed: u8) {
 }
 
 fn spawn_card(c: &mut ChildSpawnerCommands, d: &ModDef, color: Color, on: bool, slow_speed: u8) {
-    if !BUILT.contains(&d.id) {
-        c.spawn(mod_card_off(
-            d.code,
-            d.name,
-            crate::locale::text("mods_not_built"),
-            None,
-        ));
-        return;
-    }
-    // Flashlight is new with the m5 sheet (D9).
-    let tag = (d.id == Mod::Flashlight).then_some(crate::locale::text("mods_new"));
+    // The card's key (osu!'s rows: Challenge on Q, Visual on A, Practice on Z); Flashlight is
+    // new with the m5 sheet (D9).
+    let key = hotkey(d.id).map(key_name);
+    let tag = match (d.id == Mod::Flashlight, key) {
+        (true, Some(k)) => Some(format!("{} · {k}", crate::locale::text("mods_new"))),
+        (_, Some(k)) => Some(k.to_owned()),
+        (true, None) => Some(crate::locale::text("mods_new").to_owned()),
+        (false, None) => None,
+    };
     let mut card = c.spawn((
-        mod_card(d.code, d.name, d.description, color, on, &[], tag),
+        mod_card(
+            d.code,
+            crate::mods::name(d),
+            crate::mods::description(d),
+            color,
+            on,
+            &[],
+            tag.as_deref(),
+        ),
         Card(d.id),
     ));
     // Slow motion's speed is a slider at the card's right end (osu!'s rate mods: a speed slider
@@ -699,16 +697,57 @@ fn toggle(set: ModSet, m: Mod) -> ModSet {
     ModSet::from_bits(set.bits() ^ bit).unwrap_or(set)
 }
 
-/// Opens the sheet (keeping the set to put back) or closes it.
-fn set_open(sheet: &mut Sheet, mods: ModSet, open: bool) {
-    if open && !sheet.open {
-        sheet.before = mods;
+/// The rows of mod keys, by kind: osu!'s mod select puts each kind on a keyboard row.
+const KEY_ROWS: [(ModKind, [KeyCode; 4]); 3] = [
+    (
+        ModKind::Challenge,
+        [KeyCode::KeyQ, KeyCode::KeyW, KeyCode::KeyE, KeyCode::KeyR],
+    ),
+    (
+        ModKind::Visual,
+        [KeyCode::KeyA, KeyCode::KeyS, KeyCode::KeyD, KeyCode::KeyF],
+    ),
+    (
+        ModKind::Practice,
+        [KeyCode::KeyZ, KeyCode::KeyX, KeyCode::KeyC, KeyCode::KeyV],
+    ),
+];
+
+/// The key that flips `m` while the sheet is open: its kind's row, in card order.
+fn hotkey(m: Mod) -> Option<KeyCode> {
+    KEY_ROWS.iter().find_map(|(kind, keys)| {
+        MODS.iter()
+            .filter(|d| d.kind == *kind && BUILT.contains(&d.id))
+            .position(|d| d.id == m)
+            .and_then(|i| keys.get(i).copied())
+    })
+}
+
+/// A letter key's name on its card.
+fn key_name(key: KeyCode) -> &'static str {
+    match key {
+        KeyCode::KeyQ => "Q",
+        KeyCode::KeyW => "W",
+        KeyCode::KeyE => "E",
+        KeyCode::KeyR => "R",
+        KeyCode::KeyA => "A",
+        KeyCode::KeyS => "S",
+        KeyCode::KeyD => "D",
+        KeyCode::KeyF => "F",
+        KeyCode::KeyZ => "Z",
+        KeyCode::KeyX => "X",
+        KeyCode::KeyC => "C",
+        _ => "V",
     }
+}
+
+/// Opens or closes the sheet; the picks stay either way.
+fn set_open(sheet: &mut Sheet, open: bool) {
     sheet.open = open;
 }
 
-/// The Mods button opens the sheet; a card flips its mod; Back puts back the set the sheet
-/// opened with and closes it, Done closes it, Deselect all clears the set.
+/// The Mods button opens the sheet; a card flips its mod; Back and Done close it, keeping the
+/// picks; Deselect all clears the set.
 pub(super) fn on_activate(
     activate: On<Activate>,
     buttons: Query<&SheetButton>,
@@ -725,23 +764,43 @@ pub(super) fn on_activate(
         return;
     }
     match buttons.get(activate.entity) {
-        Ok(SheetButton::Mods) => set_open(&mut sheet, mods.0, true),
-        Ok(SheetButton::Back) => {
-            mods.0 = sheet.before;
-            set_open(&mut sheet, mods.0, false);
-        }
-        Ok(SheetButton::Done) => set_open(&mut sheet, mods.0, false),
+        Ok(SheetButton::Mods) => set_open(&mut sheet, true),
+        Ok(SheetButton::Back | SheetButton::Done) => set_open(&mut sheet, false),
         Ok(SheetButton::Deselect) => mods.0 = ModSet::NONE,
         Err(_) => {}
     }
 }
 
-/// Escape on the open sheet is Back.
+/// Escape on the open sheet closes it and keeps the picks; a mod's key flips it (#2090).
 pub(super) fn keys(keys: Res<ButtonInput<KeyCode>>, mut sheet: ResMut<Sheet>, mut mods: ResMut<RunMods>) {
-    if sheet.open && keys.just_pressed(KeyCode::Escape) {
+    if !sheet.open {
+        return;
+    }
+    if keys.just_pressed(KeyCode::Escape) {
         crate::audio::ui::post(crate::audio::ui::UiSound::Back);
-        mods.0 = sheet.before;
-        set_open(&mut sheet, mods.0, false);
+        set_open(&mut sheet, false);
+        return;
+    }
+    for d in MODS.iter().filter(|d| BUILT.contains(&d.id)) {
+        if hotkey(d.id).is_some_and(|k| keys.just_pressed(k)) {
+            crate::audio::ui::post(crate::audio::ui::UiSound::Select);
+            mods.0 = toggle(mods.0, d.id);
+        }
+    }
+}
+
+/// A click on the dim around the sheet closes it, keeping the picks (#2090).
+pub(super) fn on_dim_click(
+    click: On<bevy::picking::events::PointerClick>,
+    dims: Query<(), With<Dim>>,
+    sheet: Option<ResMut<Sheet>>,
+) {
+    if let Some(mut sheet) = sheet
+        && sheet.open
+        && dims.contains(click.entity)
+    {
+        crate::audio::ui::post(crate::audio::ui::UiSound::Back);
+        set_open(&mut sheet, false);
     }
 }
 
@@ -969,17 +1028,24 @@ mod tests {
     }
 
     #[test]
-    fn back_puts_back_the_set_the_sheet_opened_with() {
-        let mut sheet = Sheet::default();
+    fn toggling_flips_one_mod() {
         let sd = ModSet::parse("SD").unwrap();
-        set_open(&mut sheet, sd, true);
-        set_open(&mut sheet, ModSet::NONE, true);
-        assert_eq!(sheet.before, sd, "opening again keeps the first set");
-        set_open(&mut sheet, ModSet::NONE, false);
-        assert!(!sheet.open);
         assert_eq!(
             toggle(toggle(sd, Mod::NoBackground), Mod::SuddenDeath).codes(),
             "NB"
         );
+    }
+
+    /// Every built mod has its own key, on its kind's row.
+    #[test]
+    fn every_mod_has_a_key_of_its_own() {
+        let keys: Vec<KeyCode> = BUILT.iter().filter_map(|m| hotkey(*m)).collect();
+        assert_eq!(keys.len(), BUILT.len(), "a key each");
+        let mut unique = keys.clone();
+        unique.sort_by_key(|k| format!("{k:?}"));
+        unique.dedup();
+        assert_eq!(unique.len(), keys.len(), "no key twice");
+        assert_eq!(hotkey(Mod::SuddenDeath), Some(KeyCode::KeyQ));
+        assert_eq!(hotkey(Mod::NoBackground), Some(KeyCode::KeyA));
     }
 }
