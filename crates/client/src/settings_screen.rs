@@ -753,6 +753,13 @@ fn on_activate(
 }
 
 /// Keys while it is open; typing goes to the search.
+impl Overlay {
+    /// Whether a binding row is waiting for the next key.
+    pub fn listening(&self) -> bool {
+        self.open && self.listen.is_some()
+    }
+}
+
 /// The rows one Page Up or Page Down moves.
 // shortcut: a fixed count, not the rows the window shows; measure the list once it is one
 // scroll widget (#2086).

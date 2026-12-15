@@ -130,8 +130,9 @@ fn toggle(
     keys: Res<ButtonInput<KeyCode>>,
     forced: Res<Forced>,
     mut panel: Single<&mut Visibility, With<Panel>>,
+    free: crate::ui::focus::KeyboardFree,
 ) {
-    if !forced.developer.is_on() || !keys.just_pressed(KeyCode::F3) {
+    if !forced.developer.is_on() || !keys.just_pressed(KeyCode::F3) || !free.get() {
         return;
     }
     let on = **panel == Visibility::Hidden;
