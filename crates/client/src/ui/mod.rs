@@ -8,6 +8,7 @@
 
 pub mod backdrop;
 pub mod confirm;
+pub mod cursor;
 pub mod filter;
 pub mod focus;
 pub mod fonts;
@@ -133,6 +134,7 @@ impl Plugin for UiKitPlugin {
             glow::plugin,
             notice::plugin,
             confirm::plugin,
+            cursor::plugin,
             notifications::plugin,
             toolbar::plugin,
         ));
