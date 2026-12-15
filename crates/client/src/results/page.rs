@@ -1159,7 +1159,7 @@ pub fn heat_note(stage_deaths: u32, room_deaths: Option<u32>) -> String {
     locale::format("results_hover_hint", &[("count", &count)])
 }
 
-/// Back; Retry (hold R); Watch replay (the replay viewer, #42), Save replay, Upload replay (M7).
+/// Back; Retry (hold R); Watch replay (the replay viewer, #42), Save replay (Upload replay comes with M7's online boards).
 fn footer(c: &mut ChildSpawner, s: &Summary, d: &Dims, saved: bool) {
     let style = Type::barlow(d.button_text, 600);
     let label = move |l: &str| (text(l, style, tokens::INK), TextLayout::no_wrap());
@@ -1243,12 +1243,6 @@ fn footer(c: &mut ChildSpawner, s: &Summary, d: &Dims, saved: bool) {
         };
         c.spawn((Node::default(), slot, crate::ui::live::Live(saved)))
             .with_children(|c| save_button(c, slot, saved));
-        c.spawn(button_off(
-            ButtonKind::Secondary,
-            h,
-            20.0,
-            label(locale::text("results_upload_replay")),
-        ));
     });
 }
 

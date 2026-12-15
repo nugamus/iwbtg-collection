@@ -112,7 +112,6 @@ results_hold_key = "hold {key}"
 results_watch_replay = "Watch replay"
 results_save_replay = "Save replay"
 results_replay_saved = "Replay saved"
-results_upload_replay = "Upload replay"
 
 # Pause menu (pause.rs).
 pause_continue = "Continue"
@@ -348,7 +347,6 @@ loading_starts_itself = " · starts by itself"
 loading_esc_shelf = " back to game select"
 loading_esc_back = " back"
 loading_esc_quit = " quit"
-toolbar_sign_in = "Sign in"
 toolbar_session = "Session {time}"
 # Pause: Options view (#1654)
 pause_options = "Options"
