@@ -1040,6 +1040,7 @@ fn footer() -> impl Bundle {
                 ),
             ]),
             text(crate::locale::text("menu_credits"), small, tokens::MUTED),
+            text(crate::locale::text("menu_takedown"), small, tokens::MUTED),
         ],
     )
 }

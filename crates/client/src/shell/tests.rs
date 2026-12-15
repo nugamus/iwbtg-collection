@@ -1219,3 +1219,94 @@ fn classic_back_to_the_shelf_shows_the_session_first() {
         "Back to the shelf leaves the run"
     );
 }
+
+/// The owner's room check, end to end, as the owner uses it: the board starts the game at its
+/// first room; F7 rates it right and the run is in the next room on the next frames, with no load;
+/// F8 holds the game while a note is typed, Enter saves it; PageUp goes back; leaving the run
+/// brings the board back with the counts. Verdicts land in the game's `room-check.toml`.
+#[test]
+fn the_room_check_rates_room_after_room_inside_one_run() {
+    use crate::room_check::{Board, FILE, Session, Verdicts};
+    use bevy::input::keyboard::{Key, KeyboardInput};
+
+    let mut app = app();
+    let games = crate::room_check::tests::games_folder("flow");
+    crate::room_check::add_to(&mut app, Some(games.clone()));
+    frames(&mut app, 3);
+    crate::room_check::open(app.world_mut());
+    frames(&mut app, 2);
+    assert!(app.world().resource::<Board>().open);
+    assert_eq!(app.world().resource::<Board>().games.len(), 1);
+
+    press(&mut app, KeyCode::Enter);
+    wait_for_stage(&mut app);
+    frames(&mut app, 4);
+    assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
+    assert!(
+        !app.world().resource::<Board>().open,
+        "the board closes under the run"
+    );
+    let rooms: Vec<String> = app
+        .world()
+        .resource::<Session>()
+        .rooms
+        .iter()
+        .map(|r| r.name.clone())
+        .collect();
+    assert_eq!(rooms.len(), 2, "every room but boot: {rooms:?}");
+    let room_name = |app: &App| {
+        let game = app.world().non_send::<Game>();
+        game.sim.def().room(game.sim.world().room).unwrap().name.clone()
+    };
+    assert_eq!(room_name(&app), rooms[0], "the first unchecked room");
+
+    // F7: right, and the run is in the next room.
+    press(&mut app, KeyCode::F7);
+    frames(&mut app, 3);
+    let saved = Verdicts::read(&games.join("rooms"));
+    assert_eq!(saved.rooms.get(&rooms[0]).map(|v| v.result.as_str()), Some("ok"));
+    assert_eq!(room_name(&app), rooms[1], "F7 jumps to the next unchecked room");
+    assert_eq!(app.world().resource::<Session>().at, 1);
+
+    // F8: the game holds while the note is typed.
+    press(&mut app, KeyCode::F8);
+    frames(&mut app, 2);
+    assert!(app.world().resource::<Session>().note.is_some());
+    let held = tick(&app);
+    frames(&mut app, 6);
+    assert_eq!(tick(&app), held, "no tick while the note is typed");
+    for key in [Key::Character("spikes too low".into()), Key::Enter] {
+        app.world_mut().write_message(KeyboardInput {
+            key_code: KeyCode::KeyA,
+            logical_key: key,
+            state: bevy::input::ButtonState::Pressed,
+            text: None,
+            repeat: false,
+            window: Entity::PLACEHOLDER,
+        });
+        app.update();
+    }
+    frames(&mut app, 3);
+    let saved = Verdicts::read(&games.join("rooms"));
+    let v = saved.rooms.get(&rooms[1]).expect("the note's verdict");
+    assert_eq!((v.result.as_str(), v.note.as_str()), ("wrong", "spikes too low"));
+    assert!(app.world().resource::<Session>().note.is_none());
+    assert!(tick(&app) > held, "the game runs again");
+
+    // PageUp: back to the first room, no verdict changed.
+    press(&mut app, KeyCode::PageUp);
+    frames(&mut app, 3);
+    assert_eq!(room_name(&app), rooms[0]);
+
+    // Leaving the run ends the session and opens the board again.
+    leave(app.world_mut());
+    frames(&mut app, 4);
+    assert!(!app.world().contains_resource::<Session>());
+    assert!(app.world().resource::<Board>().open);
+    assert!(
+        std::fs::read_to_string(games.join("rooms").join(FILE))
+            .unwrap()
+            .contains("spikes too low")
+    );
+    let _ = std::fs::remove_dir_all(&games);
+}

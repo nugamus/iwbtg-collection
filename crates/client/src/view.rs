@@ -994,6 +994,13 @@ fn collect_pad(
 /// sim with the same options (and a new random seed), every drawn sprite gone, no pending input edges, no sign. The new sim's
 /// room-start output stays in `output` for its first step (#466). The fixed clock keeps its rate until the next
 /// tick's `follow_room_speed`.
+/// Where the next [`restart_run`] starts (the room check's room jumps).
+pub(crate) fn set_run_start(world: &mut World, start: iwbtg_sim::room::StartPoint) {
+    if let Some(mut run) = world.get_resource_mut::<RunStart>() {
+        run.options.start = start;
+    }
+}
+
 pub(crate) fn restart_run(world: &mut World) -> Result<(), String> {
     let start = world.resource::<RunStart>();
     // The scripts were prepared at run start; a retry reuses that artifact (#1093B).
