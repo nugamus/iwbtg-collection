@@ -219,7 +219,7 @@ exists. Board carry-over is #930; the rest of the server half of the catalog is 
 ## CLI (`iwbtg`)
 
 `pkg check|fmt|collider bake|preview|upgrade|pack|publish`, `trace run|diff|check|sweep|import`, `feel run|sweep`,
-`replay run|verify|dump`, `profile` (script cost per tick), `determinism report`,
+`replay run|verify|recheck|dump`, `profile` (script cost per tick), `determinism report`,
 `script api-docs`, `assets index` (the content-hash asset index and its tags,
 [docs/format/assets.md](format/assets.md#tags)), `removals sign`, `dev-mode` (the resolved
 developer mode and its source; the same `--dev` / `--no-dev` flags). `iwbtg <command> --help`
@@ -230,7 +230,7 @@ documents each.
 | Layer | Command | What it proves |
 |---|---|---|
 | 1 sim | `cargo xtask test sim` | units, properties, determinism, golden corpus, script conformance (every crate but the client) |
-| 2 replay | `cargo xtask test replay`, `cargo xtask fidelity` | recorded inputs through the sim match traces of the original games (`$IWBTG_RESEARCH/traces`) and the feel contracts hold; fails loudly without the research checkout. `fidelity` runs the same trace cases on the hand-worked `$IWBTG_GAMES` ports, with the converter output covering ids that have no port (`crates/tools/port-fidelity-baseline.txt`) |
+| 2 replay | `cargo xtask test replay`, `cargo xtask fidelity` | recorded inputs through the sim match traces of the original games (`$IWBTG_RESEARCH/traces`) and the feel contracts hold, and every committed full-clear replay in `$IWBTG_GAMES` still reaches its clear on the same tick (`replay recheck`); fails loudly without the research checkout. `fidelity` runs the same trace cases on the hand-worked `$IWBTG_GAMES` ports, with the converter output covering ids that have no port (`crates/tools/port-fidelity-baseline.txt`) |
 | 3 ui | `cargo xtask test ui` | the client's tests and the `crates/client/uitest/*.toml` scenarios on real screens, headless |
 | 4 shots | `cargo xtask test shots` | every UI scene rendered offscreen in one process and compared with goldens (`linux` lane nightly on lavapipe) |
 | 5 live | `cargo xtask live` | a client built with the `dev` feature (developer mode on by default; `--no-dev` turns it off) with the Bevy Remote Protocol on :15702 for agents (`bevy_brp` MCP) |

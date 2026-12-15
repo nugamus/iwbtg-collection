@@ -171,6 +171,26 @@ pub fn verify_main(args: &ReplayVerifyArgs) -> Result<bool, ToolError> {
     Ok(verification.verified)
 }
 
+/// `iwbtg replay recheck <pkg> <replay>`: whether a recorded run still reaches the same place on
+/// this build, whatever package and sim version recorded it (`iwbtg_format::verify::recheck`):
+/// the same end tick, tick count and ranked time. Prints the run's summary lines, then
+/// `holds` or one `differs: ...` line each and `Ok(false)`. `verify` stays the strict
+/// leaderboard check; this is the regression check after an update.
+pub fn recheck_main(args: &ReplayVerifyArgs) -> Result<bool, ToolError> {
+    let files = load_package(&args.pkg)?;
+    let bytes = std::fs::read(&args.replay)
+        .map_err(|e| ToolError::Message(format!("{}: {e}", args.replay.display())))?;
+    let (diffs, summary) = iwbtg_format::verify::recheck(&files, &bytes, &args.replay.display().to_string())?;
+    print!("{}", summary.lines());
+    for d in &diffs {
+        println!("differs: {d}");
+    }
+    if diffs.is_empty() {
+        println!("holds");
+    }
+    Ok(diffs.is_empty())
+}
+
 /// Arguments of `iwbtg replay dump <replay>`.
 #[derive(Clone, PartialEq, Eq, Debug, clap::Args)]
 pub struct ReplayDumpArgs {
@@ -858,6 +878,38 @@ time: {}
         let mut other = replay.clone();
         other.header.gameplay_hash = [7; 32];
         assert!(!verify(&other));
+
+        // `recheck` asks only whether the inputs still reach the same place: another build or
+        // package version, a new final hash and different stage splits still hold; a different
+        // end or ranked time does not (the tick count is the inputs', so it cannot be faked).
+        let recheck = |r: &Replay| {
+            std::fs::write(&path, r.encode().unwrap()).unwrap();
+            recheck_main(&ReplayVerifyArgs {
+                pkg: dir.clone(),
+                replay: path.clone(),
+            })
+            .unwrap()
+        };
+        assert!(recheck(&replay));
+        let mut moved = old.clone();
+        moved.header.gameplay_hash = [7; 32];
+        moved.trailer.final_hash[0] ^= 1;
+        moved.trailer.checkpoints.clear();
+        if moved.trailer.splits.len() > 2 {
+            moved.trailer.splits.remove(1);
+        }
+        assert!(
+            recheck(&moved),
+            "another build, package version and stage list still hold"
+        );
+        let mut slower = replay.clone();
+        slower.trailer.ranked_ticks += 1;
+        assert!(!recheck(&slower));
+        let mut late = replay.clone();
+        if let Some(last) = late.trailer.splits.last_mut() {
+            last.1 += 1;
+        }
+        assert!(!recheck(&late));
         std::fs::remove_file(&path).ok();
     }
 

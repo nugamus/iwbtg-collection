@@ -155,6 +155,52 @@ pub fn verify(files: &PackageFiles, bytes: &[u8], label: &str) -> Result<Verific
     })
 }
 
+/// Re-checks `bytes` (a replay) against `files` on the current build, ignoring the package and
+/// sim versions it was recorded with: do its inputs still reach the same place? The run must
+/// end where the recorded one ended (its last split, the `end`, on the same tick), with the same
+/// tick count and ranked time and no required content missing. Stage splits and hashes may
+/// differ: a package can add or drop a stage, and a new sim hashes new state. Returns one line
+/// per difference; empty when the run still holds, with the run's summary.
+pub fn recheck(
+    files: &PackageFiles,
+    bytes: &[u8],
+    label: &str,
+) -> Result<(Vec<String>, ReplaySummary), VerifyError> {
+    let replay = Replay::decode(bytes).map_err(|e| message(format!("{label}: {e}")))?;
+    let def = load_strict(files, LoadMode::Strict)?;
+    let input = replay_input(bytes, label)?;
+    let options = SimOptions {
+        start: input.start(&def, 0)?,
+        seed: input.seed,
+        sound_model: None,
+        mode: input.mode,
+        map: input.map.clone(),
+    };
+    let summary = run_def(def, &input.frames, options, input.mods)?;
+    let trailer = &replay.trailer;
+    let mut diffs = Vec::new();
+    if summary.ticks != trailer.total_ticks {
+        diffs.push(format!(
+            "ran {} ticks, the replay claims {}",
+            summary.ticks, trailer.total_ticks
+        ));
+    }
+    if summary.ranked_ticks != trailer.ranked_ticks {
+        diffs.push(format!(
+            "ranked time {}, the replay claims {}",
+            summary.ranked_ticks, trailer.ranked_ticks
+        ));
+    }
+    let end = |splits: &mut dyn Iterator<Item = u64>| splits.last();
+    let ours = end(&mut summary.splits.iter().map(|s| s.tick));
+    let theirs = end(&mut trailer.splits.iter().map(|s| s.1));
+    if ours != theirs {
+        diffs.push(format!("the run ends at tick {ours:?}, the replay at {theirs:?}"));
+    }
+    diffs.extend(required_mismatches(&summary.missing_required));
+    Ok((diffs, summary))
+}
+
 /// What to run: the frames and the setup a replay header (or the `.inputs` flags) gives.
 #[derive(Clone, PartialEq, Eq, Debug)]
 pub struct RunInput {
