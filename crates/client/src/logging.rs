@@ -71,7 +71,8 @@ fn recent_in(root: &std::path::Path, bytes: usize) -> Vec<u8> {
         }
     }
     let start = all.len().saturating_sub(bytes);
-    all[start..].to_vec()
+    // A tail can start mid-character; the report carries text, so replace a broken edge.
+    String::from_utf8_lossy(&all[start..]).into_owned().into_bytes()
 }
 
 /// The one open log file: the layer and the reports read it, so it is process-wide.

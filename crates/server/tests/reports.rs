@@ -21,6 +21,7 @@ use tower::ServiceExt;
 use iwbtg_server::db;
 use iwbtg_server::mail::Mailer;
 use iwbtg_server::reports::GitHub;
+use iwbtg_sim::input::InputFrame;
 use iwbtg_sim::mods::ModSet;
 use iwbtg_sim::replay::{Header, MAGIC, REPLAY_FORMAT, Replay, StartMode, Trailer};
 use iwbtg_sim::stripped::PlayMode;
@@ -44,7 +45,7 @@ fn replay_bytes() -> Vec<u8> {
             mods: ModSet::NONE,
             client_build_id: "iwbtg-client test".to_owned(),
         },
-        inputs: Vec::new(),
+        inputs: vec![InputFrame::EMPTY; 42],
         trailer: Trailer {
             total_ticks: 42,
             splits: Vec::new(),

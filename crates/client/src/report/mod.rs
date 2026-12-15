@@ -214,7 +214,7 @@ fn start(world: &mut World) {
         worker.busy = true;
     }
     // The running replay is written only on a clear, retry or exit; the halt is none of those yet.
-    crate::replays::reset(world);
+    crate::replays::flush(world);
     let note = world.resource::<DialogState>().note.clone();
     let log = crate::logging::recent(crate::logging::REPORT_TAIL);
     let replay = newest_replay();

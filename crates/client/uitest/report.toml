@@ -6,8 +6,8 @@ steps = [
   { expect = { text = "Report to the porter" } },
   { expect = { text = "Sends this note" } },
   { expect = { text = "Send report" } },
+  { audit = true },
   { press = "Escape" },
   { expect = { no_text = "Sends this note" } },
   { expect = { text = "Retry" } },
-  { audit = true },
 ]

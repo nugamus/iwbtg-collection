@@ -56,19 +56,19 @@ struct Sent {
 }
 
 #[derive(Serialize)]
-struct Filed {
+pub(crate) struct Filed {
     report_id: i64,
     issue: IssueRef,
 }
 
 #[derive(Serialize)]
-struct IssueRef {
+pub(crate) struct IssueRef {
     number: u64,
     url: String,
 }
 
 /// How the report request failed.
-enum ReportError {
+pub(crate) enum ReportError {
     BadRequest(&'static str),
     TooLarge(&'static str),
     RateLimited(u64),
@@ -318,6 +318,8 @@ fn issue_text(report_id: i64, sent: &Sent, replay: Option<&iwbtg_sim::replay::Re
     } else {
         format!("{package}: {summary}")
     };
+    // GitHub refuses a title over 256 characters; a hostile package id must not break filing.
+    let title: String = title.chars().take(200).collect();
     let mut body = format!(
         "A player sent this report from the client's script error screen.\n\n\
          **Note**\n\n{}\n\n**Run**\n\n",

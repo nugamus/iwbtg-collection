@@ -751,6 +751,8 @@ pub(crate) fn build_report_dialog() -> Scene {
     enter_run(&mut scene, RunScreen::Playing);
     scene
 }
+
+/// The settings overlay's gamepad calibration sheet (`settings.calibrate`).
 pub(crate) fn build_settings_calibrate() -> Scene {
     let args = crate::settings_screen::SettingsScreenArgs {
         calibrate_preview: state("settings.calibrate").calibrate,
