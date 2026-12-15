@@ -1,14 +1,17 @@
 //! The picked game's music preview (#49): the toolbar's now-playing item, and the porter's
 //! `[preview]` track looping from its start while that game is selected. A pick's Ogg is read on
-//! a worker (`iwbtg-track`), never on the UI thread; a new pick or leaving select stops the old
-//! one.
+//! a worker (`iwbtg-track`), never on the UI thread, and only once the pick has rested for
+//! [`DWELL`] (#2100): holding Down through the list reads nothing on the way. A new voice fades
+//! in over [`FADE`]; a replaced one, or the one playing when select is left, fades out.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
 use std::time::Duration;
 
-use bevy::audio::{AudioPlayer, AudioSource, PlaybackMode, PlaybackSettings, Volume};
+use bevy::audio::{
+    AudioPlayer, AudioSink, AudioSinkPlayback, AudioSource, PlaybackMode, PlaybackSettings, Volume,
+};
 use bevy::prelude::*;
 use iwbtg_format::engine_pack;
 use iwbtg_format::ids::EngineRef;
@@ -18,9 +21,53 @@ use super::list::Selection;
 use crate::audio::Levels;
 use crate::ui::toolbar::NowPlaying;
 
+/// How long a pick rests before its track is read, seconds.
+pub const DWELL: f32 = 0.25;
+/// A preview's fade in and out, seconds (`motion::SCREEN`).
+pub const FADE: f32 = crate::ui::tokens::motion::SCREEN;
+
 /// The entity looping the preview's track.
 #[derive(Component)]
 struct Voice;
+
+/// A voice's fade: `t` from 0 to 1, in or out. A faded-out voice is despawned.
+#[derive(Component)]
+struct Fade {
+    t: f32,
+    out: bool,
+}
+
+/// The gain of a fade at `t`.
+fn gain(fade: &Fade) -> f32 {
+    let t = fade.t.clamp(0.0, 1.0);
+    if fade.out { 1.0 - t } else { t }
+}
+
+/// A job that waits for the pick to rest.
+#[derive(Default)]
+struct Dwell {
+    job: Option<Job>,
+    rested: f32,
+}
+
+impl Dwell {
+    /// A new pick replaces the waiting one and starts the wait again.
+    fn pick(&mut self, job: Job) {
+        self.job = Some(job);
+        self.rested = 0.0;
+    }
+
+    /// The job to send once it has waited [`DWELL`].
+    fn tick(&mut self, dt: f32) -> Option<Job> {
+        self.job.as_ref()?;
+        self.rested += dt;
+        if self.rested >= DWELL {
+            self.job.take()
+        } else {
+            None
+        }
+    }
+}
 
 /// A track for the worker to read.
 struct Job {
@@ -43,6 +90,8 @@ pub(super) struct Tracks {
     picked: Option<(PathBuf, String)>,
     /// Where the current track starts.
     start: f64,
+    /// The newest pick's read, until the pick rests.
+    dwell: Dwell,
 }
 
 impl Tracks {
@@ -68,6 +117,7 @@ impl Tracks {
             generation: 0,
             picked: None,
             start: 0.0,
+            dwell: Dwell::default(),
         }
     }
 }
@@ -78,9 +128,12 @@ pub(super) fn plugin(app: &mut App) {
         .init_resource::<NowPlaying>()
         .add_systems(
             Update,
-            (follow, poll)
-                .chain()
-                .run_if(in_state(crate::shell::AppScreen::Select)),
+            (
+                (follow, send, poll)
+                    .chain()
+                    .run_if(in_state(crate::shell::AppScreen::Select)),
+                fade,
+            ),
         )
         .add_systems(OnExit(crate::shell::AppScreen::Select), stop);
 }
@@ -113,10 +166,9 @@ fn follow(
     if picked.as_ref().map(|(key, _)| key) == tracks.picked.as_ref() {
         return;
     }
-    for voice in &voices {
-        commands.entity(voice).despawn();
-    }
+    fade_out(&mut commands, &voices);
     tracks.generation = tracks.generation.wrapping_add(1);
+    tracks.dwell = Dwell::default();
     let Some((key, (text, start))) = picked else {
         tracks.picked = None;
         now.0 = None;
@@ -131,12 +183,53 @@ fn follow(
     tracks.picked = Some(key.clone());
     tracks.start = start;
     now.0 = Some(text);
-    if let Some(jobs) = &tracks.jobs {
-        let _ = jobs.send(Job {
-            generation: tracks.generation,
-            path: key.0,
-            track: key.1,
-        });
+    let generation = tracks.generation;
+    tracks.dwell.pick(Job {
+        generation,
+        path: key.0,
+        track: key.1,
+    });
+}
+
+/// Sends the pick's read once it has rested.
+fn send(time: Res<Time<Real>>, mut tracks: ResMut<Tracks>) {
+    if let Some(job) = tracks.dwell.tick(time.delta_secs())
+        && let Some(jobs) = &tracks.jobs
+    {
+        let _ = jobs.send(job);
+    }
+}
+
+/// Starts fading the playing voices out; they stop being the preview at once.
+fn fade_out(commands: &mut Commands, voices: &Query<Entity, With<Voice>>) {
+    for voice in voices {
+        commands
+            .entity(voice)
+            .remove::<Voice>()
+            .insert(Fade { t: 0.0, out: true });
+    }
+}
+
+/// Moves the fades on, at the music level; a faded-out voice goes.
+fn fade(
+    time: Res<Time<Real>>,
+    levels: Option<Res<Levels>>,
+    mut commands: Commands,
+    mut fades: Query<(Entity, &mut Fade, Option<&mut AudioSink>)>,
+) {
+    let music = levels.as_ref().map_or(1.0, |l| l.music);
+    for (e, mut f, sink) in &mut fades {
+        f.t += time.delta_secs() / FADE;
+        if let Some(mut sink) = sink {
+            sink.set_volume(Volume::Linear(music * gain(&f)));
+        }
+        if f.t >= 1.0 {
+            if f.out {
+                commands.entity(e).despawn();
+            } else {
+                commands.entity(e).remove::<Fade>();
+            }
+        }
     }
 }
 
@@ -146,7 +239,6 @@ fn poll(
     tracks: Res<Tracks>,
     mut commands: Commands,
     mut assets: Option<ResMut<Assets<AudioSource>>>,
-    levels: Option<Res<Levels>>,
     voices: Query<Entity, With<Voice>>,
 ) {
     loop {
@@ -168,19 +260,18 @@ fn poll(
                 let Some(assets) = assets.as_mut() else {
                     continue;
                 };
-                for voice in &voices {
-                    commands.entity(voice).despawn();
-                }
-                let volume = levels.as_ref().map_or(1.0, |l| l.music);
+                fade_out(&mut commands, &voices);
                 commands.spawn((
                     AudioPlayer::new(assets.add(AudioSource { bytes: bytes.into() })),
                     PlaybackSettings {
                         mode: PlaybackMode::Loop,
-                        volume: Volume::Linear(volume),
+                        // `fade` brings it up to the music level.
+                        volume: Volume::Linear(0.0),
                         start_position: (tracks.start > 0.0).then(|| Duration::from_secs_f64(tracks.start)),
                         ..default()
                     },
                     Voice,
+                    Fade { t: 0.0, out: false },
                 ));
             }
             Err(TryRecvError::Empty | TryRecvError::Disconnected) => break,
@@ -188,7 +279,7 @@ fn poll(
     }
 }
 
-/// Leaving select stops the preview and clears the toolbar's item.
+/// Leaving select fades the preview out and clears the toolbar's item.
 fn stop(
     mut tracks: ResMut<Tracks>,
     mut now: ResMut<NowPlaying>,
@@ -197,10 +288,9 @@ fn stop(
 ) {
     tracks.generation = tracks.generation.wrapping_add(1);
     tracks.picked = None;
+    tracks.dwell = Dwell::default();
     now.0 = None;
-    for voice in &voices {
-        commands.entity(voice).despawn();
-    }
+    fade_out(&mut commands, &voices);
 }
 
 /// The Ogg bytes of `track` in the package at `path`, read on the worker.
@@ -232,5 +322,41 @@ fn track_file(track: &str) -> Option<String> {
         Some(Ok(r)) => Some(format!("{}music/{}.ogg", engine_pack::pack_dir(r.pack), r.id)),
         Some(Err(_)) => None,
         None => Some(format!("music/{track}.ogg")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(i: u64) -> Job {
+        Job {
+            generation: i,
+            path: PathBuf::from(format!("g{i}")),
+            track: "t".to_owned(),
+        }
+    }
+
+    /// Holding Down through 20 games, a pick every 50 ms, reads only where it stops.
+    #[test]
+    fn a_held_key_reads_only_where_it_stops() {
+        let mut dwell = Dwell::default();
+        let mut sent = Vec::new();
+        for i in 0..20 {
+            dwell.pick(job(i));
+            sent.extend(dwell.tick(0.05).map(|j| j.generation));
+        }
+        for _ in 0..10 {
+            sent.extend(dwell.tick(0.05).map(|j| j.generation));
+        }
+        assert_eq!(sent, vec![19]);
+    }
+
+    /// A fade goes from silence to full, or back, and never past either end.
+    #[test]
+    fn fades_run_between_silence_and_full() {
+        let at = |t: f32, out: bool| gain(&Fade { t, out });
+        assert_eq!((at(0.0, false), at(1.0, false), at(2.0, false)), (0.0, 1.0, 1.0));
+        assert_eq!((at(0.0, true), at(1.0, true)), (1.0, 0.0));
     }
 }
