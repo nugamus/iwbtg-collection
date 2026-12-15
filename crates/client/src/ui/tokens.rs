@@ -261,6 +261,16 @@ pub mod motion {
     pub const PACE_HOLD: f32 = 3.0;
 }
 
+/// A held menu key repeats (osu!lazer's `RepeatingKey` timing, #2081): the first step on press,
+/// the next after [`DELAY`], then one every [`INTERVAL`], and every [`FAST_INTERVAL`] once the key
+/// has been held for [`FAST_AFTER`]. Seconds.
+pub mod repeat {
+    pub const DELAY: f32 = 0.4;
+    pub const INTERVAL: f32 = 0.05;
+    pub const FAST_AFTER: f32 = 1.0;
+    pub const FAST_INTERVAL: f32 = 0.025;
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
