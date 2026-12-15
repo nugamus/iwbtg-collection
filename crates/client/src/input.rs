@@ -94,7 +94,8 @@ impl Collector {
             Some(ClientKey::QuickRetry) => self.quick_retry = true,
             Some(ClientKey::SkipCutscene) => self.skip = true,
             Some(ClientKey::FrameAdvance) => self.advance = self.advance.saturating_add(1),
-            None => {}
+            // The window's keys act outside the sim (`screen.rs`).
+            Some(ClientKey::Fullscreen | ClientKey::WindowSize) | None => {}
         }
     }
 
