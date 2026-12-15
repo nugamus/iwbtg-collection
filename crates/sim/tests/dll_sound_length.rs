@@ -6,7 +6,7 @@ use iwbtg_sim::def::{GameDef, RoomDef, SoundDef, SoundKind};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::{self, DllMode, gmfmod, supersound};
+use iwbtg_sim::sound::{self, gmfmod, supersound};
 use iwbtg_sim::world::{Ctx, World};
 
 fn def() -> GameDef {
@@ -75,7 +75,7 @@ impl Rig {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &scripts,
-            dll_mode: DllMode::Model,
+            sound_model: None,
         };
         f(&mut ctx)
     }

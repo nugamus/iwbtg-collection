@@ -26,6 +26,8 @@
   (() => {
     window.iwbtgAudioUnlocked = false;
     const contexts = [];
+    // The smoke check suspends and resumes these to make a looping tune drift (#1650).
+    window.iwbtgAudioContexts = contexts;
     const check = (ctx) => {
       if (ctx.state === "running") window.iwbtgAudioUnlocked = true;
     };

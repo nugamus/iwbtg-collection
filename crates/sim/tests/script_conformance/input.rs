@@ -6,9 +6,9 @@ use iwbtg_sim::def::{GameDef, ScriptDef, ScriptId, VarId};
 use iwbtg_sim::events::EventKind;
 use iwbtg_sim::input::{Action, InputFrame, KEY_WORDS, MouseButton, vk};
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
 use crate::state_support::{G, game};
@@ -68,7 +68,7 @@ fn user(
         rules,
         w,
         scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     scripts
         .on_event(&mut ctx, me, &EventKind::User(n))
@@ -82,7 +82,7 @@ fn spawn(g: &G, rules: &RunnerRules, scripts: &ScriptRuntime, w: &mut World) -> 
         rules,
         w,
         scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     ctx.spawn(
         g.block,

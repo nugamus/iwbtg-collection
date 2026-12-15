@@ -33,6 +33,7 @@ pub(crate) fn sample() -> Card {
         games_total: 20,
         deaths: 48_213,
         play_seconds: (212 * 3600 + 14 * 60) as f64,
+        accent: crate::ui::mode::Mode::TimeAttack.accent(),
         run: Some(RunChange {
             deaths: 1284,
             play_seconds: (38 * 60 + 12) as f64,

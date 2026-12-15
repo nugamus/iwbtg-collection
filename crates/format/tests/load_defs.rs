@@ -640,7 +640,7 @@ fn a_sound_without_a_sidecar_plays_until_stopped() {
     use iwbtg_sim::output::OutputEvent;
     use iwbtg_sim::rules::RunnerRules;
     use iwbtg_sim::script::ScriptRuntime;
-    use iwbtg_sim::sound::{self, DllMode, SoundOutput, SoundTarget};
+    use iwbtg_sim::sound::{self, SoundOutput, SoundTarget};
     use iwbtg_sim::world::{Ctx, World};
 
     let files = package("", |f| put(f, "sounds/death.ogg", "ogg"));
@@ -654,7 +654,7 @@ fn a_sound_without_a_sidecar_plays_until_stopped() {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Model,
+        sound_model: None,
     };
     sound::play(&mut ctx, id, false, 0).unwrap();
     for _ in 0..1000 {

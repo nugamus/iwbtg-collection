@@ -187,7 +187,6 @@ mod tests {
     use iwbtg_sim::num::Real;
     use iwbtg_sim::room::StartPoint;
     use iwbtg_sim::sim::{Sim, SimOptions};
-    use iwbtg_sim::sound::DllMode;
     use iwbtg_sim::stripped::PlayMode;
 
     use super::*;
@@ -221,7 +220,7 @@ mod tests {
                     difficulty: 0,
                 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },

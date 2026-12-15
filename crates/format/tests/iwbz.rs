@@ -189,6 +189,7 @@ fn the_allow_list() {
         ("sprites/kid.png", PNG),
         ("sprites/kid.toml", b""),
         ("music/stage.ogg", b"OggS..."),
+        ("text/en.toml", b""),
         ("engine/a1/engine.toml", b""),
         ("engine/a1/sprites/kid.png", PNG),
     ];
@@ -211,6 +212,9 @@ fn the_allow_list() {
         ("particles/sub/fire.toml", b""),
         ("physics/fast.rhai", b""),
         ("physics/sub/fast.toml", b""),
+        ("text/en.txt", b""),
+        ("text/sub/en.toml", b""),
+        ("text/EN.toml", b""),
         ("sprites/kid.png", b"MZ not a png"),
         ("sounds/a.ogg", b"RIFF"),
         ("sprites/Kid.png", PNG),

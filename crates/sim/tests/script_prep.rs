@@ -54,6 +54,7 @@ macro_rules! report {
     ($($arg:tt)*) => { println!($($arg)*) };
 }
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::alloc::System;
 use std::sync::Arc;
 
@@ -66,7 +67,6 @@ use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::host::Iws;
 use iwbtg_sim::script::{PreparedScripts, ScriptRuntime};
 use iwbtg_sim::sim::{Sim, SimOptions};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::SimStatus;
 use stats_alloc::{Region, Stats, StatsAlloc};
@@ -150,7 +150,7 @@ fn options() -> SimOptions {
     SimOptions {
         start: StartPoint::NewGame { difficulty: 0 },
         seed: 7,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
         mode: PlayMode::Original,
         map: None,
     }

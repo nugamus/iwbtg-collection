@@ -8,7 +8,6 @@ use iwbtg_sim::input::InputFrame;
 use iwbtg_sim::particles::PartSystemId;
 use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::sim::{Sim, SimOptions};
-use iwbtg_sim::sound::DllMode;
 
 use super::*;
 
@@ -21,7 +20,7 @@ fn sim(def: Arc<GameDef>) -> Sim {
     let options = SimOptions {
         start: StartPoint::NewGame { difficulty: 0 },
         seed: 0,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode: iwbtg_sim::stripped::PlayMode::Original,
         map: None,
     };

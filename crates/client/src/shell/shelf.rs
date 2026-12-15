@@ -834,7 +834,7 @@ fn footer(player: Card) -> impl Bundle {
                 flex_grow: 1.0,
                 ..default()
             });
-            c.spawn(card(&player, Variant::Footer));
+            c.spawn(crate::profile::openable(card(&player, Variant::Footer)));
         })),
     )
 }

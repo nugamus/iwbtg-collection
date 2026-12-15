@@ -8,8 +8,8 @@ use iwbtg_sim::input::{Action, InputFrame};
 use iwbtg_sim::kid::{self, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, KindState, SpawnInit, World};
 
 fn r(v: f64) -> Real {
@@ -60,7 +60,7 @@ fn the_b_lists_run_in_order_without_unsupported_actions() {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let kid = ctx
         .spawn(kid_kind, r(100.0), r(100.0), SpawnInit::default())

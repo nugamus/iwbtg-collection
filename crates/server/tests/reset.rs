@@ -26,7 +26,7 @@ const NEW_PASSWORD: &str = "sixteen chars!!!";
 const EMAIL: &str = "kid@example.com";
 
 /// The smallest SMTP server that accepts one message per connection and reports its body.
-async fn mock_smtp() -> (SocketAddr, mpsc::Receiver<String>) {
+pub(crate) async fn mock_smtp() -> (SocketAddr, mpsc::Receiver<String>) {
     let listener = TcpListener::bind("127.0.0.1:0")
         .await
         .expect("bind the mock SMTP listener");

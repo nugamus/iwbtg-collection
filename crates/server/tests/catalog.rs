@@ -5,6 +5,8 @@ use std::path::{Path, PathBuf};
 
 use axum::body::Body;
 use axum::http::{HeaderMap, Request, StatusCode, header};
+use serde_json::{Value, json};
+use sqlx::SqlitePool;
 use tower::ServiceExt;
 
 use crate::support::{self, TempDir};
@@ -27,7 +29,9 @@ async fn get_with(
     for (name, value) in request_headers {
         request = request.header(*name, *value);
     }
-    let response = iwbtg_server::app(support::memory_pool().await, catalog_dir)
+    // A migrated pool: the catalog handler joins `game_pages` even when there is no overlay.
+    let (_db, pool) = support::pool("catalog-router").await;
+    let response = iwbtg_server::app(pool, catalog_dir)
         .oneshot(request.body(Body::empty()).unwrap())
         .await
         .expect("router must answer");
@@ -105,6 +109,80 @@ async fn a_file_with_an_extension_keeps_its_type() {
     assert_eq!(status, StatusCode::OK);
     assert_eq!(header(&headers, &header::CONTENT_TYPE), "application/zip");
     assert_eq!(body, b"zipped");
+}
+
+/// A second content hash, for the package that stays.
+const KEPT: &str = "a948904f2f0f479b8f8197694b30184b0d2ed1c1cd2a1ec0fb85d299a192a447";
+
+fn entry(id: &str, hash: &str) -> String {
+    format!(
+        r#"{{"id": "{id}", "filename": "{hash}.iwbz", "content_hash": "{hash}", "url": "/files/{hash}.iwbz"}}"#
+    )
+}
+
+/// A signed-shaped removal list naming one id. The server checks the shape and leaves the
+/// signature to the client, like `/removals.json`.
+fn removal_list(id: &str) -> String {
+    format!(
+        r#"{{
+  "version": 1,
+  "key_id": "2026-11",
+  "generated_at": "2026-11-24T12:00:00Z",
+  "removals": [{{"package_id": "{id}", "reason": "takedown", "at": "2026-11-20T00:00:00Z"}}],
+  "signature": "{}"
+}}"#,
+        "0".repeat(128)
+    )
+}
+
+/// A catalog with one removed and one kept package, and the list beside it.
+fn publish_with_removal(tag: &str) -> TempDir {
+    let dir = TempDir::new(tag);
+    std::fs::create_dir_all(dir.path().join("files")).expect("create files folder");
+    let catalog = format!(
+        r#"{{"files": [{}, {}]}}"#,
+        entry("removed.game", HASH),
+        entry("kept.game", KEPT)
+    );
+    std::fs::write(dir.path().join("catalog.json"), catalog).expect("write catalog");
+    std::fs::write(dir.path().join("removals.json"), removal_list("removed.game")).expect("write removals");
+    for hash in [HASH, KEPT] {
+        std::fs::write(
+            dir.path().join("files").join(format!("{hash}.iwbz")),
+            b"package bytes",
+        )
+        .expect("write file");
+    }
+    dir
+}
+
+#[tokio::test]
+async fn the_catalog_omits_a_removed_package() {
+    let dir = publish_with_removal("catalog-removed");
+    let (status, _, body) = get(Some(dir.path().to_path_buf()), "/catalog.json").await;
+
+    assert_eq!(status, StatusCode::OK);
+    let catalog: serde_json::Value = serde_json::from_slice(&body).expect("JSON catalog");
+    let ids: Vec<&str> = catalog["files"]
+        .as_array()
+        .expect("files array")
+        .iter()
+        .filter_map(|entry| entry["id"].as_str())
+        .collect();
+    assert_eq!(ids, vec!["kept.game"]);
+}
+
+#[tokio::test]
+async fn a_removed_packages_file_is_404() {
+    let dir = publish_with_removal("file-removed");
+
+    let (status, _, _) = get(Some(dir.path().to_path_buf()), &format!("/files/{HASH}.iwbz")).await;
+    assert_eq!(status, StatusCode::NOT_FOUND);
+
+    // The kept package's bytes are still served.
+    let (status, _, body) = get(Some(dir.path().to_path_buf()), &format!("/files/{KEPT}.iwbz")).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body, b"package bytes");
 }
 
 #[tokio::test]
@@ -239,4 +317,100 @@ async fn an_invalid_or_multiple_range_is_a_full_200() {
         assert_eq!(header(&headers, &header::CONTENT_LENGTH), "13", "{range}");
         assert_eq!(body, b"package bytes", "{range}");
     }
+}
+
+/// Drives the router with a real (migrated) pool, so the server half can be seeded (#62).
+async fn get_with_pool(pool: SqlitePool, catalog_dir: PathBuf, uri: &str) -> (StatusCode, Vec<u8>) {
+    let response = iwbtg_server::app(pool, Some(catalog_dir))
+        .oneshot(Request::get(uri).body(Body::empty()).unwrap())
+        .await
+        .expect("router must answer");
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), 1 << 20)
+        .await
+        .expect("read the body")
+        .to_vec();
+    (status, body)
+}
+
+/// A catalog folder whose one entry is `demo`, with a known file on disk.
+fn catalog_with_one_game(tag: &str) -> TempDir {
+    let dir = TempDir::new(tag);
+    std::fs::create_dir_all(dir.path().join("files")).expect("create files folder");
+    let catalog = json!({
+        "files": [{
+            "id": "demo",
+            "title": "Demo",
+            "version": "1.0.0",
+            "filename": format!("{HASH}.iwbz"),
+        }]
+    });
+    std::fs::write(
+        dir.path().join("catalog.json"),
+        serde_json::to_vec(&catalog).unwrap(),
+    )
+    .expect("write catalog");
+    dir
+}
+
+async fn account(pool: &SqlitePool) -> i64 {
+    sqlx::query_scalar(
+        "INSERT INTO accounts (username, username_canonical) VALUES ('admin', 'admin')
+         RETURNING id",
+    )
+    .fetch_one(pool)
+    .await
+    .expect("insert an account")
+}
+
+/// The server half is joined into the answer by game id, and the file on disk never holds it
+/// (#62; docs/format/game-metadata.md, Catalog).
+#[tokio::test]
+async fn the_catalog_overlays_port_status_and_fidelity() {
+    let dir = catalog_with_one_game("catalog-overlay");
+    let before = std::fs::read(dir.path().join("catalog.json")).unwrap();
+    let (_db_dir, pool) = support::pool("catalog-overlay").await;
+    let admin = account(&pool).await;
+    iwbtg_server::lifecycle::set(
+        &pool,
+        "demo",
+        "ranked",
+        Some(("proven", Some(12), Some(1))),
+        admin,
+    )
+    .await
+    .expect("store the status");
+
+    let (status, body) = get_with_pool(pool, dir.path().to_path_buf(), "/catalog.json").await;
+    assert_eq!(status, StatusCode::OK);
+    let catalog: Value = serde_json::from_slice(&body).expect("JSON");
+    let entry = &catalog["files"][0];
+    assert_eq!(entry["port_status"], "ranked");
+    assert_eq!(entry["fidelity"]["state"], "proven");
+    assert_eq!(entry["fidelity"]["trace_cases"], 12);
+    assert_eq!(entry["fidelity"]["verified_clears"], 1);
+    assert!(
+        entry["fidelity"]["checked_at"].is_string(),
+        "the action records when it was checked"
+    );
+
+    assert_eq!(
+        std::fs::read(dir.path().join("catalog.json")).unwrap(),
+        before,
+        "the overlay must never write the server half to disk"
+    );
+}
+
+/// A game with no stored status has neither field: absent is unknown, not a default (#62).
+#[tokio::test]
+async fn a_game_without_a_status_row_has_neither_server_field() {
+    let dir = catalog_with_one_game("catalog-absent");
+    let (_db_dir, pool) = support::pool("catalog-absent").await;
+
+    let (status, body) = get_with_pool(pool, dir.path().to_path_buf(), "/catalog.json").await;
+    assert_eq!(status, StatusCode::OK);
+    let catalog: Value = serde_json::from_slice(&body).expect("JSON");
+    let entry = &catalog["files"][0];
+    assert!(entry.get("port_status").is_none(), "status leaked: {entry}");
+    assert!(entry.get("fidelity").is_none(), "fidelity leaked: {entry}");
 }

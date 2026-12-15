@@ -10,12 +10,18 @@ the page did not panic. Chrome needs WebGL2; the SwiftShader flags make that wor
 It then plays a second package that starts a looping tune, with the same browser driven over the
 DevTools protocol: it holds Right and taps Shift for a sustained session and fails if the page
 stops answering, panics or crashes (#1127). That session is what a load-only check missed: the
-web build deadlocked inside music sync the moment the first key unlocked the audio. Pass
-`--no-sustained` to keep the old load-only check, or `--session-seconds` to lengthen it.
+web build deadlocked inside music sync the moment the first key unlocked the audio. It also
+suspends the page's audio for a moment and checks the wasm client re-syncs the drifted tune
+without a seek (#1650). Pass `--no-sustained` to keep the old load-only check, or
+`--session-seconds` to lengthen it.
 
 Run after `cargo build --release --target wasm32-unknown-unknown` and `wasm-bindgen` have written
 `crates/client/web/pkg/` (CLAUDE.md, The client in a browser). `--chrome` or `$CHROME`
 picks a browser; otherwise common names and install paths are tried.
+
+`--url URL` checks an already deployed page (the public web build) instead: it loads the URL with
+the same flags, so a deployment that cannot load its package or panics is caught. That mode needs
+no local bundle or server, and runs the load check only.
 """
 import argparse
 import base64
@@ -40,6 +46,8 @@ import urllib.request
 ROOT = pathlib.Path(__file__).resolve().parents[3]  # the workspace root
 HASH_LINE = re.compile(r'package \S+ loaded: gameplay hash ([0-9a-f]{64})')
 PACK_HASH = re.compile(r'^gameplay_hash: ([0-9a-f]{64})$', re.MULTILINE)
+# The wasm client's line when it re-syncs a drifting tune (#1650).
+RESYNC_LINE = 'web music resync'
 CHROME_NAMES = ('google-chrome', 'google-chrome-stable', 'chromium', 'chromium-browser',
                 'chrome', 'msedge')
 SWIFTSHADER = ('--enable-unsafe-swiftshader', '--use-angle=swiftshader')
@@ -294,7 +302,8 @@ def sustained(chrome, web_dir, package_dir, seconds, timeout):
 
     The package must start a looping tune in its first room (`audio.pkg` does): that is the path
     where the browser build deadlocked (#1127). The first trusted key unlocks audio; the session
-    then holds Right and taps Shift, checking the page answers between taps.
+    then freezes and resumes the audio to drift the tune and checks it re-syncs (#1650), then
+    holds Right and taps Shift, checking the page answers between taps.
     """
     package_dir = package_dir.resolve()
     archive = web_dir / (package_dir.stem + '.iwbz')
@@ -355,6 +364,21 @@ def sustained(chrome, web_dir, package_dir, seconds, timeout):
             except TimeoutError:
                 hang('while dispatching a key event')
 
+        def audio_context(method):
+            """Suspends or resumes the page's AudioContext (the drift check, #1650)."""
+            js = ('(async () => { const c = window.iwbtgAudioContexts?.[0]; '
+                  f'if (!c) return "none"; await c.{method}(); return "ok"; }})()')
+            try:
+                result = cdp.command(
+                    'Runtime.evaluate',
+                    {'expression': js, 'awaitPromise': True, 'returnByValue': True,
+                     'userGesture': True},
+                    timeout=10)
+            except TimeoutError:
+                hang(f'while trying to {method} the audio')
+            if result.get('result', {}).get('value') != 'ok':
+                raise SystemExit(f'the page could not {method} its audio context')
+
         # Wait for the package line, then for the client to answer. The wasm compile and the
         # first pipeline build can stall the page for a while; that is not the deadlock.
         loaded = False
@@ -407,6 +431,30 @@ def sustained(chrome, web_dir, package_dir, seconds, timeout):
         if not unlocked:
             raise SystemExit('audio did not unlock after the first key; the session never reached '
                              'the tune playing path')
+
+        # Freeze the audio for a moment while the tick clock keeps running, so the looping tune
+        # drifts past music sync's threshold. On resume the wasm build must re-sync it without a
+        # seek, which used to deadlock the page (#1127); its "web music resync" line proves the
+        # correction path ran (#1650).
+        time.sleep(0.5)  # let the first correction, if any, settle
+        while cdp.poll(0.1) is not None:  # drain so `before` counts only what came earlier
+            pass
+        before = cdp.log().count(RESYNC_LINE)
+        audio_context('suspend')
+        time.sleep(0.6)
+        audio_context('resume')
+        deadline = time.monotonic() + 10
+        while time.monotonic() < deadline:
+            cdp.poll(0.2)
+            panic_or_crash()
+            if cdp.log().count(RESYNC_LINE) > before:
+                break
+        else:
+            raise SystemExit('the drifting tune was not re-synced within 10s; '
+                             f'last page output:\n{tail(cdp.log())}')
+        if not responsive(8):
+            hang('after the audio drift')
+        print('sustained session: the drifted tune re-synced')
 
         print(f'sustained session: audio unlocked, playing {seconds:g}s with input')
         start = time.monotonic()
@@ -470,13 +518,29 @@ def main():
                         help='headless Chrome timeout in seconds (default 180)')
     parser.add_argument('--keep', action='store_true',
                         help='keep the packed .iwbz files in the web folder')
+    parser.add_argument('--url',
+                        help='check an already deployed page instead of serving --web-dir '
+                             '(load check only)')
     args = parser.parse_args()
+
+    chrome = chrome_path(args.chrome)
+    if args.url:
+        print(f'loading {args.url} in {chrome}')
+        out, err = headless(chrome, args.url, args.timeout)
+        log = out + '\n' + err
+        if 'panicked at' in log:
+            raise SystemExit(f'the page panicked:\n{tail(log)}')
+        match = HASH_LINE.search(log)
+        if not match:
+            raise SystemExit(f'no "package ... loaded: gameplay hash" line at {args.url}; '
+                             f'last lines:\n{tail(log)}')
+        print(f'web url ok: package loaded, gameplay hash {match.group(1)}')
+        return 0
 
     web_dir = args.web_dir.resolve()
     if not (web_dir / 'pkg' / 'iwbtg-client.js').is_file():
         raise SystemExit(f'{web_dir}/pkg is missing; build the bundle first '
                          '(CLAUDE.md, The client in a browser)')
-    chrome = chrome_path(args.chrome)
 
     archive = web_dir / (args.package_dir.resolve().stem + '.iwbz')
     print(f'packing {args.package_dir} -> {archive}')

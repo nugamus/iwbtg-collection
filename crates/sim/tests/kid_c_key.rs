@@ -9,8 +9,8 @@ use iwbtg_sim::kid::actions::c::CAction;
 use iwbtg_sim::kid::{self, KidAction, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, SpawnInit, World};
 
 fn r(v: f64) -> Real {
@@ -45,7 +45,7 @@ fn key_c_moves_the_kid_to_the_marker_and_keeps_its_speeds() {
             rules: &rules,
             w: &mut w,
             scripts: &scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         if with_marker {
             let mut init = SpawnInit::default();

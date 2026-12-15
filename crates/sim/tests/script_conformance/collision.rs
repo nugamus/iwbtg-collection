@@ -8,6 +8,7 @@
 //! queries return shows in review. `UPDATE_CONFORMANCE=1 cargo test -p iwbtg-sim --test it
 //! script_conformance::` rewrites it.
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::fmt::Write as _;
 
 use iwbtg_sim::collide::{
@@ -22,7 +23,6 @@ use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptHost;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
 const EXPECTED: &str = include_str!("collision.txt");
@@ -83,7 +83,7 @@ impl World2 {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 

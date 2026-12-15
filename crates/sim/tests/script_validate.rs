@@ -180,6 +180,11 @@ fn string_literals_must_resolve() {
         has(&i, Severity::Error, "unknown kind or group \"ghost\""),
         "{i:#?}"
     );
+    let i = run("fn step() { let k = furthest(\"ghost\", 1, 2); }");
+    assert!(
+        has(&i, Severity::Error, "unknown kind or group \"ghost\""),
+        "{i:#?}"
+    );
     clean("fn step() { let k = find(\"anything\"); }");
     // `instance_change` checks the kind in the method form and the free form (#1534).
     clean("fn step() { this.instance_change(\"orb\", true); }");

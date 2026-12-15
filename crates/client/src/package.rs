@@ -6,8 +6,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use iwbtg_format::load::load_report;
+use iwbtg_format::text::TextCatalog;
 use iwbtg_format::{LoadMode, PackageFiles};
 use iwbtg_sim::def::GameDef;
+
+use crate::settings::Language;
 
 /// Why a package did not open.
 #[derive(Debug, thiserror::Error)]
@@ -33,6 +36,16 @@ pub struct Package {
     /// Built once here; each run's `audio::Sounds` clones the handles instead of copying every
     /// OGG (`crates/format` owns the `Vec<u8>`, so one copy at open is what `Arc<[u8]>` needs).
     pub sound_bytes: HashMap<String, Arc<[u8]>>,
+    /// The package's language packs (`text/<code>.toml`), for the text the sim emits.
+    pub text: TextCatalog,
+}
+
+impl Package {
+    /// The text to show for a string the sim emitted: the pack entry for `language`, or the
+    /// original when the pack is missing, the language has no pack, or the entry is absent.
+    pub fn spoken<'a>(&'a self, language: Language, original: &'a str) -> &'a str {
+        self.text.get(language.code(), original).unwrap_or(original)
+    }
 }
 
 /// One decoded sprite strip.
@@ -143,11 +156,15 @@ pub fn from_files(files: PackageFiles, trace_mode: bool) -> Result<Package, Open
     };
     // One pass over the sound files when the package opens; a run only clones the handles.
     let sound_bytes = crate::audio::sound_bytes(&files);
+    // A malformed pack is a load error (`check`), so a pack that reaches here parses; a parse
+    // that somehow fails leaves the original text showing.
+    let text = TextCatalog::load(&files).unwrap_or_default();
     Ok(Package {
         files: Arc::new(files),
         def: Arc::new(def),
         gameplay_hash,
         sound_bytes,
+        text,
     })
 }
 
@@ -295,6 +312,15 @@ mod tests {
         let p = open(&golden(), false).unwrap();
         assert!(p.def.room(p.def.start_room).is_some());
         assert_eq!(sprite_images(&p.files).len(), p.def.sprites.len());
+    }
+
+    #[test]
+    fn a_language_pack_translates_spoken_text_and_falls_back() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/text.pkg");
+        let p = open(&dir, false).unwrap();
+        assert_eq!(p.spoken(Language::En, "ようこそ"), "Welcome");
+        assert_eq!(p.spoken(Language::Ja, "ようこそ"), "ようこそ");
+        assert_eq!(p.spoken(Language::En, "not in the pack"), "not in the pack");
     }
 
     #[test]

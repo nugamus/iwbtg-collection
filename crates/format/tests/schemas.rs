@@ -141,6 +141,7 @@ fn v0_examples_validate() {
         "sprite",
         "path",
         "sound",
+        "text",
     ] {
         assert!(
             examples.iter().any(|(s, _)| s == stem),
@@ -163,6 +164,7 @@ fn valid_test_packages_validate() {
             ("rooms", "room"),
             ("sprites", "sprite"),
             ("backgrounds", "background"),
+            ("text", "text"),
         ] {
             let Ok(entries) = fs::read_dir(pkg.join(dir)) else {
                 continue;

@@ -101,6 +101,46 @@ fn gms_runner_package_passes_pkg_check() {
     );
 }
 
+/// A language pack is presentation only: `text/en.toml` moves `content_hash`, never
+/// `gameplay_hash` (docs/format/versioning.md, docs/format/text.md).
+#[test]
+fn a_language_pack_moves_only_the_content_hash() {
+    let mut files = PackageFiles::load_dir(tests_dir().join("valid/minimal")).expect("fixture loads");
+    let content_before = files.content_hash();
+    let before = load_report(&files, LoadMode::Strict);
+    assert!(before.ok(), "{}", render(&before.diagnostics));
+    files
+        .insert(
+            "text/en.toml",
+            "[[string]]\nsource = \"a\"\ntext = \"b\"\n".as_bytes().to_vec(),
+        )
+        .unwrap();
+    let after = load_report(&files, LoadMode::Strict);
+    assert!(after.diagnostics.is_empty(), "{}", render(&after.diagnostics));
+    assert_eq!(after.gameplay_hash, before.gameplay_hash);
+    assert_ne!(files.content_hash(), content_before);
+}
+
+/// A malformed pack is refused by the same check as every other data file, with its position.
+#[test]
+fn a_malformed_language_pack_names_the_file_line_and_column() {
+    let mut files = PackageFiles::load_dir(tests_dir().join("valid/minimal")).expect("fixture loads");
+    files
+        .insert(
+            "text/en.toml",
+            "[[string]]\nsource = \"a\"\ntext = \"b\"\n[[string]]\nsource = \"a\"\ntext = \"c\"\n"
+                .as_bytes()
+                .to_vec(),
+        )
+        .unwrap();
+    let diags = check(&files);
+    assert_eq!(diags.len(), 1, "{}", render(&diags));
+    assert_eq!(
+        (diags[0].file.as_str(), diags[0].line, diags[0].column),
+        ("text/en.toml", 5, 10)
+    );
+}
+
 #[test]
 fn invalid_packages_give_their_one_expected_diagnostic() {
     let dir = tests_dir().join("invalid");

@@ -42,6 +42,7 @@
 
 mod courses;
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::cell::RefCell;
 use std::collections::BTreeSet;
 
@@ -59,7 +60,6 @@ use iwbtg_sim::num::Real;
 use iwbtg_sim::room::{RoomRequest, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::test_support::tick::{self, Hooks};
 use iwbtg_sim::world::{Ctx, InstId, KindState, SimStatus, SpawnInit, Value, World};
 
@@ -571,7 +571,7 @@ impl Fixture {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 

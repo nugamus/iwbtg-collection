@@ -1,8 +1,6 @@
 //! blood_emitter: the draw order, the step count, the angle sweep, the client particles,
 //! the restart key and the alarm.
 
-/// The engine hooks without the sound model (WP10) and timing triggers (WP8b), which are
-/// not implemented yet.
 use crate::builtins_rely_c_support::*;
 use iwbtg_sim::builtins::{self, BuiltinOutput};
 use iwbtg_sim::def::{Builtin, KindDef, Params};
@@ -11,8 +9,10 @@ use iwbtg_sim::input::{Action, InputFrame};
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::rng::Rng;
 use iwbtg_sim::rules::RunnerRules;
+/// The engine hooks without the sound model (WP10) and timing triggers (WP8b), which are
+/// not implemented yet.
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::test_support::tick;
 use iwbtg_sim::world::{Ctx, KindState, World};
 
@@ -90,7 +90,7 @@ fn emitter_runs_19_steps_from_a_collision_phase_and_20_from_a_key_press() {
             rules: &rules,
             w: &mut w,
             scripts: &scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         let bit = Action::Suicide.bit();
         tick::run_tick_with(
@@ -171,7 +171,7 @@ fn emitter_particles_go_to_the_client_and_draw_nothing() {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     builtins::on_event(&mut ctx, em, &EventKind::Step).unwrap();
     assert_eq!(ctx.w.rng, Rng::new(5));

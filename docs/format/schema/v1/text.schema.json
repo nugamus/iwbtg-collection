@@ -1,0 +1,44 @@
+{
+  "$defs": {
+    "TextEntry": {
+      "additionalProperties": false,
+      "description": "One translated string.",
+      "properties": {
+        "context": {
+          "description": "For the translator; never shown.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "source": {
+          "description": "The string the sim emits, exactly, as the lookup key.",
+          "type": "string"
+        },
+        "text": {
+          "description": "The translation.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "source",
+        "text"
+      ],
+      "type": "object"
+    }
+  },
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "description": "One `text/<code>.toml`, as written.",
+  "properties": {
+    "string": {
+      "description": "Entries, one per emitted string.",
+      "items": {
+        "$ref": "#/$defs/TextEntry"
+      },
+      "type": "array"
+    }
+  },
+  "title": "IWBTG text/<code>.toml (format v1)",
+  "type": "object"
+}

@@ -133,7 +133,7 @@ impl Sim {
             rules: &self.rules,
             w: &mut self.world,
             scripts: &self.scripts,
-            dll_mode: self.options.dll_mode,
+            sound_model: self.options.sound_model,
         };
         ctx.spawn(kind, x, y, init)?;
         Ok(())
@@ -156,7 +156,7 @@ impl Sim {
             rules: &self.rules,
             w: &mut self.world,
             scripts: &self.scripts,
-            dll_mode: self.options.dll_mode,
+            sound_model: self.options.sound_model,
         };
         for id in ids {
             match ctx.destroy(id) {
@@ -185,7 +185,7 @@ impl Sim {
     ///
     /// The steps are the ones `Sim::new` documents (rules from the game's runner and engine_rev,
     /// the prepared script artifact (`ScriptRuntime::new_run`), `World::new` in the start room
-    /// with the seed, a `Ctx` carrying `options.dll_mode`, `room::start_game`); a run built here
+    /// with the seed, a `Ctx` carrying `options.sound_model`, `room::start_game`); a run built here
     /// and one built by `Sim::new` with no setup must stay identical apart from `setup_applied`.
     pub fn new_with_setup(
         def: Arc<GameDef>,
@@ -217,7 +217,7 @@ impl Sim {
                 rules: &rules,
                 w: &mut world,
                 scripts: &scripts,
-                dll_mode: options.dll_mode,
+                sound_model: options.sound_model,
             };
             room::start_game(&mut ctx, &options.start)?;
         }
@@ -519,7 +519,7 @@ mod tests {
     use crate::def::testing::GameDefBuilder;
     use crate::def::{Builtin, ClassMask, KindDef, KindVariant, ParamValue, Params, RoomDef};
     use crate::room::StartPoint;
-    use crate::sound::DllMode;
+    use crate::rules::sound::SoundModel;
 
     fn sim() -> Sim {
         let mut b = GameDefBuilder::new("setup-test");
@@ -537,7 +537,7 @@ mod tests {
                     difficulty: 0,
                 },
                 seed: 0,
-                dll_mode: DllMode::Stub,
+                sound_model: Some(SoundModel::Stub),
                 mode: crate::stripped::PlayMode::Original,
                 map: None,
             },
@@ -563,7 +563,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 3,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
             mode: crate::stripped::PlayMode::Original,
             map: None,
         };
@@ -623,7 +623,7 @@ mod tests {
                     difficulty: 0,
                 },
                 seed: 0,
-                dll_mode: DllMode::Stub,
+                sound_model: Some(SoundModel::Stub),
                 mode: crate::stripped::PlayMode::Original,
                 map: None,
             },

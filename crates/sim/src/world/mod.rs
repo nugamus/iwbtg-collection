@@ -22,9 +22,10 @@ use crate::particles::{PartSystemId, Particles};
 use crate::rng::{Rng, RngStreams};
 use crate::room::RoomRequests;
 use crate::rules::RunnerRules;
+use crate::rules::sound::SoundModel;
 use crate::save::SaveSlot;
 use crate::script::ScriptRuntime;
-use crate::sound::{DllMode, SoundState};
+use crate::sound::SoundState;
 use crate::stripped::PlayMode;
 use crate::timing::TimingState;
 use crate::view::View;
@@ -311,7 +312,7 @@ pub struct Ctx<'a> {
     /// that spawns runs the new instance's Create inside `spawn`, which may run another script,
     /// so the host is re-entered while it runs. Its per-call state stays inside the host.
     pub scripts: &'a ScriptRuntime,
-    /// DLL sound adapters modeled or stubbed (`SimOptions::dll_mode`). Every kaenbyou
-    /// trace runs in `Stub` mode.
-    pub dll_mode: DllMode,
+    /// The sound model override (`SimOptions::sound_model`): `None` uses the profile's model.
+    /// Every kaenbyou trace runs with `Some(SoundModel::Stub)`.
+    pub sound_model: Option<SoundModel>,
 }

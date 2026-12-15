@@ -145,13 +145,16 @@ struct Current {
     kid_room: Option<u32>,
 }
 
-/// The last cleared run on a board and where it went (the results screen, #41).
+/// The last run that reached `end` on a board and where it went (the results screen, #41): a
+/// clear, or a ranked end that skipped required content (#1938).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Cleared {
     /// [`map_key`] and [`board_key`] of the board it went on.
     pub map: String,
     pub board: String,
     pub run: Run,
+    /// Required content the run skipped; non-empty means it is not a clear and was not recorded.
+    pub missing: Vec<String>,
 }
 
 /// The local stats. The screens read `book`, `session`, `last` and `cleared`.
@@ -163,9 +166,10 @@ pub struct Cleared {
 pub struct Stats {
     pub book: Book,
     pub session: Session,
-    /// What the last cleared run changed (the results screen), `None` before one.
+    /// What the last run that reached `end` changed, `None` before one or when it was not a
+    /// clear.
     pub last: Option<Recorded>,
-    /// The run `last` is about; set with it.
+    /// The run `last` is about, and a not-clear run's skipped content; set for both.
     pub cleared: Option<Cleared>,
     store: Option<Store>,
     dirty: bool,
@@ -382,8 +386,16 @@ impl Stats {
         }
     }
 
-    /// Applies one tick's events.
-    fn apply(&mut self, cur: &mut Current, events: Vec<Event>, tick_seconds: f64, replay: Option<&str>) {
+    /// Applies one tick's events. `missing` is [`Sim::missing_required`] when the run reached
+    /// `end`: non-empty means it is not a clear and nothing is recorded.
+    fn apply(
+        &mut self,
+        cur: &mut Current,
+        events: Vec<Event>,
+        tick_seconds: f64,
+        replay: Option<&str>,
+        missing: &[String],
+    ) {
         for event in events {
             self.dirty = true;
             let map = self.book.map_mut(&cur.map, &cur.game, cur.tick_rate);
@@ -421,17 +433,8 @@ impl Stats {
                     segment_deaths,
                     death_log,
                 } => {
-                    // The run that first clears the map keeps its deaths (#1901); a later
-                    // clear never overwrites them.
-                    if map.clears == 0 {
-                        map.deaths_to_clear = Some(deaths);
-                    }
-                    map.clears = map.clears.saturating_add(1);
-                    let mode = map.mode_mut(cur.ranked);
-                    mode.finishes = mode.finishes.saturating_add(1);
-                    mode.finished_at = Some(now_seconds());
                     cur.session.finished = true;
-                    if cur.off_board.is_none() {
+                    let run = cur.off_board.is_none().then(|| {
                         let mut log = DeathLog::default();
                         for d in death_log {
                             let spot = d.spot.and_then(|s| {
@@ -440,7 +443,7 @@ impl Stats {
                             });
                             log.push(d.ticks, spot);
                         }
-                        let run = Run {
+                        Run {
                             ticks,
                             deaths,
                             splits,
@@ -448,7 +451,34 @@ impl Stats {
                             finished_at: now_seconds(),
                             replay: replay.map(str::to_owned),
                             death_log: log,
-                        };
+                        }
+                    });
+                    // A ranked end with required content missing is not a clear: the run is
+                    // kept for the results page, but never recorded (#1938).
+                    if !missing.is_empty() {
+                        eprintln!(
+                            "stats: not a clear in {} (skipped: {})",
+                            fmt_ticks(ticks, cur.tick_rate),
+                            missing.join(", ")
+                        );
+                        if let Some(run) = run {
+                            self.cleared = Some(Cleared {
+                                map: cur.map.clone(),
+                                board: cur.board.clone(),
+                                run,
+                                missing: missing.to_vec(),
+                            });
+                        }
+                    } else if let Some(run) = run {
+                        // The run that first clears the map keeps its deaths (#1901); a later
+                        // clear never overwrites them.
+                        if map.clears == 0 {
+                            map.deaths_to_clear = Some(deaths);
+                        }
+                        map.clears = map.clears.saturating_add(1);
+                        let mode = map.mode_mut(cur.ranked);
+                        mode.finishes = mode.finishes.saturating_add(1);
+                        mode.finished_at = Some(now_seconds());
                         let board = map.boards.entry(cur.board.clone()).or_default();
                         let rec = board.add(run.clone());
                         eprintln!("{}", clear_line(ticks, deaths, cur.tick_rate, &rec));
@@ -457,6 +487,7 @@ impl Stats {
                             map: cur.map.clone(),
                             board: cur.board.clone(),
                             run,
+                            missing: Vec::new(),
                         });
                     } else if let Some(why) = cur.off_board {
                         eprintln!("{}", off_board_line(ticks, cur.tick_rate, why));
@@ -483,7 +514,12 @@ impl Stats {
         };
         let now = observation(sim, menu);
         let events = cur.tracker.observe(now);
-        self.apply(&mut cur, events, tick_seconds, replay);
+        let missing = if now.ended {
+            sim.missing_required()
+        } else {
+            Vec::new()
+        };
+        self.apply(&mut cur, events, tick_seconds, replay, &missing);
         if let Some(kid) = now.kid {
             cur.kid_room = Some(kid.room);
         }
@@ -778,9 +814,8 @@ mod tests {
     use iwbtg_sim::def::{GameDef, MapDef};
     use iwbtg_sim::input::{Action, InputFrame};
     use iwbtg_sim::sim::{Sim, SimOptions};
-    use iwbtg_sim::sound::DllMode;
     use iwbtg_sim::stripped::RankedStart;
-    use iwbtg_sim::timing::{StageDef, TimingDef, TimingTrigger};
+    use iwbtg_sim::timing::{Requirement, StageDef, TimingDef, TimingTrigger};
 
     use super::*;
 
@@ -831,11 +866,17 @@ mod tests {
 
     /// A world playing `map` of `def` (the view's run state without a window).
     fn world_on(def: Arc<GameDef>, map: &str) -> World {
+        world_on_mode(def, map, PlayMode::Original)
+    }
+
+    /// [`world_on`] in `mode`: a ranked (`Stripped`) run needs it for the timing chain's
+    /// requirement checks.
+    fn world_on_mode(def: Arc<GameDef>, map: &str, mode: PlayMode) -> World {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
-            mode: PlayMode::Original,
+            sound_model: None,
+            mode,
             map: Some(map.to_owned()),
         };
         let prepared = Sim::prepare(&def).unwrap();
@@ -882,6 +923,46 @@ mod tests {
                 .segment_deaths
                 .len(),
             3
+        );
+    }
+
+    /// #1938: a ranked run that reaches `end` with required content missing is not a clear. It
+    /// keeps the skipped ids for the results page, records no PB and adds nothing to the board.
+    #[test]
+    fn a_ranked_end_with_missing_content_is_not_a_clear() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
+        let pkg = crate::package::open(&dir, false).unwrap();
+        let mut base = (*pkg.def).clone();
+        for map in &mut base.maps {
+            map.timing.require_stages = true;
+            map.timing.required.push(Requirement::Global {
+                name: "never_set".to_owned(),
+                index: None,
+            });
+        }
+        let def = Arc::new(base);
+        let mut world = world_on_mode(Arc::clone(&def), "main", PlayMode::Stripped);
+        world.insert_resource(Time::<Fixed>::from_hz(50.0));
+        world.insert_resource(Stats::open(None));
+        world.run_system_once(seed).unwrap();
+        play_to_end_paused(&mut world, [0, 0], 0);
+        let stats = world.resource::<Stats>();
+        let cleared = stats
+            .cleared
+            .as_ref()
+            .expect("the end is kept for the results page");
+        assert_eq!(cleared.missing, vec!["never_set"]);
+        assert!(stats.last.is_none(), "not a clear: no record and no PB");
+        let id = map_key(&def.id, "main");
+        let map = stats.book.map(&id).unwrap();
+        assert_eq!(map.clears, 0, "not counted as a clear");
+        assert!(
+            map.boards.values().all(|b| b.runs.is_empty()),
+            "nothing put on a board"
+        );
+        assert!(
+            cleared.run.splits.len() > 1,
+            "the reached splits are still there for the page"
         );
     }
 
@@ -1000,6 +1081,23 @@ mod tests {
     /// [`play_demo_clear`] with two pauses of `pause` ticks each (when not 0) in the pause menu:
     /// after tick 5 and after the stage split, as `pause::count` records them.
     fn play_demo_clear_paused(world: &mut World, waits: [u32; 2], pause: u64) -> (Recorded, Run) {
+        play_to_end_paused(world, waits, pause);
+        let stats = world.resource::<Stats>();
+        let rec = stats.last.clone().expect("a clear is recorded");
+        let cur = stats.current.as_ref().unwrap();
+        let board = &stats.book.map(&cur.map).unwrap().boards[&cur.board];
+        let run = board.runs[rec.place.unwrap() - 1].clone();
+        let cleared = stats.cleared.as_ref().expect("the cleared run is kept");
+        assert_eq!(
+            (&cleared.map, &cleared.board, &cleared.run),
+            (&cur.map, &cur.board, &run)
+        );
+        (rec, run)
+    }
+
+    /// The scripted demo run of `clear.pkg`, stepped until `end`; the caller reads what it
+    /// recorded (a clear, or a not-clear end).
+    fn play_to_end_paused(world: &mut World, waits: [u32; 2], pause: u64) {
         let (right, jump) = (Action::Right.bit(), Action::Jump.bit());
         let mut rooms = Vec::new();
         let (mut in_room, mut jumped, mut jump_left) = (0u32, false, 0u32);
@@ -1008,17 +1106,7 @@ mod tests {
             let game = world.non_send::<Game>();
             let w = game.sim.world();
             if w.timing.ended {
-                let stats = world.resource::<Stats>();
-                let rec = stats.last.clone().expect("a clear is recorded");
-                let cur = stats.current.as_ref().unwrap();
-                let board = &stats.book.map(&cur.map).unwrap().boards[&cur.board];
-                let run = board.runs[rec.place.unwrap() - 1].clone();
-                let cleared = stats.cleared.as_ref().expect("the cleared run is kept");
-                assert_eq!(
-                    (&cleared.map, &cleared.board, &cleared.run),
-                    (&cur.map, &cur.board, &run)
-                );
-                return (rec, run);
+                return;
             }
             if rooms.last() != Some(&w.room) {
                 rooms.push(w.room);
@@ -1077,7 +1165,6 @@ mod tests {
     fn a_practice_run_is_never_on_a_board() {
         use iwbtg_sim::room::StartPoint;
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
         use iwbtg_sim::stripped::PlayMode;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
@@ -1086,7 +1173,7 @@ mod tests {
             SimOptions {
                 start: StartPoint::NewGame { difficulty: 0 },
                 seed: 1,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },
@@ -1108,7 +1195,6 @@ mod tests {
     fn a_classic_room_start_clear_says_classic_not_from_a_save() {
         use iwbtg_sim::room::StartPoint;
         use iwbtg_sim::sim::{Sim, SimOptions};
-        use iwbtg_sim::sound::DllMode;
         use iwbtg_sim::stripped::PlayMode;
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
@@ -1120,7 +1206,7 @@ mod tests {
                     difficulty: 0,
                 },
                 seed: 1,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },

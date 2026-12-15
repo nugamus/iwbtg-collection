@@ -86,6 +86,24 @@ enum Command {
         #[arg(long)]
         run: i64,
     },
+    /// Check one game's stored runs against a target engine revision (internal: the upgrade job).
+    Upgrade {
+        /// SQLite database file (env: IWBTG_DB).
+        #[arg(long, env = "IWBTG_DB", default_value = iwbtg_server::db::DEFAULT_PATH)]
+        db: PathBuf,
+        /// Folder holding `catalog.json` and `files/<sha256>` (env: IWBTG_CATALOG_DIR).
+        #[arg(long, env = "IWBTG_CATALOG_DIR")]
+        catalog_dir: PathBuf,
+        /// The game's package id.
+        #[arg(long)]
+        package: String,
+        /// The last SAFE revision the check starts from.
+        #[arg(long)]
+        from: u16,
+        /// The revision to test.
+        #[arg(long)]
+        to: u16,
+    },
 }
 
 #[tokio::main]
@@ -99,6 +117,29 @@ async fn main() -> ExitCode {
             Err(error) => {
                 tracing::error!(%error, "verification child");
                 eprintln!("iwbtg-server verify: {error}");
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Some(Command::Upgrade {
+        db,
+        catalog_dir,
+        package,
+        from,
+        to,
+    }) = cli.command
+    {
+        let item = iwbtg_server::upgrade::Due {
+            package_id: package,
+            from_revision: from,
+            to_revision: to,
+            gameplay_hash: None,
+        };
+        return match iwbtg_server::upgrade::check_child(&db, &catalog_dir, item).await {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                tracing::error!(%error, "upgrade child");
+                eprintln!("iwbtg-server upgrade: {error}");
                 ExitCode::FAILURE
             }
         };
@@ -232,6 +273,39 @@ async fn serve(
         tracing::info!("email delivery enabled");
     } else {
         tracing::info!("email delivery disabled (SMTP_URL/MAIL_FROM unset)");
+    }
+    // Engine-revision checks (#62): one scan at startup, in children. The catalog package and the
+    // stored replays are untrusted, so nothing here simulates in this process.
+    if let Some(dir) = &catalog_dir {
+        match std::env::current_exe() {
+            Ok(executable) => {
+                let recipients = admin_accounts
+                    .as_deref()
+                    .map(|ids| {
+                        ids.split(',')
+                            .filter_map(|id| id.trim().parse::<i64>().ok())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                let config = iwbtg_server::upgrade::Config {
+                    executable,
+                    db: db.to_path_buf(),
+                    catalog_dir: dir.clone(),
+                    timeout: iwbtg_server::verify::CHILD_TIMEOUT,
+                    recipients,
+                };
+                tokio::spawn(iwbtg_server::upgrade::run_due(
+                    pool.clone(),
+                    config,
+                    mailer.clone(),
+                ));
+                tracing::info!("engine revision check started");
+            }
+            Err(error) => tracing::error!(
+                %error,
+                "engine revision check disabled: cannot find my own executable"
+            ),
+        }
     }
     // Only whether each provider is on; the ids and secrets never reach the log (#158).
     match &oidc {

@@ -21,6 +21,9 @@ pub fn check(files: &PackageFiles) -> Vec<Diagnostic> {
     if let Some((manifest, text)) = load_manifest(files, &mut out) {
         manifest.validate(text, files, &mut out);
     }
+    if let Err(errors) = crate::text::TextCatalog::load(files) {
+        out.extend(errors);
+    }
     out
 }
 

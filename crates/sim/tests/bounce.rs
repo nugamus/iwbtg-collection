@@ -20,9 +20,9 @@ mod bounce_835 {
     use iwbtg_sim::input::InputFrame;
     use iwbtg_sim::motion::Motion;
     use iwbtg_sim::num::{Real, snap_to_int};
+    use iwbtg_sim::rules::sound::SoundModel;
     use iwbtg_sim::rules::{NumRules, RunnerRules};
     use iwbtg_sim::script::ScriptRuntime;
-    use iwbtg_sim::sound::DllMode;
     use iwbtg_sim::test_support::tick;
     use iwbtg_sim::world::{Ctx, InstId, SpawnInit, World};
 
@@ -99,7 +99,7 @@ mod bounce_835 {
             rules: &rules,
             w,
             scripts: &scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         f(&mut ctx)
     }

@@ -19,7 +19,7 @@ use crate::def::{Builtin, ClassMask, GameDef, KindId, ScriptId};
 use crate::error::SimError;
 use crate::events::{EventKind, EventSet};
 use crate::rules::RunnerRules;
-use crate::sound::DllMode;
+use crate::rules::sound::SoundModel;
 use crate::world::{Ctx, Flow, InstId, Instance, World};
 
 /// Deepest nesting of script events (a Create that spawns an instance whose Create spawns...).
@@ -383,7 +383,7 @@ impl ScriptRuntime {
             shared.budget.begin_call();
         }
         shared.depth.set(shared.depth.get() + 1);
-        shared.dll_mode.set(ctx.dll_mode);
+        shared.sound_model.set(ctx.sound_model);
         // `script_execute` binds its callee's `this` to the instance of the call running now.
         let prev_this = shared.this_inst.replace(Some(me));
         let live = std::mem::replace(ctx.w, World::new(crate::def::RoomId(0), 0));
@@ -518,7 +518,7 @@ pub struct Shared {
     /// The live world while a script runs (see the module docs).
     world: RefCell<Option<World>>,
     pub(crate) host: OnceCell<Host>,
-    pub(crate) dll_mode: Cell<DllMode>,
+    pub(crate) sound_model: Cell<Option<SoundModel>>,
     pub(crate) depth: Cell<u32>,
     /// The instance `this` is bound to in the script call running now (`script_execute`, #1533).
     pub(crate) this_inst: Cell<Option<InstId>>,
@@ -623,7 +623,7 @@ impl Shared {
                 rules: &host.rules,
                 w: &mut w,
                 scripts: &rt,
-                dll_mode: self.dll_mode.get(),
+                sound_model: self.sound_model.get(),
             };
             f(&mut ctx)
         };
@@ -677,7 +677,7 @@ impl Iws {
             log: RefCell::new(Vec::new()),
             world: RefCell::new(None),
             host: OnceCell::new(),
-            dll_mode: Cell::new(DllMode::Stub),
+            sound_model: Cell::new(Some(SoundModel::Stub)),
             depth: Cell::new(0),
             this_inst: Cell::new(None),
             consts: RefCell::default(),

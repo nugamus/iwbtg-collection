@@ -54,6 +54,7 @@ client_modules! {
     hud,
     ui,
     card,
+    profile,
     package,
     savefile,
     audio,
@@ -69,6 +70,7 @@ client_modules! {
     session,
     viewer,
     stats,
+    livesplit,
     replays,
     import,
     overlay,
@@ -79,6 +81,7 @@ client_modules! {
     script_error,
     updater,
     settings_screen,
+    room_check,
 }
 
 /// The native entry point: parses the command line and runs the client.

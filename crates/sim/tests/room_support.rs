@@ -13,9 +13,9 @@ use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::room::{RoomRequest, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::save::{Checkpoint, SaveSlot};
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::test_support::{RoomHost, perform_change_with, start_game_with};
 use iwbtg_sim::world::{Ctx, Flow, InstId, Instance, SimStatus, SpawnInit, Value, World};
@@ -147,7 +147,7 @@ pub(crate) fn with_ctx<T>(
         rules,
         w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     f(&mut ctx)
 }

@@ -1549,7 +1549,7 @@ pub fn run(contract: &Contract, def: &GameDef) -> Verdict {
     let options = SimOptions {
         start,
         seed: contract.seed,
-        dll_mode: iwbtg_sim::sound::DllMode::Model,
+        sound_model: None,
         mode: contract.play_mode,
         map: None,
     };

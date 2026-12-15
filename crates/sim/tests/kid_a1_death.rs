@@ -17,10 +17,11 @@ use iwbtg_sim::kid::{self, KidAction, KidState, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::room::RoomRequest;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::rules::tick::ClockPolicy;
 use iwbtg_sim::save::SaveSlot;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::{self, DllMode};
+use iwbtg_sim::sound;
 use iwbtg_sim::world::{Flow, InstId, KindState, SpawnInit};
 use iwbtg_sim::{Ctx, World};
 
@@ -130,7 +131,7 @@ fn with_kid_rules<T>(
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let kid = ctx
         .spawn(k.kid, r(100.0), r(200.0), SpawnInit::default())

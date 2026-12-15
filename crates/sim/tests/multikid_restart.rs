@@ -3,6 +3,7 @@
 //! removal, so the room restart does not create its placed kids again; R after those kids are
 //! gone gives placed + 1.
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::sync::Arc;
 
 use iwbtg_sim::builtins;
@@ -11,7 +12,6 @@ use iwbtg_sim::def::{Builtin, ClassMask, EngineKind, KidFamily, KindDef, Restart
 use iwbtg_sim::input::{Action, InputFrame};
 use iwbtg_sim::kid::{self, presets};
 use iwbtg_sim::room::StartPoint;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::{KindState, SimStatus};
 use iwbtg_sim::{Sim, SimOptions};
@@ -70,7 +70,7 @@ fn sim_with_placed(placed: &[(u32, f64, f64)]) -> Sim {
         SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
             mode: PlayMode::Original,
             map: None,
         },

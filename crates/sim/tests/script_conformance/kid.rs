@@ -17,9 +17,9 @@ use iwbtg_sim::kid::actions::flip::FlipAction;
 use iwbtg_sim::kid::{self, KidAction, KidState, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, KindState, SpawnInit, World};
 
 const SCRIPT: &str = r#"
@@ -117,7 +117,7 @@ fn ctx<'a>(g: &'a Game, scripts: &'a ScriptRuntime, w: &'a mut World) -> Ctx<'a>
         rules: &g.rules,
         w,
         scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     }
 }
 

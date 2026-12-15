@@ -16,7 +16,6 @@ use iwbtg_sim::input::InputFrame;
 use iwbtg_sim::mods::ModSet;
 use iwbtg_sim::replay::{Header, MAGIC, REPLAY_FORMAT, Replay, StartMode, Trailer};
 use iwbtg_sim::room::StartPoint;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 
 use crate::support::TempDir;
@@ -36,7 +35,16 @@ fn catalog(dir: &Path, files: &PackageFiles) {
     let name = format!("{:064x}.iwbz", 0x1234_5678_u64);
     std::fs::create_dir_all(dir.join("files")).expect("create files/");
     std::fs::write(dir.join("files").join(&name), bytes).expect("write the blob");
-    let catalog = json!({ "files": [{ "id": "stripped_example", "filename": name }] });
+    let gameplay_hash = iwbtg_format::load::load_report(files, LoadMode::Strict)
+        .gameplay_hash
+        .expect("a gameplay hash");
+    let hex: String = gameplay_hash.iter().map(|byte| format!("{byte:02x}")).collect();
+    let catalog = json!({ "files": [{
+        "id": "stripped_example",
+        "filename": name,
+        "version": "1.0.0",
+        "gameplay_hash": hex,
+    }] });
     std::fs::write(dir.join("catalog.json"), catalog.to_string()).expect("write catalog.json");
 }
 
@@ -53,7 +61,7 @@ fn reproducing_replay(files: &PackageFiles) -> (Vec<u8>, u64) {
         SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: Some("hard".to_owned()),
         },
@@ -158,6 +166,15 @@ async fn job_row(pool: &SqlitePool, run_id: i64) -> (String, i64, Option<String>
         .expect("read the job")
 }
 
+/// The board fields a verified run stores: `(deaths, version)`.
+async fn board_row(pool: &SqlitePool, run_id: i64) -> (Option<i64>, Option<String>) {
+    sqlx::query_as("SELECT deaths, version FROM runs WHERE id = ?1")
+        .bind(run_id)
+        .fetch_one(pool)
+        .await
+        .expect("read the board fields")
+}
+
 #[tokio::test]
 async fn a_reproducing_replay_is_verified_with_its_run_time() {
     let dir = TempDir::new("verify-verified");
@@ -182,6 +199,13 @@ async fn a_reproducing_replay_is_verified_with_its_run_time() {
     // No pauses in this replay, so the run time is the ranked ticks.
     assert_eq!(ticks, Some(ranked_ticks as i64));
     assert!(verified_at.is_some(), "verified_at must be set");
+    let (deaths, version) = board_row(&pool, run_id).await;
+    assert_eq!(deaths, Some(0), "the verified run stores its death count");
+    assert_eq!(
+        version.as_deref(),
+        Some("1.0.0"),
+        "the verified run stores its version"
+    );
     let (state, attempts, error) = job_row(&pool, run_id).await;
     assert_eq!(state, "done");
     assert_eq!(attempts, 1);

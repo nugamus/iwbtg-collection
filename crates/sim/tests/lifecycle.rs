@@ -6,6 +6,7 @@
 //! gates them until the feel runner lands (#1161). Evidence: TR-ROOM-01
 //! (`rely-the-needle-4-2/tr-room-01-a`, #453), #670, #1141.
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::sync::Arc;
 
 use iwbtg_sim::builtins;
@@ -19,7 +20,7 @@ use iwbtg_sim::kid::{self, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::save::{Checkpoint, SaveSlot};
-use iwbtg_sim::sound::{DllMode, SoundOutput, SoundTarget};
+use iwbtg_sim::sound::{SoundOutput, SoundTarget};
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::{KindState, World};
 use iwbtg_sim::{Sim, SimOptions, StartPoint};
@@ -111,7 +112,7 @@ fn sim(f: &Fixture) -> Sim {
                 Checkpoint::from_slot(&f.def, &f.save).expect("the fixture's save room"),
             ),
             seed: 0,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
             mode: PlayMode::Original,
             map: None,
         },

@@ -14,9 +14,9 @@ use iwbtg_sim::kid::actions::common::CommonAction;
 use iwbtg_sim::kid::{self, KidAction};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, KindState, SimStatus, SpawnInit, World};
 
 const SCRIPT: &str = r#"
@@ -95,7 +95,7 @@ fn game() -> Game {
             rules: &rules,
             w: &mut w,
             scripts: &scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         let kid = ctx
             .spawn(kid_kind, r(100.0), r(100.0), SpawnInit::default())
@@ -125,7 +125,7 @@ impl Game {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         let holder = self.holder;
         self.scripts

@@ -135,7 +135,6 @@ mod tests {
     use iwbtg_sim::input::Action;
     use iwbtg_sim::room::StartPoint;
     use iwbtg_sim::sim::SimOptions;
-    use iwbtg_sim::sound::DllMode;
     use iwbtg_sim::stripped::{PlayMode, Region, RegionCondition};
 
     use super::*;
@@ -163,7 +162,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 7,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode,
             map: None,
         };

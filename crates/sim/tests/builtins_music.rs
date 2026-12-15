@@ -10,7 +10,7 @@ use iwbtg_sim::num::Real;
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::{self, DllMode, SoundOutput, SoundTarget};
+use iwbtg_sim::sound::{self, SoundOutput, SoundTarget};
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, World};
 
 const TRACK: SoundId = SoundId(0);
@@ -72,7 +72,7 @@ impl G {
             rules: &rules,
             w: &mut self.world,
             scripts: &scripts,
-            dll_mode: DllMode::Model,
+            sound_model: None,
         };
         f(&mut ctx)
     }

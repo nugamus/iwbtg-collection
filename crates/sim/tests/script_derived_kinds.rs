@@ -11,8 +11,8 @@ use iwbtg_sim::def::{
 };
 use iwbtg_sim::num::Real;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, SimStatus, SpawnInit, Value, World};
 
 struct Fx {
@@ -96,7 +96,7 @@ impl Fx {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         c.spawn(KindId(kind), Real::new(0.0), Real::new(0.0), SpawnInit::default())
             .expect("spawn")
@@ -163,7 +163,7 @@ fn a_spawn_whose_params_pick_a_class_no_kind_has_is_an_error() {
         rules: &f.rules,
         w: &mut f.w,
         scripts: &f.scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let _ = c.spawn(KindId(0), Real::new(0.0), Real::new(0.0), SpawnInit::default());
     let e = f.halted().expect("halted");
@@ -202,7 +202,7 @@ fn a_spawn_whose_params_pick_an_event_set_no_kind_has_is_an_error() {
         rules: &f.rules,
         w: &mut f.w,
         scripts: &f.scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     let _ = c.spawn(KindId(0), Real::new(0.0), Real::new(0.0), SpawnInit::default());
     let e = f.halted().expect("halted");

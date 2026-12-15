@@ -1,0 +1,10 @@
+# A ranked run that reached `end` with required content missing says it is not a clear and
+# names what it skipped, instead of showing a time (#1938).
+scene = "results.not-clear"
+steps = [
+  { expect = { text = "Not a clear" } },
+  { expect = { text = "SKIPPED" } },
+  { expect = { text = "Stage 6, Boss" } },
+  { expect = { no_text = "NEW PB" } },
+  { audit = true },
+]

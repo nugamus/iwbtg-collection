@@ -237,6 +237,7 @@ pub const OTHER_PURE_FNS: &[&str] = &[
     "instances",
     // Instance lookups over a kind's group (#1388).
     "nearest",
+    "furthest",
     "find",
     "kid",
     "place_meeting",
@@ -398,6 +399,7 @@ pub const NAME_ARGS: &[(&str, usize, Names)] = &[
     ("instances", 0, Names::KindOrGroup),
     ("count", 0, Names::KindOrGroup),
     ("nearest", 0, Names::KindOrGroup),
+    ("furthest", 0, Names::KindOrGroup),
     ("play_sound", 0, Names::Sound),
     ("play_music", 0, Names::Sound),
     ("room_goto", 0, Names::Room),
@@ -661,7 +663,8 @@ fn placed_params(def: &GameDef, kinds: &BTreeSet<u32>) -> BTreeSet<String> {
 }
 
 /// The params a receiver of the kind `base` can read, plus its room placements, or `None` when no
-/// kind is named `base`. A receiver from `instance_create`/`nearest` can be any kind `base` covers
+/// kind is named `base`. A receiver from `instance_create`/`nearest`/`furthest` can be any kind
+/// `base` covers
 /// (the loader's derived kinds), so those params count too.
 fn kind_params(def: &GameDef, base: &str) -> Option<BTreeSet<String>> {
     let base = KindId(u32::try_from(def.kinds.iter().position(|k| k.name == base)?).ok()?);
@@ -676,7 +679,8 @@ fn kind_params(def: &GameDef, base: &str) -> Option<BTreeSet<String>> {
 }
 
 /// The kind each local variable is known to hold (#1643): a variable set only from
-/// `instance_create("k", ...)` or `nearest("k", ...)` with a literal kind. A name that is a
+/// `instance_create("k", ...)`, `nearest("k", ...)` or `furthest("k", ...)` with a literal kind.
+/// A name that is a
 /// function parameter, is set from anything else, or takes more than one kind is dropped, so the
 /// check stays a `Warning` rather than risking a false load error.
 fn known_var_kinds(ast: &AST) -> BTreeMap<String, String> {
@@ -715,14 +719,15 @@ fn known_var_kinds(ast: &AST) -> BTreeMap<String, String> {
         .collect()
 }
 
-/// The kind a `instance_create("k", ...)` or `nearest("k", ...)` expression names.
+/// The kind an `instance_create("k", ...)`, `nearest("k", ...)` or `furthest("k", ...)`
+/// expression names.
 fn instance_kind_of(e: &Expr) -> Option<String> {
     let Expr::FnCall(c, _) = e else { return None };
     instance_kind(c).map(str::to_owned)
 }
 
 fn instance_kind(c: &FnCallExpr) -> Option<&str> {
-    if !matches!(c.name.as_str(), "instance_create" | "nearest") {
+    if !matches!(c.name.as_str(), "instance_create" | "nearest" | "furthest") {
         return None;
     }
     match c.args.first() {

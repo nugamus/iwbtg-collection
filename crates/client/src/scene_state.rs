@@ -51,6 +51,8 @@ pub struct State {
     /// The route line's gallery page.
     pub route: bool,
     pub card: Option<crate::card::Variant>,
+    /// The profile overlay open over the menu (`profile.overlay`, m5 C16, #60).
+    pub profile: bool,
     pub script_error: bool,
     pub session: Option<crate::session::Preview>,
     /// HUD elements to show (`session`).
@@ -95,6 +97,7 @@ pub fn args(id: &str) -> Option<crate::Args> {
     args.ui.route_preview = state.route;
     args.ui.notice_preview = state.notice;
     args.card.card_preview = state.card;
+    args.profile.profile_preview = state.profile;
     args.script_error.script_error_preview = state.script_error;
     args.session.session_preview = state.session;
     if let Some(hud) = state.hud {

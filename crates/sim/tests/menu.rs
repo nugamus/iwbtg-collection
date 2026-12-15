@@ -3,6 +3,7 @@
 //! slot holds a save, and continues from the save when one does. A new-game start (what Time
 //! Attack uses) skips the menus.
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::sync::Arc;
 
 use iwbtg_sim::builtins;
@@ -16,7 +17,6 @@ use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::save::{SavePrecision, SaveSlot, SaveSlots};
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::{Sim, SimOptions};
 
@@ -98,7 +98,7 @@ fn sim(start: StartPoint) -> Sim {
         SimOptions {
             start,
             seed: 1,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
             mode: PlayMode::Original,
             map: None,
         },

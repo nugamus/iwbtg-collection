@@ -17,8 +17,9 @@ use iwbtg_sim::kid::{self, KidAction, presets};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::{self, DllMode, SoundOutput, SoundTarget};
+use iwbtg_sim::sound::{self, SoundOutput, SoundTarget};
 use iwbtg_sim::world::{Ctx, InstId, KindState, SpawnInit, World};
 
 const DEATH: SoundId = SoundId(0);
@@ -61,10 +62,10 @@ fn game() -> (GameDef, KindId, KindId) {
 }
 
 fn run<T>(f: impl FnOnce(&mut Ctx, KindId, KindId) -> T) -> T {
-    run_in(DllMode::Model, f)
+    run_in(None, f)
 }
 
-fn run_in<T>(dll_mode: DllMode, f: impl FnOnce(&mut Ctx, KindId, KindId) -> T) -> T {
+fn run_in<T>(sound_model: Option<SoundModel>, f: impl FnOnce(&mut Ctx, KindId, KindId) -> T) -> T {
     let (def, kid, ds) = game();
     let rules = RunnerRules::for_runner(def.runner, def.engine_rev).expect("rules");
     let mut w = World::new(def.start_room, 1);
@@ -74,7 +75,7 @@ fn run_in<T>(dll_mode: DllMode, f: impl FnOnce(&mut Ctx, KindId, KindId) -> T) -
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode,
+        sound_model,
     };
     f(&mut ctx, kid, ds)
 }
@@ -160,7 +161,7 @@ fn the_model_starts_the_fade_at_the_start_volume() {
 #[test]
 fn stubbed_dlls_start_the_fade_at_zero_and_it_never_moves() {
     // kaenbyou audio-supersound-deathfade-a (--stub-dlls): start_vol = now_vol = 0 throughout.
-    run_in(DllMode::Stub, |ctx, _, ds| {
+    run_in(Some(SoundModel::Stub), |ctx, _, ds| {
         let id = spawn_ds(ctx, ds);
         assert_eq!(fade(ctx, id), (0.0, 0.0));
         for _ in 0..120 {

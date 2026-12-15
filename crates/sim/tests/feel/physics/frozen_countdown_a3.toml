@@ -1,0 +1,37 @@
+# A3's `frozen` is a countdown (A3-017): the room's freezer sets it at Room Start, so the first
+# Step forces h to 0 and clears it. A Right press on that Step does not move the Kid; the next
+# press does. This is the showdown final boss's spawn freeze (client#1796).
+id = "physics/frozen_countdown_a3"
+impact = "F1"
+package = "fixture:frozen_a3"
+start = { room = "room_0" }
+seed = 0
+evidence = ["spec:showdown/A3-017", "spec:showdown/A3-021", "client#1796"]
+
+# `.inputs` frame f is the step that ends at tick f + 1.
+inputs = """
+frame 0: press right
+frame 1: release right
+frame 1: press right
+frame 2: release right
+frame 2: end
+"""
+
+# The freezer's Room Start has run; nothing has stepped yet.
+[[assert]]
+tick = 0
+kid.frozen = { exact = 1.0 }
+kid.x = { exact = 96.0 }
+
+# The countdown's one blocked Step: Right is ignored, and `walk` has cleared the flag, so the
+# shoot and jump actions later in this same Step would see 0 (A3-021).
+[[assert]]
+tick = 1
+kid.frozen = { exact = 0.0 }
+kid.x = { exact = 96.0 }
+
+# Control returns on the next Step: the same press moves the Kid at the A3 run speed.
+[[assert]]
+tick = 2
+kid.frozen = { exact = 0.0 }
+kid.x = { exact = 99.0 }

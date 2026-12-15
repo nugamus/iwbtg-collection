@@ -9,6 +9,7 @@
 //! `docs/ARCHITECTURE.md`: a hand-built A1 room (the standard parameter set), one
 //! input, one observable outcome. `evidence` is the A1 action tests and the rely input traces.
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::sync::Arc;
 
 use iwbtg_sim::builtins;
@@ -17,7 +18,6 @@ use iwbtg_sim::def::{Builtin, ClassMask, EngineKind, KidFamily, KindDef, RoomDef
 use iwbtg_sim::input::{Action, CONTROL_LATENCY_MAX_TICKS, InputFrame};
 use iwbtg_sim::kid::{self, presets};
 use iwbtg_sim::room::StartPoint;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::InstId;
 use iwbtg_sim::{Sim, SimOptions};
@@ -110,7 +110,7 @@ fn fixture() -> Fixture {
     let options = SimOptions {
         start: StartPoint::Room { room, difficulty: 0 },
         seed: 1,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
         mode: PlayMode::Original,
         map: None,
     };

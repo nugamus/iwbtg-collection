@@ -8,8 +8,8 @@ use crate::input::InputFrame;
 use crate::rng::RngStreams;
 use crate::room::{self, StartPoint};
 use crate::rules::RunnerRules;
+use crate::rules::sound::SoundModel;
 use crate::script::{PreparedScripts, ScriptRuntime};
-use crate::sound::DllMode;
 use crate::stripped::PlayMode;
 use crate::tick;
 use crate::timing::Split;
@@ -22,10 +22,10 @@ pub struct SimOptions {
     pub start: StartPoint,
     /// The RNG seed (replay header).
     pub seed: u32,
-    /// DLL adapters modeled, or stubbed like the recorder's `--stub-dlls`.
-    /// Not dead: `Ctx::sound_model` and `sound::cleanmem` read it; #1302 renames it into the
-    /// profile's `SoundModel`.
-    pub dll_mode: DllMode,
+    /// The sound model override: `None` plays the profile's model, `Some` wins (the recorder's
+    /// `--stub-dlls` passes `Some(SoundModel::Stub)`). [`Ctx::sound_model`] folds it with the
+    /// profile's value.
+    pub sound_model: Option<SoundModel>,
     /// Play original or ranked (stripped): what `GameDef::stripped` changes (#561). In the
     /// replay header.
     pub mode: PlayMode,
@@ -69,7 +69,7 @@ fn run_rules(def: &GameDef) -> Result<RunnerRules, SimError> {
 impl Sim {
     /// Sets up the world from `options.start`: rules from the game's runner and engine_rev,
     /// the script host (`ScriptRuntime::new`), boot instances, the first room, Game Start
-    /// (`room::start_game`). Every `Ctx` it builds carries `options.dll_mode`.
+    /// (`room::start_game`). Every `Ctx` it builds carries `options.sound_model`.
     ///
     /// The world starts in `GameDef::start_room` at tick 0 before `start_game` moves it. A
     /// start that halts is returned as the error, and so is a map the package does not have.
@@ -157,7 +157,7 @@ impl Sim {
                 rules: &rules,
                 w: &mut world,
                 scripts: &scripts,
-                dll_mode: options.dll_mode,
+                sound_model: options.sound_model,
             };
             // An error here has halted the world (`room::start_game`): it is in `world.status`.
             let _ = room::start_game(&mut ctx, &options.start);
@@ -197,7 +197,7 @@ impl Sim {
                 rules: &self.rules,
                 w: &mut self.world,
                 scripts: &self.scripts,
-                dll_mode: self.options.dll_mode,
+                sound_model: self.options.sound_model,
             };
             if ctx.w.tick >= ctx.def.max_ticks {
                 ctx.halt(SimError::overflow(format!("max_ticks ({})", ctx.def.max_ticks)));
@@ -218,7 +218,7 @@ impl Sim {
                 rules: &self.rules,
                 w: &mut self.world,
                 scripts: &self.scripts,
-                dll_mode: self.options.dll_mode,
+                sound_model: self.options.sound_model,
             };
             match tick::finish_tick(&mut ctx, &tick::Hooks::ENGINE) {
                 Ok(s) => splits = s,

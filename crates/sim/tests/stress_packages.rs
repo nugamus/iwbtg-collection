@@ -19,7 +19,6 @@ use iwbtg_format::{LoadMode, PackageFiles};
 use iwbtg_sim::def::{GameDef, RoomId};
 use iwbtg_sim::input::parse_action_inputs;
 use iwbtg_sim::room::StartPoint;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::world::SimStatus;
 use iwbtg_sim::{Sim, SimOptions};
@@ -132,7 +131,7 @@ fn run(def: &GameDef, room: &str, frames: &[iwbtg_sim::input::InputFrame]) -> Su
             difficulty: 0,
         },
         seed: 0,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode: PlayMode::Original,
         map: None,
     };

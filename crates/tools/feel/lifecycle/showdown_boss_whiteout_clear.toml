@@ -49,12 +49,12 @@ frame 501: release shoot
 frame 950: end
 """
 
-# The boss's spawn freeze is one tick (Alarm 9 sets frozen, A3-017's countdown would clear it); the
-# port's workaround clears it on Alarm 10, so control returns on the next tick. If it stayed
-# frozen the player could never shoot the boss.
+# The boss's spawn freeze: Alarm 9 sets `frozen`, and A3-017's countdown lets `walk` block that
+# Step and clear the flag in the same Step, so the tick ends with 0. If it stayed a plain flag
+# the Kid could never be shot, and this would read 1 on every later tick (client#1796).
 [[assert]]
 tick = 1
-kid.frozen = { exact = 1.0 }
+kid.frozen = { exact = 0.0 }
 
 # Right before the last hit: boss alive, no whiteout yet.
 [[assert]]

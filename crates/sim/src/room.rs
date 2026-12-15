@@ -1312,7 +1312,7 @@ mod tests {
     use crate::def::testing::GameDefBuilder;
     use crate::def::{Builtin, KindDef, KindId};
     use crate::rules::room::NestedRequest;
-    use crate::sound::DllMode;
+    use crate::rules::sound::SoundModel;
 
     /// A one-room game whose creation code is `rows`, with `stage` interned at load as id 0.
     fn alias_sim(rows: Vec<RoomAction>) -> Sim {
@@ -1331,7 +1331,7 @@ mod tests {
                     difficulty: 0,
                 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },
@@ -1418,7 +1418,7 @@ mod tests {
                     difficulty: 0,
                 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: PlayMode::Original,
                 map: None,
             },
@@ -1540,7 +1540,7 @@ mod tests {
             rules,
             w,
             scripts: &scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         f(&mut ctx)
     }

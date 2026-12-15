@@ -105,7 +105,10 @@ id is a load error with file, line and column.
    `crates/tools/feel/`. `IWBTG_RESEARCH=../research IWBTG_GAMES=../games cargo xtask test replay`
    must stay green, and `IWBTG_RESEARCH=../research IWBTG_GAMES=../games cargo xtask fidelity`
    runs those cases on the port itself. Fix the sim, the package or the converter, never the
-   trace.
+   trace. A recorder column the port does not store is named under `[unprobed]` with the reason,
+   never dropped silently: the animus `a-ad-nudge` trace records the player's `running` flag, and
+   the port picks the run sprite from the action and speed and models a forced run as the room's
+   `autorun`, so there is no kid field to probe (#1812).
 6. **Record a full clear** in our port (the owner or a tester). `iwbtg replay verify
    <game>/package <replay>` must print `verified`.
 7. **Playtest.** The owner plays both modes. Every difference they see is fixed or written in
@@ -116,6 +119,28 @@ id is a load error with file, line and column.
    give every entry the vocabulary tags that describe it ([asset tags](format/assets.md#tags)),
    rerun the command (it keeps `tags`) and commit both. A tag missing from
    `crates/tools/asset-tags.txt` is added there first ([CLI](ARCHITECTURE.md#cli-iwbtg)).
+
+## Text and translation
+
+Only text a player must read is translated: signs, dialogue, menus and quiz questions. Titles,
+subtitles, map names, sound names and credits stay as authored. The original text always ships in
+the package, so a game plays with no pack.
+
+1. **Extract** the strings the sim emits into `text/en.toml`: every `sign` `text` param, every
+   literal passed to a script's `d.text(...)`, and the text boxes of #103 once it lands. Each
+   `source` must equal the emitted string byte for byte; the lookup is exact, so a string built at
+   run time cannot be translated.
+2. **Machine translate** each entry and write a `context` saying where it appears and what it
+   means. That context is for the translator and is never shown.
+3. **Review** placeholders, line length and whether the text fits its box. Proper nouns, titles
+   and subtitles stay untranslated.
+4. **Check**: `iwbtg pkg check <game>/package` rejects a duplicate `source`, an empty value and a
+   malformed pack with file, line and column.
+5. **After an original-text edit**, a stale entry no longer matches its source and falls back to
+   the original, so rerun the extractor and refresh the pack. A pack edit moves `content_hash`
+   only; `gameplay_hash` and the boards do not change.
+
+The file shape and rules are in [language packs](format/text.md).
 
 ## Pull requests
 

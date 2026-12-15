@@ -6,15 +6,23 @@
 
 pub mod admin;
 pub mod auth;
+pub mod boards;
 pub mod catalog;
+pub mod claims;
 pub mod db;
 pub mod health;
+pub mod lifecycle;
 pub mod mail;
 pub mod oidc;
+pub mod pages;
+pub mod profile;
 pub mod rate_limit;
 pub mod removal;
 pub mod replays;
+pub mod saves;
 pub mod submissions;
+pub mod takedown;
+pub mod upgrade;
 pub mod verify;
 
 use std::path::PathBuf;
@@ -40,6 +48,8 @@ pub struct AppState {
     pub mailer: Arc<mail::Mailer>,
     /// Google/Discord sign-in; `None` leaves those routes answering 404 (#158).
     pub oidc: Option<Arc<oidc::OidcConfig>>,
+    /// Where creators ask for a takedown; `None` leaves the link off `GET /takedown` (#68).
+    pub takedown_contact: Option<String>,
 }
 
 /// The whole HTTP surface. Routes added later (accounts, submissions) go here, so the tests see
@@ -70,6 +80,7 @@ pub fn app_state_with_oidc(
         limiter: Arc::new(rate_limit::RateLimiter::new()),
         mailer: Arc::new(mailer),
         oidc: oidc.map(Arc::new),
+        takedown_contact: takedown::contact_from_env(),
     }
 }
 
@@ -87,6 +98,12 @@ pub fn app_with_oidc(
     mailer: mail::Mailer,
     oidc: Option<oidc::OidcConfig>,
 ) -> Router {
+    routes(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
+}
+
+/// The router for an already built state. Tests use it to set one field (the takedown contact)
+/// the environment would otherwise supply.
+pub fn routes(state: AppState) -> Router {
     Router::new()
         .route("/healthz", get(healthz))
         .route("/catalog.json", get(catalog::catalog))
@@ -102,6 +119,11 @@ pub fn app_with_oidc(
         .route("/reset", get(auth::reset_page).post(auth::reset_form))
         .route("/reset/code", get(auth::reset_code_page))
         .route("/reset/confirm", post(auth::reset_confirm_form))
+        // Privacy and account self-service (#69).
+        .route("/privacy", get(auth::privacy_page))
+        .route("/account", get(auth::account_page))
+        .route("/account/export", get(auth::account_export))
+        .route("/account/delete", post(auth::account_delete))
         // Browser-only Google/Discord sign-in (#158): start, callback, name, password.
         .route("/auth/oidc/{provider}", get(auth::oidc_start))
         .route("/auth/oidc/{provider}/callback", get(auth::oidc_callback))
@@ -113,7 +135,26 @@ pub fn app_with_oidc(
             "/auth/oidc/{provider}/password",
             get(auth::oidc_password_page).post(auth::oidc_password_form),
         )
+        // A public, read-only profile page (#60): Time Attack boards only.
+        .route("/u/{username}", get(profile::page))
         .route("/removals.json", get(removal::removals))
+        // The published process a creator follows, beside the claims flow (#68, #74).
+        .route("/takedown", get(takedown::takedown))
+        // Creator claims (#74): request one, then the approved claimant's page controls.
+        .route(
+            "/games/{package_id}/claim",
+            get(claims::claim_page).post(claims::claim),
+        )
+        .route("/creator", get(claims::creator_page))
+        .route("/creator/{package_id}", post(claims::edit_page))
+        .route(
+            "/creator/{package_id}/approve-version",
+            post(claims::approve_version),
+        )
+        .route("/creator/{package_id}/takedown", post(claims::takedown))
+        // Ranked reads (#57): one board, and the map's boards across gameplay hashes.
+        .route("/boards/{package_id}/{map_id}", get(boards::board))
+        .route("/boards/{package_id}/{map_id}/versions", get(boards::versions))
         // The per-route cap applies before the handler: an over-limit body never reaches the
         // decoder (#162; docs/ARCHITECTURE.md, Replays).
         .route(
@@ -121,7 +162,16 @@ pub fn app_with_oidc(
             post(submissions::submit).layer(DefaultBodyLimit::max(submissions::MAX_REPLAY_BYTES)),
         )
         .route("/replays/{run_id}", get(replays::download))
-        .with_state(app_state_with_oidc(pool, catalog_dir, mailer, oidc))
+        // Cloud saves for Classic runs (#61). The cap applies before the handler, so an
+        // over-limit body never reaches the database.
+        .route(
+            "/saves/{package_id}",
+            get(saves::download)
+                .put(saves::upload)
+                .delete(saves::remove)
+                .layer(DefaultBodyLimit::max(saves::MAX_SAVE_BYTES)),
+        )
+        .with_state(state)
 }
 
 /// Liveness for healthchecks.io (docs/ARCHITECTURE.md, Logs and monitoring): unauthenticated, no IO.

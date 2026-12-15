@@ -21,7 +21,7 @@ const ASSET_HASH_PATH: &str = "asset";
 
 /// Package folders whose files have a fixed role (docs/format/v0.md, Package layout). A file in
 /// one of them is never the physics profile.
-pub const CONTENT_DIRS: [&str; 10] = [
+pub const CONTENT_DIRS: [&str; 11] = [
     "objects/",
     "scripts/",
     "timelines/",
@@ -32,6 +32,7 @@ pub const CONTENT_DIRS: [&str; 10] = [
     "music/",
     "fonts/",
     "art/",
+    "text/",
 ];
 
 /// Why a package could not be put into memory. Problems with file contents are

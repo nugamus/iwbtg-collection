@@ -9,9 +9,9 @@ use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::room::{EngineHost, StartPoint};
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::validate::{Severity, validate};
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::test_support::start_game_with;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
@@ -50,7 +50,7 @@ impl Game {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 
@@ -320,7 +320,7 @@ fn a_builtin_default_is_not_a_param() {
         rules: &rules,
         w: &mut w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     // Spawning runs Create, so the run-time lookup gives the same answer as the load check.
     let err = ctx

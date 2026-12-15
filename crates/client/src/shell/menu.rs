@@ -1040,6 +1040,7 @@ fn footer() -> impl Bundle {
                 ),
             ]),
             text(crate::locale::text("menu_credits"), small, tokens::MUTED),
+            text(crate::locale::text("menu_takedown"), small, tokens::MUTED),
         ],
     )
 }
@@ -1252,7 +1253,7 @@ fn follow_mode(
     for e in &cards {
         let player = player.clone();
         crate::ui::live::queue_refresh(&mut commands, e, *mode, move |c, _| {
-            c.spawn(card(&player, Variant::Footer));
+            c.spawn(crate::card::fade_in(card(&player, Variant::Footer)));
         });
     }
     if menu.level == Level::Play {

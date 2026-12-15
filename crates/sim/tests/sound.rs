@@ -8,7 +8,7 @@ use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::rules::sound::{LoopPlaying, MultimediaSecond, SoundModel};
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::{self, DllMode, SoundOutput, SoundTarget, cleanmem, gmfmod, supersound};
+use iwbtg_sim::sound::{self, SoundOutput, SoundTarget, cleanmem, gmfmod, supersound};
 use iwbtg_sim::world::{Ctx, World};
 
 const FX: SoundId = SoundId(0);
@@ -30,10 +30,10 @@ struct Rig {
     def: GameDef,
     rules: RunnerRules,
     w: World,
-    mode: DllMode,
+    mode: Option<SoundModel>,
 }
 
-fn rig(mode: DllMode) -> Rig {
+fn rig(mode: Option<SoundModel>) -> Rig {
     let mut b = GameDefBuilder::new("wp10");
     let room = b.room(RoomDef::new("r", 800, 608));
     let mut def = b.build().unwrap();
@@ -59,7 +59,7 @@ impl Rig {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &scripts,
-            dll_mode: self.mode,
+            sound_model: self.mode,
         };
         f(&mut ctx)
     }
@@ -97,7 +97,7 @@ fn r(v: f64) -> Real {
 
 #[test]
 fn normal_sound_plays_for_its_length_then_ends() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     assert!(!g.playing(FX));
     g.play(FX, false);
     assert!(g.playing(FX), "visible in the same tick (S1 default 0)");
@@ -112,7 +112,7 @@ fn normal_sound_plays_for_its_length_then_ends() {
 
 #[test]
 fn ended_copy_is_not_playing_even_if_row_16_did_not_run() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.play(FX2, false);
     g.w.tick += 5;
     assert!(!g.playing(FX2));
@@ -120,7 +120,7 @@ fn ended_copy_is_not_playing_even_if_row_16_did_not_run() {
 
 #[test]
 fn normal_copies_overlap_and_loop_runs_until_stopped() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.play(FX, false);
     g.play(FX, false);
     assert_eq!(g.w.sound.copies.len(), 2);
@@ -138,7 +138,7 @@ fn normal_copies_overlap_and_loop_runs_until_stopped() {
 /// adapters: `sound_isplaying` stays true, row 16 keeps the copy, and the client is told 0.
 #[test]
 fn an_unknown_length_one_shot_plays_until_stopped() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.def.sounds.push(sd("nolen", SoundKind::Normal, 0));
     g.def.sounds.push(sd("nolen_bgm", SoundKind::Multimedia, 0));
     let (fx, bgm) = (SoundId(4), SoundId(5));
@@ -179,7 +179,7 @@ fn an_unknown_length_one_shot_plays_until_stopped() {
 
 #[test]
 fn stop_ends_every_copy_and_stop_all_ends_all() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.play(FX, false);
     g.play(FX, false);
     g.play(BGM, true);
@@ -209,7 +209,7 @@ fn stop_ends_every_copy_and_stop_all_ends_all() {
 
 #[test]
 fn second_multimedia_stops_the_first_by_default() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.play(BGM, true);
     g.play(BGM2, false);
     assert!(!g.playing(BGM) && g.playing(BGM2));
@@ -218,7 +218,7 @@ fn second_multimedia_stops_the_first_by_default() {
 
 #[test]
 fn second_multimedia_ignored_when_s2_says_so() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.rules.sound.multimedia_second = MultimediaSecond::Ignore;
     g.play(BGM, true);
     g.play(BGM2, false);
@@ -227,7 +227,7 @@ fn second_multimedia_ignored_when_s2_says_so() {
 
 #[test]
 fn same_multimedia_again_is_ignored_or_restarts_per_s3() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.play(BGM, false);
     g.w.tick = 30;
     g.play(BGM, false);
@@ -240,7 +240,7 @@ fn same_multimedia_again_is_ignored_or_restarts_per_s3() {
 
 #[test]
 fn normal_sound_does_not_disturb_a_multimedia_copy() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.play(BGM, true);
     g.play(FX, false);
     assert!(g.playing(BGM) && g.playing(FX));
@@ -248,7 +248,7 @@ fn normal_sound_does_not_disturb_a_multimedia_copy() {
 
 #[test]
 fn isplaying_latency_s1_delays_the_start_only() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.rules.sound.isplaying_latency = 2;
     g.play(FX, true);
     assert!(!g.playing(FX));
@@ -262,7 +262,7 @@ fn isplaying_latency_s1_delays_the_start_only() {
 
 #[test]
 fn unknown_sound_is_an_error_and_not_playing() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     let bad = SoundId(99);
     assert!(g.with(|c| sound::play(c, bad, false, 0)).is_err());
     assert!(!g.playing(bad));
@@ -270,7 +270,7 @@ fn unknown_sound_is_an_error_and_not_playing() {
 
 #[test]
 fn sound_volume_is_output_only_and_skips_multimedia() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     let before = state_hash(&g.w);
     g.with(|c| sound::volume(c, FX, r(0.5)).unwrap());
     g.with(|c| sound::volume(c, BGM, r(0.5)).unwrap());
@@ -288,7 +288,7 @@ fn sound_volume_is_output_only_and_skips_multimedia() {
 
 #[test]
 fn music_volume_reaches_a_multimedia_sound() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     let before = state_hash(&g.w);
     g.with(|c| sound::music_volume(c, BGM, r(0.5)).unwrap());
     assert_eq!(state_hash(&g.w), before);
@@ -306,7 +306,7 @@ fn music_volume_reaches_a_multimedia_sound() {
 
 #[test]
 fn what_plays_is_hashed() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     let idle = state_hash(&g.w);
     g.play(FX, false);
     let playing = state_hash(&g.w);
@@ -317,14 +317,14 @@ fn what_plays_is_hashed() {
 
 #[test]
 fn builtin_model_runs_in_stub_mode_too() {
-    let mut g = rig(DllMode::Stub);
+    let mut g = rig(Some(SoundModel::Stub));
     g.play(FX, false);
     assert!(g.playing(FX));
 }
 
 #[test]
 fn play_events_carry_the_call_tick_and_the_sound_length() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.w.tick = 7;
     g.play(FX, false);
     assert_eq!(
@@ -354,7 +354,7 @@ fn play_events_carry_the_call_tick_and_the_sound_length() {
 
 #[test]
 fn the_named_sound_models_select_the_adapters() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.rules.sound.model = SoundModel::SuperSound;
     assert_eq!(g.with(supersound::init), "Yes");
     assert_eq!(
@@ -374,14 +374,14 @@ fn the_named_sound_models_select_the_adapters() {
     assert_eq!(g.with(|c| gmfmod::init(c, r(100.0), r(0.0))), Real::ONE);
     // A recorder --stub-dlls run overrides the profile with `stub`.
     g.rules.sound.model = SoundModel::SuperSound;
-    g.mode = DllMode::Stub;
+    g.mode = Some(SoundModel::Stub);
     assert_eq!(g.with(supersound::init), "");
     assert_eq!(g.with(|c| gmfmod::init(c, r(100.0), r(0.0))), Real::ZERO);
 }
 
 #[test]
 fn the_event_model_keeps_the_builtin_events() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.rules.sound.model = SoundModel::Event;
     g.play(FX, false);
     assert!(g.playing(FX), "the built-in copy model runs in every profile");
@@ -395,7 +395,7 @@ fn the_event_model_keeps_the_builtin_events() {
 
 #[test]
 fn supersound_getters_return_exactly_the_last_value_set() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     assert_eq!(
         g.with(|c| supersound::load(c, "a.ogg", true, 0)),
         "0",
@@ -421,7 +421,7 @@ fn supersound_getters_return_exactly_the_last_value_set() {
 
 #[test]
 fn supersound_play_loop_pause_resume_stop_and_length() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.with(supersound::init);
     let h = g.with(|c| supersound::load(c, "a.ogg", true, 20));
     assert_eq!(g.with(|c| supersound::is_playing(c, &h)), "0");
@@ -464,7 +464,7 @@ fn supersound_play_loop_pause_resume_stop_and_length() {
 
 #[test]
 fn supersound_unknown_length_plays_until_stopped_and_stop_all_leaves_it() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.with(supersound::init);
     let h = g.with(|c| supersound::load(c, "a.ogg", true, 0));
     g.with(|c| supersound::play(c, &h));
@@ -479,7 +479,7 @@ fn supersound_unknown_length_plays_until_stopped_and_stop_all_leaves_it() {
 
 #[test]
 fn gmfmod_ids_groups_and_exact_getters() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     assert_eq!(
         g.with(|c| gmfmod::sound_add(c, "a.ogg", false, false, 0)),
         Real::ZERO,
@@ -578,7 +578,7 @@ fn gmfmod_ids_groups_and_exact_getters() {
 
 #[test]
 fn gmfmod_streamed_sound_restarts_instead_of_overlapping() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.with(|c| gmfmod::init(c, r(100.0), r(0.0)));
     let streamed = g.with(|c| gmfmod::sound_add(c, "s.mp3", false, true, 0));
     let plain = g.with(|c| gmfmod::sound_add(c, "p.wav", false, false, 0));
@@ -593,7 +593,7 @@ fn gmfmod_streamed_sound_restarts_instead_of_overlapping() {
 
 #[test]
 fn gmfmod_instance_limit_and_pause() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     g.with(|c| gmfmod::init(c, r(2.0), r(0.0)));
     let s = g.with(|c| gmfmod::sound_add(c, "p.wav", false, false, 10));
     let a = g.with(|c| gmfmod::sound_play(c, s, true));
@@ -617,7 +617,7 @@ fn gmfmod_instance_limit_and_pause() {
 
 #[test]
 fn stub_mode_returns_zero_or_empty_and_changes_nothing() {
-    let mut g = rig(DllMode::Stub);
+    let mut g = rig(Some(SoundModel::Stub));
     let before = state_hash(&g.w);
     assert_eq!(g.with(supersound::init), "");
     assert_eq!(g.with(|c| supersound::load(c, "a.ogg", true, 0)), "");
@@ -640,9 +640,17 @@ fn stub_mode_returns_zero_or_empty_and_changes_nothing() {
 
 #[test]
 fn cleanmem_is_a_no_op_that_reports_success() {
-    let mut g = rig(DllMode::Model);
+    let mut g = rig(None);
     let before = state_hash(&g.w);
     assert_eq!(g.with(|c| cleanmem::clean(c)), Real::ONE);
     assert!(g.with(|c| cleanmem::get_mem(c)).get() > 0.0);
     assert_eq!(state_hash(&g.w), before);
+}
+
+#[test]
+fn a_stub_profile_stubs_cleanmem_too() {
+    let mut g = rig(None);
+    g.rules.sound.model = SoundModel::Stub;
+    assert_eq!(g.with(|c| cleanmem::clean(c)), Real::ZERO);
+    assert_eq!(g.with(|c| cleanmem::get_mem(c)), Real::ZERO);
 }

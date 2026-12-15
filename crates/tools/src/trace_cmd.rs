@@ -20,9 +20,9 @@ use iwbtg_sim::def::{ClassMask, GameDef, KindId, NameId, ParamValue, Params, Roo
 use iwbtg_sim::input::{InputFrame, parse_key_inputs, trace_key_map};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::probe::{self, Column, EngineVar, Probe, ProbeTarget, registry};
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::rules::tick::DirectLatch;
 use iwbtg_sim::setup::{SETTABLE_ENGINE_VARS, SetupAction};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::trace::{self, DiffOptions, TraceDiff, TraceTable};
 use iwbtg_sim::world::Value;
 use iwbtg_sim::{Sim, SimOptions, SimStatus, StartPoint};
@@ -223,9 +223,9 @@ pub fn resolve_case(
                 difficulty: case.start.difficulty,
             },
             seed: case.seed,
-            dll_mode: match case.dll_mode {
-                CaseDllMode::Model => DllMode::Model,
-                CaseDllMode::Stub => DllMode::Stub,
+            sound_model: match case.dll_mode {
+                CaseDllMode::Model => None,
+                CaseDllMode::Stub => Some(SoundModel::Stub),
             },
             mode: iwbtg_sim::stripped::PlayMode::Original,
             map: None,
@@ -1006,7 +1006,7 @@ mod tests {
                 difficulty: 1
             }
         );
-        assert_eq!(r.options.dll_mode, DllMode::Stub);
+        assert_eq!(r.options.sound_model, Some(SoundModel::Stub));
         assert_eq!(r.object, KindId(1));
         assert_eq!(
             r.columns,

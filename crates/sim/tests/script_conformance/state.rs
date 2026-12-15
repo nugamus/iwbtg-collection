@@ -2,6 +2,7 @@
 //! and `set_flag` over the one global store (#997), with flags saved in the save slot. Part of
 //! the conformance module, so it runs on every CI target.
 
+use iwbtg_sim::rules::sound::SoundModel;
 use std::collections::BTreeSet;
 
 use iwbtg_sim::def::{GameDef, ScriptDef, ScriptId, VarId};
@@ -12,7 +13,6 @@ use iwbtg_sim::rules::RunnerRules;
 use iwbtg_sim::save::{Checkpoint, SavedPosition, load_into, save_now};
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, Value, World};
 
 use crate::state_support::{G, game, with};
@@ -74,7 +74,7 @@ fn user(
         rules,
         w,
         scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     scripts
         .on_event(&mut ctx, me, &EventKind::User(n))
@@ -97,7 +97,7 @@ fn spawn_scripted(
         rules,
         w,
         scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     ctx.spawn(
         kind,

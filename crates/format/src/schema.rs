@@ -300,5 +300,9 @@ pub fn generate() -> Vec<(&'static str, String)> {
             "sound",
             text::<SoundShape>("IWBTG sounds/<id>.toml and music/<id>.toml (format v1)"),
         ),
+        (
+            "text",
+            text::<crate::text::TextFile>("IWBTG text/<code>.toml (format v1)"),
+        ),
     ]
 }

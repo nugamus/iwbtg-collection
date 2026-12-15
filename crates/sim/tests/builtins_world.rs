@@ -11,8 +11,8 @@ use iwbtg_sim::input::{Action, InputFrame};
 use iwbtg_sim::num::Real;
 use iwbtg_sim::room::RoomRequest;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::ScriptRuntime;
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{Ctx, Flow, InstId, SpawnInit, World};
 
 fn params(items: &[(&str, ParamValue)]) -> Params {
@@ -74,7 +74,7 @@ fn with<T>(g: &G, w: &mut World, f: impl FnOnce(&mut Ctx) -> T) -> T {
         rules: &rules,
         w,
         scripts: &scripts,
-        dll_mode: DllMode::Stub,
+        sound_model: Some(SoundModel::Stub),
     };
     f(&mut ctx)
 }
@@ -244,7 +244,7 @@ fn family_b_timer_gates() {
             rules,
             w,
             scripts: &scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         };
         builtins::on_event(&mut ctx, world, &EventKind::Step).unwrap();
     };

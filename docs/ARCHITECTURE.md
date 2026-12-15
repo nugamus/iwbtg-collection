@@ -90,6 +90,9 @@ instance is a Bevy sprite placed from the sim; sprites are decoded from the pack
 `AssetServer`). Frames can blend between the last two ticks when `[display] interpolate` (or
 `--interpolate` for one run) is on; it is off by default because the originals draw every step, and
 it changes the picture only, never the sim. Runs are recorded as `.iwbr` replays.
+`livesplit.rs` (`--livesplit`, off by default, `--livesplit-addr`) auto-splits a run into
+LiveSplit's TCP server: the `[timing]` start sends `starttimer`, each stage and the clear send
+`split`, and a new attempt sends `reset`; a worker thread does the socket I/O.
 
 **Results heatmap.** `results/room.rs` draws one picture per room the heatmap shows: the room
 colour, background layers, tiles and its visible instances, through a camera of its own. The
@@ -105,6 +108,13 @@ mockups are `docs/design/mockups/m5/`; m4 covers what m5 does not redraw.
 **Storage.** `storage.rs`: config and data files natively, `localStorage` on the web. Settings,
 saves (the template's three numbered slots per game), stats, replays, collections and imported
 packages each have their own file.
+
+A signed-in library client keeps a Classic save on the account through
+`GET`/`PUT`/`DELETE /saves/{package_id}`: it pulls before the game's own menu reads
+`saves/<game id>.save`, and syncs on leaving the run. `saves/sync.json` records the SHA-256 the
+two sides shared at the last sync; a conflict uploads the local save and keeps the remote bytes at
+`saves/<id>.save.conflict`, never overwriting the local save. The client half waits on its
+sign-in (#59); the routes are in the server today (#61).
 
 The settings file is written once per edit, never per frame: a change updates memory
 (`settings::set_memory`), and the file is written when a slider is released, after 250 ms without a
@@ -132,17 +142,70 @@ code + PKCE, `state` and `nonce`; a first sign-in picks a player name and may se
 password; absent client credentials answer 404), `GET /catalog.json` and
 `GET /files/<sha256>` (packages from `IWBTG_CATALOG_DIR`, written by `iwbtg pkg publish`),
 `POST /submissions` (replay intake into a verify queue), `GET /replays/{id}`,
-`GET /removals.json`, and a Tailnet-only admin queue with TOTP. A submitted replay is verified
+`GET`/`PUT`/`DELETE /saves/{package_id}` (cloud saves for Classic: one opaque save per account
+and package, 64 KiB cap, 404 for a package the account has none for, an idempotent delete),
+`GET /u/{username}` (a public, read-only Time Attack profile: name, join date, games and maps
+cleared, each board's PB and deaths; deleted accounts are 404), `GET /removals.json`, creator
+claims (`GET`/`POST /games/{id}/claim`, `GET /creator`, and the approved claimant's
+`POST /creator/{id}` page edit, `.../approve-version` and `.../takedown`; a moderator decides on
+the admin listener and `/catalog.json` overlays `description` and `reuse_locked` without writing
+the catalog file), the public `GET /privacy` page, the signed-in `GET /account`,
+`GET /account/export` (a JSON attachment, `Cache-Control: no-store`, the caller's account,
+identities, sessions and run metadata but no replay bytes, password hash or session token) and
+`POST /account/delete` (CSRF-protected soft delete), a Tailnet-only admin queue with TOTP, and the ranked reads
+`GET /boards/{package_id}/{map_id}` (`sort=time|deaths`, one board per mod set and gameplay
+hash, the current one or a legacy one) and `GET /boards/{package_id}/{map_id}/versions`. A
+submitted replay is verified
 by `iwbtg-server verify` children (at most two at once, cleared environment, rlimits, timeout),
 never in the server process. A password needs 15 characters, or 8-14 when it is not in the
 committed breach list; 15 or more skips the check. A ranked online run's RNG seed comes from the
 server, not the client: the server issues it signed, single-use and bound to the account, the map
 and the time. A run carrying the client's own seed (an offline run) is held pending for review
 instead of ranking at once, and seed reuse is flagged only within one player's runs (#164, #790).
-A soft-deleted account keeps its username reserved, so nobody can pose as it, but clears its email
-address, so the same person can register again (migration `0005`). Deployment: `crates/server/deploy/` (Docker, compose,
-Cloudflare Tunnel). Not built yet: board reads, server-issued ranked seeds and the client's
+Deletion sets `accounts.deleted_at`, clears the email address and removes the account's sessions,
+admin sessions, password, identities and reset rows; the account row and its runs stay, so the
+username remains reserved (nobody can pose as the former player), the boards keep the submitted
+runs and their replays, and the freed address can register again (migration `0005`).
+Deployment: `crates/server/deploy/` (Docker, compose,
+Cloudflare Tunnel). Not built yet: server-issued ranked seeds and the client's
 networking.
+
+### Removal list
+
+A creator asks for a takedown through `GET /takedown`, which states the process and, when the
+deployment sets `IWBTG_TAKEDOWN_CONTACT`, shows it as a `mailto:` link (without the variable the
+link is left out; the address never enters this repository). `removals.json` at the repository
+root is the one unsigned source, in `UnsignedList`'s shape (`version`, `key_id`, `generated_at`,
+`removals`). The owner signs it with `iwbtg removals sign --key <600 key file> --in <unsigned>
+--out <catalog-dir>/removals.json`; the client embeds the matching public key and the signing key
+never reaches the server. The server serves the published bytes unchanged at
+`GET /removals.json` (404 no list, 503 a broken publish), drops listed ids from
+`GET /catalog.json`, and answers 404 for a `/files/<hash>` whose catalog entry belongs to a listed
+id. `iwbtg pkg publish` refuses a listed id and writes nothing, and the release and nightly zips
+leave listed packages out. A client verifies the list with `format::removal::verify` (and the
+key id it embeds) before deleting `library/<id>.iwbz`; a bad signature, an unknown `key_id`, a
+404, a 503 or being offline deletes nothing and keeps the last verified list. Saves and replays
+are never touched.
+
+### Port lifecycle
+
+Every game has at most one server-owned status, `beta`, `ranked` or `loved`
+(`port_status` in `/catalog.json`). It is never package data: `iwbtg pkg publish` writes only the
+package half, and the server joins its half (status and the `fidelity` proof: `state`,
+`trace_cases`, `verified_clears`, `checked_at`) into the answer by game `id` at request time. The
+file on disk is never written, so a republish cannot erase them, and a game with no row has
+neither field (absent is unknown). A moderator sets the status on the admin listener
+(`POST /status/{package_id}`, TOTP-gated); the account and time are recorded with it.
+
+When a catalog package declares an engine revision above the game's last SAFE revision, a
+startup scan re-runs every stored verified run of that game against the new revision. The
+simulation runs in an `iwbtg-server upgrade` child (the same isolation as replay verification)
+and stores one `upgrade_verdicts` row: `safe` (at least one verified run, all reproduced) marks
+the revision tested, `not-safe` records every differing run and field, `unproven` means there is
+no verified run, and `failed` (a child that crashed or timed out) retries on the next scan. Only
+SAFE advances the game's revision; a NOT SAFE report is listed in the admin queue and mailed to
+the admin accounts until creator claims (#74). The trigger is inert while only `engine_rev` 0
+exists. Board carry-over is #930; the rest of the server half of the catalog is #1632.
 
 ## CLI (`iwbtg`)
 

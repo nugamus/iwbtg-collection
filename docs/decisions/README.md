@@ -16,3 +16,4 @@ superseded.
 | [0005](0005-standard-mechanics.md) | Feel-first fidelity, ruleset and profile in the gameplay hash | open |
 | [0006](0006-product.md) | Product rules: modes, boards, mods, keys, look | owner-fixed items marked |
 | [0007](0007-repos-and-assets.md) | Three repos, licences, asset exceptions, original games | owner-fixed items marked |
+| [0008](0008-skins.md) | Cosmetic sprite skins: `.iwsk`, per-game pick, creator lock, hosting | owner-fixed rule marked |

@@ -19,7 +19,6 @@ use iwbtg_sim::mods::ModSet;
 use iwbtg_sim::replay::{CHECKPOINT_INTERVAL, Replay, SAVE_SLOT_FORMAT, StartMode};
 use iwbtg_sim::room::StartPoint;
 use iwbtg_sim::save::{Checkpoint, SaveSlot};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::stripped::PlayMode;
 use iwbtg_sim::timing::Split;
 use iwbtg_sim::world::SimStatus;
@@ -66,7 +65,7 @@ pub fn verify(files: &PackageFiles, bytes: &[u8], label: &str) -> Result<Verific
     let options = SimOptions {
         start: input.start(&def, 0)?,
         seed: input.seed,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode: input.mode,
         map: input.map.clone(),
     };
@@ -212,6 +211,9 @@ pub struct ReplaySummary {
     pub ranked_ticks: u64,
     /// The timer's ticks inside a region (`Sim::frozen_ticks`).
     pub frozen_ticks: u64,
+    /// Deaths the run took (`sim.world().engine.run.deaths`), the value the deaths board ranks
+    /// on.
+    pub deaths: u32,
     /// Required content the run's `end` fired without (`Sim::missing_required`); empty when
     /// the run did not end or requires nothing.
     pub missing_required: Vec<String>,
@@ -359,6 +361,7 @@ pub fn run_def(
         missing_required,
         ranked_ticks: sim.ranked_ticks(),
         frozen_ticks: sim.frozen_ticks(),
+        deaths: sim.world().engine.run.deaths,
         hash: sim.state_hash(),
         mode,
         map,
@@ -408,6 +411,7 @@ mod tests {
             missing_required: Vec::new(),
             ranked_ticks: 10,
             frozen_ticks: 2,
+            deaths: 0,
             hash: [0xab; 32],
             mode: PlayMode::Stripped,
             map: "hard".to_owned(),

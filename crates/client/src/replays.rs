@@ -583,7 +583,6 @@ mod tests {
 
     use iwbtg_sim::input::Action;
     use iwbtg_sim::sim::SimOptions;
-    use iwbtg_sim::sound::DllMode;
 
     use super::*;
 
@@ -629,7 +628,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: None,
         };
@@ -674,7 +673,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 3,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: None,
         };
@@ -706,7 +705,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 1,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Original,
             map: None,
         };
@@ -736,7 +735,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 1,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: None,
         };
@@ -784,7 +783,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 1,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: None,
         };
@@ -895,7 +894,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 1,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: None,
         };
@@ -925,7 +924,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 2,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: None,
         };
@@ -960,7 +959,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::NewGame { difficulty: 0 },
             seed: 2,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Stripped,
             map: None,
         };
@@ -1004,7 +1003,7 @@ mod tests {
         let options = SimOptions {
             start: StartPoint::FromSave(checkpoint.clone()),
             seed: 0,
-            dll_mode: DllMode::Model,
+            sound_model: None,
             mode: PlayMode::Original,
             map: None,
         };

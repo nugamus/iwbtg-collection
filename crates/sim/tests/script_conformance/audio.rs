@@ -10,9 +10,10 @@ use iwbtg_sim::events::EventKind;
 use iwbtg_sim::num::Real;
 use iwbtg_sim::output::OutputEvent;
 use iwbtg_sim::rules::RunnerRules;
+use iwbtg_sim::rules::sound::SoundModel;
 use iwbtg_sim::script::validate::validate;
 use iwbtg_sim::script::{ScriptHost, ScriptRuntime};
-use iwbtg_sim::sound::{DllMode, SoundOutput, SoundTarget, is_playing};
+use iwbtg_sim::sound::{SoundOutput, SoundTarget, is_playing};
 use iwbtg_sim::world::{Ctx, InstId, SpawnInit, World};
 
 const SONG: SoundId = SoundId(0);
@@ -51,7 +52,7 @@ impl Game {
             rules: &self.rules,
             w: &mut self.w,
             scripts: &self.scripts,
-            dll_mode: DllMode::Stub,
+            sound_model: Some(SoundModel::Stub),
         }
     }
 

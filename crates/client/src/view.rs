@@ -11,7 +11,6 @@ use bevy::prelude::*;
 use bevy::render::render_resource::{Extent3d, TextureDimension, TextureFormat};
 use iwbtg_sim::script::PreparedScripts;
 use iwbtg_sim::sim::{Sim, SimOptions};
-use iwbtg_sim::sound::DllMode;
 use iwbtg_sim::world::{InstId, SimStatus};
 
 mod hud;
@@ -536,7 +535,7 @@ pub(crate) fn new_run(
         } else {
             0
         },
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode,
         map: map.map(str::to_owned),
     };
@@ -995,6 +994,13 @@ fn collect_pad(
 /// sim with the same options (and a new random seed), every drawn sprite gone, no pending input edges, no sign. The new sim's
 /// room-start output stays in `output` for its first step (#466). The fixed clock keeps its rate until the next
 /// tick's `follow_room_speed`.
+/// Where the next [`restart_run`] starts (the room check's room jumps).
+pub(crate) fn set_run_start(world: &mut World, start: iwbtg_sim::room::StartPoint) {
+    if let Some(mut run) = world.get_resource_mut::<RunStart>() {
+        run.options.start = start;
+    }
+}
+
 pub(crate) fn restart_run(world: &mut World) -> Result<(), String> {
     let start = world.resource::<RunStart>();
     // The scripts were prepared at run start; a retry reuses that artifact (#1093B).
@@ -1045,7 +1051,7 @@ pub(crate) fn test_world_in(pkg: &Package, mode: iwbtg_sim::stripped::PlayMode) 
     let options = SimOptions {
         start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
         seed: 0,
-        dll_mode: DllMode::Model,
+        sound_model: None,
         mode,
         map: None,
     };
@@ -1436,6 +1442,7 @@ mod tests {
             def: Arc::new(def),
             gameplay_hash: opened.gameplay_hash,
             sound_bytes: opened.sound_bytes.clone(),
+            text: opened.text,
         };
         let mut world = World::new();
         world.insert_resource(RunConfig {
@@ -1546,7 +1553,7 @@ mod tests {
             let options = SimOptions {
                 start: iwbtg_sim::room::StartPoint::NewGame { difficulty: 0 },
                 seed: 0,
-                dll_mode: DllMode::Model,
+                sound_model: None,
                 mode: iwbtg_sim::stripped::PlayMode::Original,
                 map: None,
             };
