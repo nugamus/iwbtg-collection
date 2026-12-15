@@ -122,7 +122,12 @@ fn labels(world: &mut World, button: Entity) -> Vec<String> {
 /// it is already in the state it selects, or its effect lands in a resource the screen rewrites
 /// every frame (the probe tells resources apart only by their change tick) or one the scene does
 /// not build. A new button is not on this list: it must show its effect.
-const ALLOWED: [(&str, &str, &str); 17] = [
+const ALLOWED: [(&str, &str, &str); 18] = [
+    (
+        "select.time-attack",
+        "Add game…",
+        "opens the system's file dialog: never activated in a test",
+    ),
     ("shell.menu", "Time Attack", "the mode already chosen"),
     (
         "select.time-attack",
