@@ -356,26 +356,6 @@ fn kind_target(def: &GameDef, name: &str) -> Option<Target> {
     kind_named(def, name).map(Target::Kind)
 }
 
-/// Why a case cannot run because its scripted kind has no script: the loaded kind has none and
-/// its object file names one (a converter package with no `scripts/`, CR1). `None` otherwise.
-fn missing_script(pkg: &PackageFiles, def: &GameDef, traced: Target) -> Option<String> {
-    let kind = match traced {
-        Target::Kind(k) | Target::KindTree(k) | Target::Family(k) => def.kind(k)?,
-        _ => return None,
-    };
-    if kind.script.is_some() {
-        return None;
-    }
-    let id = kind.name.strip_prefix('@')?;
-    let path = format!("objects/{id}.toml");
-    let text = std::str::from_utf8(pkg.get(&path)?).ok()?;
-    iwbtg_format::objects::parse_object(id, &path, text)
-        .ok()?
-        .script
-        .as_ref()?;
-    Some(format!("`{path}` names a script the package does not have"))
-}
-
 /// `kid`, `named:<name>`, a kind name, or `kid#<n>` / `<kind>#<n>`: the `n`-th (0-based)
 /// instance in instance order, GML `instance_find(obj, n)` (#672).
 fn setup_target(def: &GameDef, target: &str) -> Result<ProbeTarget, String> {
@@ -645,9 +625,6 @@ pub fn run_case_rev(
         .map_err(|e| ToolError::Message(format!("{}.inputs: {e}", case.source)))?;
     let vars = var_columns(&original);
     let resolved = resolve_case(&case, &def, &vars)?;
-    if let Some(reason) = missing_script(pkg, &def, resolved.object) {
-        return Err(ToolError::Open(reason));
-    }
     let mut ours = execute(&case, Arc::new(def), &resolved, &parsed.frames, parsed.end, &vars)?;
     ours.line_ending = original.line_ending;
     Ok(ours)
@@ -964,7 +941,7 @@ mod tests {
         b.kind(KindDef::new("kid", Builtin::Kid));
         b.kind(KindDef::new("@bullet", Builtin::KidBullet));
         b.room(RoomDef::new("template", 800, 608));
-        b.def_mut().var_names.insert("god_mode".into(), VarId(0));
+        b.def_mut().var_names.insert("debug_flag".into(), VarId(0));
         b.build().expect("def")
     }
 
@@ -986,7 +963,7 @@ mod tests {
                 SetupEntry {
                     frame: 1,
                     what: SetupWhat::Global {
-                        name: "god_mode".into(),
+                        name: "debug_flag".into(),
                         value: CaseValue::real(0.0),
                     },
                 },
