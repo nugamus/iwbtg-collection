@@ -298,7 +298,16 @@ pub fn advance(run: &mut PathRun, m: &mut Motion, def: &GameDef) -> Result<bool,
     } else {
         (run.xstart + dx * run.scale, run.ystart + dy * run.scale)
     };
+    let (ox, oy) = (m.x(), m.y());
     m.place(x, y)?;
+    // The follower faces where it went: `direction` is the move's `point_direction`, and hspeed
+    // and vspeed follow it at the unchanged speed (signed zeros at speed 0; Confirmed (recorder),
+    // traces/kaenbyou/num-alarm-half.csv). shortcut: a tick that does not move keeps the old
+    // direction (no trace shows one); confirm with a paused path trace.
+    // gm-compare: ok (exact "did not move")
+    if x.get() != ox.get() || y.get() != oy.get() {
+        m.set_direction(num::point_direction(ox, oy, x, y))?;
+    }
     Ok(fired)
 }
 
