@@ -807,18 +807,19 @@ fn over_pause(
 /// and, once a split has fired with a PB to compare, the last split's delta in ticks and the
 /// stage it came after (`vs PB here`). No line for a game of one segment.
 fn route(
-    segments: usize,
+    names: &[String],
     splits: &[u64],
     pb: Option<&[u64]>,
     rate: u32,
 ) -> (Option<crate::ui::route::Route>, Option<(i64, String)>) {
     use crate::ui::route::{Reading, Route, Section};
+    let segments = names.len();
     if segments < 2 {
         return (None, None);
     }
     let pb = pb.filter(|p| p.len() == segments);
     let reached = splits.len().min(segments);
-    let name = |i: usize| crate::results::stage_name(i, segments);
+    let name = |i: usize| names[i].clone();
     let seconds = |t: i64| t as f32 / rate.max(1) as f32;
     let sections = (0..segments)
         .map(|i| Section {
@@ -964,8 +965,15 @@ fn card(world: &mut World) -> page::Card {
             .and_then(|b| b.pb());
         let pb = pb_run.map(|r| r.ticks);
         let segments = def.map_timing(world_now.map).stages.len() + 1;
+        let names = crate::results::segment_names(
+            world
+                .get_resource::<crate::shell::LoadedPackage>()
+                .map(|p| &*p.pkg.files),
+            sim.map_id(),
+            segments,
+        );
         let splits = stats.map_or(&[][..], |s| s.run_splits());
-        let (line, here) = route(segments, splits, pb_run.map(|r| r.splits.as_slice()), rate);
+        let (line, here) = route(&names, splits, pb_run.map(|r| r.splits.as_slice()), rate);
         route_line = line;
         if let Some((delta, after)) = here {
             delta_ink = Some(if delta < 0 {
@@ -1921,7 +1929,12 @@ mod tests {
         let rate = 50;
         // Three segments; the PB split at 10 s and 25 s and ended at 40 s.
         let pb = [500, 1250, 2000];
-        let (line, here) = route(3, &[450, 1400], Some(&pb), rate);
+        let (line, here) = route(
+            &crate::results::segment_names(None, "main", 3),
+            &[450, 1400],
+            Some(&pb),
+            rate,
+        );
         let line = line.unwrap();
         assert_eq!(line.reading, Reading::Splits);
         assert_eq!(line.reached, 2);
@@ -1935,11 +1948,25 @@ mod tests {
         assert_eq!(signed_time(delta, rate), "+0:03.00");
         assert_eq!(signed_seconds(-50, rate), "−1.0");
         // No PB: progress, nothing to compare.
-        let (line, here) = route(3, &[450], None, rate);
+        let (line, here) = route(
+            &crate::results::segment_names(None, "main", 3),
+            &[450],
+            None,
+            rate,
+        );
         assert_eq!(line.unwrap().reading, Reading::Progress);
         assert!(here.is_none());
         // One segment: no line.
-        assert!(route(1, &[], Some(&[100]), rate).0.is_none());
+        assert!(
+            route(
+                &crate::results::segment_names(None, "main", 1),
+                &[],
+                Some(&[100]),
+                rate
+            )
+            .0
+            .is_none()
+        );
     }
 
     /// Practice this stage starts from the run's last save point when it saved, else at the

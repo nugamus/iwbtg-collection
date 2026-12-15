@@ -780,6 +780,34 @@ fn game_title(files: Option<&ArtFiles>, id: &str) -> String {
         .unwrap_or_else(|| id.to_owned())
 }
 
+/// The names of map `map`'s `n` segments (#2116): a stage's `name` labels the segment its split
+/// ends (docs/format/game.md, Timing triggers); a segment without one, the last (which `end`
+/// ends) included, reads `Stage N`, and a game of one segment `Run`.
+pub fn segment_names(files: Option<&iwbtg_format::PackageFiles>, map: &str, n: usize) -> Vec<String> {
+    let names: Vec<String> = files
+        .and_then(|f| f.get("game.toml"))
+        .and_then(|b| std::str::from_utf8(b).ok())
+        .and_then(|t| Manifest::parse(t).ok())
+        .map(|m| {
+            let own = m
+                .maps
+                .iter()
+                .find(|e| e.id.get_ref() == map)
+                .and_then(|e| e.stages.clone());
+            own.unwrap_or_else(|| m.timing.get_ref().stages.clone())
+                .iter()
+                .map(|s| s.name.get_ref().trim().to_owned())
+                .collect()
+        })
+        .unwrap_or_default();
+    (0..n)
+        .map(|i| match names.get(i) {
+            Some(name) if n > 1 && !name.is_empty() => name.clone(),
+            _ => stage_name(i, n),
+        })
+        .collect()
+}
+
 /// Opens the page (`RunScreen::Results`) for a new clear on a board (or the preview at once).
 fn open(
     game: NonSend<Game>,
@@ -867,7 +895,7 @@ fn open(
             !original,
         )
     };
-    let summary = if cleared.missing.is_empty() {
+    let mut summary = if cleared.missing.is_empty() {
         let Some(rec) = &stats.last else {
             return;
         };
@@ -875,6 +903,15 @@ fn open(
     } else {
         Summary::failed(about, run, board, card, cleared.missing.clone())
     };
+    // The package's own stage names (#2116).
+    let names = segment_names(
+        files.as_deref().map(|f| &*f.0),
+        sim.map_id(),
+        summary.stages.len(),
+    );
+    for (stage, name) in summary.stages.iter_mut().zip(names) {
+        stage.name = name;
+    }
     show_summary(&mut results, summary);
     next.set(RunScreen::Results);
 }
@@ -1437,6 +1474,28 @@ fn heat(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A stage's name labels the segment its split ends; the last segment and a package without
+    /// names read `Stage N` (#2116).
+    #[test]
+    fn segments_take_the_package_stage_names() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/maps.pkg");
+        let files = iwbtg_format::PackageFiles::load_dir(&dir).unwrap();
+        assert_eq!(
+            segment_names(Some(&files), "hard", 2),
+            ["Goal room".to_owned(), stage_name(1, 2)],
+            "a map without stages of its own takes [timing]'s"
+        );
+        assert_eq!(
+            segment_names(None, "main", 2),
+            [stage_name(0, 2), stage_name(1, 2)]
+        );
+        assert_eq!(
+            segment_names(Some(&files), "hard", 1),
+            [stage_name(0, 1)],
+            "one segment: Run"
+        );
+    }
 
     fn run(splits: &[u64], deaths: &[u32]) -> Run {
         Run {

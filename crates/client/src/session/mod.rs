@@ -410,12 +410,12 @@ mod tests {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/clear.pkg");
         let pkg = crate::package::open(&dir, false).unwrap();
         let none = std::collections::BTreeSet::new();
-        let r = page::route(&pkg.def, 0, &none, false).unwrap();
+        let r = page::route(&pkg.def, None, 0, &none, false).unwrap();
         assert_eq!((r.sections.len(), r.reached, r.finished), (2, 0, false));
         assert_eq!(r.summary, "Stage 1 of 2");
         let seen: std::collections::BTreeSet<String> = ["goal".to_owned()].into();
-        assert_eq!(page::route(&pkg.def, 0, &seen, false).unwrap().reached, 1);
-        let done = page::route(&pkg.def, 0, &none, true).unwrap();
+        assert_eq!(page::route(&pkg.def, None, 0, &seen, false).unwrap().reached, 1);
+        let done = page::route(&pkg.def, None, 0, &none, true).unwrap();
         assert!(done.finished);
         assert_eq!(done.summary, "Finished");
     }
