@@ -77,6 +77,7 @@ impl Plugin for SelectPlugin {
         // List the imported library beside the folder (an isolated test run keeps the list
         // exactly the folder's, so a capture never depends on this machine's library).
         let with_library = self.3;
+        crate::ui::nav::add(app);
         // The player's favorites and collections (a test inserts its own empty set first).
         if app.world().get_resource::<Collections>().is_none() {
             app.insert_resource(Collections::open(crate::storage::Store::data()));
@@ -218,6 +219,7 @@ impl Plugin for SelectPlugin {
                 },
             )
             .add_observer(on_click)
+            .add_observer(on_wheel)
             .add_observer(footer::on_activate)
             .add_observer(ranking::on_activate)
             .init_resource::<ranking::Tab>()
@@ -470,6 +472,13 @@ fn opening(
     }
 }
 
+/// The keyboard, its repeat and the mouse buttons, as `keys` reads them.
+type KeyInput<'w> = (
+    Res<'w, ButtonInput<KeyCode>>,
+    Option<Res<'w, crate::ui::nav::NavRepeat>>,
+    Option<Res<'w, ButtonInput<MouseButton>>>,
+);
+
 /// The arrows move the selection among the games shown ([`list::step`]; Left and Right move
 /// the search field's cursor instead while it holds text), Enter plays the selected map in the
 /// picked mode.
@@ -478,7 +487,7 @@ fn opening(
 /// creates the collection ([`collections::keys`]) and Escape goes back to the search field.
 #[allow(clippy::too_many_arguments, reason = "the screen's keys")]
 fn keys(
-    keys: Res<ButtonInput<KeyCode>>,
+    (keys, nav, mouse): KeyInput,
     lib: Res<Library>,
     shown: Res<Shown>,
     mut focus: ResMut<InputFocus>,
@@ -500,15 +509,28 @@ fn keys(
         .get()
         .is_some_and(|e| search.iter().any(|(field, _)| field == e));
     let naming = focus.get().is_some_and(|e| names.contains(e));
+    // Held keys repeat (#2081); Home and End belong to the search text while it has some.
     for key in [
         KeyCode::ArrowDown,
         KeyCode::ArrowUp,
         KeyCode::ArrowRight,
         KeyCode::ArrowLeft,
+        KeyCode::PageDown,
+        KeyCode::PageUp,
+        KeyCode::Home,
+        KeyCode::End,
     ] {
-        let sideways = matches!(key, KeyCode::ArrowLeft | KeyCode::ArrowRight);
-        if keys.just_pressed(key) && !(sideways && typing) && !naming {
-            let next = list::step(&order, &maps, *sel, key);
+        let sideways = matches!(
+            key,
+            KeyCode::ArrowLeft | KeyCode::ArrowRight | KeyCode::Home | KeyCode::End
+        );
+        let pressed = if matches!(key, KeyCode::Home | KeyCode::End) {
+            keys.just_pressed(key)
+        } else {
+            crate::ui::nav::fired(nav.as_deref(), &keys, key)
+        };
+        if pressed && !(sideways && typing) && !naming {
+            let next = list::jump(&order, &maps, *sel, key);
             if next != *sel {
                 *sel = next;
             }
@@ -531,7 +553,9 @@ fn keys(
             None,
         );
     }
-    if keys.just_pressed(KeyCode::Escape) {
+    // The mouse's Back button is Escape (#2081).
+    let back = mouse.is_some_and(|m| m.just_pressed(MouseButton::Back));
+    if keys.just_pressed(KeyCode::Escape) || back {
         crate::audio::ui::post(crate::audio::ui::UiSound::Back);
         if naming {
             if let Some((entity, _)) = search.iter_mut().next() {
@@ -574,6 +598,48 @@ fn keys(
                 ),
             );
         }
+    }
+}
+
+/// The wheel over the list moves the selection a row per notch, as osu!'s carousel (#2081). Over
+/// anything else (the Details or ranking panel) it does not.
+fn on_wheel(
+    mut wheel: On<bevy::picking::events::PointerScroll>,
+    frames: Query<(), With<list::Frame>>,
+    lib: Option<Res<Library>>,
+    shown: Option<Res<Shown>>,
+    sel: Option<ResMut<Selection>>,
+    mode: Option<Res<Mode>>,
+    mut rest: Local<f32>,
+) {
+    if !frames.contains(wheel.entity) {
+        return;
+    }
+    wheel.propagate(false);
+    let (Some(lib), Some(shown), Some(mut sel)) = (lib, shown, sel) else {
+        return;
+    };
+    let lines = match wheel.unit {
+        bevy::input::mouse::MouseScrollUnit::Line => wheel.y,
+        // A touchpad: a row per 40 px.
+        bevy::input::mouse::MouseScrollUnit::Pixel => wheel.y / 40.0,
+    };
+    *rest += lines;
+    let maps = list::map_counts(&lib, is_classic(mode.as_deref()));
+    let order = shown.order();
+    let mut next = *sel;
+    while rest.abs() >= 1.0 {
+        // The wheel rolled away from you (positive) goes up the list.
+        let key = if *rest > 0.0 {
+            KeyCode::ArrowUp
+        } else {
+            KeyCode::ArrowDown
+        };
+        *rest -= rest.signum();
+        next = list::step(&order, &maps, next, key);
+    }
+    if next != *sel {
+        *sel = next;
     }
 }
 
@@ -971,6 +1037,137 @@ mod tests {
         app.update();
         assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Menu);
         assert!(app.should_exit().is_none());
+    }
+
+    /// Holding Down runs through the list (more than ten steps in a second); a tap moves one
+    /// row; Page Down, End and Home jump; the mouse's Back button leaves for the menu (#2081).
+    #[test]
+    fn held_keys_repeat_and_page_keys_jump() {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = screen();
+        app.insert_resource(TimeUpdateStrategy::ManualDuration(
+            std::time::Duration::from_secs_f32(1.0 / 60.0),
+        ));
+        let pick = |app: &App| *app.world().resource::<Selection>();
+        let start = pick(&app);
+        tap(&mut app, KeyCode::ArrowDown);
+        for _ in 0..30 {
+            app.update();
+        }
+        let one = pick(&app);
+        assert_eq!(
+            one,
+            list::step(
+                &app.world().resource::<Shown>().order(),
+                &maps(&app),
+                start,
+                KeyCode::ArrowDown
+            ),
+            "a tap moves one row"
+        );
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .press(KeyCode::ArrowDown);
+        let (mut moves, mut last) = (0, one);
+        for _ in 0..60 {
+            app.update();
+            app.world_mut().resource_mut::<ButtonInput<KeyCode>>().clear();
+            let now = pick(&app);
+            moves += usize::from(now != last);
+            last = now;
+        }
+        app.world_mut()
+            .resource_mut::<ButtonInput<KeyCode>>()
+            .release(KeyCode::ArrowDown);
+        app.update();
+        assert!(moves > 10, "held for a second: {moves} rows");
+
+        let order = app.world().resource::<Shown>().order();
+        tap(&mut app, KeyCode::Home);
+        app.update();
+        assert_eq!(
+            pick(&app),
+            Selection {
+                game: order[0],
+                map: 0
+            }
+        );
+        tap(&mut app, KeyCode::PageDown);
+        app.update();
+        assert_eq!(pick(&app).game, order[list::PAGE.min(order.len() - 1)]);
+        tap(&mut app, KeyCode::End);
+        app.update();
+        assert_eq!(pick(&app).game, *order.last().unwrap());
+
+        app.init_resource::<ButtonInput<MouseButton>>();
+        app.world_mut()
+            .resource_mut::<ButtonInput<MouseButton>>()
+            .press(MouseButton::Back);
+        app.update();
+        app.update();
+        assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Menu);
+    }
+
+    fn maps(app: &App) -> Vec<usize> {
+        list::map_counts(app.world().resource::<Library>(), false)
+    }
+
+    /// A wheel notch over the list moves the selection one row; over the Details side it does
+    /// not (#2081).
+    #[test]
+    fn the_wheel_moves_the_selection_over_the_list_only() {
+        use bevy::camera::NormalizedRenderTarget;
+        use bevy::input::mouse::MouseScrollUnit;
+        use bevy::input::touch::TouchPhase;
+        use bevy::picking::backend::HitData;
+        use bevy::picking::events::{Pointer, PointerScroll};
+        use bevy::picking::pointer::{Location, PointerId};
+        use bevy::window::WindowRef;
+
+        let mut app = screen();
+        let notch = |app: &mut App, entity: Entity, y: f32| {
+            app.world_mut().trigger(PointerScroll {
+                entity,
+                pointer: Pointer::new(
+                    PointerId::Mouse,
+                    Location {
+                        target: NormalizedRenderTarget::Window(
+                            WindowRef::Entity(Entity::PLACEHOLDER)
+                                .normalize(None)
+                                .unwrap_or_else(|| unreachable!()),
+                        ),
+                        position: Vec2::ZERO,
+                    },
+                ),
+                unit: MouseScrollUnit::Line,
+                x: 0.0,
+                y,
+                hit: HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+                phase: TouchPhase::Moved,
+            });
+            app.update();
+        };
+        let panel = app
+            .world_mut()
+            .query_filtered::<Entity, With<GamePanel>>()
+            .iter(app.world())
+            .next()
+            .expect("a game panel");
+        let start = *app.world().resource::<Selection>();
+        let order = app.world().resource::<Shown>().order();
+        notch(&mut app, panel, -1.0);
+        let down = list::step(&order, &maps(&app), start, KeyCode::ArrowDown);
+        assert_eq!(*app.world().resource::<Selection>(), down, "one notch, one row");
+        notch(&mut app, panel, 1.0);
+        assert_eq!(*app.world().resource::<Selection>(), start, "and back up");
+        let side = app
+            .world_mut()
+            .query_filtered::<Entity, With<hero::HeroSlot>>()
+            .iter(app.world())
+            .next()
+            .expect("the Details side");
+        notch(&mut app, side, -1.0);
+        assert_eq!(*app.world().resource::<Selection>(), start, "not over the side");
     }
 
     /// The main menu comes before game select: its buttons reach game select's global
