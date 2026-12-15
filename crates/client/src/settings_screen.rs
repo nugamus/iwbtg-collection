@@ -156,6 +156,8 @@ pub struct Row {
     pub label: String,
     pub desc: String,
     pub kind: Kind,
+    /// The value differs from its default: the row shows a reset button (#2112).
+    pub changed: bool,
 }
 
 impl Id {
@@ -377,6 +379,7 @@ impl Id {
                 locale::text(desc).to_owned()
             },
             kind,
+            changed: reset_row(s.clone(), self) != *s,
         }
     }
 
@@ -738,6 +741,8 @@ pub(crate) enum Hit {
     Step(usize, i32),
     /// Binding row `i`'s keys: a click starts listening for the next key.
     Listen(usize),
+    /// Row `i`'s reset button: its setting back to the default (#2112).
+    Reset(usize),
     Section(Section),
     Close,
 }
@@ -787,6 +792,10 @@ fn on_activate(
             if let Some(Id::Binding(b)) = rows(&settings::get(), &overlay.query).get(i).map(|r| r.id) {
                 overlay.listen = Some(binding_target(b));
             }
+        }
+        Hit::Reset(i) => {
+            overlay.focus = i;
+            overlay.reset = rows(&settings::get(), &overlay.query).get(i).map(|r| r.id);
         }
         Hit::Section(s) => overlay.jump = Some(s),
         Hit::Close => {
@@ -2268,6 +2277,27 @@ fn row_content(c: &mut ChildSpawner, i: usize, row: &Row, accent: Color) {
         }
     });
     control(c, i, row, accent, wide(row));
+    if row.changed {
+        c.spawn((
+            Button,
+            Hit::Reset(i),
+            Hovered::default(),
+            crate::ui::tooltip::Tooltip("set_reset_row"),
+            Node {
+                width: Val::Px(28.0),
+                height: Val::Px(28.0),
+                flex_shrink: 0.0,
+                margin: UiRect::left(Val::Px(8.0)),
+                align_items: AlignItems::Center,
+                justify_content: JustifyContent::Center,
+                ..default()
+            },
+            children![(
+                crate::ui::icons::icon(crate::ui::icons::Icon::Update, 16.0, tokens::MUTED),
+                Pickable::IGNORE
+            )],
+        ));
+    }
 }
 
 /// A control's fill at rest, eased toward white while the pointer is over it and black while it
@@ -3178,6 +3208,28 @@ mod tests {
             1,
             "one overlay"
         );
+    }
+
+    /// A row off its default carries a reset button, which resets that row (#2112).
+    #[test]
+    fn a_changed_row_has_a_reset_button() {
+        let d = settings::Settings::default();
+        let quiet = settings::Settings {
+            master_volume: 30,
+            ..d.clone()
+        };
+        assert!(Id::Master.row(&quiet).changed);
+        assert!(!Id::Master.row(&d).changed);
+        assert!(!Id::About.row(&quiet).changed, "an action has no value");
+        let mut app = open_app();
+        app.add_observer(on_activate);
+        let at = rows(&settings::get(), "")
+            .iter()
+            .position(|r| r.id == Id::Master)
+            .unwrap();
+        let reset = app.world_mut().spawn(Hit::Reset(at)).id();
+        app.world_mut().trigger(Activate { entity: reset });
+        assert_eq!(app.world().resource::<Overlay>().reset, Some(Id::Master));
     }
 
     /// The row box is not a control: only the control inside it takes clicks (#1831).
