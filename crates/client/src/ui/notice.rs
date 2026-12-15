@@ -13,7 +13,7 @@
 //! `post` call where it happens, as for a dropped file that does not open (`import.rs`, #648).
 
 use std::collections::HashSet;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use bevy::camera::visibility::RenderLayers;
 use bevy::prelude::*;
@@ -150,16 +150,46 @@ impl Kind {
     }
 }
 
+/// What a click on a notice does instead of only dismissing it (#2105): Undo a removal, Open a
+/// folder. Its label is a locale key, shown as a link under the message.
+#[derive(Clone)]
+pub struct Action {
+    pub label: &'static str,
+    pub run: Arc<dyn Fn(&mut World) + Send + Sync>,
+}
+
 /// Posts a notice. Shown on the next frame of a running app (or its first), whatever thread
 /// calls it.
 pub fn post(kind: Kind, message: &str) {
+    push(kind, message, None);
+}
+
+/// Posts a notice that offers `label` (a locale key); a click on the notice runs `run` and
+/// dismisses it, its × only dismisses it.
+pub fn post_with(
+    kind: Kind,
+    message: &str,
+    label: &'static str,
+    run: impl Fn(&mut World) + Send + Sync + 'static,
+) {
+    push(
+        kind,
+        message,
+        Some(Action {
+            label,
+            run: Arc::new(run),
+        }),
+    );
+}
+
+fn push(kind: Kind, message: &str, action: Option<Action>) {
     if let Ok(mut q) = QUEUE.lock() {
-        q.push((kind, message.to_string()));
+        q.push((kind, message.to_string(), action));
     }
 }
 
 /// Posted and not yet shown.
-static QUEUE: Mutex<Vec<(Kind, String)>> = Mutex::new(Vec::new());
+static QUEUE: Mutex<Vec<(Kind, String, Option<Action>)>> = Mutex::new(Vec::new());
 
 /// Empties the queue between headless scenes (the queue is process-wide, #1834).
 #[cfg(test)]
@@ -172,7 +202,10 @@ pub(crate) fn clear_queue_for_tests() {
 /// The notices posted and not yet shown (a test checks one was posted, #1444).
 #[cfg(test)]
 pub(crate) fn queued_for_tests() -> Vec<(Kind, String)> {
-    QUEUE.lock().map(|q| q.clone()).unwrap_or_default()
+    QUEUE
+        .lock()
+        .map(|q| q.iter().map(|(k, m, _)| (*k, m.clone())).collect())
+        .unwrap_or_default()
 }
 
 /// Removes every live notice. The queue is process-wide, so a test that posts one while another
@@ -240,6 +273,7 @@ struct TimeLeft;
 #[derive(Component)]
 struct Notice {
     kind: Kind,
+    action: Option<Action>,
     age: f32,
     fading: bool,
 }
@@ -276,7 +310,9 @@ fn on_click(
     let Ok((mut notice, mut fade)) = notices.get_mut(click.entity) else {
         return;
     };
-    if notice.kind.opens() {
+    if let Some(action) = notice.action.take() {
+        commands.queue(move |world: &mut World| (action.run)(world));
+    } else if notice.kind.opens() {
         commands.trigger(Opened { kind: notice.kind });
     }
     if !notice.fading {
@@ -308,7 +344,7 @@ fn show(
     let mut list = list;
     // At the top right the newest slides in from the right edge; in a page's area, from the left.
     let from_right = area.0.is_none();
-    for (kind, message) in posted {
+    for (kind, message, action) in posted {
         if shown.admit(kind) {
             // A hotkey's word is quiet and not kept: the player just pressed the key.
             if kind != Kind::Hotkey {
@@ -326,7 +362,7 @@ fn show(
                     at: crate::stats::now_seconds(),
                 });
             }
-            let id = commands.spawn(notice(kind, &message, from_right)).id();
+            let id = commands.spawn(notice(kind, &message, action, from_right)).id();
             commands.entity(stack).add_child(id);
         }
     }
@@ -376,8 +412,9 @@ fn spawn_stack(commands: &mut Commands) -> Entity {
 /// heading in the kind's colour and the message under it in soft ink, wrapped to the stack's
 /// width (the leaderboard column's in a game); a thin bar along its bottom runs down while it
 /// holds. It slides in from its edge and fades in (OutQuint).
-fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
+fn notice(kind: Kind, message: &str, action: Option<Action>, from_right: bool) -> impl Bundle + use<> {
     let tone = kind.tone();
+    let link = action.as_ref().map_or("", |a| locale::text(a.label));
     let (dx, dy, seconds) = if from_right {
         (MAX_WIDTH * 0.6, 0.0, 0.5)
     } else {
@@ -414,6 +451,7 @@ fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
         bevy::picking::hover::Hovered::default(),
         Notice {
             kind,
+            action,
             age: 0.0,
             fading: false,
         },
@@ -451,6 +489,19 @@ fn notice(kind: Kind, message: &str, from_right: bool) -> impl Bundle + use<> {
                             text(&kind.body(message), Type::barlow(14.0, 500), tokens::ROW_NAME),
                             TextLayout::linebreak(LineBreak::WordOrCharacter),
                         )],
+                    ),
+                    // What a click does, when it does more than dismiss: "Undo".
+                    (
+                        Node {
+                            display: if link.is_empty() {
+                                Display::None
+                            } else {
+                                Display::Flex
+                            },
+                            margin: UiRect::top(Val::Px(4.0)),
+                            ..default()
+                        },
+                        children![text(link, Type::barlow(14.0, 700), tone)],
                     ),
                 ],
             ),
@@ -504,7 +555,7 @@ pub(crate) fn preview(app: &mut App, kind: Kind, message: &str) {
     app.init_resource::<Shown>()
         .add_systems(Startup, move |mut commands: Commands| {
             let stack = spawn_stack(&mut commands);
-            let id = commands.spawn(notice(kind, &message, true)).id();
+            let id = commands.spawn(notice(kind, &message, None, true)).id();
             // As first shown: opaque, in place, and with no timer, so nothing changes size.
             commands
                 .entity(id)
@@ -662,7 +713,7 @@ mod tests {
     #[test]
     fn a_notice_hides_the_ui_under_it() {
         let mut world = World::new();
-        let id = world.spawn(notice(Kind::Storage, "x", true)).id();
+        let id = world.spawn(notice(Kind::Storage, "x", None, true)).id();
         let shape = world.get::<Shape>(id).expect("a notice has a shape");
         assert_eq!(shape.fill.alpha(), 1.0);
     }
@@ -735,9 +786,15 @@ mod tests {
             .add_observer(on_click)
             .add_observer(|o: On<Opened>, mut got: ResMut<Got>| got.0.push(o.kind));
         let long = "x".repeat(300);
-        let held = app.world_mut().spawn(notice(Kind::UpdateReady, &long, true)).id();
+        let held = app
+            .world_mut()
+            .spawn(notice(Kind::UpdateReady, &long, None, true))
+            .id();
         app.world_mut().entity_mut(held).insert(Hovered(true));
-        let left = app.world_mut().spawn(notice(Kind::Library, "gone", true)).id();
+        let left = app
+            .world_mut()
+            .spawn(notice(Kind::Library, "gone", None, true))
+            .id();
         for _ in 0..((HOLD / 0.1) as usize + 20) {
             app.update();
         }
@@ -798,7 +855,10 @@ mod tests {
             .init_resource::<Got>()
             .add_observer(on_click)
             .add_observer(|o: On<Opened>, mut got: ResMut<Got>| got.0.push(o.kind));
-        let n = app.world_mut().spawn(notice(Kind::UpdateReady, "1.2", true)).id();
+        let n = app
+            .world_mut()
+            .spawn(notice(Kind::UpdateReady, "1.2", None, true))
+            .id();
         app.update();
         let x = app
             .world_mut()
@@ -826,6 +886,60 @@ mod tests {
         app.update();
         assert!(app.world().resource::<Got>().0.is_empty(), "nothing opens");
         assert!(app.world().get::<Notice>(n).unwrap().fading, "the notice goes");
+    }
+
+    /// A notice with an action shows its label; a click runs it once and dismisses (#2105).
+    #[test]
+    fn a_click_runs_the_notice_action() {
+        #[derive(Resource, Default)]
+        struct Ran(u32);
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<Ran>()
+            .add_observer(on_click);
+        let action = Action {
+            label: "notice_undo",
+            run: Arc::new(|w: &mut World| w.resource_mut::<Ran>().0 += 1),
+        };
+        let n = app
+            .world_mut()
+            .spawn(notice(Kind::Library, "Removed X.", Some(action), true))
+            .id();
+        app.update();
+        let texts: Vec<String> = {
+            let mut q = app.world_mut().query::<&Text>();
+            q.iter(app.world()).map(|t| t.0.clone()).collect()
+        };
+        assert!(
+            texts.iter().any(|t| t == locale::text("notice_undo")),
+            "the label shows"
+        );
+        for _ in 0..2 {
+            app.world_mut().trigger(bevy::picking::events::PointerClick {
+                entity: n,
+                pointer: bevy::picking::events::Pointer::new(
+                    bevy::picking::pointer::PointerId::Mouse,
+                    bevy::picking::pointer::Location {
+                        target: bevy::camera::NormalizedRenderTarget::Window(
+                            bevy::window::WindowRef::Entity(Entity::PLACEHOLDER)
+                                .normalize(None)
+                                .unwrap_or_else(|| unreachable!()),
+                        ),
+                        position: Vec2::ZERO,
+                    },
+                ),
+                button: bevy::picking::pointer::PointerButton::Primary,
+                hit: bevy::picking::backend::HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+                duration: std::time::Duration::ZERO,
+                count: 1,
+            });
+            app.update();
+        }
+        assert_eq!(app.world().resource::<Ran>().0, 1, "runs once");
+        assert!(
+            app.world().get::<Notice>(n).unwrap().fading,
+            "and the notice goes"
+        );
     }
 
     /// No notice is built from a raw `format!` or an error's `to_string()`: the player reads

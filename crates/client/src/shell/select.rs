@@ -621,17 +621,53 @@ pub(super) fn ask_remove(commands: &mut Commands, game: &library::GameInfo) {
         crate::locale::text("select_remove_ask_body").to_owned(),
         crate::locale::text("select_remove").to_owned(),
         move |world| {
-            let message = match crate::import::forget(&id) {
-                Ok(()) => crate::locale::format("select_removed", &[("game", &title)]),
-                Err(e) => crate::locale::format("select_remove_failed", &[("game", &title), ("why", &e)]),
-            };
-            notice::post(notice::Kind::Library, &message);
+            // Kept in memory so the notice can put it back (#2105).
+            let kept = crate::import::library_bytes(&id);
+            match crate::import::forget(&id) {
+                Ok(()) => {
+                    let message = crate::locale::format("select_removed", &[("game", &title)]);
+                    match kept {
+                        Some(bytes) => {
+                            let (id, title) = (id.clone(), title.clone());
+                            notice::post_with(notice::Kind::Library, &message, "notice_undo", move |world| {
+                                undo_remove(world, &id, &title, &bytes)
+                            });
+                        }
+                        None => notice::post(notice::Kind::Library, &message),
+                    }
+                }
+                Err(e) => notice::post(
+                    notice::Kind::Library,
+                    &crate::locale::format("select_remove_failed", &[("game", &title), ("why", &e)]),
+                ),
+            }
             // Entered again, game select reads the library without the game.
             if let Some(mut next) = world.get_resource_mut::<NextState<AppScreen>>() {
                 next.set(AppScreen::Select);
             }
         },
     );
+}
+
+/// Undo of a removal: the package's bytes go back into the data library and game select reads
+/// it again, the game picked.
+fn undo_remove(world: &mut World, id: &str, title: &str, bytes: &[u8]) {
+    match crate::import::restore(id, bytes) {
+        Ok(()) => {
+            notice::post(
+                notice::Kind::Library,
+                &crate::locale::format("select_restored", &[("game", &title)]),
+            );
+            world.insert_resource(OpenedGame(id.to_owned()));
+            if let Some(mut next) = world.get_resource_mut::<NextState<AppScreen>>() {
+                next.set(AppScreen::Select);
+            }
+        }
+        Err(e) => notice::post(
+            notice::Kind::Library,
+            &crate::locale::format("select_remove_failed", &[("game", &title), ("why", &e)]),
+        ),
+    }
 }
 
 /// The wheel over the list scrolls it, as osu!'s carousel: the selection stays where it is (#2081).
