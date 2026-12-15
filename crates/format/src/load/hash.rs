@@ -138,6 +138,31 @@ fn canonicalize_manifest(table: &mut toml::Table, engine_rev: u16) {
     );
     table.remove("ruleset");
     table.remove("compat");
+    // A stage's `label` is display only (#2116): adding one must not move the hash.
+    let unlabel = |stages: &mut toml::Value| {
+        for stage in stages.as_array_mut().into_iter().flatten() {
+            if let Some(stage) = stage.as_table_mut() {
+                stage.remove("label");
+            }
+        }
+    };
+    if let Some(stages) = table
+        .get_mut("timing")
+        .and_then(toml::Value::as_table_mut)
+        .and_then(|t| t.get_mut("stages"))
+    {
+        unlabel(stages);
+    }
+    for map in table
+        .get_mut("maps")
+        .and_then(toml::Value::as_array_mut)
+        .into_iter()
+        .flatten()
+    {
+        if let Some(stages) = map.as_table_mut().and_then(|m| m.get_mut("stages")) {
+            unlabel(stages);
+        }
+    }
 }
 
 fn hash_bytes(h: &mut blake3::Hasher, b: &[u8]) {
@@ -210,5 +235,21 @@ mod tests {
         assert!(!one.contains_key("ruleset"));
         assert!(!one.contains_key("compat"));
         assert_eq!(zero, one);
+    }
+
+    /// #2116: a stage's `label` is display only, in `[timing]` and in a map.
+    #[test]
+    fn a_stage_label_does_not_count() {
+        let plain = "[timing]\nstages = [{ id = \"a\", name = \"Stage 2\", trigger = \"t\" }]\n\
+                     [[maps]]\nid = \"m\"\nstages = [{ id = \"b\", name = \"Room 2\", trigger = \"u\" }]\n";
+        let labelled = plain
+            .replace("name = \"Stage 2\"", "name = \"Stage 2\", label = \"Stage 1\"")
+            .replace("name = \"Room 2\"", "name = \"Room 2\", label = \"Room 1\"");
+        assert_ne!(plain, labelled);
+        let mut a: toml::Table = toml::from_str(plain).expect("table");
+        let mut b: toml::Table = toml::from_str(&labelled).expect("table");
+        canonicalize_manifest(&mut a, 0);
+        canonicalize_manifest(&mut b, 0);
+        assert_eq!(a, b);
     }
 }

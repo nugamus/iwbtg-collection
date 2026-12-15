@@ -568,6 +568,11 @@ pub struct Stage {
     #[serde(default)]
     #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
     pub room: Option<Spanned<String>>,
+    /// What players read for the segment the split ends, when `name` names something else (the
+    /// room the split enters). Display only: not part of `gameplay_hash` (#2116).
+    #[serde(default)]
+    #[cfg_attr(feature = "schema", schemars(with = "Option<String>"))]
+    pub label: Option<Spanned<String>>,
 }
 
 /// The requirement trigger vocabulary (`iwbtg_sim::timing::Requirement`): content a ranked run
