@@ -420,9 +420,19 @@ pub(super) fn follow(
     mut lines: Query<(&TabLine, &mut BackgroundColor)>,
     mut scope_labels: Query<(&ScopeLabel, &mut TextColor, &mut crate::ui::shape::Ink), Without<TabLabel>>,
     mut panels: Query<(Entity, &Part, &mut Node, Option<&mut crate::ui::shape::Shape>)>,
+    settings: Option<Res<crate::settings_screen::Overlay>>,
+    mut bound: Local<Option<crate::bindings::Config>>,
     mut commands: Commands,
 ) {
     let stats_changed = stats.as_ref().is_some_and(|s| s.is_changed());
+    // A rebind in Settings changes the keys Details lists (#2102): read the bindings only when
+    // the settings overlay changed.
+    let mut keys_changed = false;
+    if bound.is_none() || settings.as_ref().is_some_and(|o| o.is_changed()) {
+        let now = crate::bindings::config_from_settings();
+        keys_changed = bound.as_ref().is_some_and(|b| *b != now);
+        *bound = Some(now);
+    }
     let mode_changed = mode.as_ref().is_some_and(|m| m.is_changed());
     if !tab.is_changed()
         && !scope.is_changed()
@@ -431,6 +441,7 @@ pub(super) fn follow(
         && !mods.is_changed()
         && !stats_changed
         && !mode_changed
+        && !keys_changed
     {
         return;
     }

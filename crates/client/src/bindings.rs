@@ -372,19 +372,6 @@ impl Bindings {
         self.client[key.index()].pad.iter().copied().collect()
     }
 
-    /// Whether `action` still has exactly its default keys and controller inputs.
-    pub fn is_default_action(&self, action: Action) -> bool {
-        let default = Bindings::default();
-        self.keys_of(action) == default.keys_of(action) && self.pads_of(action) == default.pads_of(action)
-    }
-
-    /// Whether a client key still has exactly its default inputs.
-    pub fn is_default_client(&self, key: ClientKey) -> bool {
-        let default = Bindings::default();
-        self.client_keys_of(key) == default.client_keys_of(key)
-            && self.client_pads_of(key) == default.client_pads_of(key)
-    }
-
     /// The key quick-retries the run.
     pub fn is_quick_retry_key(&self, key: u8) -> bool {
         self.client_key(key) == Some(ClientKey::QuickRetry)
