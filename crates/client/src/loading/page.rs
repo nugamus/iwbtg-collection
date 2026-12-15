@@ -468,7 +468,7 @@ fn loader(c: &mut ChildSpawner, fruit: Option<Handle<Image>>, back: bool, classi
                     ),
                 ]));
                 c.spawn(rich(vec![
-                    ("Esc".to_owned(), bold, tokens::INK),
+                    (crate::ui::hints::ESC.to_owned(), bold, tokens::INK),
                     (
                         locale::text(match (back, classic) {
                             (true, true) => "loading_esc_shelf",

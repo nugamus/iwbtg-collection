@@ -3,7 +3,8 @@
 //! (keys, shoulder buttons) a keycap; the glyphs are neutral, never coloured by brand.
 //!
 //! A screen spawns [`hints`] with the items for the device in use. Until the client tracks the last
-//! device used (#117), screens pass keyboard keys.
+//! device used (#117), screens pass keyboard keys: the fixed ones as [`ENTER`], [`ESC`]..., the
+//! rebindable ones through [`key_for`].
 
 use bevy::prelude::*;
 
@@ -19,6 +20,35 @@ const LABEL: Type = Type::barlow(15.0, 600);
 const GLYPH_TYPE: Type = Type::barlow(13.0, 700);
 /// `#e3e5ee`.
 const LABEL_INK: Color = Color::srgb_u8(0xe3, 0xe5, 0xee);
+
+/// The keyboard glyphs screens use. Screens name keys through these (or [`key_for`]), never as
+/// literals, so a guard test can keep hint text in one place (#2087).
+pub const ENTER: &str = "Enter";
+pub const ESC: &str = "Esc";
+pub const SPACE: &str = "Space";
+pub const UP: &str = "↑";
+
+/// The glyph of the first key bound to game action `action` (`fallback` when none is): a hint
+/// that names a rebindable key follows the player's bindings (#2087).
+pub fn key_for(action: iwbtg_sim::input::Action, fallback: &str) -> String {
+    crate::bindings::Bindings::from_config(&crate::bindings::config_from_settings())
+        .ok()
+        .and_then(|b| b.keys_of(action).first().copied())
+        .map_or_else(|| fallback.to_owned(), crate::bindings::key_name)
+}
+
+/// The glyph of the first key bound to client key `key` (`fallback` when none is).
+pub fn client_key_for(key: crate::bindings::ClientKey, fallback: &str) -> String {
+    crate::bindings::Bindings::from_config(&crate::bindings::config_from_settings())
+        .ok()
+        .and_then(|b| b.client_keys_of(key).first().copied())
+        .map_or_else(|| fallback.to_owned(), crate::bindings::key_name)
+}
+
+/// The glyph of a fixed key, named as the bindings name it.
+pub fn key_of(code: KeyCode) -> String {
+    crate::input::key_code(code).map_or_else(|| format!("{code:?}"), crate::bindings::key_name)
+}
 
 /// One hint: the glyph's text (`A`, `Enter`, `LB/RB`) and what it does.
 pub type Hint<'a> = (&'a str, &'a str);
@@ -79,6 +109,33 @@ fn hint(glyph: &str, label: &str) -> impl Bundle + use<> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Screens name the fixed keys through [`ENTER`] and [`ESC`], never as literals (#2087).
+    #[test]
+    fn key_glyphs_live_here() {
+        let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+        let mut stack = vec![src];
+        let mut bad = Vec::new();
+        while let Some(dir) = stack.pop() {
+            for entry in std::fs::read_dir(&dir).unwrap().flatten() {
+                let path = entry.path();
+                if path.is_dir() {
+                    stack.push(path);
+                    continue;
+                }
+                let name = path.to_string_lossy().replace('\\', "/");
+                let allowed = ["ui/hints.rs", "bindings.rs", "testkit/"];
+                if !name.ends_with(".rs") || allowed.iter().any(|a| name.contains(a)) {
+                    continue;
+                }
+                let text = std::fs::read_to_string(&path).unwrap();
+                if text.contains("\"Esc\"") || text.contains("\"Enter\"") {
+                    bad.push(name);
+                }
+            }
+        }
+        assert!(bad.is_empty(), "literal key glyphs (use ui::hints): {bad:?}");
+    }
 
     #[test]
     fn faces_are_round_and_keys_are_caps() {

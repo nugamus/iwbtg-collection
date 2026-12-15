@@ -544,10 +544,13 @@ fn page(fruit: Handle<Image>) -> impl Bundle {
                     ..default()
                 },
                 children![crate::ui::hints::hints(&[
-                    ("Space", locale::text("calibrate_hint_tap")),
-                    ("Enter", locale::text("calibrate_hint_use")),
-                    ("R", locale::text("calibrate_again")),
-                    ("Esc", locale::text("pause_hint_back")),
+                    (crate::ui::hints::SPACE, locale::text("calibrate_hint_tap")),
+                    (crate::ui::hints::ENTER, locale::text("calibrate_hint_use")),
+                    (
+                        crate::ui::hints::key_of(KeyCode::KeyR).as_str(),
+                        locale::text("calibrate_again")
+                    ),
+                    (crate::ui::hints::ESC, locale::text("pause_hint_back")),
                 ])],
             ),
         ],

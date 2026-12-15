@@ -16,7 +16,7 @@ use crate::hud::leaderboard::fmt_delta;
 use crate::locale;
 use crate::stats::fmt_ticks;
 use crate::ui::fonts::Type;
-use crate::ui::hints::hints;
+use crate::ui::hints::{self, hints};
 use crate::ui::route::{Reading, Route, Section, route_line};
 use crate::ui::shape::Shape;
 use crate::ui::tokens;
@@ -531,11 +531,12 @@ fn foot(c: &mut ChildSpawner, s: &Summary, d: &Dims) {
     let up = locale::text("results_up");
     let retry = locale::text("results_hold_retry");
     let back = locale::text("results_back");
-    let mut items: Vec<(&str, &str)> = vec![("↑", up), ("R", retry)];
+    let retry_key = crate::ui::hints::key_of(super::RETRY_KEY);
+    let mut items: Vec<(&str, &str)> = vec![(hints::UP, up), (retry_key.as_str(), retry)];
     if let Some(p) = &practise {
         items.push(("P", p));
     }
-    items.push(("Esc", back));
+    items.push((hints::ESC, back));
     c.spawn(Node {
         align_items: AlignItems::Center,
         column_gap: Val::Px(24.0),
