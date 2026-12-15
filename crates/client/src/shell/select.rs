@@ -1,7 +1,7 @@
 //! The select screen (`--select <folder>`): the packages in a folder, and the imported library
 //! (`import::library_from_data`), as game select's list (#149, `select/list.rs`): a panel per
-//! game with its key art, its maps under the selected one. Delete removes the client's copy of
-//! an imported game and goes back to the menu (`import::forget`).
+//! game with its key art, its maps under the selected one. Delete asks, then removes the client's
+//! copy of an imported game and reads the list again in place (`import::forget`, #2094).
 //! Up and Down pick a map, Left and Right a game, a click picks either; Enter (or a click on the
 //! selected map) plays in the picked mode (m5: Time Attack the stripped game, Classic the game as
 //! made, #851), Escape goes back to the main menu. The toolbar (`ui::toolbar`)
@@ -578,9 +578,10 @@ fn keys(
             }
         }
     }
-    // Delete removes the client's copy of an imported game (`import::forget`). A game in the
-    // player's own folder is not ours to delete: the notice says so and nothing changes. The
-    // screen goes back to the menu, so the next open reads the library again without the game.
+    // Delete removes the client's copy of an imported game (`import::forget`) after asking
+    // (#2094). A game in the player's own folder is not ours to delete: the notice says so and
+    // nothing changes. Game select then reads its list again, staying where it is: the search,
+    // the filters and the place in the list are kept.
     if keys.just_pressed(KeyCode::Delete)
         && !typing
         && !searching
@@ -588,23 +589,38 @@ fn keys(
         && menus.is_empty()
         && let Some(game) = lib.games.get(sel.game)
     {
-        if crate::import::is_library(&game.path) {
-            let message = match crate::import::forget(&game.id) {
-                Ok(()) => format!("Removed {} from the library.", game.title),
-                Err(e) => format!("Could not remove {}: {e}", game.title),
+        ask_remove(&mut commands, game);
+    }
+}
+
+/// Asks before removing `game` from the library; a game in a folder only gets the notice why not.
+fn ask_remove(commands: &mut Commands, game: &library::GameInfo) {
+    let title = game.title.clone();
+    if !crate::import::is_library(&game.path) {
+        notice::post(
+            notice::Kind::Library,
+            &crate::locale::format("select_remove_folder", &[("game", &title)]),
+        );
+        return;
+    }
+    let id = game.id.clone();
+    crate::ui::confirm::ask(
+        commands,
+        crate::locale::format("select_remove_ask", &[("game", &title)]),
+        crate::locale::text("select_remove_ask_body").to_owned(),
+        crate::locale::text("select_remove").to_owned(),
+        move |world| {
+            let message = match crate::import::forget(&id) {
+                Ok(()) => crate::locale::format("select_removed", &[("game", &title)]),
+                Err(e) => crate::locale::format("select_remove_failed", &[("game", &title), ("why", &e)]),
             };
             notice::post(notice::Kind::Library, &message);
-            next.set(AppScreen::Menu);
-        } else {
-            notice::post(
-                notice::Kind::Library,
-                &format!(
-                    "{} is in a folder, not the library; remove its file there.",
-                    game.title
-                ),
-            );
-        }
-    }
+            // Entered again, game select reads the library without the game.
+            if let Some(mut next) = world.get_resource_mut::<NextState<AppScreen>>() {
+                next.set(AppScreen::Select);
+            }
+        },
+    );
 }
 
 /// The wheel over the list scrolls it, as osu!'s carousel: the selection stays where it is (#2081).
@@ -1569,6 +1585,33 @@ mod tests {
         assert!(
             header_words(&mut app).contains("|SD|"),
             "the Mods button shows SD"
+        );
+    }
+
+    /// Delete on a game in the player's folder removes nothing and says why, in the player's
+    /// language; game select stays open (#2094).
+    #[test]
+    fn delete_on_a_folder_game_only_says_why() {
+        let mut app = screen();
+        crate::ui::notice::clear_queue_for_tests();
+        // Off the search field (Delete there edits its text).
+        app.world_mut().resource_mut::<InputFocus>().clear();
+        tap(&mut app, KeyCode::Delete);
+        app.update();
+        let posted = crate::ui::notice::queued_for_tests();
+        assert!(
+            posted.iter().any(|(_, m)| m.contains("is in a folder")),
+            "{posted:?}"
+        );
+        let dialogs = app
+            .world_mut()
+            .query_filtered::<(), With<crate::ui::confirm::ConfirmDialog>>()
+            .iter(app.world())
+            .count();
+        assert_eq!(dialogs, 0, "nothing to confirm");
+        assert_eq!(
+            *app.world().resource::<State<AppScreen>>().get(),
+            AppScreen::Select
         );
     }
 
