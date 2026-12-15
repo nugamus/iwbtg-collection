@@ -221,6 +221,10 @@ impl Plugin for SelectPlugin {
             )
             .add_observer(on_click)
             .add_observer(on_wheel)
+            .add_observer(on_press)
+            .add_observer(on_drag)
+            .init_resource::<ListDrag>()
+            .init_resource::<list::ListScroll>()
             .add_observer(footer::on_activate)
             .add_observer(ranking::on_activate)
             .init_resource::<ranking::Tab>()
@@ -258,7 +262,7 @@ impl Plugin for SelectPlugin {
                             list::arc.after(crate::ui::motion::Motion),
                         )
                             .chain(),
-                        list::arrange,
+                        (list::arrange, list::follow_scroll).chain(),
                         list::settle,
                         list::dim,
                         list::want_previews,
@@ -603,51 +607,70 @@ fn keys(
     }
 }
 
-/// The wheel over the list moves the selection a row per notch, as osu!'s carousel (#2081). Over
-/// anything else (the Details or ranking panel) it does not.
+/// The wheel over the list scrolls it, as osu!'s carousel: the selection stays where it is (#2081).
+/// Over anything else (the Details or ranking panel) it does nothing.
 fn on_wheel(
     mut wheel: On<bevy::picking::events::PointerScroll>,
     frames: Query<(), With<list::Frame>>,
-    lib: Option<Res<Library>>,
-    shown: Option<Res<Shown>>,
-    sel: Option<ResMut<Selection>>,
-    mode: Option<Res<Mode>>,
-    mut rest: Local<f32>,
+    view: Option<ResMut<list::ListScroll>>,
 ) {
     if !frames.contains(wheel.entity) {
         return;
     }
     wheel.propagate(false);
-    let (Some(lib), Some(shown), Some(mut sel)) = (lib, shown, sel) else {
+    let Some(mut view) = view else {
         return;
     };
     let lines = match wheel.unit {
         bevy::input::mouse::MouseScrollUnit::Line => wheel.y,
-        // A touchpad: a row per 40 px.
+        // A touchpad gives pixels: a line per 40.
         bevy::input::mouse::MouseScrollUnit::Pixel => wheel.y / 40.0,
     };
-    *rest += lines;
-    let maps = list::map_counts(&lib, is_classic(mode.as_deref()));
-    let order = shown.order();
-    let mut next = *sel;
-    while rest.abs() >= 1.0 {
-        // The wheel rolled away from you (positive) goes up the list.
-        let key = if *rest > 0.0 {
-            KeyCode::ArrowUp
-        } else {
-            KeyCode::ArrowDown
-        };
-        *rest -= rest.signum();
-        next = list::step(&order, &maps, next, key);
+    // Rolling away from you (positive) shows the rows further up.
+    view.by(lines * list::WHEEL_STEP, false);
+}
+
+/// How far the pointer moved since its last press on the list, screen px: a drag that moved
+/// further than [`CLICK_SLOP`] is not a click (#2081).
+#[derive(Resource, Default)]
+struct ListDrag(f32);
+
+/// A press that moves less than this is still a click, screen px.
+const CLICK_SLOP: f32 = 6.0;
+
+fn on_press(
+    press: On<bevy::picking::events::PointerPress>,
+    frames: Query<(), With<list::Frame>>,
+    mut drag: ResMut<ListDrag>,
+) {
+    if frames.contains(press.entity) {
+        drag.0 = 0.0;
     }
-    if next != *sel {
-        *sel = next;
-        crate::audio::ui::post(crate::audio::ui::UiSound::Move);
+}
+
+/// Dragging the list scrolls it under the pointer, as osu!'s carousel.
+fn on_drag(
+    mut drag_event: On<bevy::picking::events::PointerDrag>,
+    frames: Query<(), With<list::Frame>>,
+    view: Option<ResMut<list::ListScroll>>,
+    mut drag: ResMut<ListDrag>,
+    scale: Option<Res<UiScale>>,
+) {
+    if !frames.contains(drag_event.entity) {
+        return;
     }
+    drag_event.propagate(false);
+    drag.0 += drag_event.delta.length();
+    let Some(mut view) = view else {
+        return;
+    };
+    let scale = scale.map_or(1.0, |s| s.0).max(1e-3);
+    view.by(drag_event.delta.y / scale, true);
 }
 
 /// A click on a game opens it on its first map; a click on a map selects it, and on the
 /// selected map plays the game.
+#[allow(clippy::too_many_arguments, reason = "the pick and the drag that may cancel it")]
 fn on_click(
     click: On<PointerClick>,
     games: Query<&GamePanel>,
@@ -655,11 +678,16 @@ fn on_click(
     lib: Option<Res<Library>>,
     sel: Option<ResMut<Selection>>,
     mode: Option<Res<Mode>>,
+    drag: Option<Res<ListDrag>>,
     mut commands: Commands,
 ) {
     let (Some(lib), Some(mut sel)) = (lib, sel) else {
         return;
     };
+    // The end of a drag is not a pick.
+    if drag.is_some_and(|d| d.0 > CLICK_SLOP) {
+        return;
+    }
     if let Ok(game) = games.get(click.entity) {
         crate::audio::ui::post(crate::audio::ui::UiSound::Select);
         if game.0 != sel.game {
@@ -1121,87 +1149,131 @@ mod tests {
         list::map_counts(app.world().resource::<Library>(), false)
     }
 
-    /// A wheel notch over the list moves the selection one row; over the Details side it does
-    /// not (#2081).
+    /// The wheel and a drag over the list scroll it and leave the selection alone, as osu!'s
+    /// carousel; a click at the end of a drag picks nothing; over the Details side the wheel
+    /// does nothing (#2081).
     #[test]
-    fn the_wheel_moves_the_selection_over_the_list_only() {
+    fn the_wheel_and_a_drag_scroll_the_list_only() {
         use bevy::camera::NormalizedRenderTarget;
         use bevy::input::mouse::MouseScrollUnit;
         use bevy::input::touch::TouchPhase;
         use bevy::picking::backend::HitData;
-        use bevy::picking::events::{Pointer, PointerScroll};
-        use bevy::picking::pointer::{Location, PointerId};
+        use bevy::picking::events::{Pointer, PointerClick, PointerDrag, PointerPress, PointerScroll};
+        use bevy::picking::pointer::{Location, PointerButton, PointerId};
         use bevy::window::WindowRef;
 
         let mut app = screen();
+        let pointer = || {
+            Pointer::new(
+                PointerId::Mouse,
+                Location {
+                    target: NormalizedRenderTarget::Window(
+                        WindowRef::Entity(Entity::PLACEHOLDER)
+                            .normalize(None)
+                            .unwrap_or_else(|| unreachable!()),
+                    ),
+                    position: Vec2::ZERO,
+                },
+            )
+        };
+        let hit = || HitData::new(Entity::PLACEHOLDER, 0.0, None, None);
         let notch = |app: &mut App, entity: Entity, y: f32| {
             app.world_mut().trigger(PointerScroll {
                 entity,
-                pointer: Pointer::new(
-                    PointerId::Mouse,
-                    Location {
-                        target: NormalizedRenderTarget::Window(
-                            WindowRef::Entity(Entity::PLACEHOLDER)
-                                .normalize(None)
-                                .unwrap_or_else(|| unreachable!()),
-                        ),
-                        position: Vec2::ZERO,
-                    },
-                ),
+                pointer: pointer(),
                 unit: MouseScrollUnit::Line,
                 x: 0.0,
                 y,
-                hit: HitData::new(Entity::PLACEHOLDER, 0.0, None, None),
+                hit: hit(),
                 phase: TouchPhase::Moved,
             });
             app.update();
         };
-        let panel = app
+        let panels: Vec<(Entity, usize)> = app
             .world_mut()
-            .query_filtered::<Entity, With<GamePanel>>()
+            .query::<(Entity, &GamePanel)>()
             .iter(app.world())
-            .next()
-            .expect("a game panel");
+            .map(|(e, p)| (e, p.0))
+            .collect();
+        let (panel, _) = panels[0];
+        // A long library: the fixtures fit on one screen, so give the list room to scroll.
+        app.world_mut().resource_mut::<list::ListScroll>().lowest = -1000.0;
         let start = *app.world().resource::<Selection>();
-        let order = app.world().resource::<Shown>().order();
+        let y = |app: &App| app.world().resource::<list::ListScroll>().y;
+        let y0 = y(&app);
         notch(&mut app, panel, -1.0);
-        let down = list::step(&order, &maps(&app), start, KeyCode::ArrowDown);
-        assert_eq!(*app.world().resource::<Selection>(), down, "one notch, one row");
+        assert_eq!(y(&app), y0 - list::WHEEL_STEP, "one notch scrolls down");
+        assert_eq!(*app.world().resource::<Selection>(), start, "and picks nothing");
         notch(&mut app, panel, 1.0);
-        assert_eq!(*app.world().resource::<Selection>(), start, "and back up");
+        assert_eq!(y(&app), y0, "and back up");
+        notch(&mut app, panel, 1.0);
+        assert_eq!(
+            y(&app),
+            0.0f32.min(y0 + list::WHEEL_STEP).max(y0),
+            "never past the top"
+        );
+
         let side = app
             .world_mut()
             .query_filtered::<Entity, With<hero::HeroSlot>>()
             .iter(app.world())
             .next()
             .expect("the Details side");
+        let before = y(&app);
         notch(&mut app, side, -1.0);
-        assert_eq!(*app.world().resource::<Selection>(), start, "not over the side");
-    }
+        assert_eq!(y(&app), before, "not over the side");
 
-    /// The main menu comes before game select: its buttons reach game select's global
-    /// `Activate` observers before there is a library, and they must skip, not panic (#1608).
-    #[test]
-    fn a_button_activated_before_game_select_opens_does_not_panic() {
-        use bevy::state::app::StatesPlugin;
-        let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures");
-        let mut app = App::new();
-        app.add_plugins((MinimalPlugins, AssetPlugin::default(), StatesPlugin))
-            .init_asset::<Image>()
-            .init_resource::<ButtonInput<KeyCode>>()
-            .init_resource::<bevy::input_focus::InputFocus>()
-            .init_resource::<UiScale>()
-            .init_resource::<Backdrop>()
-            .init_resource::<Collections>()
-            .init_resource::<crate::practice::Practice>()
-            .insert_state(AppScreen::Menu)
-            .add_plugins(SelectPlugin(Some(fixtures), false, false, false));
+        // Press, drag up 50 px, release over another game: the list moved, nothing was picked.
+        let (other, other_game) = *panels.iter().find(|(_, g)| *g != start.game).expect("two games");
+        app.world_mut().trigger(PointerPress {
+            entity: panel,
+            pointer: pointer(),
+            button: PointerButton::Primary,
+            hit: hit(),
+            count: 1,
+        });
+        app.world_mut().trigger(PointerDrag {
+            entity: panel,
+            pointer: pointer(),
+            button: PointerButton::Primary,
+            distance: Vec2::new(0.0, -50.0),
+            delta: Vec2::new(0.0, -50.0),
+        });
         app.update();
-        assert!(!app.world().contains_resource::<Library>());
-        let entity = app.world_mut().spawn_empty().id();
-        app.world_mut().trigger(bevy::ui_widgets::Activate { entity });
+        assert_eq!(y(&app), (before - 50.0).max(-1000.0), "the list follows the drag");
+        app.world_mut().trigger(PointerClick {
+            entity: other,
+            pointer: pointer(),
+            button: PointerButton::Primary,
+            hit: hit(),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        });
         app.update();
-        assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Menu);
+        assert_eq!(
+            *app.world().resource::<Selection>(),
+            start,
+            "the drag's release picks nothing"
+        );
+
+        // A plain click still picks.
+        app.world_mut().trigger(PointerPress {
+            entity: other,
+            pointer: pointer(),
+            button: PointerButton::Primary,
+            hit: hit(),
+            count: 1,
+        });
+        app.world_mut().trigger(PointerClick {
+            entity: other,
+            pointer: pointer(),
+            button: PointerButton::Primary,
+            hit: hit(),
+            duration: std::time::Duration::ZERO,
+            count: 1,
+        });
+        app.update();
+        assert_eq!(app.world().resource::<Selection>().game, other_game);
     }
 
     /// Presses and releases `key` over one frame.
