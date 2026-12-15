@@ -122,11 +122,17 @@ impl Item {
     /// The key or button that picks it, on the row's right.
     pub fn glyph(self, _classic: bool, pad: bool) -> String {
         match (self, pad) {
-            (Item::Continue, false) => "Esc".to_owned(),
+            (Item::Continue, false) => crate::ui::hints::ESC.to_owned(),
             (Item::Continue, true) => "B".to_owned(),
-            (Item::RetryFromSave, false) => "R".to_owned(),
+            (Item::RetryFromSave, false) => crate::ui::hints::key_for(iwbtg_sim::input::Action::Restart, "R"),
             (Item::RetryFromSave, true) => "Y".to_owned(),
-            (Item::RestartRun, false) => locale::format("pause_hold_key", &[("key", &"`")]),
+            (Item::RestartRun, false) => locale::format(
+                "pause_hold_key",
+                &[(
+                    "key",
+                    &crate::ui::hints::client_key_for(crate::bindings::ClientKey::QuickRetry, "`"),
+                )],
+            ),
             (Item::RestartRun, true) => locale::format("pause_hold_key", &[("key", &"Back")]),
             (Item::Practice, false) => locale::format("pause_hold_key", &[("key", &"P")]),
             (Item::Practice, true) => locale::format("pause_hold_key", &[("key", &"X")]),

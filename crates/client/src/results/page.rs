@@ -1209,7 +1209,10 @@ fn footer(c: &mut ChildSpawner, s: &Summary, d: &Dims, saved: bool) {
                 ),
                 (
                     text(
-                        &locale::format("results_hold_key", &[("key", &"R")]),
+                        &locale::format(
+                            "results_hold_key",
+                            &[("key", &crate::ui::hints::key_of(super::RETRY_KEY))]
+                        ),
                         Type::barlow(12.0, 600),
                         tokens::INK.with_alpha(0.8)
                     ),

@@ -188,21 +188,35 @@ pub fn page(
                 justify_content: JustifyContent::Center,
                 ..default()
             })
-            .with_child(crate::ui::hints::hints(&hints(classic, pad)));
+            .with_child(crate::ui::hints::hints(
+                &hints(classic, pad)
+                    .iter()
+                    .map(|(g, l)| (g.as_str(), *l))
+                    .collect::<Vec<_>>(),
+            ));
         })),
     )
 }
 
-/// The hint bar: Choose, Continue, Retry from save and Hold to restart (Time Attack).
-fn hints(classic: bool, pad: bool) -> Vec<(&'static str, &'static str)> {
+/// The hint bar: Choose, Continue, Retry from save and Hold to restart (Time Attack). The
+/// rebindable keys show as bound (#2087).
+fn hints(classic: bool, pad: bool) -> Vec<(String, &'static str)> {
+    use crate::ui::hints::{ENTER, ESC, client_key_for, key_for};
+    let key = |pad_glyph: &str, key: String| if pad { pad_glyph.to_owned() } else { key };
     let mut h = vec![
-        (if pad { "A" } else { "Enter" }, locale::text("pause_hint_choose")),
-        (if pad { "B" } else { "Esc" }, locale::text("pause_continue")),
-        (if pad { "Y" } else { "R" }, locale::text("pause_retry_from_save")),
+        (key("A", ENTER.to_owned()), locale::text("pause_hint_choose")),
+        (key("B", ESC.to_owned()), locale::text("pause_continue")),
+        (
+            key("Y", key_for(iwbtg_sim::input::Action::Restart, "R")),
+            locale::text("pause_retry_from_save"),
+        ),
     ];
     if !classic {
         h.push((
-            if pad { "Back" } else { "`" },
+            key(
+                "Back",
+                client_key_for(crate::bindings::ClientKey::QuickRetry, "`"),
+            ),
             locale::text("pause_hint_hold_restart"),
         ));
     }

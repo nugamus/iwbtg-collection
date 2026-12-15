@@ -1213,14 +1213,14 @@ fn spawn_right(commands: &mut Commands, s: &Session, hover: &[String], at: Place
                 .with_children(|row| {
                     key_button(
                         row,
-                        "Enter",
+                        crate::ui::hints::ENTER,
                         locale::text("room_check_save"),
                         ButtonKind::Primary,
                         Hit::SaveNote,
                     );
                     key_button(
                         row,
-                        "Esc",
+                        crate::ui::hints::ESC,
                         locale::text("room_check_cancel"),
                         ButtonKind::Control,
                         Hit::Cancel,

@@ -139,7 +139,7 @@ fn footer(c: &mut ChildSpawner, back: bool) {
         let plain = Type::barlow(15.0, 400);
         let bold = Type::barlow(15.0, 700);
         c.spawn(rich(vec![
-            ("Esc".to_owned(), bold, tokens::INK),
+            (crate::ui::hints::ESC.to_owned(), bold, tokens::INK),
             (
                 if back { " back" } else { " quit" }.to_owned(),
                 plain,
