@@ -249,6 +249,8 @@ pub(super) fn spawn(commands: &mut Commands, side: Entity, details: impl Bundle)
         (
             Part::TabButton(t),
             bevy::ui_widgets::Button,
+            // Tab reaches it (#2091).
+            bevy::input_focus::tab_navigation::TabIndex(0),
             bevy::picking::hover::Hovered::default(),
             Node {
                 flex_direction: FlexDirection::Column,
@@ -276,6 +278,8 @@ pub(super) fn spawn(commands: &mut Commands, side: Entity, details: impl Bundle)
         (
             Part::ScopeChoice(s),
             bevy::ui_widgets::Button,
+            // Tab reaches it (#2091).
+            bevy::input_focus::tab_navigation::TabIndex(0),
             bevy::picking::hover::Hovered::default(),
             Node {
                 height: Val::Px(28.0),
