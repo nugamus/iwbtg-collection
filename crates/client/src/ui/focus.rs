@@ -1,5 +1,8 @@
 //! Focus that never moves the layout (UI foundation, #1681).
 //!
+//! [`KeyboardFree`] is the check for client hotkeys: none fires while a text field or a
+//! settings binding row has the keyboard (#2109).
+//!
 //! A screen marks the part the keyboard is on by setting [`Focused`]; it does not rebuild
 //! anything. What focus looks like is declared once on the part when it is spawned:
 //! [`FocusFill`] swaps its background, [`FocusRing`] draws a ring and [`FocusInk`] tints its icon
@@ -126,6 +129,26 @@ pub fn look(mut parts: Query<Looks, Changed<Focused>>) {
                 t.0 = want;
             }
         }
+    }
+}
+
+/// Whether client hotkeys (F9, F11, F3, the HUD keys) may act: no text field has the focus and
+/// no settings binding row is waiting for a key (#2109).
+#[derive(bevy::ecs::system::SystemParam)]
+pub struct KeyboardFree<'w, 's> {
+    focus: Option<Res<'w, bevy::input_focus::InputFocus>>,
+    texts: Query<'w, 's, (), With<bevy::text::EditableText>>,
+    settings: Option<Res<'w, crate::settings_screen::Overlay>>,
+}
+
+impl KeyboardFree<'_, '_> {
+    pub fn get(&self) -> bool {
+        let typing = self
+            .focus
+            .as_ref()
+            .and_then(|f| f.get())
+            .is_some_and(|e| self.texts.contains(e));
+        !typing && !self.settings.as_ref().is_some_and(|o| o.listening())
     }
 }
 

@@ -83,10 +83,8 @@ pub const TIPS: [Tip; 3] = [
     ]),
     Tip(&[
         ("", false),
-        ("[", true),
-        (" and ", false),
-        ("]", true),
-        (" blur the background less and more.", false),
+        ("Shift+Tab", true),
+        (" hides and shows the HUD in a run.", false),
     ]),
 ];
 

@@ -752,6 +752,13 @@ fn on_activate(
 }
 
 /// Keys while it is open; typing goes to the search.
+impl Overlay {
+    /// Whether a binding row is waiting for the next key.
+    pub fn listening(&self) -> bool {
+        self.open && self.listen.is_some()
+    }
+}
+
 fn keys(
     mut keys: ResMut<ButtonInput<KeyCode>>,
     mut typed: MessageReader<KeyboardInput>,

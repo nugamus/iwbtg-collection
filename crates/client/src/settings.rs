@@ -97,7 +97,7 @@ pub struct Settings {
     pub developer: Option<bool>,
     /// HUD side panel scale in percent, 75 to 150 (`hud::layout::UI_SCALE_RANGE`).
     pub ui_scale: u32,
-    /// Backdrop blur in percent, 0 to [`MAX_BACKDROP_BLUR`] (`[` and `]`, later the settings slider).
+    /// Backdrop blur in percent, 0 to [`MAX_BACKDROP_BLUR`] (the Settings slider).
     pub backdrop_blur: u32,
     /// How dark the game's art is around a run, in percent, 0 to [`MAX_BACKGROUND_DIM`]
     /// (`[display] background_dim`; the HUD editor's slider).

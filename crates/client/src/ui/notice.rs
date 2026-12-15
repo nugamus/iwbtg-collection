@@ -60,6 +60,9 @@ pub enum Kind {
     /// first-time player does not take it for a game with no saves and no resume. The message is
     /// the line as it stands.
     NoSaves,
+    /// A client hotkey changed the window or the HUD (#2109): "Window 1600x900", "HUD hidden".
+    /// It says what the key did and goes; it is not kept in the bell's list.
+    Hotkey,
 }
 
 /// A click on a notification whose kind [`Kind::opens`] something: whoever owns that thing
@@ -81,6 +84,7 @@ impl Kind {
             Kind::Update => locale::text("notice_update"),
             Kind::UpdateReady => locale::text("notice_update_ready"),
             Kind::NoSaves => locale::text("notice_no_saves"),
+            Kind::Hotkey => locale::text("notice_hotkey"),
         }
     }
 
@@ -92,7 +96,7 @@ impl Kind {
                 let _ = message;
                 locale::text("notice_storage_body").to_string()
             }
-            Kind::Drop | Kind::Library | Kind::Controls | Kind::Update | Kind::UpdateReady => {
+            Kind::Drop | Kind::Library | Kind::Controls | Kind::Update | Kind::UpdateReady | Kind::Hotkey => {
                 message.to_string()
             }
             Kind::NoSaves => {
@@ -111,7 +115,9 @@ impl Kind {
         match self {
             Kind::Storage => tokens::AMBER,
             Kind::Drop => tokens::BEHIND,
-            Kind::Library | Kind::Pad | Kind::Controls | Kind::Update | Kind::UpdateReady => tokens::RANKED,
+            Kind::Library | Kind::Pad | Kind::Controls | Kind::Update | Kind::UpdateReady | Kind::Hotkey => {
+                tokens::RANKED
+            }
             // Amber, like the Unranked pill: it warns that nothing will be kept.
             Kind::NoSaves => tokens::AMBER,
         }
@@ -123,7 +129,7 @@ impl Kind {
             Kind::Storage => Icon::NoteWarn,
             Kind::Drop | Kind::Library => Icon::NoteFile,
             Kind::Pad => Icon::NotePad,
-            Kind::Controls | Kind::NoSaves => Icon::NoteInfo,
+            Kind::Controls | Kind::NoSaves | Kind::Hotkey => Icon::NoteInfo,
             Kind::Update | Kind::UpdateReady => Icon::Update,
         }
     }
@@ -132,7 +138,9 @@ impl Kind {
     pub fn once(self) -> bool {
         match self {
             Kind::Storage | Kind::Pad | Kind::NoSaves => true,
-            Kind::Drop | Kind::Library | Kind::Controls | Kind::Update | Kind::UpdateReady => false,
+            Kind::Drop | Kind::Library | Kind::Controls | Kind::Update | Kind::UpdateReady | Kind::Hotkey => {
+                false
+            }
         }
     }
 
@@ -264,11 +272,16 @@ fn show(
     let from_right = area.0.is_none();
     for (kind, message) in posted {
         if shown.admit(kind) {
-            crate::audio::ui::post(match kind {
-                Kind::Drop | Kind::Storage | Kind::Update => crate::audio::ui::UiSound::NoticeError,
-                _ => crate::audio::ui::UiSound::Notice,
-            });
-            if let Some(list) = list.as_deref_mut() {
+            // A hotkey's word is quiet and not kept: the player just pressed the key.
+            if kind != Kind::Hotkey {
+                crate::audio::ui::post(match kind {
+                    Kind::Drop | Kind::Storage | Kind::Update => crate::audio::ui::UiSound::NoticeError,
+                    _ => crate::audio::ui::UiSound::Notice,
+                });
+            }
+            if kind != Kind::Hotkey
+                && let Some(list) = list.as_deref_mut()
+            {
                 list.push(super::notifications::Item {
                     kind,
                     message: message.clone(),

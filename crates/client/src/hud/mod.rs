@@ -2,8 +2,8 @@
 //! (docs/decisions/0006-product.md, In-game display; docs/ARCHITECTURE.md).
 //!
 //! `layout` decides where the game and the columns go; `screen.rs` puts the game camera there and
-//! this module places the panels. Keys (no settings screen yet, #53): Shift+Tab hides and shows the
-//! HUD, Ctrl+`=` and Ctrl+`-` change the UI scale by 5%. The game always resizes smoothly with the
+//! this module places the panels. Keys (also in Settings): Shift+Tab hides and shows the HUD,
+//! Ctrl+`=` and Ctrl+`-` change the UI scale by 5%; each says what it did (#2109). The game always resizes smoothly with the
 //! window (`--integer-scale` asks for whole steps for one run). The UI scale and which elements
 //! show (`[hud.show]`, `--hud-show`, `--hud-hide`) are saved in the settings file; the HUD always
 //! starts shown.
@@ -253,12 +253,25 @@ fn shadow(
     ));
 }
 
-/// Shift+Tab, Ctrl+= and Ctrl+-.
-fn keys(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudOptions>) {
+/// Shift+Tab, Ctrl+= and Ctrl+-, each saying what it did (#2109); not while a text field or a
+/// binding row has the keyboard.
+fn keys(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudOptions>, free: crate::ui::focus::KeyboardFree) {
+    use crate::ui::notice::{Kind, post};
+    if !free.get() {
+        return;
+    }
     let shift = keys.any_pressed([KeyCode::ShiftLeft, KeyCode::ShiftRight]);
     let ctrl = keys.any_pressed([KeyCode::ControlLeft, KeyCode::ControlRight]);
     if shift && keys.just_pressed(KeyCode::Tab) {
         hud.0.shown = !hud.0.shown;
+        post(
+            Kind::Hotkey,
+            crate::locale::text(if hud.0.shown {
+                "hotkey_hud_shown"
+            } else {
+                "hotkey_hud_hidden"
+            }),
+        );
     }
 
     let step = if ctrl && keys.any_just_pressed([KeyCode::Equal, KeyCode::NumpadAdd]) {
@@ -273,6 +286,10 @@ fn keys(keys: Res<ButtonInput<KeyCode>>, mut hud: ResMut<HudOptions>) {
         let p = now.clamp(*UI_SCALE_RANGE.start() as i32, *UI_SCALE_RANGE.end() as i32) as u32;
         hud.0.ui_scale = p as f32 / 100.0;
         settings::update(|s| s.ui_scale = p);
+        post(
+            Kind::Hotkey,
+            &crate::locale::format("hotkey_hud_scale", &[("pct", &p.to_string())]),
+        );
     }
 }
 
@@ -466,6 +483,27 @@ mod tests {
         input.clear();
     }
 
+    /// While a text field has the keyboard the HUD keys are the field's (#2109).
+    #[test]
+    fn hud_keys_wait_while_a_text_field_has_the_keyboard() {
+        let mut app = App::new();
+        app.init_resource::<ButtonInput<KeyCode>>()
+            .init_resource::<HudOptions>()
+            .add_systems(Update, keys);
+        let field = app.world_mut().spawn(bevy::text::EditableText::default()).id();
+        app.insert_resource(bevy::input_focus::InputFocus::from_entity(field));
+        press(&mut app, &[KeyCode::ShiftLeft], KeyCode::Tab);
+        assert!(
+            app.world().resource::<HudOptions>().0.shown,
+            "typing, not hiding the HUD"
+        );
+        app.world_mut()
+            .resource_mut::<bevy::input_focus::InputFocus>()
+            .clear();
+        press(&mut app, &[KeyCode::ShiftLeft], KeyCode::Tab);
+        assert!(!app.world().resource::<HudOptions>().0.shown);
+    }
+
     #[test]
     fn shift_tab_toggles_the_hud_and_ctrl_steps_the_ui_scale_within_its_range() {
         let mut app = App::new();
@@ -475,8 +513,15 @@ mod tests {
         let hud = |app: &App| app.world().resource::<HudOptions>().0;
         press(&mut app, &[], KeyCode::Tab);
         assert!(hud(&app).shown, "Tab alone does nothing");
+        crate::ui::notice::clear_queue_for_tests();
         press(&mut app, &[KeyCode::ShiftLeft], KeyCode::Tab);
         assert!(!hud(&app).shown);
+        assert!(
+            crate::ui::notice::queued_for_tests()
+                .iter()
+                .any(|(k, m)| *k == crate::ui::notice::Kind::Hotkey && m.contains("Shift+Tab")),
+            "hiding the HUD says how to bring it back (#2109)"
+        );
         press(&mut app, &[KeyCode::ShiftRight], KeyCode::Tab);
         assert!(hud(&app).shown);
         press(&mut app, &[KeyCode::ControlLeft], KeyCode::Equal);

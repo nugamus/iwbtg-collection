@@ -3,11 +3,10 @@
 //! big one game pixel is on the monitor (`hud::layout`, which also places the HUD columns) and what
 //! fills the rest.
 //!
-//! There is no settings screen yet (#53), so the choices are flags (`--fullscreen`, `--ratio`,
-//! `--window`) and keys: F11 fullscreen, F9 next windowed size. Each choice is
-//! saved in the settings file (`settings.rs`), so the next start keeps it. `[` and `]` blur the
-//! backdrop less and more by 10% and save it (`display.backdrop_blur`; the settings screen, #53,
-//! replaces the keys with a slider).
+//! The choices are Settings rows, flags (`--fullscreen`, `--ratio`, `--window`) and keys: F11
+//! fullscreen, F9 next windowed size, each saying what it did (#2109). Each choice is saved in the
+//! settings file (`settings.rs`), so the next start keeps it. The backdrop blur is the Settings
+//! slider (`display.backdrop_blur`).
 
 use std::sync::OnceLock;
 
@@ -303,30 +302,33 @@ fn apply_mode(screen: Res<Screen>, mut window: Single<&mut Window, With<PrimaryW
 #[derive(Resource)]
 struct StartSize(Option<(u32, u32)>);
 
+/// F11 toggles fullscreen and F9 steps the window size, each saying what it did; neither fires
+/// while a text field or a binding row has the keyboard (#2109). The blur is the settings
+/// slider's (the `[`/`]` stand-ins are gone).
 fn keys(
     keys: Res<ButtonInput<KeyCode>>,
     mut screen: ResMut<Screen>,
     mut start: ResMut<StartSize>,
-    mut backdrop: ResMut<Backdrop>,
     mut window: Single<&mut Window, With<PrimaryWindow>>,
+    free: crate::ui::focus::KeyboardFree,
 ) {
     if let Some((w, h)) = start.0.take() {
         window.resolution.set_physical_resolution(w, h);
     }
-    // Stand-ins for the blur slider of the settings screen (#53), which replaces them.
-    let step = i32::from(keys.just_pressed(KeyCode::BracketRight))
-        - i32::from(keys.just_pressed(KeyCode::BracketLeft));
-    if step != 0 {
-        let pct = settings::get()
-            .backdrop_blur
-            .saturating_add_signed(step * 10)
-            .min(settings::MAX_BACKDROP_BLUR);
-        settings::update(|s| s.backdrop_blur = pct);
-        backdrop.blur = pct as f32 / 100.0;
+    if !free.get() {
+        return;
     }
     if keys.just_pressed(KeyCode::F11) {
         screen.fullscreen = !screen.fullscreen;
         settings::update(|s| s.fullscreen = screen.fullscreen);
+        crate::ui::notice::post(
+            crate::ui::notice::Kind::Hotkey,
+            crate::locale::text(if screen.fullscreen {
+                "hotkey_fullscreen"
+            } else {
+                "hotkey_windowed"
+            }),
+        );
     }
     if keys.just_pressed(KeyCode::F9) && !screen.fullscreen {
         let sizes = window_sizes();
@@ -340,6 +342,10 @@ fn keys(
         screen.window = WINDOWS.iter().position(|p| *p == (w, h)).unwrap_or(0);
         window.resolution.set_physical_resolution(w, h);
         settings::update(|s| s.window = Some((w, h)));
+        crate::ui::notice::post(
+            crate::ui::notice::Kind::Hotkey,
+            &crate::locale::format("hotkey_window", &[("size", &format!("{w}x{h}"))]),
+        );
     }
 }
 
