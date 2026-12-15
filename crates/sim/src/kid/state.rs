@@ -110,6 +110,8 @@ pub struct KidGlobals {
     pub frozen: bool,
     /// `global.frozen2`: the movement action is skipped (Kaenbyou engine and later).
     pub frozen2: bool,
+    /// `global.god_mode`: death only plays the death sound (Kaenbyou trace setup).
+    pub god_mode: bool,
     /// Kaenbyou engine globals.
     pub b: KidGlobalsB,
     /// Families A2-A5 and C globals.
@@ -124,6 +126,7 @@ impl Default for KidGlobals {
             image_xscale: 0,
             frozen: false,
             frozen2: false,
+            god_mode: false,
             b: KidGlobalsB::default(),
             ext: KidGlobalsExt::default(),
         }

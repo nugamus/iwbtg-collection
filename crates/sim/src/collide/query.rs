@@ -49,6 +49,9 @@ pub enum Target {
     /// is a `water`, `GameDef::kind_covers`), as a GM object covers its children: what a
     /// script names with a kind (#777).
     KindTree(KindId),
+    /// Instances of one kind's family: what [`Target::KindTree`] covers plus kinds named
+    /// `<kind>_<suffix>` (`GameDef::kind_family_covers`), a probe target's `family:<kind>`.
+    Family(KindId),
     /// One instance.
     Inst(InstId),
     /// Any instance (`all`).
@@ -62,6 +65,7 @@ impl Target {
             Target::Class(c) => inst.classes.intersects(c),
             Target::Kind(k) => inst.kind == k,
             Target::KindTree(k) => def.kind_covers(k, inst.kind),
+            Target::Family(k) => def.kind_family_covers(k, inst.kind),
             Target::Inst(id) => inst.id == id,
             Target::Any => true,
         }

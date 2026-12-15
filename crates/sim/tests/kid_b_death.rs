@@ -164,6 +164,31 @@ fn destroy_kid_leaves_the_other_kids_alone() {
 }
 
 #[test]
+fn god_mode_only_plays_the_death_sound() {
+    with_kids(
+        |_| {},
+        |ctx, a, _, k| {
+            ctx.w.engine.run.deaths = 2;
+            ctx.w.engine.kid.god_mode = true;
+            api::kill(ctx, a, KillCause::Script).unwrap();
+            assert_eq!(count(ctx, k.kid), 2, "the kids stay alive");
+            assert_eq!(ctx.w.engine.run.deaths, 2, "no death is counted");
+            assert_eq!(count(ctx, k.blood_emitter), 0);
+            assert_eq!(count(ctx, k.game_over), 0);
+            assert!(ctx.w.save().is_none(), "no death save");
+
+            // Without god_mode the normal death order still runs.
+            ctx.w.engine.kid.god_mode = false;
+            api::kill(ctx, a, KillCause::Script).unwrap();
+            assert_eq!(count(ctx, k.kid), 0);
+            assert_eq!(ctx.w.engine.run.deaths, 3);
+            assert_eq!(count(ctx, k.blood_emitter), 1);
+            assert_eq!(count(ctx, k.game_over), 1);
+        },
+    );
+}
+
+#[test]
 fn a_second_kill_in_the_same_tick_does_nothing() {
     with_kids(
         |_| {},

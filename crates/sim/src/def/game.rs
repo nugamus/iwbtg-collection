@@ -212,6 +212,24 @@ impl GameDef {
         }
     }
 
+    /// Whether `kind` belongs to the family of `base`: a kind [`kind_covers`] covers, or one
+    /// named `<base>_<suffix>` (a hand-worked package's colour variants of one original object,
+    /// such as `@boss_bullet_violet` under `@boss_bullet`). Probe family targets use it.
+    ///
+    /// [`kind_covers`]: GameDef::kind_covers
+    pub fn kind_family_covers(&self, base: KindId, kind: KindId) -> bool {
+        if self.kind_covers(base, kind) {
+            return true;
+        }
+        match (self.kind(base), self.kind(kind)) {
+            (Some(b), Some(k)) => k
+                .name
+                .strip_prefix(b.name.as_str())
+                .is_some_and(|rest| rest.starts_with('_')),
+            _ => false,
+        }
+    }
+
     /// The kind an instance of `kind` with `params` uses: the first `[defaults.<kind>]` variant
     /// whose params it matches (the instance's params, else the kind's), else `kind` (#701).
     pub fn variant_kind(&self, kind: KindId, params: &Params) -> KindId {

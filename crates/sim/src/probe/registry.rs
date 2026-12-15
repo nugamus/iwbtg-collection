@@ -78,13 +78,14 @@ pub fn resolve(name: &str, def: &GameDef) -> Option<FieldRef> {
 /// - `<kind>.<field>`: a field of the first instance of that kind (R21);
 /// - `named(<instance name>).<field>`: a field of the instance with that room-file name;
 /// - `global.<name>`: a global the package declares, else engine state (`difficulty`, `death`, `time`,
-///   `savenum`, `clear`, `frozen`, `frozen2`, `reverse`, `grav`, `paused`, the latched vine-key flags
+///   `savenum`, `clear`, `frozen`, `frozen2`, `god_mode`, `reverse`, `grav`, `paused`, the latched vine-key flags
 ///   `key_left`, `key_right`, `key_jump`); `room_speed`, `fps` and `random_get_seed()` (the
 ///   gameplay generator's state as a signed integer) are engine state too;
 /// - `place_free(<x>,<y>)`: the row's instance's place test (solids only), each argument numbers
 ///   and the row instance's fields joined by `+` and `-` (`x+hspeed`, `y-1`), evaluated left to
 ///   right in binary64 as GML does before the call;
-/// - `instance_number(<target>)`, where a target is a kind name or `class:<class name>`;
+/// - `instance_number(<target>)`, where a target is a kind name, `family:<kind name>` (the kind
+///   and kinds named `<kind>_<suffix>`), or `class:<class name>`;
 /// - `keyboard_check(<action>)`, `keyboard_check_pressed(...)`, `keyboard_check_released(...)`,
 ///   `keyboard_check_direct(...)`, with an action name (`jump`, `right`);
 /// - `save.<field>`: (a slot field, else the field of the first `save` kind instance) `exists`, `room`, `x`, `y`, `flipped`, `facing`, `difficulty`, `deaths`,
@@ -237,6 +238,11 @@ pub fn target(arg: &str, def: &GameDef) -> Result<Target, String> {
         return ClassMask::from_name(class)
             .map(Target::Class)
             .ok_or_else(|| format!("no class {class:?}"));
+    }
+    if let Some(kind) = arg.strip_prefix("family:") {
+        return kind_named(kind, def)
+            .map(Target::Family)
+            .ok_or_else(|| format!("no kind {kind:?}"));
     }
     kind_named(arg, def)
         .map(Target::Kind)

@@ -20,7 +20,7 @@ Fields other built-ins read go through `kid::api`, never `KidState` directly (pl
 | `run_speed`, `jump_speeds`, `max_vspeed`, `max_fall_speed` | Copied from `[numbers]` at Create; parameter zones change them at run time. |
 | `invincible` | `muteki`: a kill is ignored while set. |
 
-`KidGlobals` outlive the kid: `grav` (the next kid is the flipped one), `image_xscale` (the facing handed to the next kid: -1 or 0), `frozen`, `frozen2`.
+`KidGlobals` outlive the kid: `grav` (the next kid is the flipped one), `image_xscale` (the facing handed to the next kid: -1 or 0), `frozen`, `frozen2`, `god_mode` (a kill only plays the death sound).
 
 ## `kid::api`
 

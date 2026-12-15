@@ -81,6 +81,11 @@ pub fn kill(ctx: &mut Ctx, kid: InstId, _cause: KillCause) -> Result<Flow, SimEr
     if rules.stop_music {
         crate::sound::stop_all(ctx);
     }
+    // `god_mode` (Kaenbyou trace setup): killPlayer only plays the death sound.
+    if ctx.w.engine.kid.god_mode {
+        super::actions::common::play_sound(ctx, phys.sounds.death)?;
+        return Ok(Flow::Continue);
+    }
     // Kaenbyou engine with several kids: the effects sit on the first kid, not on the one that died.
     if rules.first_kid
         && let Some(first) = ctx.w.kid(&ctx.rules.tick)
