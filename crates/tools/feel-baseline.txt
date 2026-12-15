@@ -42,6 +42,7 @@ physics/eat_the_new_year_slope_movement OK
 physics/eat_the_new_year_water OK
 physics/rely_the_needle_double_jump OK
 physics/rely_the_needle_jump_envelope OK
+physics/showdown_barrel OK
 physics/showdown_ice OK
 physics/showdown_moving_platform OK
 physics/showdown_path_mover OK

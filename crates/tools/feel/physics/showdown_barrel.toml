@@ -1,0 +1,38 @@
+# showdown's fixed barrel (SHO-087, TaruZyou in room_33): from the room's start the Kid walks right
+# and jumps into the barrel at (304,432). After its 25-tick cooldown the barrel catches him: the
+# port keeps the one Kid, hidden, frozen and pinned to the barrel's centre (the original destroys
+# him). Shoot (the original's Key Z pressed), 5 or more ticks after the catch, fires him straight
+# up with motion_set(90, 10): visible and free again, rising.
+id = "physics/showdown_barrel"
+impact = "F1"
+package = "showdown"
+start = { room = "room_33" }
+play_mode = "original"
+seed = 0
+evidence = ["spec:showdown/SHO-087"]
+
+inputs = """
+frame 0: press right
+frame 26: release right
+frame 27: press jump
+frame 45: release jump
+frame 70: press shoot
+frame 71: release shoot
+frame 80: end
+"""
+
+# Held in the barrel: hidden, frozen, at its centre.
+[[assert]]
+tick = 60
+kid.visible = { exact = 0.0 }
+kid.frozen = { exact = 1.0 }
+kid.x = { exact = 304.0 }
+kid.y = { exact = 432.0 }
+
+# Fired: visible, free, and moving up from the barrel.
+[[assert]]
+tick = 73
+kid.visible = { exact = 1.0 }
+kid.frozen = { exact = 0.0 }
+kid.x = { exact = 304.0 }
+kid.y = { exact = 405.59999999999997 }
