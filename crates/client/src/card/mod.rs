@@ -38,20 +38,6 @@ impl crate::registration::ClientModule for Registration {
 /// (the GitHub milestones, M5).
 pub const COLLECTION_GAMES: usize = 20;
 
-/// The card fading in as it takes over from the other mode's numbers (m5 A10, 300 ms OutQuint).
-pub fn fade_in<B: Bundle>(content: B) -> impl Bundle + use<B> {
-    (
-        content,
-        crate::ui::shape::UiOpacity(0.0),
-        crate::ui::motion::Tween::<crate::ui::motion::Opacity>::new(
-            0.0,
-            1.0,
-            tokens::motion::SCREEN,
-            crate::ui::motion::Ease::OutQuint,
-        ),
-    )
-}
-
 /// The three sizes of the artboard (`card.*` scenes' state).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
