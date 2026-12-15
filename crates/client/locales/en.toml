@@ -48,8 +48,12 @@ hotkey_hud_hidden = "HUD hidden · Shift+Tab shows it"
 hotkey_hud_shown = "HUD shown"
 hotkey_hud_scale = "HUD {pct} %"
 notice_no_saves_body = "Time Attack runs don't use the save file. Classic plays the game with its own saves."
+drop_open_ask = "Open {file}?"
+drop_open_ask_body = "The run you are playing ends."
+drop_open = "Open"
+drop_added = "Added {game} to the library."
 drop_title = "Drop a game here"
-drop_body = "An .iwbz game file, or a package folder, plays in this window."
+drop_body = "An .iwbz game file goes into your library. During a run you are asked first."
 
 # HUD (hud/).
 hud_paused_timer = "Paused · timer running"
