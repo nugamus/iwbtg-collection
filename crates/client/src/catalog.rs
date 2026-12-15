@@ -22,16 +22,29 @@ use serde::Deserialize;
 use crate::shell::AppScreen;
 
 /// The catalog URL's file name, and the removal list beside it.
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(dead_code, reason = "only the native cache reads it")
+)]
 const CATALOG_FILE: &str = "catalog.json";
 const REMOVALS_FILE: &str = "removals.json";
 /// A cached catalog this many seconds old is fetched again.
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(dead_code, reason = "the browser has no catalog worker yet")
+)]
 pub const CHECK_INTERVAL: f32 = 60.0;
 
 /// The public key the client trusts for removal lists. `None` until the owner supplies the
 /// production key printed by `iwbtg removals sign`: fail closed, verify nothing, delete nothing.
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(dead_code, reason = "the browser has no catalog worker yet")
+)]
 pub const REMOVAL_PUBLIC_KEY: Option<[u8; 32]> = None;
 
-/// `catalog.json`.
+/// `catalog.json`. The browser shell fetches its own copy when #1127 opens Browse there.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code, reason = "web Browse is #1127"))]
 #[derive(Clone, Debug, Default, PartialEq, Deserialize)]
 pub struct Catalog {
     #[serde(default)]
@@ -324,10 +337,7 @@ impl Filters {
             None => values.first().cloned(),
             Some(current) => {
                 let at = values.iter().position(|s| s == current);
-                match at.and_then(|i| values.get(i + 1)) {
-                    Some(next) => Some(next.clone()),
-                    None => None,
-                }
+                at.and_then(|i| values.get(i + 1)).cloned()
             }
         };
     }
@@ -342,10 +352,7 @@ impl Filters {
             None => values.first().cloned(),
             Some(current) => {
                 let at = values.iter().position(|t| t == current);
-                match at.and_then(|i| values.get(i + 1)) {
-                    Some(next) => Some(next.clone()),
-                    None => None,
-                }
+                at.and_then(|i| values.get(i + 1)).cloned()
             }
         };
     }
@@ -439,6 +446,7 @@ fn status_rank(entry: &Entry, installed: &BTreeMap<String, String>, jobs: &[Job]
 }
 
 /// Resolves `relative` (the catalog's `url`) against the configured catalog URL.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code, reason = "web Browse is #1127"))]
 pub fn resolve_url(catalog_url: &str, relative: &str) -> String {
     if relative.starts_with("http://") || relative.starts_with("https://") {
         return relative.to_owned();
@@ -455,11 +463,16 @@ pub fn resolve_url(catalog_url: &str, relative: &str) -> String {
 }
 
 /// The removal list's URL: `removals.json` beside `catalog.json`.
+#[cfg_attr(target_arch = "wasm32", allow(dead_code, reason = "web Browse is #1127"))]
 pub fn removals_url(catalog_url: &str) -> String {
     resolve_url(catalog_url, REMOVALS_FILE)
 }
 
 /// What the catalog state is doing, for the screen's quiet status line.
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(dead_code, reason = "only the native worker fetches the catalog")
+)]
 #[derive(Clone, Debug, Default, PartialEq)]
 pub enum Phase {
     /// No `--catalog`: Browse has nothing to list.
@@ -475,8 +488,12 @@ pub enum Phase {
 /// The catalog's data and this session's downloads, read by Browse and the bell.
 #[derive(Resource, Debug, Default)]
 pub struct CatalogState {
-    /// The configured catalog URL; `None` lists nothing.
+    /// The configured catalog URL; `None` lists nothing. The browser shell fetches its own
+    /// catalog when #1127 opens Browse there.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code, reason = "web Browse is #1127"))]
     pub url: Option<String>,
+    /// What the last fetch is doing; the native worker sets it.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code, reason = "web Browse is #1127"))]
     pub phase: Phase,
     pub entries: Vec<Entry>,
     /// id to installed version, read from the library's manifests.
@@ -529,13 +546,13 @@ mod worker {
     use std::io::{Read, Write};
     use std::path::{Path, PathBuf};
     use std::sync::Mutex;
-    use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
+    use std::sync::mpsc::{self, Receiver, Sender};
     use std::time::Duration;
 
     use bevy::prelude::Resource;
     use sha2::{Digest, Sha256};
 
-    use super::{CATALOG_FILE, Catalog, Entry, REMOVALS_FILE, removals_url, resolve_url};
+    use super::{CATALOG_FILE, Catalog, Entry, removals_url, resolve_url};
     use crate::storage::Store;
 
     const USER_AGENT: &str = "iwbtg-collection-client";
@@ -546,7 +563,7 @@ mod worker {
     #[derive(Debug)]
     pub enum Request {
         Check,
-        Download(Entry),
+        Download(Box<Entry>),
     }
 
     /// What the worker reports back.
@@ -592,7 +609,7 @@ mod worker {
                         Request::Download(entry) => {
                             let Some(url) = url.as_deref() else {
                                 let _ = event_tx.send(Event::Failed {
-                                    id: entry.id,
+                                    id: entry.id.clone(),
                                     message: "no catalog is configured".to_owned(),
                                 });
                                 continue;
@@ -600,7 +617,7 @@ mod worker {
                             let result = download(&entry, url, &event_tx);
                             if let Err(message) = result {
                                 let _ = event_tx.send(Event::Failed {
-                                    id: entry.id,
+                                    id: entry.id.clone(),
                                     message,
                                 });
                             }
@@ -626,15 +643,11 @@ mod worker {
         }
 
         pub fn poll(&self) -> Option<Event> {
-            match self
-                .rx
+            self.rx
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
                 .try_recv()
-            {
-                Ok(event) => Some(event),
-                Err(TryRecvError::Empty | TryRecvError::Disconnected) => None,
-            }
+                .ok()
         }
     }
 
@@ -698,7 +711,8 @@ mod worker {
                 let _ = tx.send(Event::Removed(Ok(None)));
             }
             Ok((status, bytes)) if (200..300).contains(&status) => {
-                cache(REMOVALS_FILE, &bytes);
+                // Only the app caches it, after the signature verifies: a bad publish must not
+                // replace the list the last start trusted.
                 let _ = tx.send(Event::Removed(Ok(Some(bytes))));
             }
             Ok((status, _)) => {
@@ -738,7 +752,7 @@ mod worker {
 
     /// Writes the cached copy a later offline start reads. The cache is under the data store so
     /// an interrupted start still knows what the catalog said.
-    fn cache(name: &str, bytes: &[u8]) {
+    pub fn cache(name: &str, bytes: &[u8]) {
         let Some(store) = Store::data() else {
             return;
         };
@@ -822,9 +836,7 @@ mod worker {
             let _ = fs::remove_file(&part);
             return Err("the download did not match its hash, so it was deleted".to_owned());
         }
-        // Replace atomically where the platform allows it; Windows refuses a rename onto an
-        // existing file, so the old copy goes first (a moment with no file, never a bad one).
-        let _ = fs::remove_file(&installed);
+        // A rename onto the installed file replaces it, so an update never leaves a half file.
         fs::rename(&part, &installed).map_err(|e| format!("the download could not be installed: {e}"))?;
         let _ = tx.send(Event::Done { id: entry.id.clone() });
         Ok(())
@@ -856,6 +868,9 @@ mod worker {
     ) -> Result<(), String> {
         let mut reader = response.body_mut().as_reader();
         let mut buffer = [0u8; 64 * 1024];
+        // A grid rebuild per chunk would churn the page: about 50 steps per download is enough.
+        let step = (total / 50).max(256 * 1024);
+        let mut sent = done;
         loop {
             let read = reader
                 .read(&mut buffer)
@@ -867,11 +882,14 @@ mod worker {
             file.write_all(&buffer[..read])
                 .map_err(|e| format!("the download could not be saved: {e}"))?;
             done += read as u64;
-            let _ = tx.send(Event::Progress {
-                id: id.to_owned(),
-                done,
-                total,
-            });
+            if done == total || done - sent >= step {
+                sent = done;
+                let _ = tx.send(Event::Progress {
+                    id: id.to_owned(),
+                    done,
+                    total,
+                });
+            }
         }
     }
 
@@ -927,7 +945,7 @@ pub mod web_cache {
     #![allow(dead_code, reason = "the web shell opens Browse in #1127")]
 
     use wasm_bindgen_futures::JsFuture;
-    use web_sys::wasm_bindgen::{JsCast, JsValue};
+    use web_sys::wasm_bindgen::JsCast;
 
     const CACHE: &str = "iwbtg-catalog-v1";
 
@@ -955,10 +973,10 @@ pub mod web_cache {
 
     /// Stores a verified package.
     pub async fn put(id: &str, bytes: &[u8]) -> Result<(), String> {
-        let request = web_sys::Request::new_with_str(&key(id))
-            .map_err(|e| format!("the package request could not be made: {e:?}"))?;
-        let body = js_sys::Uint8Array::from(bytes).into();
-        let promise = cache().await?.put_with_request(&request, &body);
+        let mut body = bytes.to_vec();
+        let response = web_sys::Response::new_with_opt_u8_array(Some(&mut body))
+            .map_err(|e| format!("the package could not be packed: {e:?}"))?;
+        let promise = cache().await?.put_with_str(&key(id), &response);
         JsFuture::from(promise)
             .await
             .map_err(|e| format!("the package could not be cached: {e:?}"))?;
@@ -1051,21 +1069,29 @@ impl Plugin for CatalogPlugin {
             if !self.preview && self.url.is_some() {
                 worker.send(worker::Request::Check);
             }
-            app.insert_resource(worker)
-                .add_systems(Update, (poll, check_timer, sync_notifications, on_download));
+            app.insert_resource(worker).add_systems(
+                Update,
+                (poll, apply_cached, check_timer, sync_notifications, on_download),
+            );
         }
         app.add_systems(OnEnter(AppScreen::Browse), installed_versions);
     }
 }
 
 /// Reads the library's manifests for the installed versions Browse compares against.
+#[cfg_attr(
+    target_arch = "wasm32",
+    allow(unused_mut, reason = "the browser library is Cache Storage, not a folder")
+)]
 fn installed_versions(mut state: ResMut<CatalogState>) {
-    // A scene's fixture is the whole world: never read this machine's library into it.
-    if state.preview {
-        return;
-    }
+    #[cfg(target_arch = "wasm32")]
+    let _ = &state;
     #[cfg(not(target_arch = "wasm32"))]
     {
+        // A scene's fixture is the whole world: never read this machine's library into it.
+        if state.preview {
+            return;
+        }
         let mut installed = BTreeMap::new();
         for path in crate::import::library_from_data() {
             let Ok(files) = crate::package::read_manifest(&path) else {
@@ -1081,6 +1107,37 @@ fn installed_versions(mut state: ResMut<CatalogState>) {
         if state.installed != installed {
             state.installed = installed;
         }
+    }
+}
+
+/// On the first frame, applies the last verified removal list from the cache, so an offline
+/// start still deletes what a previous start was told to. A run already open keeps its file.
+#[cfg(not(target_arch = "wasm32"))]
+fn apply_cached(
+    mut state: ResMut<CatalogState>,
+    loaded: Option<Res<crate::shell::LoadedPackage>>,
+    mut done: Local<bool>,
+) {
+    if *done {
+        return;
+    }
+    *done = true;
+    if state.preview || state.url.is_none() {
+        return;
+    }
+    let Some(bytes) = worker::cached(REMOVALS_FILE) else {
+        return;
+    };
+    let playing = loaded.as_deref().map(|p| p.pkg.def.id.clone());
+    if let Ok(ids) = apply_removals(&bytes, REMOVAL_PUBLIC_KEY, playing.as_deref())
+        && !ids.is_empty()
+    {
+        let count = ids.len();
+        for id in &ids {
+            state.installed.remove(id);
+        }
+        state.removed.extend(ids);
+        state.removed_line = Some(crate::locale::format("browse_removed", &[("count", &count)]));
     }
 }
 
@@ -1129,19 +1186,20 @@ fn poll(
             worker::Event::Removed(Ok(Some(bytes))) => {
                 let playing = loaded.as_deref().map(|p| p.pkg.def.id.clone());
                 match apply_removals(&bytes, REMOVAL_PUBLIC_KEY, playing.as_deref()) {
-                    Ok(ids) if !ids.is_empty() => {
-                        for id in &ids {
-                            state.installed.remove(id);
+                    Ok(ids) => {
+                        worker::cache(REMOVALS_FILE, &bytes);
+                        if !ids.is_empty() {
+                            for id in &ids {
+                                state.installed.remove(id);
+                            }
+                            state.removed.extend(ids.iter().cloned());
+                            state.removed_line =
+                                Some(crate::locale::format("browse_removed", &[("count", &ids.len())]));
                         }
-                        state.removed.extend(ids.iter().cloned());
-                        state.removed_line =
-                            Some(crate::locale::format("browse_removed", &[("count", &ids.len())]));
                     }
-                    Ok(_) => {}
-                    Err(reason) => {
+                    Err(_) => {
                         // Fail closed: a bad signature, a broken list or no production key
-                        // deletes nothing.
-                        let _ = reason;
+                        // deletes nothing and keeps the cached list.
                     }
                 }
             }
@@ -1170,7 +1228,7 @@ fn poll(
                     crate::ui::notice::Kind::Library,
                     &crate::locale::format("browse_downloaded", &[("title", &title)]),
                 );
-                start_next(&mut state, &*worker);
+                start_next(&mut state, &worker);
             }
             worker::Event::Failed { id, message } => {
                 let title = state
@@ -1184,7 +1242,7 @@ fn poll(
                     crate::ui::notice::Kind::Library,
                     &crate::locale::format("browse_download_failed", &[("title", &title), ("why", &message)]),
                 );
-                start_next(&mut state, &*worker);
+                start_next(&mut state, &worker);
             }
         }
     }
@@ -1215,7 +1273,7 @@ fn on_download(
     worker: Res<Worker>,
 ) {
     for request in requests.read() {
-        queue(&mut state, &*worker, request.0.clone());
+        queue(&mut state, &worker, request.0.clone());
     }
 }
 
@@ -1241,7 +1299,7 @@ fn start_next(state: &mut CatalogState, worker: &Worker) {
         done: 0,
         total: entry.size,
     };
-    worker.send(worker::Request::Download(entry));
+    worker.send(worker::Request::Download(Box::new(entry)));
 }
 
 /// Feeds the bell's In progress part from the running jobs.
@@ -1295,6 +1353,7 @@ pub fn apply_removals(
 }
 
 /// [`apply_removals`] in an explicit data folder, so a test does not touch the player's library.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn apply_removals_in(
     root: &std::path::Path,
     bytes: &[u8],
@@ -1600,19 +1659,30 @@ mod tests {
 
     #[test]
     fn removals_need_a_valid_signature() {
-        // A list with the shape but no signer verifies for no key.
-        let bytes = br#"{
-          "version": 1,
-          "key_id": "2026-11",
-          "generated_at": "2026-11-24T12:00:00Z",
-          "removals": [{"package_id": "a", "reason": "takedown", "at": "2026-11-20T00:00:00Z"}],
-          "signature": "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
-        }"#;
-        let list = iwbtg_format::removal::parse(bytes).expect("well formed");
-        assert_eq!(
-            iwbtg_format::removal::verify(&list, &[7; 32]),
-            Err(iwbtg_format::removal::Error::BadSignature)
-        );
+        use iwbtg_format::removal::{Removal, UnsignedList, verify};
+
+        let signed = iwbtg_format::removal::sign(
+            &[7; 32],
+            &mut UnsignedList {
+                version: 1,
+                key_id: "2026-11".to_owned(),
+                generated_at: "2026-11-24T12:00:00Z".to_owned(),
+                removals: vec![Removal {
+                    package_id: "a".to_owned(),
+                    reason: "takedown".to_owned(),
+                    at: "2026-11-20T00:00:00Z".to_owned(),
+                }],
+            },
+        )
+        .expect("sign");
+        let list = iwbtg_format::removal::parse(signed.json.as_bytes()).expect("well formed");
+        verify(&list, &signed.public_key).expect("the fixture key verifies the list");
+
+        // A changed entry and another key are both refused.
+        let tampered = iwbtg_format::removal::parse(signed.json.replace("takedown", "moderation").as_bytes())
+            .expect("still well formed");
+        assert!(verify(&tampered, &signed.public_key).is_err());
+        assert!(verify(&list, &[9; 32]).is_err());
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1636,6 +1706,7 @@ mod tests {
     /// the rest of `body`, and anything else with 200 and the whole body. Returns the address and
     /// the request text (so the test can check the range that was asked for).
     #[cfg(not(target_arch = "wasm32"))]
+    #[allow(clippy::type_complexity, reason = "a one-request server's handles")]
     fn serve(
         body: Vec<u8>,
     ) -> (

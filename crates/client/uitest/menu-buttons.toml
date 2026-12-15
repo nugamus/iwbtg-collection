@@ -2,10 +2,10 @@
 scene = "shell.menu"
 sizes = ["1920x1080", "800x608"]
 steps = [
-  # Browse, Replays and Race have no screen yet, so they are not shown.
+  # Replays and Race have no screen yet, so they are not shown; Browse opens the catalog.
   { press = "KeyQ" },
   { expect = { text = "Pick Time Attack or Classic next." } },
-  { expect = { no_text = "Browse" } },
+  { expect = { text = "Browse" } },
   { expect = { no_text = "Replays" } },
   { expect = { no_text = "Race" } },
   # Play opens the modes on the picked one, Time Attack.
@@ -28,7 +28,8 @@ steps = [
   { press = "ArrowLeft" },
   { press = "Enter" },
   { expect = { text = "Pick Time Attack or Classic next." } },
-  # Settings opens its overlay over the menu; Escape closes only the overlay.
+  # Settings (past Browse) opens its overlay over the menu; Escape closes only the overlay.
+  { press = "ArrowRight" },
   { press = "ArrowRight" },
   { press = "Enter" },
   { expect = { text = "Language" } },

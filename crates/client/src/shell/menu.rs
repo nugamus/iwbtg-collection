@@ -1530,6 +1530,21 @@ mod tests {
         );
     }
 
+    /// Browse opens the catalog (#50).
+    #[test]
+    fn browse_opens_the_catalog() {
+        let mut app = app();
+        press(&mut app, KeyCode::KeyQ);
+        press(&mut app, KeyCode::ArrowRight);
+        assert_eq!(buttons(Level::Top)[menu(&app).focus], Action::Browse);
+        press(&mut app, KeyCode::Enter);
+        assert_eq!(
+            *app.world().resource::<State<AppScreen>>().get(),
+            AppScreen::Browse,
+            "the main menu's Browse opens Browse"
+        );
+    }
+
     /// Focusing Classic only previews it; choosing a mode sets it and opens its screen; the
     /// focus stops at the last button (#2092).
     #[test]

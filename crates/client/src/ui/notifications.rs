@@ -2,8 +2,8 @@
 //! every notice of this session is kept here ([`super::notice::post`] adds it), newest first. The
 //! bell shows how many arrived since the list was last opened; a click on it opens the panel on
 //! the right: `Notifications`, `Clear all`, and the list, each with its kind's icon tile, heading,
-//! time and message. Escape or a click outside closes it. Progress (downloads, uploads) has no
-//! producer yet, so the panel's In progress part is not drawn (#165, online phase).
+//! time and message. Escape or a click outside closes it. The catalog's downloads feed the
+//! `In progress` part above the list (#50).
 
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};

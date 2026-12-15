@@ -25,11 +25,23 @@ all_sizes = [
 [[scenes]]
 id = "browse.catalog"
 state = { start = "browse" }
+sizes = [
+    "1920x1080",
+    "1440x1080",
+    "1280x1024",
+    "1024x768",
+    "960x540",
+    "2560x1080",
+    "800x1000",
+]
 covers = [
     "crates/client/src/shell/browse.rs",
     "crates/client/src/catalog.rs",
 ]
 test = "testkit::scenes::browse_catalog"
+allow.overlap = [
+    ["TextInput", "Search ", "the placeholder sits under the empty editable line"],
+]
 
 [[scenes]]
 id = "shell.menu"

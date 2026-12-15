@@ -108,7 +108,7 @@ fn enter(
     let camera = camera(&mut commands);
     // A new opening: search empty, first card focused.
     *browse = BrowseState::default();
-    let placeholder = crate::locale::format("browse_search", &[("count", &catalog.entries.len())]);
+    let placeholder = crate::locale::text("browse_search");
     commands
         .spawn((
             Node {
@@ -158,7 +158,7 @@ fn enter(
                                 flex_shrink: 0.0,
                                 ..default()
                             },
-                            children![search_field(&placeholder, "")],
+                            children![search_field(placeholder, "")],
                         ));
                         // The filters and the sort.
                         left.spawn((
@@ -339,6 +339,9 @@ struct CardData {
     progress: f32,
     letter: String,
     status_name: String,
+    /// The port status pill (`Ranked`, `Beta`, ...), or Unknown: never the download state.
+    badge: String,
+    badge_ink: Color,
 }
 
 impl CardData {
@@ -352,20 +355,18 @@ impl CardData {
             .map(|c| c.name.as_str())
             .collect::<Vec<_>>()
             .join(", ");
-        let facts = format!(
-            "{} · {}",
-            size_line(entry.size),
-            entry
-                .port_status
-                .clone()
-                .unwrap_or_else(|| crate::locale::text("browse_unknown").to_owned())
-        );
+        // The catalog has no map count: the pill carries the port status, the line the size.
+        let facts = size_line(entry.size);
         let letter = entry
             .title
             .chars()
             .find(|c| c.is_alphanumeric())
             .map(|c| c.to_uppercase().to_string())
             .unwrap_or_else(|| "?".to_owned());
+        let badge = entry
+            .port_status
+            .clone()
+            .unwrap_or_else(|| crate::locale::text("browse_unknown").to_owned());
         CardData {
             id: entry.id.clone(),
             title: entry.title.clone(),
@@ -375,21 +376,24 @@ impl CardData {
             progress,
             letter,
             status_name: status.label().to_owned(),
+            badge_ink: port_status_color(entry.port_status.as_deref()),
+            badge,
         }
     }
 }
 
-fn status_color(status: Status) -> Color {
+/// The port status pill's colour (m5 C15's `ST` table).
+fn port_status_color(status: Option<&str>) -> Color {
     match status {
-        Status::Available | Status::Installed | Status::Removed => tokens::MUTED,
-        Status::Queued => tokens::AMBER,
-        Status::Downloading => tokens::ACCENT,
-        Status::Update => tokens::RANKED,
+        Some("Ranked") => tokens::RANKED,
+        Some("Loved") => tokens::ACCENT_LIGHT,
+        Some("Beta") => tokens::INK,
+        Some("Unranked") => tokens::AMBER,
+        _ => tokens::MUTED,
     }
 }
 
 fn card_bundle(index: usize, card: CardData) -> impl Bundle + use<> {
-    let ink = status_color(card.status);
     (
         Card(index),
         Node {
@@ -424,7 +428,7 @@ fn card_bundle(index: usize, card: CardData) -> impl Bundle + use<> {
                         BackgroundColor(tokens::white(0.08)),
                         children![text(&card.letter, Type::barlow(28.0, 700), tokens::INK)],
                     ),
-                    text(&card.status_name, Type::barlow(12.0, 700), ink),
+                    text(&card.badge, Type::barlow(12.0, 700), card.badge_ink),
                 ],
             ),
             (
@@ -449,6 +453,8 @@ fn card_bundle(index: usize, card: CardData) -> impl Bundle + use<> {
                         Node {
                             flex_grow: 1.0,
                             min_width: Val::Px(0.0),
+                            // A column, so the ellipsis box takes this row's width (its doc).
+                            flex_direction: FlexDirection::Column,
                             ..default()
                         },
                         children![ellipsis_text(&card.facts, Type::barlow(14.0, 400), tokens::SOFT)],
@@ -561,6 +567,7 @@ fn focus_cards(browse: Res<BrowseState>, mut cards: Query<(&Card, &mut focus::Fo
 /// The right panel's data.
 #[derive(Clone, PartialEq)]
 struct DetailData {
+    present: bool,
     title: String,
     creator: String,
     description: Option<String>,
@@ -608,6 +615,7 @@ impl DetailData {
         }
         let job = catalog.job(&entry.id);
         DetailData {
+            present: true,
             title: entry.title.clone(),
             creator,
             description: entry.description.clone(),
@@ -622,6 +630,7 @@ impl DetailData {
 
     fn empty() -> Self {
         DetailData {
+            present: false,
             title: crate::locale::text("browse_empty").to_owned(),
             creator: String::new(),
             description: None,
@@ -650,6 +659,9 @@ fn draw_detail(
     };
     live::queue_refresh(&mut commands, panel, data, |c, data| {
         c.spawn(ellipsis_text(&data.title, Type::barlow(32.0, 700), tokens::INK));
+        if !data.present {
+            return;
+        }
         if !data.creator.is_empty() {
             c.spawn(text(
                 &crate::locale::format("browse_by", &[("creator", &data.creator)]),
@@ -865,7 +877,7 @@ fn keys(
         if keys.just_pressed(KeyCode::ArrowRight) && browse.focused % COLUMNS + 1 < COLUMNS {
             browse.focused = step(browse.focused, 1, len);
         }
-        if keys.just_pressed(KeyCode::ArrowLeft) && browse.focused % COLUMNS > 0 {
+        if keys.just_pressed(KeyCode::ArrowLeft) && !browse.focused.is_multiple_of(COLUMNS) {
             browse.focused = step(browse.focused, -1, len);
         }
         if keys.just_pressed(KeyCode::ArrowDown) {
@@ -875,14 +887,20 @@ fn keys(
             browse.focused = step(browse.focused, -(COLUMNS as isize), len);
         }
     }
-    if keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter]) {
-        if let Some(entry) = browse
+    // Enter on another widget (a filter chip, a card's button) is that widget's: it activates
+    // through `Activate`, and this must not download a second game behind it.
+    let on_other_widget = focus
+        .as_ref()
+        .and_then(|f| f.get())
+        .is_some_and(|entity| !fields.contains(entity));
+    if !on_other_widget
+        && keys.any_just_pressed([KeyCode::Enter, KeyCode::NumpadEnter])
+        && let Some(entry) = browse
             .ids
             .get(browse.focused)
             .and_then(|id| catalog.entries.iter().find(|entry| &entry.id == id))
-        {
-            commands.write_message(catalog::DownloadRequest(entry.clone()));
-        }
+    {
+        commands.write_message(catalog::DownloadRequest(entry.clone()));
     }
     if keys.just_pressed(KeyCode::Escape) {
         next.set(AppScreen::Menu);

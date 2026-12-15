@@ -728,7 +728,7 @@ room_check_load_failed = "{game} does not open: {error}"
 # Browse, the catalog (m5 C15, #50)
 menu_browse = "Browse"
 browse_crumb = "Browse"
-browse_search = "Search {count} games by title, creator or tag"
+browse_search = "Search by title, creator or tag"
 browse_all_statuses = "All statuses"
 browse_all_tags = "All tags"
 browse_any_install = "Any install"

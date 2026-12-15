@@ -726,7 +726,7 @@ room_check_load_failed = "{game} を開けません: {error}"
 # Browse, the catalog (m5 C15, #50)
 menu_browse = "ブラウズ"
 browse_crumb = "ブラウズ"
-browse_search = "タイトル・作者・タグで {count} 本のゲームを検索"
+browse_search = "タイトル・作者・タグで検索"
 browse_all_statuses = "すべての状態"
 browse_all_tags = "すべてのタグ"
 browse_any_install = "すべて"

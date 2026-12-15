@@ -998,7 +998,7 @@ mod tests {
             rows
         }
 
-        let mut scene = build_browse_catalog();
+        let mut scene = checked(build_browse_catalog());
         scene.settle();
         let world = scene.app.world_mut();
         assert_eq!(
@@ -1031,7 +1031,33 @@ mod tests {
         scene.frames(4);
         let after = card_bounds(scene.app.world_mut());
         assert_eq!(before, after, "moving the focus moves no card");
-        checked(scene).finish();
+        // Every window size the page is drawn for passes every audit.
+        for size in [
+            UVec2::new(1920, 1080),
+            UVec2::new(1440, 1080),
+            UVec2::new(1280, 1024),
+            UVec2::new(1024, 768),
+            UVec2::new(960, 540),
+            UVec2::new(2560, 1080),
+            UVec2::new(800, 1000),
+        ] {
+            scene.resize(size);
+            scene.settle();
+            let snapshot = scene.snapshot();
+            let failures: Vec<String> = scene
+                .audit(&snapshot)
+                .iter()
+                .map(|f| format!("{}: {} :: {}", f.rule, f.label, f.message))
+                .collect();
+            assert!(
+                failures.is_empty(),
+                "{}x{}:\n{}",
+                size.x,
+                size.y,
+                failures.join("\n")
+            );
+        }
+        scene.finish();
     }
 
     #[test]
