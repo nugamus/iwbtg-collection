@@ -2179,5 +2179,22 @@ mod tests {
         assert_eq!(app.world().resource::<crate::ui::toolbar::NowPlaying>().0, None);
         assert_eq!(preview_starts(&mut app), vec![3.0], "fading, not cut");
         wait(&mut app, &[]);
+
+        // The menu plays its game's track (the game its key art came from) and names it.
+        let audio = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/audio.pkg");
+        app.world_mut().insert_resource(preview::MenuMusic {
+            path: audio,
+            track: "theme".into(),
+            start: 12.0,
+            text: "Demo room · theme".into(),
+        });
+        wait(&mut app, &[12.0]);
+        assert_eq!(
+            app.world()
+                .resource::<crate::ui::toolbar::NowPlaying>()
+                .0
+                .as_deref(),
+            Some("Demo room · theme")
+        );
     }
 }
