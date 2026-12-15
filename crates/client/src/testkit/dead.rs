@@ -93,32 +93,42 @@ fn frame(scene: &mut Scene, act: Option<Entity>) -> (HashSet<(Option<Entity>, Co
     )
 }
 
-/// The label under a button, for the failure line.
-fn label(world: &mut World, button: Entity) -> String {
-    // An icon button names itself by its tooltip.
+/// The words on a button, in child order: its tooltip's for an icon button, else every text under
+/// it ("(icon)" when none).
+fn labels(world: &mut World, button: Entity) -> Vec<String> {
     if let Some(tip) = world.get::<crate::ui::tooltip::Tooltip>(button) {
-        return crate::locale::text(tip.0).to_owned();
+        return vec![crate::locale::text(tip.0).to_owned()];
     }
-    let mut q = world.query::<(&Text, &ChildOf)>();
-    let parents: Vec<(String, Entity)> = q.iter(world).map(|(t, p)| (t.0.clone(), p.parent())).collect();
+    let mut out = Vec::new();
     let mut stack = vec![button];
     while let Some(e) = stack.pop() {
-        if let Some((t, _)) = parents.iter().find(|(_, p)| *p == e) {
-            return t.clone();
+        if e != button
+            && let Some(t) = world.get::<Text>(e)
+            && !t.0.trim().is_empty()
+        {
+            out.push(t.0.clone());
         }
         if let Some(c) = world.get::<Children>(e) {
-            stack.extend(c.iter());
+            stack.extend(c.iter().rev());
         }
     }
-    "(icon)".into()
+    if out.is_empty() {
+        out.push("(icon)".into());
+    }
+    out
 }
 
 /// Buttons the probe sees as dead in its scene, each for a reason that is not a dead control:
 /// it is already in the state it selects, or its effect lands in a resource the screen rewrites
 /// every frame (the probe tells resources apart only by their change tick) or one the scene does
 /// not build. A new button is not on this list: it must show its effect.
-const ALLOWED: [(&str, &str, &str); 16] = [
+const ALLOWED: [(&str, &str, &str); 17] = [
     ("shell.menu", "Time Attack", "the mode already chosen"),
+    (
+        "select.time-attack",
+        "Player",
+        "the player card opens the profile overlay, which this scene does not build",
+    ),
     ("select.time-attack", "Time Attack", "the mode already chosen"),
     ("settings.overlay", "Time Attack", "the mode already chosen"),
     ("select.time-attack", "Ranking", "the tab already shown"),
@@ -217,9 +227,12 @@ fn every_button_does_something() {
             let Some(&button) = buttons(scene.app.world_mut()).get(i) else {
                 continue;
             };
-            let name = label(scene.app.world_mut(), button);
-            if !live(&mut scene, button) && !ALLOWED.iter().any(|(s, l, _)| *s == id && *l == name) {
-                dead.push(format!("{id}: {name}"));
+            let words = labels(scene.app.world_mut(), button);
+            let allowed = ALLOWED
+                .iter()
+                .any(|(s, l, _)| *s == id && words.iter().any(|w| w == l));
+            if !allowed && !live(&mut scene, button) {
+                dead.push(format!("{id}: {}", words.join(" / ")));
             }
         }
     }
