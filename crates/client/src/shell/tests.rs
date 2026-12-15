@@ -458,8 +458,8 @@ fn a_broken_drop_during_a_run_changes_nothing() {
     std::fs::write(dir.join("game.toml"), "not = a package").unwrap();
     let ticked = tick(&app);
     drop_path(&mut app, dir.clone());
-    frames(&mut app, 1);
-    assert!(app.world().contains_resource::<PendingStart>(), "it is staged");
+    // A broken game.toml can fail on the worker before this frame, so no `PendingStart` check:
+    // the notice below proves the staged start ran.
     wait_for_stage(&mut app);
     frames(&mut app, 2);
     assert_eq!(*app.world().resource::<State<AppScreen>>().get(), AppScreen::Run);
