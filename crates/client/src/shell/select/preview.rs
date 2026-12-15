@@ -2,7 +2,8 @@
 //! `[preview]` track looping from its start while that game is selected. A pick's Ogg is read on
 //! a worker (`iwbtg-track`), never on the UI thread, and only once the pick has rested for
 //! [`DWELL`] (#2100): holding Down through the list reads nothing on the way. A new voice fades
-//! in over [`FADE`]; a replaced one, or the one playing when select is left, fades out.
+//! in over [`FADE`]; a replaced one, or the one playing when select is left, fades out. The main
+//! menu plays [`MenuMusic`], the game its backdrop art comes from, through the same pipeline.
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -122,20 +123,55 @@ impl Tracks {
     }
 }
 
-/// Adds the preview worker and its systems to the select screen.
+/// The main menu's game: its track plays behind the menu, as its key art does.
+#[derive(Resource, Clone, Debug, PartialEq)]
+pub struct MenuMusic {
+    pub path: PathBuf,
+    pub track: String,
+    pub start: f64,
+    /// What the toolbar's now-playing item says.
+    pub text: String,
+}
+
+/// Adds the preview worker and its systems to the select screen and the main menu.
 pub(super) fn plugin(app: &mut App) {
+    use crate::shell::AppScreen;
     app.insert_resource(Tracks::start())
         .init_resource::<NowPlaying>()
         .add_systems(
             Update,
             (
-                (follow, send, poll)
-                    .chain()
-                    .run_if(in_state(crate::shell::AppScreen::Select)),
+                (follow, send, poll).chain().run_if(in_state(AppScreen::Select)),
+                (menu, send, poll).chain().run_if(in_state(AppScreen::Menu)),
                 fade,
             ),
         )
-        .add_systems(OnExit(crate::shell::AppScreen::Select), stop);
+        .add_systems(OnExit(AppScreen::Select), stop)
+        .add_systems(OnExit(AppScreen::Menu), stop);
+}
+
+/// The menu plays its game's track once it is known (it arrives with the menu's key art).
+fn menu(
+    music: Option<Res<MenuMusic>>,
+    mut tracks: ResMut<Tracks>,
+    mut now: ResMut<NowPlaying>,
+    mut commands: Commands,
+    voices: Query<Entity, With<Voice>>,
+) {
+    let Some(music) = music else {
+        return;
+    };
+    let key = (music.path.clone(), music.track.clone());
+    if tracks.picked.as_ref() == Some(&key) {
+        return;
+    }
+    pick(
+        &mut tracks,
+        &mut now,
+        &mut commands,
+        &voices,
+        Some((key, (music.text.clone(), music.start))),
+    );
 }
 
 /// Follows the pick: stops the old track and asks the worker for the new one's bytes. The item
@@ -166,7 +202,21 @@ fn follow(
     if picked.as_ref().map(|(key, _)| key) == tracks.picked.as_ref() {
         return;
     }
-    fade_out(&mut commands, &voices);
+    pick(&mut tracks, &mut now, &mut commands, &voices, picked);
+}
+
+/// A game and track (and what the item says, and where it starts) to play, or none: the old
+/// voice fades, the new read waits for [`DWELL`].
+type Pick = Option<((PathBuf, String), (String, f64))>;
+
+fn pick(
+    tracks: &mut Tracks,
+    now: &mut NowPlaying,
+    commands: &mut Commands,
+    voices: &Query<Entity, With<Voice>>,
+    picked: Pick,
+) {
+    fade_out(commands, voices);
     tracks.generation = tracks.generation.wrapping_add(1);
     tracks.dwell = Dwell::default();
     let Some((key, (text, start))) = picked else {

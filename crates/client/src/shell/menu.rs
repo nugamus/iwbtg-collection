@@ -355,7 +355,7 @@ fn enter(
             art.arriving = Some(std::sync::Mutex::new(rx));
         } else {
             // No threads (the browser): read it here, as before.
-            art.handle = pick_art(&paths, start).map(|image| images.add(image));
+            art.handle = pick_art(&paths, start).map(|(image, _)| images.add(image));
         }
     }
     let art = art.handle.clone();
@@ -384,16 +384,24 @@ fn enter(
     menu.set_changed();
 }
 
+/// A game's key art and its music preview, as the menu's worker reads them.
+type ArtAndMusic = (Image, Option<MenuMusic>);
+
 /// The menu's backdrop art: read once a session on a worker; `handle` once it has arrived.
 #[derive(Resource, Default)]
 struct MenuArt {
     started: bool,
-    arriving: Option<std::sync::Mutex<std::sync::mpsc::Receiver<Option<Image>>>>,
+    arriving: Option<std::sync::Mutex<std::sync::mpsc::Receiver<Option<ArtAndMusic>>>>,
     handle: Option<Handle<Image>>,
 }
 
 /// The worker's art, when it comes, goes behind the menu (the backdrop cross-fades to it).
-fn art_arrives(mut art: ResMut<MenuArt>, mut images: ResMut<Assets<Image>>, mut backdrop: ResMut<Backdrop>) {
+fn art_arrives(
+    mut art: ResMut<MenuArt>,
+    mut images: ResMut<Assets<Image>>,
+    mut backdrop: ResMut<Backdrop>,
+    mut commands: Commands,
+) {
     let Some(rx) = &art.arriving else {
         return;
     };
@@ -406,6 +414,10 @@ fn art_arrives(mut art: ResMut<MenuArt>, mut images: ResMut<Assets<Image>>, mut 
         return;
     };
     art.arriving = None;
+    let (image, music) = image.map_or((None, None), |(i, m)| (Some(i), m));
+    if let Some(music) = music {
+        commands.insert_resource(music);
+    }
     art.handle = image.map(|image| images.add(image));
     if art.handle.is_some() {
         backdrop.art = art.handle.clone();
@@ -414,13 +426,24 @@ fn art_arrives(mut art: ResMut<MenuArt>, mut images: ResMut<Assets<Image>>, mut 
 
 /// The key art of a game in `paths`, trying up to [`ART_TRIES`] of them from `start` on (a game
 /// without art of its own is skipped).
-fn pick_art(paths: &[std::path::PathBuf], start: usize) -> Option<Image> {
+fn pick_art(paths: &[std::path::PathBuf], start: usize) -> Option<ArtAndMusic> {
     let n = paths.len();
     (0..n.min(ART_TRIES)).find_map(|i| {
-        let (_, files) = super::select::library::read(&paths[(start + i) % n]);
-        files.as_ref().and_then(super::select::library::backdrop_art)
+        let path = &paths[(start + i) % n];
+        let (game, files) = super::select::library::read(path);
+        let image = files.as_ref().and_then(super::select::library::backdrop_art)?;
+        // The menu plays the same game's preview as its art shows (#2100).
+        let music = game.preview.map(|p| MenuMusic {
+            path: path.clone(),
+            text: format!("{} · {}", game.title, p.track),
+            track: p.track,
+            start: p.start_seconds,
+        });
+        Some((image, music))
     })
 }
+
+pub use super::select::preview::MenuMusic;
 
 /// How many packages the menu reads looking for key art.
 const ART_TRIES: usize = 6;
@@ -1440,7 +1463,7 @@ mod tests {
         app.world_mut().resource_mut::<MenuArt>().arriving = Some(std::sync::Mutex::new(rx));
         app.update();
         assert!(app.world().resource::<Backdrop>().art.is_none(), "not yet");
-        tx.send(Some(Image::default())).unwrap();
+        tx.send(Some((Image::default(), None))).unwrap();
         app.update();
         assert!(app.world().resource::<Backdrop>().art.is_some());
         assert!(app.world().resource::<MenuArt>().arriving.is_none(), "read once");
