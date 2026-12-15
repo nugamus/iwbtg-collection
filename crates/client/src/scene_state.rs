@@ -18,6 +18,7 @@ pub enum Start {
     #[default]
     Menu,
     Select,
+    Browse,
     Gallery,
     Card,
     Run,
@@ -91,6 +92,11 @@ pub fn args(id: &str) -> Option<crate::Args> {
     args.shell.select_preview = state.select;
     args.shell.mod_select_preview = state.mod_select;
     args.shell.practice_preview = state.practice;
+    // The catalog scene opens Browse over its fixture, so it names both its screen and its data.
+    if state.start == Start::Browse {
+        args.shell.browse_preview = true;
+        args.catalog.browse_preview = true;
+    }
     args.settings_screen.settings_preview = state.settings;
     args.settings_screen.calibrate_preview = state.calibrate;
     args.settings_screen.about_preview = state.about;

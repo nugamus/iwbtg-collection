@@ -2,8 +2,8 @@
 //! every notice of this session is kept here ([`super::notice::post`] adds it), newest first. The
 //! bell shows how many arrived since the list was last opened; a click on it opens the panel on
 //! the right: `Notifications`, `Clear all`, and the list, each with its kind's icon tile, heading,
-//! time and message. Escape or a click outside closes it. Progress (downloads, uploads) has no
-//! producer yet, so the panel's In progress part is not drawn (#165, online phase).
+//! time and message. Escape or a click outside closes it. The catalog's downloads feed the
+//! `In progress` part above the list (#50).
 
 use bevy::prelude::*;
 use bevy::ui_widgets::{Activate, Button};
@@ -25,6 +25,14 @@ pub struct Item {
     pub at: u64,
 }
 
+/// A download in progress (catalog jobs, #50). The panel's In progress part draws these.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Progress {
+    pub title: String,
+    pub done: u64,
+    pub total: u64,
+}
+
 /// This session's notifications and the panel's state.
 #[derive(Resource, Debug, Default)]
 pub struct Notifications {
@@ -33,6 +41,8 @@ pub struct Notifications {
     /// Arrived since the panel was last opened.
     pub unread: usize,
     pub open: bool,
+    /// Downloads in progress, newest first.
+    pub progress: Vec<Progress>,
     generation: u64,
 }
 
@@ -44,6 +54,14 @@ impl Notifications {
             self.unread += 1;
         }
         self.generation = self.generation.wrapping_add(1);
+    }
+
+    /// Replaces the In progress list; the panel redraws only when it changed.
+    pub fn set_progress(&mut self, progress: Vec<Progress>) {
+        if self.progress != progress {
+            self.progress = progress;
+            self.generation = self.generation.wrapping_add(1);
+        }
     }
 
     fn toggle(&mut self) {
@@ -213,6 +231,7 @@ fn draw(mut commands: Commands, list: Res<Notifications>, roots: Query<(Entity, 
         return;
     }
     let items: Vec<Item> = list.items.iter().rev().cloned().collect();
+    let progress = list.progress.clone();
     commands.spawn((
         Root(list.generation),
         Node {
@@ -289,18 +308,36 @@ fn draw(mut commands: Commands, list: Res<Notifications>, roots: Query<(Entity, 
                         ));
                     }
                 });
-                if items.is_empty() {
+                if !progress.is_empty() {
                     c.spawn((
                         Node {
                             padding: UiRect::top(Val::Px(10.0)),
                             ..default()
                         },
                         children![text(
-                            locale::text("notif_empty"),
-                            Type::barlow(15.0, 400),
+                            locale::text("notif_in_progress"),
+                            Type::LABEL,
                             tokens::MUTED
                         )],
                     ));
+                    for job in &progress {
+                        progress_row(c, job);
+                    }
+                }
+                if items.is_empty() {
+                    if progress.is_empty() {
+                        c.spawn((
+                            Node {
+                                padding: UiRect::top(Val::Px(10.0)),
+                                ..default()
+                            },
+                            children![text(
+                                locale::text("notif_empty"),
+                                Type::barlow(15.0, 400),
+                                tokens::MUTED
+                            )],
+                        ));
+                    }
                     return;
                 }
                 c.spawn((
@@ -316,6 +353,47 @@ fn draw(mut commands: Commands, list: Res<Notifications>, roots: Query<(Entity, 
             });
         })),
     ));
+}
+
+/// One download in the In progress part: its title over the bar, filled to the fraction done.
+fn progress_row(c: &mut ChildSpawner, job: &Progress) {
+    let fraction = if job.total > 0 {
+        (job.done as f32 / job.total as f32).clamp(0.0, 1.0)
+    } else {
+        0.0
+    };
+    c.spawn((
+        Node {
+            flex_direction: FlexDirection::Column,
+            row_gap: Val::Px(8.0),
+            padding: UiRect::axes(Val::Px(14.0), Val::Px(12.0)),
+            border_radius: BorderRadius::all(Val::Px(10.0)),
+            flex_shrink: 0.0,
+            ..default()
+        },
+        BackgroundColor(tokens::white(0.04)),
+    ))
+    .with_children(|c| {
+        c.spawn(text(&job.title, Type::barlow(15.0, 600), tokens::ROW_NAME));
+        c.spawn((
+            Node {
+                height: Val::Px(6.0),
+                width: Val::Percent(100.0),
+                border_radius: BorderRadius::all(Val::Px(3.0)),
+                ..default()
+            },
+            BackgroundColor(tokens::TRACK),
+            children![(
+                Node {
+                    height: Val::Percent(100.0),
+                    width: Val::Percent(fraction * 100.0),
+                    border_radius: BorderRadius::all(Val::Px(3.0)),
+                    ..default()
+                },
+                BackgroundColor(tokens::ACCENT),
+            )],
+        ));
+    });
 }
 
 fn row(c: &mut ChildSpawner, item: &Item) {

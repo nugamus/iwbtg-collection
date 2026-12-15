@@ -47,6 +47,7 @@ use clap::Parser;
 // `card.preview`), and the run plugins last.
 client_modules! {
     shell,
+    catalog,
     developer,
     bindings,
     perf,

@@ -37,6 +37,8 @@ pub mod dim {
     pub const LOADING: f32 = 0.45;
     pub const GAMEPLAY: f32 = 0.45;
     pub const RESULTS: f32 = 0.5;
+    /// Browse (m5 C15: `dim="0.72"`).
+    pub const BROWSE: f32 = 0.72;
 }
 
 /// The blur the player starts with in the game (0 to 1; the setting itself lives in the settings

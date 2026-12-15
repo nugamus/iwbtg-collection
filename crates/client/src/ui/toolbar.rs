@@ -99,6 +99,15 @@ struct SessionTime;
 
 /// The toolbar, full width, for the picked `mode`.
 pub fn toolbar(mode: Mode) -> impl Bundle {
+    toolbar_with(mode, None)
+}
+
+/// The toolbar with a crumb in place of the mode switch (m5 `Toolbar.dc.html`, Browse): a screen
+/// that is not one of the two modes names itself here instead of offering the switch.
+pub fn toolbar_with(mode: Mode, label: Option<&str>) -> impl Bundle {
+    let crumb_text = label.map(str::to_owned);
+    let modes_shown = crumb_text.is_none();
+    let mode_display = if modes_shown { Display::Flex } else { Display::None };
     (
         Toolbar,
         Node {
@@ -118,6 +127,7 @@ pub fn toolbar(mode: Mode) -> impl Bundle {
         children![
             (
                 Node {
+                    display: mode_display,
                     align_items: AlignItems::Stretch,
                     column_gap: Val::Px(4.0),
                     padding: UiRect::left(Val::Px(20.0)),
@@ -125,7 +135,15 @@ pub fn toolbar(mode: Mode) -> impl Bundle {
                 },
                 Children::spawn(SpawnIter(Mode::ALL.into_iter().map(move |m| tab(m, m == mode)))),
             ),
-            save_line(mode),
+            (
+                Node {
+                    display: mode_display,
+                    align_items: AlignItems::Stretch,
+                    ..default()
+                },
+                Children::spawn(Spawn(save_line(mode))),
+            ),
+            crumb(crumb_text),
             Node {
                 flex_grow: 1.0,
                 ..default()
@@ -142,6 +160,27 @@ pub fn toolbar(mode: Mode) -> impl Bundle {
                 super::tooltip::Tooltip("toolbar_settings")
             ),
         ],
+    )
+}
+
+/// The toolbar's crumb: the screen's name where the mode switch would be (m5 `Toolbar.dc.html`).
+fn crumb(label: Option<String>) -> impl Bundle {
+    (
+        Node {
+            display: if label.is_some() {
+                Display::Flex
+            } else {
+                Display::None
+            },
+            align_items: AlignItems::Center,
+            padding: UiRect::left(Val::Px(28.0)),
+            ..default()
+        },
+        Children::spawn(SpawnWith(move |c: &mut ChildSpawner| {
+            if let Some(label) = &label {
+                c.spawn(text(label, Type::barlow(17.0, 700), tokens::INK));
+            }
+        })),
     )
 }
 
