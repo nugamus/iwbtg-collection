@@ -19,8 +19,8 @@ use super::library::Library;
 use crate::ui::fonts::Type;
 use crate::ui::tokens;
 use crate::ui::widgets::{
-    ButtonKind, Chip, ControlValue, SEARCH_HEIGHT, SearchField, button_with, chip, chip_off, control,
-    control_off, menu_panel, search_field, text,
+    ButtonKind, Chip, ControlValue, SEARCH_HEIGHT, SearchField, button_with, chip, control, control_off,
+    menu_panel, search_field, text,
 };
 
 /// The controls' top and right edge, and their width (`Main.dc.html`: x 1040 to 1880 at 1920
@@ -352,11 +352,10 @@ pub(super) fn on_activate(
                             ..default()
                         })
                         .with_children(|m| {
+                            // A field the library has no data for is not listed (#2112, #2097).
                             for (label, pick, on, ready) in options(control, &lib, &lists, &f) {
                                 if ready {
                                     m.spawn((chip(&label, on), pick));
-                                } else {
-                                    m.spawn(chip_off(&label));
                                 }
                             }
                         })
