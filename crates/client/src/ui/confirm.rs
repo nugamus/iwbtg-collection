@@ -66,6 +66,11 @@ pub fn ask_or(
     });
 }
 
+/// Takes the dialog down unanswered: neither action runs (a timed question that ran out).
+pub fn dismiss(world: &mut World) {
+    close(world);
+}
+
 fn close(world: &mut World) {
     let shown: Vec<Entity> = world
         .query_filtered::<Entity, With<ConfirmDialog>>()

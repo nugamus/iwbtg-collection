@@ -719,7 +719,7 @@ impl crate::registration::ClientModule for Registration {
                     .before(calibrate::Systems)
                     .before(about::Systems),
             )
-            .add_systems(Update, (flush_on_exit, hold_focus));
+            .add_systems(Update, (flush_on_exit, hold_focus, count_down_display));
         calibrate::plugin(app, args.calibrate_preview);
         hud_editor::plugin(app);
         about::plugin(app, args.about_preview);
@@ -1228,6 +1228,84 @@ fn act(world: &mut World) {
     apply_live(world, &new, id);
     mark_changed(world);
     post_change_sound(id, &before, &new);
+    if risky_display_change(&before, &new) {
+        ask_keep_display(world, &before);
+    }
+}
+
+/// How long a new display mode waits for Keep before it reverts, seconds (#2112).
+pub const KEEP_DISPLAY_SECONDS: f32 = 10.0;
+
+/// A display change waiting for Keep: the mode to go back to and the time left.
+#[derive(Resource, Debug)]
+pub struct DisplayRevert {
+    fullscreen: bool,
+    exclusive: bool,
+    window: Option<(u32, u32)>,
+    left: f32,
+}
+
+/// A change that can leave the screen black: the display mode, or the size of an exclusive
+/// fullscreen. A windowed size always shows.
+fn risky_display_change(before: &settings::Settings, after: &settings::Settings) -> bool {
+    (before.fullscreen, before.exclusive) != (after.fullscreen, after.exclusive)
+        || (after.exclusive && before.window != after.window)
+}
+
+/// Asks "Keep this display mode?"; Revert, Escape or [`KEEP_DISPLAY_SECONDS`] without an
+/// answer put the old one back.
+fn ask_keep_display(world: &mut World, before: &settings::Settings) {
+    world.insert_resource(DisplayRevert {
+        fullscreen: before.fullscreen,
+        exclusive: before.exclusive,
+        window: before.window,
+        left: KEEP_DISPLAY_SECONDS,
+    });
+    let mut commands = world.commands();
+    crate::ui::confirm::ask_or(
+        &mut commands,
+        locale::text("set_display_keep_ask").to_owned(),
+        locale::format(
+            "set_display_keep_desc",
+            &[("seconds", &(KEEP_DISPLAY_SECONDS as u32).to_string())],
+        ),
+        locale::text("set_display_keep").to_owned(),
+        |world| {
+            world.remove_resource::<DisplayRevert>();
+        },
+        revert_display,
+    );
+}
+
+/// Puts the display mode from before the change back.
+fn revert_display(world: &mut World) {
+    let Some(old) = world.remove_resource::<DisplayRevert>() else {
+        return;
+    };
+    settings::set_memory(|s| {
+        s.fullscreen = old.fullscreen;
+        s.exclusive = old.exclusive;
+        s.window = old.window;
+    });
+    let now = settings::get();
+    apply_live(world, &now, Id::Display);
+    apply_live(world, &now, Id::WindowSize);
+    mark_changed(world);
+}
+
+/// Counts the Keep question down on real time; at zero the dialog goes and the mode reverts.
+fn count_down_display(world: &mut World) {
+    let Some(dt) = world.get_resource::<Time<Real>>().map(Time::delta_secs) else {
+        return;
+    };
+    let Some(mut r) = world.get_resource_mut::<DisplayRevert>() else {
+        return;
+    };
+    r.left -= dt;
+    if r.left <= 0.0 {
+        crate::ui::confirm::dismiss(world);
+        revert_display(world);
+    }
 }
 
 /// The sound a settings change makes: a switch flips, a slider ticks on each 5 % boundary, and
@@ -3178,6 +3256,63 @@ mod tests {
             1,
             "one overlay"
         );
+    }
+
+    /// Only a change that can black the screen asks: the display mode, or an exclusive size.
+    #[test]
+    fn a_display_mode_change_asks_and_a_windowed_size_does_not() {
+        let d = settings::Settings::default();
+        let exclusive = change(d.clone(), Id::Display, 0, Some(2));
+        assert!(risky_display_change(&d, &exclusive));
+        let bigger = settings::Settings {
+            window: Some((1920, 1080)),
+            ..d.clone()
+        };
+        assert!(!risky_display_change(&d, &bigger), "a window always shows");
+        let ex_bigger = settings::Settings {
+            window: Some((1920, 1080)),
+            ..exclusive.clone()
+        };
+        assert!(risky_display_change(&exclusive, &ex_bigger));
+    }
+
+    /// No answer in ten seconds of real time takes the question down and reverts (#2112).
+    #[test]
+    fn an_unanswered_display_change_reverts_after_ten_seconds() {
+        use bevy::time::TimeUpdateStrategy;
+        let mut app = App::new();
+        app.add_plugins(MinimalPlugins)
+            .init_resource::<ButtonInput<KeyCode>>()
+            .add_plugins(crate::ui::confirm::plugin)
+            .insert_resource(TimeUpdateStrategy::ManualDuration(
+                std::time::Duration::from_secs(1),
+            ))
+            .insert_resource(Overlay::default())
+            .add_systems(Update, count_down_display);
+        app.update();
+        let before = settings::Settings::default();
+        ask_keep_display(app.world_mut(), &before);
+        app.world_mut().flush();
+        app.update();
+        let dialogs = |app: &mut App| {
+            app.world_mut()
+                .query_filtered::<(), With<crate::ui::confirm::ConfirmDialog>>()
+                .iter(app.world())
+                .count()
+        };
+        assert_eq!(dialogs(&mut app), 1);
+        for _ in 0..8 {
+            app.update();
+        }
+        assert!(
+            app.world().contains_resource::<DisplayRevert>(),
+            "still asking at 9 s"
+        );
+        for _ in 0..3 {
+            app.update();
+        }
+        assert!(!app.world().contains_resource::<DisplayRevert>(), "reverted");
+        assert_eq!(dialogs(&mut app), 0, "the question is gone");
     }
 
     /// The row box is not a control: only the control inside it takes clicks (#1831).
