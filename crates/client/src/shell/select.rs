@@ -1876,7 +1876,7 @@ mod tests {
     }
 
     /// #49: the pick's `[preview]` plays from its start; a new pick replaces it, and leaving
-    /// select stops it.
+    /// select fades it out.
     #[test]
     fn the_pick_plays_its_preview_and_leaving_stops_it() {
         let mut app = screen();
@@ -1909,13 +1909,15 @@ mod tests {
                 .as_deref(),
             Some("Rooms fixture · theme")
         );
-        // Leaving select stops it and clears the item.
+        // Leaving select clears the item and fades the voice out (#2100): it is still there on
+        // the next frame and gone after the fade.
         app.world_mut()
             .resource_mut::<NextState<AppScreen>>()
             .set(AppScreen::Menu);
         app.update();
         app.update();
-        assert!(preview_starts(&mut app).is_empty(), "no voice is left");
         assert_eq!(app.world().resource::<crate::ui::toolbar::NowPlaying>().0, None);
+        assert_eq!(preview_starts(&mut app), vec![3.0], "fading, not cut");
+        wait(&mut app, &[]);
     }
 }
