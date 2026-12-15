@@ -202,6 +202,7 @@ impl Plugin for SelectPlugin {
                         mods,
                         footer::player(stats.as_deref(), classic),
                         classic,
+                        true,
                     );
                     mod_sheet::spawn(
                         &mut commands,
@@ -248,7 +249,7 @@ impl Plugin for SelectPlugin {
                 Update,
                 (
                     (
-                        controls::search,
+                        (follow_mode, controls::search).chain(),
                         list::refilter,
                         (
                             controls::labels,
@@ -411,8 +412,57 @@ fn enter(
     footer::hint(commands, camera, hint);
     empty::spawn(commands, camera);
     controls::spawn(commands, camera, lib, filters);
-    list::spawn(commands, camera, lib, sel, shown, classic);
+    list::spawn(commands, camera, lib, sel, shown, classic, true);
     sel
+}
+
+/// The toolbar's mode switch on game select rebuilds only what the mode changes: the list (map
+/// rows come and go) and the footer (Classic's Play or Practice and Mods). The camera, toolbar,
+/// hero and tabs stay; they follow `Mode` themselves (#2107).
+#[allow(clippy::too_many_arguments, reason = "the parts a mode switch rebuilds")]
+fn follow_mode(
+    mode: Option<Res<Mode>>,
+    lib: Option<Res<Library>>,
+    shown: Option<Res<Shown>>,
+    mut sel: Option<ResMut<Selection>>,
+    stats: Option<Res<crate::stats::Stats>>,
+    mods: Option<Res<crate::mods::RunMods>>,
+    frames: Query<(Entity, &UiTargetCamera), With<list::Frame>>,
+    bars: Query<Entity, With<footer::Bar>>,
+    mut commands: Commands,
+) {
+    let (Some(mode), Some(lib), Some(shown)) = (mode, lib, shown) else {
+        return;
+    };
+    if !mode.is_changed() || mode.is_added() {
+        return;
+    }
+    let Some(camera) = frames.iter().next().map(|(_, c)| c.0) else {
+        return;
+    };
+    for (e, _) in &frames {
+        commands.entity(e).despawn();
+    }
+    for e in &bars {
+        commands.entity(e).despawn();
+    }
+    let classic = is_classic(Some(&mode));
+    let mut picked = sel.as_deref().copied().unwrap_or_default();
+    if classic && picked.map != 0 {
+        picked.map = 0;
+        if let Some(sel) = sel.as_deref_mut() {
+            *sel = picked;
+        }
+    }
+    list::spawn(&mut commands, camera, &lib, picked, &shown, classic, false);
+    footer::spawn(
+        &mut commands,
+        camera,
+        mods.map_or(ModSet::NONE, |m| m.0),
+        footer::player(stats.as_deref(), classic),
+        classic,
+        false,
+    );
 }
 
 /// The id of the game's `index`th map; `None` for a game without maps (one that did not read).
@@ -1803,6 +1853,68 @@ mod tests {
         assert!(
             now.iter().any(|t| t.contains("Teleport (F5)")),
             "the new key shows: {now:?}"
+        );
+    }
+
+    /// The toolbar's mode switch rebuilds the list and footer in place: no camera is spawned, the
+    /// toolbar and hero stay, Classic has no map rows and Time Attack gets them back (#2107).
+    #[test]
+    fn a_mode_switch_rebuilds_in_place() {
+        let mut app = screen();
+        app.insert_resource(Mode::TimeAttack);
+        app.update();
+        app.update();
+        let count = |app: &mut App, f: fn(&mut World) -> Vec<Entity>| f(app.world_mut());
+        fn cameras(w: &mut World) -> Vec<Entity> {
+            w.query_filtered::<Entity, With<Camera>>().iter(w).collect()
+        }
+        fn toolbars(w: &mut World) -> Vec<Entity> {
+            w.query_filtered::<Entity, With<crate::ui::toolbar::Toolbar>>()
+                .iter(w)
+                .collect()
+        }
+        fn heroes(w: &mut World) -> Vec<Entity> {
+            w.query_filtered::<Entity, With<hero::HeroSlot>>()
+                .iter(w)
+                .collect()
+        }
+        fn map_rows(w: &mut World) -> Vec<Entity> {
+            w.query_filtered::<Entity, With<MapPanel>>().iter(w).collect()
+        }
+        let before = (
+            count(&mut app, cameras),
+            count(&mut app, toolbars),
+            count(&mut app, heroes),
+        );
+        assert!(!count(&mut app, map_rows).is_empty(), "Time Attack lists maps");
+        *app.world_mut().resource_mut::<Mode>() = Mode::Classic;
+        app.update();
+        app.update();
+        assert_eq!(
+            (
+                count(&mut app, cameras),
+                count(&mut app, toolbars),
+                count(&mut app, heroes)
+            ),
+            before,
+            "camera, toolbar and hero stay"
+        );
+        assert!(count(&mut app, map_rows).is_empty(), "Classic has no map rows");
+        assert_eq!(
+            *app.world().resource::<State<AppScreen>>().get(),
+            AppScreen::Select
+        );
+        *app.world_mut().resource_mut::<Mode>() = Mode::TimeAttack;
+        app.update();
+        app.update();
+        assert!(!count(&mut app, map_rows).is_empty(), "the maps come back");
+        assert_eq!(
+            app.world_mut()
+                .query_filtered::<Entity, With<footer::Bar>>()
+                .iter(app.world())
+                .count(),
+            1,
+            "one footer"
         );
     }
 
