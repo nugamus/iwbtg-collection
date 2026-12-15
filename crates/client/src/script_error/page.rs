@@ -154,7 +154,7 @@ fn footer(c: &mut ChildSpawner, back: bool) {
         // The browser has no report path (#197).
         #[cfg(not(target_arch = "wasm32"))]
         c.spawn((
-            button("Report to the porter", ButtonKind::Secondary),
+            button(crate::locale::text("report_title"), ButtonKind::Secondary),
             Action::Report,
         ));
         let label = if back { "Back to game select" } else { "Quit" };

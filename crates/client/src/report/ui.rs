@@ -93,16 +93,33 @@ fn spawn(commands: &mut Commands, camera: Entity, dialog: &DialogState) {
                 },
             ))
             .with_children(|card| {
-                card.spawn(text("Report to the porter", Type::barlow(30.0, 700), tokens::INK));
                 card.spawn(text(
-                    "Sends this note, the last 256 KiB of the client log and the newest replay to \
-                     the IWBTG Collection server. It opens a public issue anyone can read, so put \
-                     nothing private in the note.",
-                    Type::barlow(16.0, 400),
-                    tokens::SOFT,
+                    crate::locale::text("report_title"),
+                    Type::barlow(30.0, 700),
+                    tokens::INK,
                 ));
-                card.spawn(text("Note", Type::barlow(14.0, 700), tokens::MUTED));
-                card.spawn(search_field("What went wrong?", &dialog.note));
+                // Its own box is what the text wraps in (as the About page's paragraphs).
+                card.spawn((
+                    Node {
+                        max_width: Val::Px(640.0),
+                        ..default()
+                    },
+                    children![widgets::text_leading(
+                        crate::locale::text("report_body"),
+                        Type::barlow(16.0, 400),
+                        tokens::SOFT,
+                        1.4,
+                    )],
+                ));
+                card.spawn(text(
+                    crate::locale::text("report_note"),
+                    Type::barlow(14.0, 700),
+                    tokens::MUTED,
+                ));
+                card.spawn(search_field(
+                    crate::locale::text("report_note_hint"),
+                    &dialog.note,
+                ));
                 card.spawn(Node {
                     align_items: AlignItems::Center,
                     column_gap: Val::Px(12.0),
@@ -111,51 +128,52 @@ fn spawn(commands: &mut Commands, camera: Entity, dialog: &DialogState) {
                 .with_children(|row| match &dialog.phase {
                     Phase::Editing => {
                         row.spawn((
-                            widgets::button("Send report", ButtonKind::Primary),
+                            widgets::button(crate::locale::text("report_send"), ButtonKind::Primary),
                             ReportAction::Send,
                         ));
                         row.spawn((
-                            widgets::button("Cancel", ButtonKind::Secondary),
+                            widgets::button(crate::locale::text("confirm_cancel"), ButtonKind::Secondary),
                             ReportAction::Close,
                         ));
                     }
                     Phase::Sending => {
-                        row.spawn(text("Sending…", Type::barlow(16.0, 600), tokens::SOFT));
+                        row.spawn(text(
+                            crate::locale::text("report_sending"),
+                            Type::barlow(16.0, 600),
+                            tokens::SOFT,
+                        ));
                     }
                     Phase::Sent { number, url } => {
                         row.spawn(text(
-                            &format!("Sent. The issue is #{number}."),
+                            &crate::locale::format("report_sent", &[("number", number)]),
                             Type::barlow(16.0, 700),
                             tokens::AHEAD,
                         ));
                         row.spawn((
-                            widgets::button("Close", ButtonKind::Secondary),
+                            widgets::button(crate::locale::text("report_close"), ButtonKind::Secondary),
                             ReportAction::Close,
                         ));
                         row.spawn(text(url, Type::barlow(13.0, 400), tokens::MUTED));
                     }
                     Phase::Unfiled { report_id } => {
                         row.spawn(text(
-                            &format!(
-                                "The report was stored as #{report_id}, but the public issue could \
-                                 not be opened. Sending it again would store it twice."
-                            ),
+                            &crate::locale::format("report_unfiled", &[("id", report_id)]),
                             Type::barlow(16.0, 600),
                             tokens::AMBER,
                         ));
                         row.spawn((
-                            widgets::button("Close", ButtonKind::Secondary),
+                            widgets::button(crate::locale::text("report_close"), ButtonKind::Secondary),
                             ReportAction::Close,
                         ));
                     }
                     Phase::Failed(message) => {
                         row.spawn(text(message, Type::barlow(16.0, 600), tokens::ACCENT));
                         row.spawn((
-                            widgets::button("Try again", ButtonKind::Primary),
+                            widgets::button(crate::locale::text("report_retry"), ButtonKind::Primary),
                             ReportAction::Send,
                         ));
                         row.spawn((
-                            widgets::button("Cancel", ButtonKind::Secondary),
+                            widgets::button(crate::locale::text("confirm_cancel"), ButtonKind::Secondary),
                             ReportAction::Close,
                         ));
                     }
