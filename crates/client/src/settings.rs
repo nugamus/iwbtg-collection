@@ -18,6 +18,9 @@ pub const VERSION: i64 = 1;
 pub const MAX_AUDIO_OFFSET_MS: u32 = crate::audio::MAX_OFFSET_MS;
 /// The largest volume, in percent.
 pub const MAX_VOLUME: u32 = 100;
+/// The menu size setting's range, percent: smaller only, since the menus already fill the window
+/// at 100 % (a larger size would push them past its edges; readable text is #2095).
+pub const MENU_SCALE_RANGE: std::ops::RangeInclusive<u32> = 75..=100;
 /// The longest profile name, in characters.
 pub const MAX_NAME_CHARS: usize = 32;
 /// The largest backdrop blur, in percent.
@@ -126,6 +129,15 @@ pub struct Settings {
     pub shake: bool,
     /// Show full-screen flashes (`[accessibility] flashes`, #106). On by default, as for shake.
     pub flashes: bool,
+    /// Menus, overlays and the backdrop change at once instead of easing
+    /// (`[accessibility] reduced_motion`, #2098).
+    pub reduced_motion: bool,
+    /// The menus' size in percent of what fits the window, [`MENU_SCALE_RANGE`]
+    /// (`[accessibility] menu_scale`, #2098). The HUD has its own (`[hud] ui_scale`).
+    pub menu_scale: u32,
+    /// Interface sounds (hover, clicks, notices) in percent, on top of master and sound effects
+    /// (`[audio] interface_volume`, #2098).
+    pub interface_volume: u32,
     /// Which release the updater follows (`[updates] channel`, #1606).
     pub update_channel: UpdateChannel,
     /// The ghost to race in the room (`[ghost] pick`: `off`, `pb` or `top`; m5 D9, #64). Drawn
@@ -235,6 +247,9 @@ impl Default for Settings {
             results_heatmap: false,
             shake: true,
             flashes: true,
+            reduced_motion: false,
+            menu_scale: 100,
+            interface_volume: MAX_VOLUME,
             update_channel: UpdateChannel::default(),
             ghost: Ghost::Off,
             bindings: Table::new(),
@@ -487,15 +502,16 @@ impl Settings {
                     )),
                 },
                 ("offset_ms", _) => w.push("audio.offset_ms must be an integer".into()),
-                ("master_volume" | "music_volume" | "sound_volume", Value::Integer(v)) => {
-                    match u32::try_from(*v) {
-                        Ok(v) if v <= MAX_VOLUME => *self.volume_mut(key) = v,
-                        _ => w.push(format!(
-                            "audio.{key} {v} is outside 0 to {MAX_VOLUME}, using the default"
-                        )),
-                    }
-                }
-                ("master_volume" | "music_volume" | "sound_volume", _) => {
+                (
+                    "master_volume" | "music_volume" | "sound_volume" | "interface_volume",
+                    Value::Integer(v),
+                ) => match u32::try_from(*v) {
+                    Ok(v) if v <= MAX_VOLUME => *self.volume_mut(key) = v,
+                    _ => w.push(format!(
+                        "audio.{key} {v} is outside 0 to {MAX_VOLUME}, using the default"
+                    )),
+                },
+                ("master_volume" | "music_volume" | "sound_volume" | "interface_volume", _) => {
                     w.push(format!("audio.{key} must be an integer"));
                 }
                 ("hud_sting", Value::Boolean(b)) => self.hud_sting = *b,
@@ -510,6 +526,7 @@ impl Settings {
         match key {
             "master_volume" => &mut self.master_volume,
             "music_volume" => &mut self.music_volume,
+            "interface_volume" => &mut self.interface_volume,
             _ => &mut self.sound_volume,
         }
     }
@@ -561,6 +578,17 @@ impl Settings {
                 ("shake", _) => w.push("accessibility.shake must be true or false".into()),
                 ("flashes", Value::Boolean(b)) => self.flashes = *b,
                 ("flashes", _) => w.push("accessibility.flashes must be true or false".into()),
+                ("reduced_motion", Value::Boolean(b)) => self.reduced_motion = *b,
+                ("reduced_motion", _) => w.push("accessibility.reduced_motion must be true or false".into()),
+                ("menu_scale", Value::Integer(v)) => match u32::try_from(*v) {
+                    Ok(v) if MENU_SCALE_RANGE.contains(&v) => self.menu_scale = v,
+                    _ => w.push(format!(
+                        "accessibility.menu_scale {v} is outside {} to {}, using the default",
+                        MENU_SCALE_RANGE.start(),
+                        MENU_SCALE_RANGE.end()
+                    )),
+                },
+                ("menu_scale", _) => w.push("accessibility.menu_scale must be an integer".into()),
                 _ => w.push(format!("unknown entry `accessibility.{key}`, ignored")),
             }
         }
@@ -644,6 +672,7 @@ impl Settings {
         audio.insert("master_volume".into(), i64::from(self.master_volume).into());
         audio.insert("music_volume".into(), i64::from(self.music_volume).into());
         audio.insert("sound_volume".into(), i64::from(self.sound_volume).into());
+        audio.insert("interface_volume".into(), i64::from(self.interface_volume).into());
         audio.insert("hud_sting".into(), self.hud_sting.into());
         let mut hud = Table::new();
         hud.insert("overlay".into(), self.overlay.into());
@@ -658,6 +687,8 @@ impl Settings {
         let mut accessibility = Table::new();
         accessibility.insert("shake".into(), self.shake.into());
         accessibility.insert("flashes".into(), self.flashes.into());
+        accessibility.insert("reduced_motion".into(), self.reduced_motion.into());
+        accessibility.insert("menu_scale".into(), i64::from(self.menu_scale).into());
         let mut updates = Table::new();
         updates.insert("channel".into(), self.update_channel.as_str().into());
         let mut root = Table::new();
@@ -867,6 +898,9 @@ mod tests {
             results_heatmap: true,
             shake: false,
             flashes: false,
+            reduced_motion: true,
+            menu_scale: 85,
+            interface_volume: 40,
             ghost: Ghost::Top,
             hud_show: HudShow {
                 input: false,
@@ -951,6 +985,31 @@ heatmap = \"yes\"
 ",
         );
         assert!(!s.results_heatmap);
+        assert_eq!(w.len(), 1, "{w:?}");
+    }
+
+    #[test]
+    fn comfort_settings_read_and_warn() {
+        let d = Settings::default();
+        assert!(!d.reduced_motion);
+        assert_eq!((d.menu_scale, d.interface_volume), (100, MAX_VOLUME));
+        let (s, w) = parse(
+            "[accessibility]
+reduced_motion = true
+menu_scale = 80
+[audio]
+interface_volume = 30
+",
+        );
+        assert!(w.is_empty(), "{w:?}");
+        assert!(s.reduced_motion);
+        assert_eq!((s.menu_scale, s.interface_volume), (80, 30));
+        let (s, w) = parse(
+            "[accessibility]
+menu_scale = 300
+",
+        );
+        assert_eq!(s.menu_scale, 100, "out of range: the default");
         assert_eq!(w.len(), 1, "{w:?}");
     }
 

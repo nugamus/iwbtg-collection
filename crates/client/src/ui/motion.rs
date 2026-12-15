@@ -15,6 +15,7 @@ use super::shape::UiOpacity;
 
 pub(super) fn plugin(app: &mut App) {
     app.init_resource::<ReducedMotion>()
+        .add_systems(PreUpdate, follow_setting)
         .add_systems(
             Update,
             (
@@ -64,6 +65,23 @@ pub struct Motion;
 /// When on, tweens jump to their end: no slides, fades or pops.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ReducedMotion(pub bool);
+
+/// The Reduced motion setting turns [`ReducedMotion`] on and off when it changes (#2098). Only a
+/// change acts, so a check that sets the resource itself keeps it.
+pub fn follow_setting(mut reduced: ResMut<ReducedMotion>, mut last: Local<Option<bool>>) {
+    follow(crate::settings::get().reduced_motion, &mut last, &mut reduced.0);
+}
+
+/// [`follow_setting`]'s rule: `want` reaches `reduced` when it differs from `last` (the first
+/// time only when it is on).
+fn follow(want: bool, last: &mut Option<bool>, reduced: &mut bool) {
+    if *last != Some(want) {
+        if last.is_some() || want {
+            *reduced = want;
+        }
+        *last = Some(want);
+    }
+}
 
 /// An easing curve from 0 to 1.
 #[allow(clippy::enum_variant_names, reason = "the easing curves' usual names")]
@@ -264,6 +282,22 @@ fn run<P: Prop>(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Reduced motion setting turns `ReducedMotion` on when it changes, and off again;
+    /// left alone, a resource a check set itself is kept (#2098).
+    #[test]
+    fn the_reduced_motion_setting_follows_changes_only() {
+        let (mut last, mut reduced) = (None, true);
+        follow(false, &mut last, &mut reduced);
+        assert!(reduced, "a check's own setting is kept");
+        follow(true, &mut last, &mut reduced);
+        assert!(reduced);
+        follow(false, &mut last, &mut reduced);
+        assert!(!reduced, "turned off");
+        let (mut last, mut reduced) = (None, false);
+        follow(true, &mut last, &mut reduced);
+        assert!(reduced, "on from the start");
+    }
 
     #[test]
     fn curves_start_at_zero_and_end_at_one() {

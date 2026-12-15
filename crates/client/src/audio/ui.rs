@@ -196,7 +196,8 @@ pub(crate) fn take_for_tests() -> Vec<UiSound> {
 
 /// The volume a UI sound plays at: master × sound effects, zero when muted.
 pub fn gain(settings: &crate::settings::Settings, muted: bool) -> f32 {
-    Levels::new(settings, muted).gain(false)
+    Levels::new(settings, muted).gain(false) * settings.interface_volume as f32
+        / crate::settings::MAX_VOLUME as f32
 }
 
 /// The UI sound's asset: its [`UiSound`], decoded into samples on demand.
@@ -397,6 +398,23 @@ mod tests {
     /// The first and last note of a tone, for the rising/falling pairs.
     fn rise(t: Tone) -> f32 {
         t.notes.last().expect("a note").to - t.notes.first().expect("a note").from
+    }
+
+    /// Interface volume scales the UI sounds only: 0 mutes them, game sound keeps its level
+    /// (#2098).
+    #[test]
+    fn interface_volume_scales_only_ui_sounds() {
+        let full = Settings::default();
+        let quiet = Settings {
+            interface_volume: 0,
+            ..Settings::default()
+        };
+        assert!(gain(&full, false) > 0.0);
+        assert_eq!(gain(&quiet, false), 0.0);
+        assert_eq!(
+            Levels::new(&quiet, false).gain(false),
+            Levels::new(&full, false).gain(false)
+        );
     }
 
     /// Move ticks: one a frame, at most `MOVE_RATE` a second, whatever else plays (#2099).
