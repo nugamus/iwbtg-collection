@@ -67,6 +67,51 @@ pub struct Selection {
     pub map: usize,
 }
 
+/// Where the list is scrolled (the column's `OffsetY`, 0 or less) and how far it can go. Keys and
+/// clicks move the selection and the list follows it ([`arrange`]); the wheel and a drag move only
+/// the list, as osu!'s carousel (#2081).
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct ListScroll {
+    pub y: f32,
+    /// The lowest `y`: the last row's bottom at the list's bottom.
+    pub lowest: f32,
+    /// Follow at once (a drag) rather than ease (the wheel, the selection).
+    pub instant: bool,
+}
+
+impl ListScroll {
+    /// Scrolls by `dy` design px (positive shows rows further up), within the list.
+    pub fn by(&mut self, dy: f32, instant: bool) {
+        let y = (self.y + dy).clamp(self.lowest, 0.0);
+        *self = ListScroll { y, instant, ..*self };
+    }
+
+    fn of(placed: &Placement) -> ListScroll {
+        ListScroll {
+            y: placed.scroll(),
+            lowest: ((BOTTOM - TOP) - placed.height).min(0.0),
+            instant: false,
+        }
+    }
+}
+
+/// How far one wheel notch scrolls the list, design px: a game and a half.
+pub const WHEEL_STEP: f32 = 1.5 * (GAME_HEIGHT + GAP);
+
+/// The column follows [`ListScroll`].
+pub(super) fn follow_scroll(view: Res<ListScroll>, mut column: Query<&mut Tween<OffsetY>, With<Column>>) {
+    if !view.is_changed() {
+        return;
+    }
+    for mut tween in &mut column {
+        if view.instant {
+            *tween = Tween::at_rest(view.y, tween.duration, tween.ease);
+        } else {
+            tween.retarget(view.y);
+        }
+    }
+}
+
 /// True while the player works on the left side (tabs, ranking); the list dims. Nothing sets it
 /// until the left side exists (#148).
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -74,21 +119,45 @@ pub struct ListDim(pub bool);
 
 /// Asks for the previews of the shown games around the pick (the visible window and its
 /// neighbours); the library then loads them off the UI thread (#1593).
-pub(super) fn want_previews(sel: Res<Selection>, shown: Res<Shown>, lib: Option<ResMut<Library>>) {
+/// Games scrolled into view by the wheel or a drag ask for theirs too (#2081).
+pub(super) fn want_previews(
+    sel: Res<Selection>,
+    shown: Res<Shown>,
+    lib: Option<ResMut<Library>>,
+    view: Option<Res<ListScroll>>,
+    mode: Option<Res<crate::ui::mode::Mode>>,
+) {
     let Some(mut lib) = lib else {
         return;
     };
-    if !sel.is_changed() && !shown.is_changed() {
+    let scrolled = view.as_ref().is_some_and(|v| v.is_changed());
+    if !sel.is_changed() && !shown.is_changed() && !scrolled {
         return;
     }
     let order = shown.order();
-    let Some(pos) = order.iter().position(|game| *game == sel.game) else {
-        lib.want(&[]);
-        return;
-    };
-    let start = pos.saturating_sub(library::PREVIEW_RADIUS);
-    let end = (pos + library::PREVIEW_RADIUS + 1).min(order.len());
-    lib.want(&order[start..end]);
+    let mut wanted: Vec<usize> = Vec::new();
+    if let Some(pos) = order.iter().position(|game| *game == sel.game) {
+        let start = pos.saturating_sub(library::PREVIEW_RADIUS);
+        let end = (pos + library::PREVIEW_RADIUS + 1).min(order.len());
+        wanted.extend_from_slice(&order[start..end]);
+    }
+    if let Some(view) = view {
+        let maps = map_counts(&lib, super::is_classic(mode.as_deref()));
+        let placed = place(&shown.rows, &maps, *sel);
+        // The rows on screen and a screen's worth either side.
+        let room = BOTTOM - TOP;
+        let (top, bottom) = (-view.y - room, -view.y + 2.0 * room);
+        for (row, y) in shown.rows.iter().zip(&placed.ys) {
+            if let Row::Game(g) = row
+                && *y >= top
+                && *y <= bottom
+                && !wanted.contains(g)
+            {
+                wanted.push(*g);
+            }
+        }
+    }
+    lib.want(&wanted);
 }
 
 /// Draws previews as they arrive. A game whose preview has not arrived (or was evicted) keeps
@@ -388,6 +457,7 @@ pub fn spawn(
     let maps = map_counts(lib, classic);
     let accent = if classic { tokens::CLASSIC } else { tokens::ACCENT };
     let placed = place(&shown.rows, &maps, sel);
+    commands.insert_resource(ListScroll::of(&placed));
     let column = commands
         .spawn((
             Node {
@@ -766,7 +836,8 @@ pub(super) fn arrange(
     mode: Option<Res<crate::ui::mode::Mode>>,
     mut games: Query<RowParts, (Without<HeaderRow>, Without<Column>)>,
     mut headers: Query<HeaderParts, (Without<GameRow>, Without<Column>)>,
-    mut column: Query<(Entity, &mut Tween<OffsetY>), With<Column>>,
+    column: Query<Entity, With<Column>>,
+    mut view: ResMut<ListScroll>,
 ) {
     if !shown.is_changed() && !sel.is_changed() {
         return;
@@ -812,10 +883,13 @@ pub(super) fn arrange(
             }
         }
     }
-    let Ok((column, mut scroll)) = column.single_mut() else {
+    let next = ListScroll::of(&placed);
+    if *view != next {
+        *view = next;
+    }
+    let Ok(column) = column.single() else {
         return;
     };
-    scroll.retarget(placed.scroll());
     for (row, y) in shown.rows.iter().zip(&placed.ys) {
         if let Row::Header(name, count) = row
             && !kept.contains(name)
